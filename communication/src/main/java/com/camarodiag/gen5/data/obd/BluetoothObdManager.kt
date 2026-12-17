@@ -2665,6 +2665,177 @@ class BluetoothObdManager(context: Context) {
             })
     }
 
+    /**
+     * Targeted physical ECM write for a reviewed OEM default-session contract.
+     * No production contract is installed: the seven HPT editor numbers and
+     * BIN offsets are not write IDs. Other session/security contracts require
+     * their own reviewed implementation. Never enter the raw console UI.
+     */
+    suspend fun executeQualifiedFlexFuelParameter(
+        definition: FlexFuelObdParameterTransaction.Definition,
+        reviewedOriginal: ByteArray,
+        requested: ByteArray,
+        approval: EcuWriteConsentFlow.Approval,
+        isOwnerAndStationaryContextCurrent: () -> Boolean
+    ): FlexFuelObdParameterTransaction.Result {
+        fun refused() = FlexFuelObdParameterTransaction.Result(FlexFuelObdParameterTransaction.Outcome.REFUSED)
+        val route = definition.physicalRoute ?: return refused()
+        val epoch = transportSessionEpoch.capture()
+        val bridge = j2534BridgeTransport.takeIf { isJ2534BridgeConnected() }
+        val originalKind=activeTransport
+        fun physical() = transportSessionEpoch.isCurrent(epoch) && !isDemoMode && !isSimulationActive &&
+            activeTransport==originalKind && if (bridge!=null) {
+                isJ2534BridgeConnected() && j2534BridgeTransport===bridge &&
+                    j2534BridgeRequestCanId==0x7E0 && j2534BridgeResponseCanId==0x7E8 &&
+                    j2534BridgeProtocolNumber==33
+            } else {
+                StnUdsSessionAdmission.allowsRead(activeAdapterCapabilities,isObdCommandChannelAvailable) &&
+                    StnUdsSessionAdmission.allowsReadCandidate(activeAdapterCapabilities,isObdCommandChannelAvailable,33)
+            }
+        fun requirePhysical() {
+            transportSessionEpoch.requireQueuedCurrent(epoch)
+            check(physical()) { "Qualified ECM transport changed" }
+        }
+        fun requireConsent() {
+            requirePhysical()
+            EcuWriteConsentFlow.requireCurrentForTransmit(approval,isOwnerAndStationaryContextCurrent)
+        }
+        if (!physical() || !isOwnerAndStationaryContextCurrent()) return refused()
+        val expectedBytes=reviewedOriginal.copyOf()
+        val targetBytes=requested.copyOf()
+        try {
+            return commandSessionMutex.withLock {
+                requireConsent()
+                val originalProfile=standardElmProfile
+                var writeAttempted=false
+                var writeInProgress=false
+                var verifiedReadback=false
+                val stn=if(bridge==null) StnUdsPayloadTransport(0x7E0,0x7E8,33) { command,timeout ->
+                    requirePhysical()
+                    if(writeInProgress && command.startsWith("STPX ",true)) requireConsent()
+                    sendAtCommandInternal(command,timeout,expectedEpoch=epoch,preserveLines=true)
+                } else null
+                fun allowedRead(payload:ByteArray):Boolean =
+                    isGmlanIdentityRead(payload) || (payload.size==3 && payload[0]==0x22.toByte() &&
+                        (((payload[1].toInt() and 255) shl 8) or (payload[2].toInt() and 255)) in
+                            (route.identityReadDids + definition.readDid))
+                suspend fun read(payload:ByteArray,timeout:Long):ByteArray {
+                    requireConsent()
+                    require(allowedRead(payload))
+                    val reply=bridge?.exchange(payload,timeout) ?: checkNotNull(stn).exchange(payload,timeout)
+                    requireConsent()
+                    return reply
+                }
+                val readTransport=object:UdsPayloadTransport {
+                    override suspend fun exchange(payload:ByteArray,timeoutMs:Long)=read(payload,timeoutMs)
+                    override suspend fun sendOnly(payload:ByteArray,timeoutMs:Long)=
+                        error("Read-only identity cannot send unacknowledged services")
+                }
+                val readClient=UdsClient(readTransport,UdsAccessPolicy.readOnly(route.identityReadDids),5000L)
+                suspend fun acquireIdentity():UdsEcuIdentity? {
+                    requireConsent()
+                    val expected=definition.identity
+                    val gm=GmlanReadOnlyIdentity.readStable(readClient,checkNotNull(expected.vin),::requireConsent)
+                    if (gm.osid.toString()!=expected.operatingSystemId) return null
+                    val observed=route.readIdentity(readClient)
+                    requireConsent()
+                    return observed?.takeIf { it.vin==gm.vin && it.operatingSystemId==gm.osid.toString() }
+                }
+                try {
+                    val identity=acquireIdentity() ?: return@withLock refused()
+                    if(identity!=definition.identity) return@withLock refused()
+                    val policy=UdsAccessPolicy.verified(
+                        vehicleVin=checkNotNull(identity.vin),identity=identity,
+                        expectedVin=checkNotNull(definition.identity.vin),
+                        expectedCalId=checkNotNull(definition.identity.calibrationId),
+                        expectedCvn=checkNotNull(definition.identity.calibrationVerificationNumber),
+                        expectedControllerFamily=checkNotNull(definition.identity.controllerFamily),
+                        expectedHardwarePartNumber=checkNotNull(definition.identity.hardwarePartNumber),
+                        expectedOperatingSystemId=checkNotNull(definition.identity.operatingSystemId),
+                        readDids=setOf(definition.readDid),
+                        writeDids=if(definition.service==FlexFuelObdParameterTransaction.WriteService.UDS_TWO_BYTES)
+                            setOf(definition.writeDid) else emptySet(),
+                        allowedSessions=setOf(1),routineControlPermissions=emptyMap(),
+                        readableMemoryRegions=emptyList(),writableMemoryRegions=emptyList(),
+                        maxTransferBytes=0,requireSecurityAccess=false,evidenceReference=definition.evidenceReference,
+                        gmlanWriteLengths=if(definition.service==FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE)
+                            mapOf(definition.writeDid to definition.byteCount) else emptyMap())
+                    val parameterTransport=object:UdsPayloadTransport {
+                        override suspend fun exchange(payload:ByteArray,timeoutMs:Long):ByteArray {
+                            if(allowedRead(payload))return read(payload,timeoutMs)
+                            requireConsent()
+                            check(!writeAttempted && definition.matchesWritePdu(payload,targetBytes)) {
+                                "Out-of-scope targeted write"
+                            }
+                            writeAttempted=true
+                            writeInProgress=true
+                            val reply=try {
+                                if(bridge!=null)bridge.exchangeOperatorUds(payload,timeoutMs,approval,::requireConsent)
+                                else checkNotNull(stn).exchange(payload,timeoutMs)
+                            } finally { writeInProgress=false }
+                            requirePhysical()
+                            return reply
+                        }
+                        override suspend fun sendOnly(payload:ByteArray,timeoutMs:Long)=
+                            error("Targeted parameter writes require a correlated response")
+                    }
+                    val parameterClient=UdsClient(parameterTransport,policy,5000L)
+                    val session=object:FlexFuelObdParameterTransaction.PhysicalSession {
+                        override val client=parameterClient
+                        private var entered=false
+                        override suspend fun <T> exclusive(block:suspend ()->T):T {
+                            check(!entered)
+                            requireConsent()
+                            entered=true
+                            return try { block() } finally { entered=false }
+                        }
+                        override fun samePhysicalConnection()=entered && physical()
+                        override fun authorizedOwnerAndStationary()=physical() && isOwnerAndStationaryContextCurrent()
+                        override suspend fun readIdentity():UdsEcuIdentity? {
+                            check(entered)
+                            return acquireIdentity()
+                        }
+                        override suspend fun persistOriginal(definition:FlexFuelObdParameterTransaction.Definition,
+                            bytes:ByteArray):Boolean {
+                            check(entered)
+                            requireConsent()
+                            return withContext(Dispatchers.IO) {
+                                FlexFuelParameterPrivateBackup.persist(
+                                    java.io.File(bluetoothContext.noBackupFilesDir,"flexfuel-originals"),definition,bytes)
+                            }
+                        }
+                    }
+                    val result=FlexFuelObdParameterTransaction.execute(
+                        definition,expectedBytes,targetBytes,true,session)
+                    verifiedReadback=result.parameterReadbackVerified
+                    result
+                } finally {
+                    withContext(NonCancellable) {
+                        if(transportSessionEpoch.isCurrent(epoch)){
+                            if(writeAttempted && !verifiedReadback) disconnectIfCurrent(epoch)
+                            else if(stn!=null){
+                                val restore=StnUdsAdapterRestoration.restore(originalProfile.protocol){command->
+                                    sendAtCommandInternal(command,1500L,expectedEpoch=epoch)
+                                }
+                                var restored=restore.succeeded
+                                if(restored && originalProfile.protocol in 6..9){
+                                    val observed=runCatching {
+                                        sendAtCommandInternal("ATDPN",1500L,expectedEpoch=epoch)
+                                    }.getOrNull()
+                                    restored=observed!=null &&
+                                        CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol,observed)
+                                }
+                                if(!restored)failUnrestorableSession(epoch)
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            expectedBytes.fill(0);targetBytes.fill(0)
+        }
+    }
+
     /** Separate opt-in read qualification: never called by normal identity
      * discovery. Only the already selected physical ECM route may be used. */
     suspend fun readSelectedFlexFuelVatCandidates(
