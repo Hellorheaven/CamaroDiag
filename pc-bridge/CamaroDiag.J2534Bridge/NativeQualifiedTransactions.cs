@@ -193,9 +193,11 @@ internal static class NativeQualifiedTransactions
     internal static ControlResult Execute(Actuator action,IActuatorSession session)=>session.Exclusive(()=>{
         if(!session.SameConnection||!session.FreshAdmission(action)||!session.SameConnection)
             return new ControlResult("REFUSED");
-        bool ack=false,effect=false,cancel=false,normal=false;
+        bool ack=false,rejected=false,effect=false,cancel=false,normal=false;
         try{
-            ack=session.Exchange(action.Request(),2500).AsSpan().SequenceEqual(new byte[]{0xEE,action.Cpid});
+            byte[] response=session.Exchange(action.Request(),2500);
+            ack=response.AsSpan().SequenceEqual(new byte[]{0xEE,action.Cpid});
+            rejected=response.Length==3&&response[0]==0x7F&&response[1]==0xAE&&response[2]!=0&&response[2]!=0x78;
             if(ack&&session.SameConnection)effect=session.ObserveEffect(action,action.HoldMilliseconds)&&session.SameConnection;
         }catch(Exception e) when(e is IOException or TimeoutException or InvalidOperationException or UnauthorizedAccessException){}
         finally{
@@ -210,7 +212,7 @@ internal static class NativeQualifiedTransactions
             }
         }
         bool restored=cancel&&normal&&session.SameConnection;
-        return new ControlResult(!restored?"CLEANUP_FAILED":!ack?"ECU_REJECTED":effect?"OBSERVED_ACTUATION":"ECU_ACK_ONLY",
+        return new ControlResult(!restored?"CLEANUP_FAILED":!ack?(rejected?"ECU_REJECTED":"ACTUATION_UNCONFIRMED"):effect?"OBSERVED_ACTUATION":"ECU_ACK_ONLY",
             ack,effect,restored);
     });
 }
