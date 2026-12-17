@@ -19,6 +19,47 @@ class E39FlexFuelBinaryEvidenceTest {
             0, 0x29, 0x99.toByte(), 0x9a.toByte()).copyInto(this, 0x48310)
         byteArrayOf(5, 0x1e, 2, 0xd0.toByte()).copyInto(this, 0x4831c)
     }
+    @Test fun crossOsAnchorMatchingUsesTargetFileOffsetsAndRejectsMissingDiagnostic() {
+        val reference = fixture()
+        val start = 0x48310
+        val length = 26
+        for (i in 1..64) {
+            reference[start - i] = (i + 1).toByte()
+            reference[start + length + i - 1] = (i + 101).toByte()
+            reference[0x29B3E - i] = (i + 31).toByte()
+            reference[0x29B3E + i] = (i + 91).toByte()
+        }
+        val destination = 0x49000
+        val target = ByteArray(reader.SIZE).apply {
+            "12655008".toByteArray().copyInto(this, 0xCB010)
+            "12655334".toByteArray().copyInto(this, 0x28010)
+            "12656648".toByteArray().copyInto(this, 0x38010)
+            reference.copyInto(this, destination - 64, start - 64, start + length + 64)
+        }
+        val short = target.copyOfRange(reader.CANDIDATE_MISSING_PREFIX, target.size)
+        val report = requireNotNull(reader.compareCrossOsAnchors(short, reference))
+        assertEquals(12655008L, report.candidateOs)
+        assertFalse(report.referenceIsFirst)
+        assertEquals(6, report.matchedFieldCount)
+        val engine = report.windows.first()
+        assertEquals(listOf(1, 1, 1), engine.matchCounts)
+        assertEquals(destination - reader.CANDIDATE_MISSING_PREFIX, engine.candidateWindowOffset)
+        assertEquals(26, engine.equalWindowBytes)
+        assertEquals(14, engine.fields.sumOf { it.equalBytes })
+        assertNull(report.windows.last().candidateWindowOffset)
+        assertFalse(report.executionAuthorized)
+        assertFalse(report.semanticIdentityVerified)
+
+        // Duplicate an entire anchor window: even identical values are now ambiguous.
+        reference.copyInto(target, 0x4A000 - 64, start - 64, start + length + 64)
+        val ambiguous = requireNotNull(reader.compareCrossOsAnchors(reference, target))
+        assertEquals(listOf(2, 2, 2), ambiguous.windows.first().matchCounts)
+        assertEquals(0, ambiguous.matchedFieldCount)
+        // Mismatched EngineDiag/Engine pair is not an admitted target signature.
+        "12655333".toByteArray().copyInto(target, 0x28010)
+        assertNull(reader.compareCrossOsAnchors(reference, target))
+    }
+
     @Test fun decodesSevenParameters() {
         val b = fixture()
         val s = requireNotNull(reader.inspect(b, reader.OS, "E39"))
