@@ -285,6 +285,9 @@ internal static class Program
 
         // Read-only local hardware test. Requires an explicit J2534 adapter,
         // CAN addressing and transport profile. No TCP bridge or updater.
+        if (args.Contains(NativeFlexFuelVatProbe.Command, StringComparer.OrdinalIgnoreCase))
+            return NativeFlexFuelVatProbe.Run(args);
+
         if (args.Contains(NativeGmlanBenchProbe.Command, StringComparer.OrdinalIgnoreCase))
             return NativeGmlanBenchProbe.Run(args);
 
