@@ -131,7 +131,8 @@ class VatObjectGraphReviewTest {
             return requireNotNull(VatObjectGraphReview.inspect(start.toLong(),start.toLong()+b.limit(),
                 { start.toLong()+b.position() },{b.int.toLong() and 0xffffffffL},
                 { pointer -> labels[pointer]?.let(VatObjectGraphReview::classify) },{},
-                definitionKeyAt = { pointer -> if (resolveKey) labels[pointer] else null }).localNumericEvidence)
+                definitionKeyAt = { pointer -> if (resolveKey) labels[pointer] else null },
+                contextLabelAt = { labels[it] }).localNumericEvidence)
         }
         val evidence=read()
         assertFalse(evidence.truncated)
@@ -139,7 +140,8 @@ class VatObjectGraphReviewTest {
         assertEquals(0,evidence.unresolvedDefinitions)
         assertEquals(VatObjectGraphReview.NumericFieldCandidate("HVAC_AIR_MODE",true,fields,listOf(0,0),
             start+60,100,160,arrayStart,start+168,listOf(arrayStart+24,arrayStart+40),"100_200",listOf(start+276),listOf(null,null),
-            listOf(VatObjectGraphReview.ObjectCandidate(start+276,emptyList()))),evidence.rows.single())
+            listOf(VatObjectGraphReview.ObjectCandidate(start+276,emptyList())),120,
+            "HVAC Control Module","Mode Door Position"),evidence.rows.single())
         val missing = read(resolveKey = false)
         assertTrue(missing.truncated)
         assertNull(missing.rows.single().definitionKey)
@@ -186,6 +188,46 @@ class VatObjectGraphReviewTest {
         assertNull(row.conversionObjects[1])
         assertEquals(listOf(VatObjectGraphReview.ObjectCandidate(start+384,
             listOf(VatObjectGraphReview.ScalarField(0,3,42.0)))),row.controlParents)
+        assertFalse(evidence.permitsTransmission)
+    }
+
+    @Test fun sharedDefinitionDoesNotTransferControlParentsBetweenModules() {
+        val labels=mapOf(100 to "100_200",120 to "HVAC Control Module",140 to "Remote Heater and Air Conditioning Control Module",
+            160 to "Mode Door Position")
+        val arrayStart=start+360
+        val b=ByteBuffer.allocate(360+24+16+16+24).order(ByteOrder.LITTLE_ENDIAN)
+        fun field(tag:Int,value:Double){b.putInt(tag).putDouble(value)}
+        fun obj(type:Int,id:Int,count:Int){b.putInt(type).putInt(id).putInt(count)}
+        fun arr(type:Int,count:Int){b.putInt(6).putInt(1).putInt(type).putInt(count)}
+        for(module in listOf(120,140)) {
+            obj(16924,module,4);field(3,1.0);field(5,100.0);field(5,module.toDouble());field(5,160.0)
+        }
+        obj(17297,2,8);field(5,100.0);field(6,arrayStart.toDouble())
+        field(6,(arrayStart+24).toDouble());field(3,1.0);field(6,(arrayStart+40).toDouble())
+        field(5,160.0);field(5,0.0);field(5,0.0)
+        obj(17283,3,8);repeat(7){field(3,it.toDouble())};field(5,0.0)
+        obj(16982,4,1);field(6,(arrayStart+56).toDouble())
+        arr(17283,1);b.putDouble((start+228).toDouble())
+        repeat(2){arr(17276,0)}
+        arr(16924,1);b.putDouble(start.toDouble())
+        assertFalse(b.hasRemaining())
+        b.position(0)
+        val evidence=requireNotNull(VatObjectGraphReview.inspect(start.toLong(),start.toLong()+b.limit(),
+            {start.toLong()+b.position()},{b.int.toLong() and 0xffffffffL},
+            {p->labels[p]?.let(VatObjectGraphReview::classify)},{},
+            definitionKeyAt={labels[it]},contextLabelAt={labels[it]}).localNumericEvidence)
+        assertFalse(evidence.truncated)
+        assertEquals(2,evidence.rows.size)
+        val rows=evidence.rows.associateBy { it.moduleStringPosition }
+        val controlled=requireNotNull(rows[120])
+        val other=requireNotNull(rows[140])
+        assertEquals(controlled.definitionPosition,other.definitionPosition)
+        assertEquals("HVAC Control Module",controlled.moduleLabel)
+        assertEquals("Remote Heater and Air Conditioning Control Module",other.moduleLabel)
+        assertTrue(controlled.linkedControlParent)
+        assertEquals(listOf(start+336),controlled.controlParentPositions)
+        assertFalse(other.linkedControlParent)
+        assertTrue(other.controlParentPositions.isEmpty())
         assertFalse(evidence.permitsTransmission)
     }
 
