@@ -31,4 +31,9 @@
     <string name="vat_numeric_conversion_detail">Conversion %1$d • object %2$d • index:tag=value: %3$s</string>
     <string name="vat_numeric_parent_detail">Control parent %1$d • index:tag=value: %2$s</string>
     <string name="vat_numeric_parent_display_limit">Showing 8 of %1$d retained control parents.</string>
+    <string name="vat_numeric_module_reference">Module reference: root %1$d, state %2$d, target %3$d</string>
+    <string name="vat_numeric_shared_states">Same documentary state (local indices, not evaluated): families %1$s; conditions %2$s</string>
+    <string name="vat_source_index">Local source index %1$d</string>
+    <string name="vat_family_source">Family source %1$d: %2$s; root %3$d, state %4$d, target %5$d; module node %6$d, choice array %7$d, choice %8$d</string>
+    <string name="vat_family_source_limit">Family paths are limited or incomplete; no vehicle selection is established.</string>
 </resources>
