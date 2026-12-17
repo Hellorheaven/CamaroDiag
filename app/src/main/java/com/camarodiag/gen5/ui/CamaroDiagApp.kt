@@ -2227,7 +2227,8 @@ fun VehicleControlsScreen(
                     for (capability in capabilities.filter { it.group == VehicleControlGroup.CLIMATE }) {
                         val target = when(capability.target) {
                             VehicleControlTarget.HVAC -> "HVAC"
-                            VehicleControlTarget.BCM -> "BCM / dégivrage arrière"
+                            VehicleControlTarget.BCM -> "BCM"
+                            VehicleControlTarget.REAR_DEFOG_CIRCUIT -> "HVAC / BCM ?"
                             VehicleControlTarget.SEAT_HEATING -> if (french) "Sièges" else "Seats"
                         }
                         val active = capability.availability == ControlAvailability.AVAILABLE &&
