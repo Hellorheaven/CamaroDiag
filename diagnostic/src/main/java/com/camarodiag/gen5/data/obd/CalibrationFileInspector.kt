@@ -35,7 +35,8 @@ data class CalibrationFileInspection(
     val gmDpsTemplateEvidence: DpsArchiveTemplateReview.Report? = null,
     val gmDpsTemplateBundleEvidence: DpsSpatTemplateBundleReview.Report? = null,
     val gmDpsSchemaEvidence: DpsConfigurationSchemaReview.Report? = null,
-    val gmDpsStandaloneBinaryFraming: DpsUtilityArchiveReview.UtilityFraming? = null
+    val gmDpsStandaloneBinaryFraming: DpsUtilityArchiveReview.UtilityFraming? = null,
+    val gmDpsDocumentEvidence: DpsConfigurationDocumentReview.Report? = null
 )
 
 /**
@@ -107,6 +108,20 @@ object CalibrationFileInspector {
                 gmDpsSchemaEvidence = schema
             )
         }
+        // Recognize configuration-shaped XML by content, not the extension.
+        // A renamed document must never enter the raw calibration path.
+        val document = DpsConfigurationDocumentReview.inspect(content)
+        if (document != null) return CalibrationFileInspection(
+            format = CalibrationFileFormat.EXTERNAL_DEFINITION,
+            valid = false,
+            summary = "Document XML de configuration DPS candidat, non validé par le schéma et non exécutable.",
+            payloadBytes = content.size.toLong(),
+            recordCount = document.elements,
+            addressRanges = emptyList(),
+            checksumValidation = "Empreinte documentaire seulement ; origine et applicabilité non vérifiées",
+            warnings = listOf("Les champs DID/adresse restent des littéraux documentaires, sans service ni autorisation validés."),
+            gmDpsDocumentEvidence = document
+        )
         if (isKnownUtilityName(fileName) && !isZipArchive(content)) {
             return utilityNotCalibration(content.size.toLong(), 0,
                 templateEvidence = DpsArchiveTemplateReview.inspect(fileName, content),
