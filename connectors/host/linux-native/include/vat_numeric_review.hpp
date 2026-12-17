@@ -212,6 +212,7 @@ inline Report inspect(std::FILE* file,int size){
     // One bit per aligned graph position, not a boxed set of millions of references.
     std::vector<bool> array_refs(static_cast<std::size_t>(limit-graph)/4);
     const auto bit=[&](int p){return static_cast<std::size_t>(p-graph)/4;};
+    std::vector<bool> empty_extensions(array_refs.size());
     std::vector<std::pair<int,int>> typed_refs;
     int fields=0,marker=0;
     std::array<int,24> tags{};std::array<double,24> values{};
@@ -233,6 +234,10 @@ inline Report inspect(std::FILE* file,int size){
                 need(labels.size()<max_targets);
                 labels.emplace(at,Label{{static_cast<int>(values[1]),static_cast<int>(values[3])},static_cast<int>(values[2]),std::string(m),std::string(l)});
             }
+        }
+        // Check the observed 2026 shape before narrowing to selected labels.
+        if(marker==17297&&n==9&&std::equal(definition_tags.begin(),definition_tags.end(),tags.begin())){
+            need(tags[8]==6);empty_extensions[bit(pointer(values[8]))]=true;
         }
         if(marker==17297&&(n==8||(n==9&&tags[8]==6))&&
             std::equal(definition_tags.begin(),definition_tags.end(),tags.begin())&&exact(values[0],keys)&&
@@ -269,6 +274,7 @@ inline Report inspect(std::FILE* file,int size){
         r.word(limit);const int type=r.word(limit),n=r.word(limit);
         need((type==1||type==3||type==4||type==5||(type>=16000&&type<=50000000))&&
             n<=max_targets&&array_values<=50'000'000-n);
+        if(empty_extensions[bit(at)]){need(type==5&&n==0);empty_extensions[bit(at)]=false;}
         array_values+=n;std::optional<int> member;
         for(int i=0;i<n;++i){
             const double d=r.number(limit);
@@ -293,7 +299,8 @@ inline Report inspect(std::FILE* file,int size){
         if(r.pos()==limit)break;
         marker=r.word(limit);
     }
-    need(pending_navigation.empty()&&std::none_of(array_refs.begin(),array_refs.end(),[](bool v){return v;}));
+    need(pending_navigation.empty()&&std::none_of(array_refs.begin(),array_refs.end(),[](bool v){return v;})&&
+        std::none_of(empty_extensions.begin(),empty_extensions.end(),[](bool v){return v;}));
     const auto numeric=[&](int address)->std::optional<std::array<double,7>>{
         auto it=arrays.find(address);
         if(it==arrays.end()||it->second.type!=17283||it->second.count!=1||!it->second.member)return {};
