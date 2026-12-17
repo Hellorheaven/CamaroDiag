@@ -16,6 +16,7 @@
     <string name="vat_numeric_truncated">Extraction limitée : résultat incomplet.</string>
     <string name="vat_numeric_row">%1$s — champs : %2$s ; tableaux de conversion : %3$s ; %4$s</string>
     <string name="vat_numeric_source">SHA-256 du VAT local : %1$s (%2$d octets)</string>
+    <string name="vat_numeric_context">Module documentaire : %1$s (position %2$s) ; libellé exact : %3$s</string>
     <string name="vat_numeric_key">Clé documentaire de définition (pas un DID) : %1$s</string>
     <string name="vat_numeric_positions">Positions VAT (décimal) : définition %1$d ; clé %2$d ; libellé %3$d ; tableau numérique %4$d ; objet %5$d ; tableaux de conversion %6$s</string>
     <string name="vat_numeric_parent_positions">Positions des parents de contrôle documentaires (décimal) : %1$s</string>
