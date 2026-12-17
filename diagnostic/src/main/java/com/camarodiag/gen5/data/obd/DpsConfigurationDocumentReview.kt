@@ -35,8 +35,11 @@ object DpsConfigurationDocumentReview {
     )
     enum class Root { CONFIGURATION_MODULE, TEMPLATE_MODULE }
     enum class Family { GM_DID_CONFIGURATION, PSA_MARKED_SCHEMA_FAMILY }
+    enum class Section { READ_SECTION, WRITE_SECTION, READ_MESSAGE, WRITE_MESSAGE }
+    data class SectionReference(val kind: Section, val ordinal: Int)
     data class NumericField(val element: String, val literal: String, val line: Int,
-        val elementOrdinal: Int, val parentOrdinal: Int?)
+        val elementOrdinal: Int, val parentOrdinal: Int?,
+        val sections: List<SectionReference> = emptyList())
     data class Report(
         val schemaVersion: String,
         val root: Root,
@@ -59,7 +62,8 @@ object DpsConfigurationDocumentReview {
     }
 
     private data class Frame(val ordinal: Int, val parentOrdinal: Int?, val name: String,
-        val line: Int, val value: StringBuilder = StringBuilder(), var hasChild: Boolean = false)
+        val line: Int, val section: Section? = null,
+        val value: StringBuilder = StringBuilder(), var hasChild: Boolean = false)
 
     private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(java.util.Locale.ROOT, it.toInt() and 255) }
@@ -113,9 +117,16 @@ object DpsConfigurationDocumentReview {
                         throw SAXException("Unsupported configuration version")
                 }
                 stack.lastOrNull()?.hasChild = true
+                val section = if (uri.isEmpty()) when (localName) {
+                    "ReadSection" -> Section.READ_SECTION
+                    "WriteSection" -> Section.WRITE_SECTION
+                    "ReadConfigMessage" -> Section.READ_MESSAGE
+                    "WriteConfigMessage" -> Section.WRITE_MESSAGE
+                    else -> null
+                } else null
                 stack.add(Frame(elements, stack.lastOrNull()?.ordinal,
                     if (uri.isEmpty() && localName in numericNames) localName else "",
-                    locator?.lineNumber ?: -1))
+                    locator?.lineNumber ?: -1, section))
                 if (uri.isEmpty() && localName in documentaryNames)
                     declarations[localName] = (declarations[localName] ?: 0) + 1
                 for (i in 0 until attributes.length) {
@@ -143,7 +154,8 @@ object DpsConfigurationDocumentReview {
                     val literal = frame.value.toString().trim()
                     if (numericLiteral.matches(literal)) {
                         if (numericFields.size < MAX_NUMERIC_FIELDS)
-                            numericFields += NumericField(frame.name, literal, frame.line, frame.ordinal, frame.parentOrdinal)
+                            numericFields += NumericField(frame.name, literal, frame.line, frame.ordinal, frame.parentOrdinal,
+                                stack.mapNotNull { ancestor -> ancestor.section?.let { SectionReference(it,ancestor.ordinal) } })
                         else numericFieldsTruncated = true
                     }
                 }
