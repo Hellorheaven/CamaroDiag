@@ -47,11 +47,11 @@ internal static class NativeVatNumericReview
     {
         if(!condition)throw new InvalidDataException("Invalid or unsupported VAT section.");
     }
-    private static Report Inspect(Stream stream)
+    private static Report Inspect(Stream stream,CancellationToken cancel=default)
     {
         Need(stream.CanSeek && stream.Length>=84 && stream.Length<=MaxFile);
         stream.Position=0;
-        string sourceHash=Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+        string sourceHash=HashStream(stream,cancel);
         stream.Position=0;
         using var r=new BinaryReader(stream,Encoding.Unicode,true);
         uint[] h=new uint[21];for(int i=0;i<h.Length;i++)h[i]=r.ReadUInt32();
@@ -70,6 +70,7 @@ internal static class NativeVatNumericReview
         var chars=new char[4096];
         while(stream.Position<end)
         {
+            cancel.ThrowIfCancellationRequested();
             int at=(int)stream.Position;uint lang=(uint)U32(end);int flag=U16(end);
             Need(Languages.Contains(lang)&&flag<=1);
             if(lang==1){Need(++groups<=h[8]);seen=0;english.Add(at);}
@@ -103,6 +104,7 @@ internal static class NativeVatNumericReview
         var tags=new int[24];var values=new double[24];
         while(true)
         {
+            cancel.ThrowIfCancellationRequested();
             int at=(int)stream.Position;marker=U32(limit);if(marker==6)break;
             Need(marker is >=16000 and <=50000000&&objects.Count<MaxRecords);
             objects.Add(at,marker);U32(limit);int n=U32(limit);
@@ -146,6 +148,7 @@ internal static class NativeVatNumericReview
         int arrayCount=0,arrayValues=0,mismatches=0;
         while(true)
         {
+            cancel.ThrowIfCancellationRequested();
             int at=(int)stream.Position-4;
             Need(marker==6&&++arrayCount<=MaxRecords);ResolveArray(at);
             U32(limit);int type=U32(limit),n=U32(limit);
@@ -244,12 +247,12 @@ internal static class NativeVatNumericReview
         for(int bit=0;bit<8;bit++)value=(value>>1)^((value&1)!=0?0xEDB88320u:0);
         return value;
     }).ToArray();
-    private static Report InspectInput(Stream input)
+    private static Report InspectInput(Stream input,CancellationToken cancel=default)
     {
         Need(input.Length>=4&&input.Length<=MaxFile);
         using var header=new BinaryReader(input,Encoding.UTF8,true);
         uint magic=header.ReadUInt32();input.Position=0;
-        if(magic!=0x04034B50)return Inspect(input);
+        if(magic!=0x04034B50)return Inspect(input,cancel);
         using var zip=new ZipArchive(input,ZipArchiveMode.Read,true);
         Need(zip.Entries.Count is >=1 and <=16);
         var matches=zip.Entries.Where(e=>e.FullName=="BinaryFile/vatbin.bin").ToArray();
@@ -266,11 +269,12 @@ internal static class NativeVatNumericReview
             long length=0;int got;uint crc=uint.MaxValue;
             while((got=member.Read(buffer))!=0)
             {
+                cancel.ThrowIfCancellationRequested();
                 Need(got<=entry.Length-length);backing.Write(buffer,0,got);length+=got;
                 for(int i=0;i<got;i++)crc=CrcTable[(int)((crc^buffer[i])&255)]^(crc>>8);
             }
             Need(length==entry.Length&&(crc^uint.MaxValue)==entry.Crc32);
-            backing.Position=0;return Inspect(backing);
+            backing.Position=0;return Inspect(backing,cancel);
         }
         finally {Array.Clear(buffer);}
     }
@@ -325,15 +329,42 @@ internal static class NativeVatNumericReview
         zipBytes.Position=0;var zipped=InspectInput(zipBytes);
         Need(zipped.rows.Length==1&&zipped.rows[0].definitionKey==report.rows[0].definitionKey&&zipped.sourceVatSha256==report.sourceVatSha256&&zipped.sourceVatBytes==report.sourceVatBytes);
     }
+    private static string HashStream(Stream input,CancellationToken cancel)
+    {
+        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer=new byte[65536];
+        try
+        {
+            int read;
+            while((read=input.Read(buffer))>0)
+            {
+                cancel.ThrowIfCancellationRequested();
+                hash.AppendData(buffer,0,read);
+            }
+            cancel.ThrowIfCancellationRequested();
+            return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+        }
+        finally { CryptographicOperations.ZeroMemory(buffer); }
+    }
+
+    internal static string InspectLocalFile(string path,CancellationToken cancel=default)
+    {
+        cancel.ThrowIfCancellationRequested();
+        using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,65536);
+        var report=InspectInput(input,cancel);
+        cancel.ThrowIfCancellationRequested();
+        var output=JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true});
+        cancel.ThrowIfCancellationRequested();
+        return output;
+    }
+
     internal static int Run(string[] args)
     {
         if(args.Length!=2||args[0]!=Command||string.IsNullOrWhiteSpace(args[1])||args[1].StartsWith('-'))
         {Console.Error.WriteLine("Usage: "+Command+" vatbin.bin | deliverable.zip");return 2;}
         try
         {
-            using var input=new FileStream(args[1],FileMode.Open,FileAccess.Read,FileShare.Read,65536);
-            var report=InspectInput(input);
-            Console.WriteLine(JsonSerializer.Serialize(report));return 0;
+            Console.WriteLine(InspectLocalFile(args[1]));return 0;
         }
         catch(Exception e) when(e is IOException or InvalidDataException or ArgumentException or OverflowException or UnauthorizedAccessException)
         {Console.Error.WriteLine("VAT numeric inspection failed; no partial report published.");return 2;}
