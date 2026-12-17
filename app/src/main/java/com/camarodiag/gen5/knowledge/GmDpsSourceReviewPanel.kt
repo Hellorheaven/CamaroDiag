@@ -232,7 +232,12 @@ internal fun GmDpsSourceReviewPanel(
                         " · L"+match.declaration.line,fontSize=11.sp)
                     Text(stringResource(R.string.gm_dps_candidate_lengths,
                         match.sameParentLengths.joinToString { it.literal }.ifEmpty { "—" }),fontSize=11.sp)
-                    if(match.lengthLiteralsTruncated)Text(stringResource(R.string.gm_dps_candidate_truncated),fontSize=11.sp)
+                    Text(stringResource(R.string.gm_dps_candidate_sections,
+                        match.declaration.sections.joinToString(" / ") { "${it.kind.name} #${it.ordinal}" }.ifEmpty { "—" }),fontSize=11.sp)
+                    Text(stringResource(R.string.gm_dps_candidate_section_addresses,
+                        match.sameSectionAddresses.joinToString { "${it.literal} #${it.elementOrdinal}" }.ifEmpty { "—" }),fontSize=11.sp)
+                    if(match.lengthLiteralsTruncated || match.addressLiteralsTruncated)
+                        Text(stringResource(R.string.gm_dps_candidate_truncated),fontSize=11.sp)
                 }
                 if(review.matches.size>10){
                     OutlinedButton(onClick={matchPage--},enabled=matchPage>0){Text(stringResource(R.string.gm_trace_previous))}
