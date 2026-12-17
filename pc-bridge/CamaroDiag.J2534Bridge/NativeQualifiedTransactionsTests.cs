@@ -68,6 +68,14 @@ internal static class NativeQualifiedTransactionsTests
             if(result.Outcome!=outcomes[mode]||f.Writes!=(mode is 0 or 3 or 4 or 5?1:0)||
                 result.FlexFuelActivationVerified)throw new InvalidOperationException("Parameter transaction fixture failed");
         }
+        var unavailable=new ParameterFake(0);
+        if(NativeQualifiedTransactions.ExecuteQualified(201,Identity,[0],[1],unavailable).Outcome!="REFUSED"||
+            unavailable.Reads!=0||unavailable.Writes!=0||unavailable.Backups!=0)
+            throw new InvalidOperationException("Unqualified production parameter admitted.");
+        var noActuator=new ActuatorFake(0);
+        if(NativeQualifiedTransactions.ExecuteQualified("HVAC_FIXTURE",Identity,noActuator).Outcome!="REFUSED"||
+            noActuator.Requests.Count!=0)
+            throw new InvalidOperationException("Unqualified production actuator admitted.");
         var a=new NativeQualifiedTransactions.Actuator("HVAC_FIXTURE",Identity,0x63,[1],500,"synthetic");
         string[] control=["OBSERVED_ACTUATION","ECU_ACK_ONLY","ECU_REJECTED","CLEANUP_FAILED","CLEANUP_FAILED","REFUSED"];
         for(int mode=0;mode<control.Length;mode++){
