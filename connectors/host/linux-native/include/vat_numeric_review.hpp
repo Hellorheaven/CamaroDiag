@@ -23,6 +23,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include <zlib.h>
 
 namespace cd::vat_numeric {
 inline constexpr std::string_view command="--inspect-vat-numeric";
@@ -263,9 +264,103 @@ inline std::string encode(const Report& r){
     }
     s<<"]}";return s.str();
 }
+// Classic single-disk ZIP, exact member name; only the selected member is
+// inflated, with its declared size and CRC checked. No path extraction.
+inline Report inspect_input(std::FILE* source,int size){
+    Reader r(source,size);
+    r.seek(0);
+    if(r.read(4,size)!=0x04034b50){r.seek(0);return inspect(source,size);}
+    struct Entry{std::uint32_t crc{},compressed{},length{},local{};unsigned flags{},method{};};
+    std::optional<Entry> member;
+    const int lower=std::max(0,size-65557);
+    std::vector<unsigned char> footer(static_cast<std::size_t>(size-lower));
+    r.seek(lower);need(std::fread(footer.data(),1,footer.size(),source)==footer.size());
+    const auto le=[&](std::size_t p,unsigned n){
+        need(p<=footer.size()&&n<=footer.size()-p);std::uint32_t v=0;
+        for(unsigned i=0;i<n;++i)v|=std::uint32_t(footer[p+i])<<(8*i);
+        return v;
+    };
+    std::optional<std::size_t> eocd;
+    for(std::size_t p=footer.size()-22;;--p){
+        if(le(p,4)==0x06054b50&&p+22+le(p+20,2)==footer.size()){eocd=p;break;}
+        if(p==0)break;
+    }
+    need(eocd.has_value());const auto e=*eocd;
+    const unsigned entries=le(e+10,2);
+    need(le(e+4,2)==0&&le(e+6,2)==0&&le(e+8,2)==entries&&entries>=1&&entries<=16);
+    const auto central=le(e+16,4),central_length=le(e+12,4);
+    need(std::uint64_t(central)+central_length==static_cast<std::uint64_t>(lower)+e);
+    const int central_end=lower+static_cast<int>(e);
+    need(central<=static_cast<unsigned>(central_end));
+    r.seek(static_cast<int>(central));
+    const auto u16=[&](int limit){return static_cast<unsigned>(r.read(2,limit));};
+    const auto u32=[&](int limit){return static_cast<std::uint32_t>(r.read(4,limit));};
+    const auto skip=[&](unsigned n,int limit){need(n<=static_cast<unsigned>(limit-r.pos()));r.seek(r.pos()+static_cast<int>(n));};
+    const auto string=[&](unsigned n,int limit){need(n<=4096);std::string value;
+        for(unsigned i=0;i<n;++i)value+=static_cast<char>(r.read(1,limit));
+        return value;};
+    for(unsigned i=0;i<entries;++i){
+        need(u32(central_end)==0x02014b50);skip(4,central_end);
+        Entry a{};a.flags=u16(central_end);a.method=u16(central_end);skip(4,central_end);
+        a.crc=u32(central_end);a.compressed=u32(central_end);a.length=u32(central_end);
+        const auto n=u16(central_end),extra=u16(central_end),comment=u16(central_end),disk=u16(central_end);
+        need(disk==0);skip(6,central_end);a.local=u32(central_end);
+        const auto name=string(n,central_end);skip(extra+comment,central_end);
+        if(name=="BinaryFile/vatbin.bin"){
+            need(!member&&a.length>=84&&a.length<=static_cast<unsigned>(max_file)&&a.compressed>0&&
+                a.compressed<=central&&a.local<central&&(a.method==0||a.method==8)&&(a.flags&~0x080eu)==0);
+            member=a;
+        }
+    }
+    need(r.pos()==central_end&&member.has_value());const auto a=*member;
+    r.seek(static_cast<int>(a.local));const int boundary=static_cast<int>(central);
+    need(u32(boundary)==0x04034b50);skip(2,boundary);
+    need(u16(boundary)==a.flags&&u16(boundary)==a.method);skip(4,boundary);
+    const auto local_crc=u32(boundary),local_compressed=u32(boundary),local_length=u32(boundary);
+    if(!(a.flags&8))need(local_crc==a.crc&&local_compressed==a.compressed&&local_length==a.length);
+    const auto name_length=u16(boundary),extra_length=u16(boundary);
+    need(string(name_length,boundary)=="BinaryFile/vatbin.bin");skip(extra_length,boundary);
+    need(a.compressed<=static_cast<unsigned>(boundary-r.pos()));
+    const auto close_file=[](std::FILE* f){if(f)std::fclose(f);};
+    std::unique_ptr<std::FILE,decltype(close_file)> backing(std::tmpfile(),close_file);
+    need(bool(backing));
+    std::array<unsigned char,65536> input{},output{};
+    std::uint32_t remaining=a.compressed;std::uint64_t length=0;
+    uLong crc=crc32(0L,Z_NULL,0);
+    const auto emit=[&](const unsigned char* data,unsigned n){
+        need(n<=a.length-length&&std::fwrite(data,1,n,backing.get())==n);
+        crc=crc32(crc,data,n);length+=n;
+    };
+    if(a.method==0){
+        need(a.compressed==a.length);
+        while(remaining){
+            const auto n=std::min<std::uint32_t>(remaining,input.size());
+            need(std::fread(input.data(),1,n,source)==n);remaining-=n;emit(input.data(),n);
+        }
+    }else{
+        z_stream z{};need(inflateInit2(&z,-MAX_WBITS)==Z_OK);
+        struct End{z_stream* z;~End(){inflateEnd(z);}} guard{&z};
+        for(;;){
+            if(!z.avail_in&&remaining){
+                const auto n=std::min<std::uint32_t>(remaining,input.size());
+                need(std::fread(input.data(),1,n,source)==n);remaining-=n;
+                z.next_in=input.data();z.avail_in=n;
+            }
+            const auto before=z.avail_in;
+            z.next_out=output.data();z.avail_out=output.size();
+            const int rc=inflate(&z,Z_NO_FLUSH);
+            const auto produced=static_cast<unsigned>(output.size()-z.avail_out);
+            emit(output.data(),produced);
+            if(rc==Z_STREAM_END){need(!remaining&&!z.avail_in);break;}
+            need(rc==Z_OK&&(produced||z.avail_in<before));
+        }
+    }
+    need(length==a.length&&crc==a.crc&&std::fflush(backing.get())==0&&fseeko(backing.get(),0,SEEK_SET)==0);
+    return inspect(backing.get(),static_cast<int>(length));
+}
 inline int cli(int argc,char** argv){
     if(argc!=3||std::string_view(argv[1])!=command||!argv[2][0]||argv[2][0]=='-'){
-        std::fputs("Usage: --inspect-vat-numeric vatbin.bin\n",stderr);return 2;
+        std::fputs("Usage: --inspect-vat-numeric vatbin.bin | deliverable.zip\n",stderr);return 2;
     }
     try{
         const int fd=open(argv[2],O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
@@ -275,7 +370,7 @@ inline int cli(int argc,char** argv){
         std::unique_ptr<std::FILE,decltype(close_file)> file(raw,close_file);
         struct stat before{},after{};
         need(fstat(fd,&before)==0&&S_ISREG(before.st_mode)&&before.st_size>=84&&before.st_size<=max_file);
-        const auto result=inspect(raw,static_cast<int>(before.st_size));
+        const auto result=inspect_input(raw,static_cast<int>(before.st_size));
         need(fstat(fd,&after)==0&&before.st_dev==after.st_dev&&before.st_ino==after.st_ino&&before.st_size==after.st_size&&
             before.st_mtim.tv_sec==after.st_mtim.tv_sec&&before.st_mtim.tv_nsec==after.st_mtim.tv_nsec&&
             before.st_ctim.tv_sec==after.st_ctim.tv_sec&&before.st_ctim.tv_nsec==after.st_ctim.tv_nsec);
