@@ -45,6 +45,24 @@ class VatSourceChatEvidenceTest {
         assertEquals(positions, original.directory?.localPositions)
     }
 
+    @Test fun exactFamilyAndSelectionPathsRemainLocal() {
+        val reference = com.camarodiag.gen5.data.obd.VatNavigationReview.SourceReference(100,156,200)
+        val families = VatObjectGraphReview.LocalFamilyEvidence(listOf(
+            VatObjectGraphReview.FamilySource(VatObjectGraphReview.EcmFamily.E39,reference,220,240,260)),false)
+        val selections = VatObjectGraphReview.LocalSelectionEvidence(listOf(
+            VatObjectGraphReview.SelectionSource(VatObjectGraphReview.SelectionKind.ZETA_E39,
+                280,300,listOf(320),listOf(reference))),false)
+        val graph = VatObjectGraphReview.Report(2,7,2,2,0,0,0,0,1,
+            VatObjectGraphReview.topicKeys.associateWith { VatObjectGraphReview.ModuleCount(0,0) },0,0,0,
+            localSelectionEvidence=selections,localFamilyEvidence=families)
+        val projected = requireNotNull(KnowledgeAssetChatEvidence.vatSource(report().copy(graph=graph)).report.graph)
+        assertNull(projected.localSelectionEvidence)
+        assertNull(projected.localFamilyEvidence)
+        assertEquals(families,graph.localFamilyEvidence)
+        assertEquals(selections,graph.localSelectionEvidence)
+        assertFalse(projected.permitsProgramming)
+    }
+
     @Test fun rejectsImpossibleCounts() {
         val original=report()
         val invalid=listOf(original.copy(records=1), original.copy(tableBytes=1),
