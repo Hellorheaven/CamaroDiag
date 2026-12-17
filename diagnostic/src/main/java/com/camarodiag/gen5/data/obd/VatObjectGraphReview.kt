@@ -57,7 +57,8 @@ object VatObjectGraphReview {
         val conversionObjects: List<ObjectCandidate?> = emptyList(),
         val controlParents: List<ObjectCandidate> = emptyList(),
         val moduleStringPosition: Int? = null, val moduleLabel: String? = null,
-        val exactLabel: String? = null
+        val exactLabel: String? = null,
+        val navigationReferences: List<VatNavigationReview.SourceReference> = emptyList()
     )
     data class LocalNumericEvidence(val rows: List<NumericFieldCandidate>,
         val unresolvedDefinitions: Int, val truncated: Boolean) {
@@ -683,9 +684,15 @@ object VatObjectGraphReview {
             val p = hvacParents[i]
             HvacCount(hvacRows[i], hvacDistinct[i], hvacMatches[i], p[0] + p[1], p[2], p[3], hvacMatchedControlParents[i])
         })
+        val labelRowsByBinding = HashMap<ModuleBinding, MutableList<Int>>()
+        if (navigation != null) for ((position, binding) in bindingsByRow) {
+            guard()
+            labelRowsByBinding.getOrPut(binding) { arrayListOf() }.add(position)
+        }
         val localRows = LinkedHashSet<NumericFieldCandidate>()
         var unresolved = 0
         var emittedControlPositions = 0
+        var emittedNavigationReferences = 0
         fun conversionAt(array: Int): ObjectCandidate? {
             if (conversionArrays[array] != 1) return null
             val position = conversionObjectByArray[array] ?: return null
@@ -726,12 +733,31 @@ object VatObjectGraphReview {
                 emittedControlPositions += retained.size
                 val parentDetails = retained.mapNotNull { p -> controlObjects[p]?.let { unpack(p, it) } }
                 if (parentDetails.size != retained.size) numericTruncated = true
+                val navRefs = ArrayList<VatNavigationReview.SourceReference>()
+                if (navigation != null) {
+                    // Exact graph boundaries only, not evaluated vehicle/module selection.
+                    val targets = linkedSetOf(def.position, def.numericArray, numericPosition,
+                        def.conversionA, def.conversionB)
+                    targets.addAll(labelRowsByBinding[binding].orEmpty().sorted())
+                    targets.addAll(retained)
+                    for (target in targets) {
+                        guard()
+                        val allowance = minOf(128-navRefs.size, 4096-emittedNavigationReferences)
+                        val found = navigation.referencesTo(target, allowance)
+                        navRefs.addAll(found.rows)
+                        emittedNavigationReferences += found.rows.size
+                        if (found.truncated) {
+                            numericTruncated = true
+                            break
+                        }
+                    }
+                }
                 val row = NumericFieldCandidate(topic, binding in controlKeys, numeric.toList(),
                     listOf(conversionArrays[def.conversionA], conversionArrays[def.conversionB]),
                     def.position, keyPosition, def.key.toInt(),
                     def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB), exactKey, retained,
                     listOf(conversionAt(def.conversionA), conversionAt(def.conversionB)), parentDetails,
-                    module, moduleLabel, exactLabel)
+                    module, moduleLabel, exactLabel, navRefs)
                 localRows.add(row)
             }
         }
