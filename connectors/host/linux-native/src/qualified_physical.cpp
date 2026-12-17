@@ -47,7 +47,8 @@ class PhysicalSession final:public ParameterSession,public ActuatorSession{
             timeout=static_cast<unsigned>(std::min<std::int64_t>(remaining,750));
         }
         const Data request{0x22,static_cast<std::uint8_t>(did>>8),static_cast<std::uint8_t>(did)};
-        Secret reply{socket_.exchange(request,timeout)};
+        Secret reply{socket_.exchange(request,timeout,[&]{return owner_stationary_consented()&&
+            (!effect_deadline_||Clock::now()<*effect_deadline_);})};
         require_current();
         if(reply.bytes.size()<4||reply.bytes[0]!=0x62||!matches_reply(request,reply.bytes))
             throw std::runtime_error("No positive DID observation");
@@ -87,7 +88,7 @@ public:
         if(parameter_){
             const auto stable=gmlan::read_stable(decoded->vin,
                 [&](gmlan::Bytes request,gmlan::Data& reply){
-                    try{require_current();reply=socket_.exchange(request,1500);require_current();return 0;}
+                    try{require_current();reply=socket_.exchange(request,1500,[&]{return owner_stationary_consented();});require_current();return 0;}
                     catch(...){return -1;}
                 },[&]{return owner_stationary_consented();});
             if(!stable.completed||stable.second.vin!=decoded->vin||stable.second.osid!=decoded->os)return {};
@@ -114,7 +115,7 @@ public:
             require_current();
             const auto read=parameter_->read_request();
             if(std::equal(request.begin(),request.end(),read.begin(),read.end())){
-                auto response=socket_.exchange(request,timeout);require_current();return response;
+                auto response=socket_.exchange(request,timeout,[&]{return owner_stationary_consented();});require_current();return response;
             }
             Secret expected{parameter_->write_request(target_.bytes)};
             if(attempted_write_||!std::equal(request.begin(),request.end(),expected.bytes.begin(),expected.bytes.end())||
@@ -134,7 +135,10 @@ public:
         }
         // QualifiedSocket independently limits complete request bytes and
         // one-shot slots; cleanup is permitted only on the original channel.
-        return socket_.exchange(request,timeout);
+        const bool cleanup=actuator_&&((request.size()==2&&request[0]==0xae&&request[1]==0)||
+            (request.size()==1&&request[0]==0x20));
+        return socket_.exchange(request,timeout,[&]{return same_connection()&&(cleanup||consent_())&&
+            (!parameter_||(backup_&&backup_->preserved(backup_record_.bytes)));});
     }
     bool persist_original(const Parameter& d,Bytes original)override{
         require_current();
