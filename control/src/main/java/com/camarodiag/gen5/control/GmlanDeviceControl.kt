@@ -149,6 +149,14 @@ object GmlanDeviceControl {
                     delay(action.maxHoldMillis)
                     observed = observedPhysicalEffect() == true
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                // A cancelled owner operation still releases outputs, but
+                // cancellation remains visible to the caller.
+                throw cancelled
+            } catch (failure: Exception) {
+                // Transport failures and failed readback are NOT accepted
+                // actuator results. The cleanup below still runs.
+                error = failure.javaClass.simpleName
             } finally {
                 if (attempted) {
                     withContext(NonCancellable) {
