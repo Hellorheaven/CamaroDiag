@@ -1,4 +1,6 @@
 using System.Text;
+using System.Collections;
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -81,7 +83,10 @@ internal static class NativeVatNumericReview
         var labels=new Dictionary<int,((int key,int label) key,string module,string label)>();
         var definitions=new List<Definition>();
         var parentArrays=new HashSet<int>();
-        var arrayRefs=new HashSet<int>();
+        var arrayRefs=new BitArray((limit-graph)/4);
+        int outstanding=0;
+        void MarkArray(int p) {int i=(p-graph)/4;if(!arrayRefs[i]){arrayRefs[i]=true;outstanding++;}}
+        void ResolveArray(int p) {int i=(p-graph)/4;if(arrayRefs[i]){arrayRefs[i]=false;outstanding--;}}
         var typedRefs=new List<(int offset,int type)>();
         int fields=0,marker;
         int[] labelTags=[3,5,5,5],definitionTags=[5,6,6,3,6,5,5,5];
@@ -95,8 +100,8 @@ internal static class NativeVatNumericReview
             for(int i=0;i<n;i++)
             {
                 int tag=tags[i]=U32(limit);double d=values[i]=Number(limit);
-                if(tag==6||(tag==5&&d!=0&&!Exact(d,english)))arrayRefs.Add(Pointer(d));
-                else if(tag>6){Need(tag>=16000&&typedRefs.Count<MaxTargets);typedRefs.Add((Pointer(d),tag));}
+                if(tag==6||(tag==5&&d!=0&&!Exact(d,english)))MarkArray(Pointer(d));
+                else if(tag>6){Need(tag>=16000&&tag<=50000000&&typedRefs.Count<MaxTargets);typedRefs.Add((Pointer(d),tag));}
             }
             if(marker==16924&&n==4&&tags.AsSpan(0,4).SequenceEqual(labelTags)&&Exact(values[1],keys))
             {
@@ -126,7 +131,7 @@ internal static class NativeVatNumericReview
         while(true)
         {
             int at=(int)stream.Position-4;
-            Need(marker==6&&++arrayCount<=MaxRecords);arrayRefs.Remove(at);
+            Need(marker==6&&++arrayCount<=MaxRecords);ResolveArray(at);
             U32(limit);int type=U32(limit),n=U32(limit);
             Need((type is 1 or 3 or 4 or 5||type is >=16000 and <=50000000)&&n<=100_000&&arrayValues<=50_000_000-n);
             arrayValues+=n;int? member=null;
@@ -149,7 +154,7 @@ internal static class NativeVatNumericReview
             if(stream.Position==limit)break;
             marker=U32(limit);
         }
-        Need(arrayRefs.Count==0);
+        Need(outstanding==0);
         double[]? Numeric(int address)
         {
             if(!arrays.TryGetValue(address,out var a)||a.type!=17283||a.count!=1||a.member==null)return null;
@@ -181,14 +186,46 @@ internal static class NativeVatNumericReview
         }
         return new(groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,truncated,rows.ToArray());
     }
+    // Inspect just the one bounded VAT member. The archive is not unpacked
+    // into a directory; the private temporary backing file has no archive name
+    // and is deleted on close. No claim is made about unrelated member CRCs.
+    private static Report InspectInput(Stream input)
+    {
+        Need(input.Length>=4&&input.Length<=MaxFile);
+        using var header=new BinaryReader(input,Encoding.UTF8,true);
+        uint magic=header.ReadUInt32();input.Position=0;
+        if(magic!=0x04034B50)return Inspect(input);
+        using var zip=new ZipArchive(input,ZipArchiveMode.Read,true);
+        Need(zip.Entries.Count is >=1 and <=16);
+        var matches=zip.Entries.Where(e=>e.FullName=="BinaryFile/vatbin.bin").ToArray();
+        Need(matches.Length==1);
+        var entry=matches[0];
+        Need(entry.Length>=84&&entry.Length<=MaxFile&&entry.CompressedLength>0&&entry.CompressedLength<=input.Length);
+        string temp=Path.Combine(Path.GetTempPath(),"camarodiag-vat-"+Guid.NewGuid().ToString("N")+".tmp");
+        using var backing=new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,
+            FileOptions.DeleteOnClose);
+        using var member=entry.Open();
+        byte[] buffer=new byte[65536];
+        try
+        {
+            long length=0;int got;
+            while((got=member.Read(buffer))!=0)
+            {
+                Need(got<=entry.Length-length);backing.Write(buffer,0,got);length+=got;
+            }
+            Need(length==entry.Length);
+            backing.Position=0;return Inspect(backing);
+        }
+        finally {Array.Clear(buffer);}
+    }
     internal static int Run(string[] args)
     {
         if(args.Length!=2||args[0]!=Command||string.IsNullOrWhiteSpace(args[1])||args[1].StartsWith('-'))
-        {Console.Error.WriteLine("Usage: "+Command+" vatbin.bin");return 2;}
+        {Console.Error.WriteLine("Usage: "+Command+" vatbin.bin | deliverable.zip");return 2;}
         try
         {
             using var input=new FileStream(args[1],FileMode.Open,FileAccess.Read,FileShare.Read,65536);
-            var report=Inspect(input);
+            var report=InspectInput(input);
             Console.WriteLine(JsonSerializer.Serialize(report));return 0;
         }
         catch(Exception e) when(e is IOException or InvalidDataException or ArgumentException or OverflowException or UnauthorizedAccessException)
