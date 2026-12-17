@@ -20,6 +20,6 @@ public:
     bool open(const char* interface,const Actuator&);
     bool current()const noexcept;
     bool close()noexcept;
-    Data exchange(Bytes,unsigned timeout_ms);
+    Data exchange(Bytes,unsigned timeout_ms,const std::function<bool()>& before_send);
 };
 }
