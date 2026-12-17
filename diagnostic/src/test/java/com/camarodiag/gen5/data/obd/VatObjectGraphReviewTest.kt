@@ -67,6 +67,9 @@ class VatObjectGraphReviewTest {
         assertEquals(1, r.moduleRows)
         assertEquals(VatObjectGraphReview.ModuleCount(1,0), r.topics.getValue(VatStringTableReview.Topic.ODOMETER))
         assertEquals(1, r.lfxT43Links)
+        assertEquals(listOf(VatObjectGraphReview.SelectionSource(VatObjectGraphReview.SelectionKind.LFX_T43,
+            start+60,240,listOf(start+180))),r.localSelectionEvidence?.rows)
+        assertFalse(requireNotNull(r.localSelectionEvidence).truncated)
         assertEquals(0, r.lfxFpcmLinks)
         assertEquals(0, r.typedArrayMismatches)
         assertEquals(1, r.parentAudit?.distinctParents)
