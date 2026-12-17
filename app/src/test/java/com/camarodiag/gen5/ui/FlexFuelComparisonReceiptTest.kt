@@ -6,6 +6,45 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlexFuelComparisonReceiptTest {
+    @Test fun crossOsReceiptPreservesLocalPositionsButChatOnlyReceivesAggregateCounts() {
+        val reader = com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence
+        val stock = ByteArray(reader.SIZE)
+        val candidate = stock.copyOf().apply { this[0] = 1 }
+        val a = FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.REFERENCE, "a".repeat(64), stock.size.toLong())
+        val b = FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.E85, "b".repeat(64), candidate.size.toLong())
+        val fields = com.camarodiag.gen5.knowledge.E39FlexFuelCandidateInventory.fields
+            .filter { it.key != "diagnostic" }.map {
+                com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.AnchorField(
+                    it.key, 0x49000 + it.fileStart - 0x48310, it.length, it.length)
+            }
+        val report = com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.CrossOsAnchorReport(
+            12655008L, true, listOf(
+                com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.AnchorWindow(
+                    "Engine", listOf(1,1,1), 0x49000, 26, 26, fields),
+                com.camarodiag.gen5.knowledge.E39FlexFuelBinaryEvidence.AnchorWindow(
+                    "EngineDiag", listOf(0,0,0), null, null, 1, emptyList())))
+        val raw = CalibrationBinaryComparer.compare(stock, candidate)
+        val compared = FlexFuelArchiveStore.Compared(a, b, raw, crossOsFlexFuel = report)
+        val receipt = FlexFuelComparisonReceipt.encode(compared, 123).getJSONObject("crossOsFlexFuel")
+        assertEquals(6, receipt.getInt("matchedFieldCount"))
+        assertEquals(0x49000, receipt.getJSONArray("windows").getJSONObject(0).getInt("candidateFileOffset"))
+        assertFalse(receipt.getBoolean("obdIdentifierVerified"))
+        val detached = requireNotNull(com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence
+            .privateArchive(raw, report).crossOsFlexFuel)
+        assertEquals(6, detached.matchedFields)
+        assertEquals(14, detached.windows.first().equalFieldBytes)
+        assertFalse(detached.windows.last().uniqueAnchor)
+        assertFalse(detached.toString().contains("candidateFileOffset"))
+        val invalid = report.copy(windows = listOf(report.windows.first().copy(matchCounts = listOf(2,1,1)),
+            report.windows.last()))
+        assertThrows(IllegalArgumentException::class.java) {
+            FlexFuelComparisonReceipt.encode(compared.copy(crossOsFlexFuel = invalid), 123)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            com.camarodiag.gen5.knowledge.KnowledgeAssetChatEvidence.privateArchive(raw, invalid)
+        }
+    }
+
     @Test fun reportContainsOffsetsAndSizeChangesWithoutClaimingActivation() {
         val a=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.REFERENCE,"a".repeat(64),4)
         val b=FlexFuelArchiveStore.Entry(FlexFuelArchiveStore.Role.E85,"b".repeat(64),5)
