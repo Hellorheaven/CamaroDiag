@@ -22,7 +22,10 @@ class GmDpsSourceReviewPanelLifecycleTest {
         assertTrue(source.contains("inspectionJob?.cancel()"))
         assertTrue(source.contains("selectedEvidence = null"))
         assertTrue(source.contains("currentCoroutineContext().ensureActive()"))
-        assertTrue(source.contains("if (enabled) selectedEvidence=inspected"))
+        assertTrue(source.contains("if (enabled) {"))
+        assertTrue(source.contains("selectedEvidence=inspected.first"))
+        assertTrue(source.contains("localDocument=inspected.second"))
+        assertTrue(source.contains("localDocument = null"))
     }
 
     @Test fun activeLibraryAccountIsPassedIntoDpsReview() {
