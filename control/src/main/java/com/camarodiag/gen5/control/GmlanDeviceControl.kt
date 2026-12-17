@@ -134,12 +134,25 @@ object GmlanDeviceControl {
         admission: Admission,
         transport: Transport,
         observedPhysicalEffect: suspend () -> Boolean?
+    ): Result = executeWithFreshAdmission(action, admission, transport, { admission }, observedPhysicalEffect)
+
+    /** Live callers must obtain fresh admission inside the exclusive session,
+     * after any wait for its lock. A lost session cannot supply readback. */
+    suspend fun executeWithFreshAdmission(
+        action: VerifiedAction,
+        admission: Admission,
+        transport: Transport,
+        refreshAdmission: suspend () -> Admission?,
+        observedPhysicalEffect: suspend () -> Boolean?
     ): Result {
         if (!admitted(action, admission))
             return Result(Outcome.REFUSED, false, false, false, "Unqualified vehicle or owner context")
         return transport.exclusive {
-            if (!transport.samePhysicalConnection() || !admitted(action, admission))
+            if (!transport.samePhysicalConnection())
                 return@exclusive Result(Outcome.REFUSED, false, false, false, "Physical session changed")
+            val fresh = refreshAdmission()
+            if (fresh == null || !admitted(action, fresh) || !transport.samePhysicalConnection())
+                return@exclusive Result(Outcome.REFUSED, false, false, false, "Physical admission changed")
             var ack = false
             var observed = false
             var error: String? = null
@@ -153,7 +166,11 @@ object GmlanDeviceControl {
                     error = "ECU did not echo the requested control packet"
                 } else {
                     delay(action.maxHoldMillis)
-                    observed = observedPhysicalEffect() == true
+                    if (transport.samePhysicalConnection()) {
+                        observed = observedPhysicalEffect() == true && transport.samePhysicalConnection()
+                    } else {
+                        error = "Physical session changed before readback"
+                    }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 // A cancelled owner operation still releases outputs, but
@@ -173,11 +190,11 @@ object GmlanDeviceControl {
                                 transport.exchange(byteArrayOf(SERVICE.toByte(), 0x00))
                                     .contentEquals(byteArrayOf(POSITIVE.toByte(), 0x00))
                             }.getOrDefault(false)
-                            val normal = runCatching {
+                            val normal = transport.samePhysicalConnection() && runCatching {
                                 transport.exchange(byteArrayOf(RETURN_TO_NORMAL.toByte()))
                                     .contentEquals(byteArrayOf(RETURN_POSITIVE.toByte()))
                             }.getOrDefault(false)
-                            restored = stopped && normal
+                            restored = stopped && normal && transport.samePhysicalConnection()
                         }
                     }
                 }
