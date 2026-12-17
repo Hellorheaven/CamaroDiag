@@ -35,6 +35,16 @@ object VatObjectGraphReview {
         val vehicleApplicabilityVerified get() = false
         val permitsProgramming get() = false
     }
+    enum class HvacTopic {
+        BLOWER_SWITCH, AC_SWITCH, AIR_INLET, AIR_MODE, TEMPERATURE_DOOR,
+        REAR_DEFOG, INDICATOR, LEARN_OR_CONFIGURATION, OBSERVATION
+    }
+    data class HvacCount(val moduleRows: Int, val distinctKeys: Int, val matchingDefinitions: Int,
+        val dataParents: Int, val controlParents: Int, val otherParents: Int)
+    data class HvacAudit(val topics: Map<HvacTopic, HvacCount>) {
+        val vehicleApplicabilityVerified get() = false
+        val permitsActuation get() = false
+    }
     data class ParentCount(val dataLists: Int, val freezeFrameLists: Int,
         val controlParameters: Int, val otherParents: Int)
     data class ParentAudit(val distinctParents: Int,
@@ -45,7 +55,8 @@ object VatObjectGraphReview {
         val zeroStringArrayValues: Int, val typedArrayMismatches: Int,
         val moduleRows: Int, val topics: Map<VatStringTableReview.Topic, ModuleCount>,
         val lfxT43Links: Int, val lfxFpcmLinks: Int, val zetaE39Conditions: Int,
-        val parentAudit: ParentAudit? = null, val definitionAudit: DefinitionAudit? = null
+        val parentAudit: ParentAudit? = null, val definitionAudit: DefinitionAudit? = null,
+        val hvacAudit: HvacAudit? = null
     ) {
         val permitsProgramming get() = false
         val vehicleApplicabilityVerified get() = false
@@ -67,6 +78,29 @@ object VatObjectGraphReview {
     private const val E39_CHOICE = 17
     private const val E39A_CHOICE = 18
     private const val MODULE_NODE = 19
+    private const val HVAC = 20
+    private const val HVAC_LABEL_BASE = 21
+    // Exact candidate menu labels, not a wire definition. A label may occur
+    // both in data and control menus; retain their parent counts separately.
+    private fun hvacTopic(text: String): HvacTopic? = when (text) {
+        "Blower Motor Switch" -> HvacTopic.BLOWER_SWITCH
+        "A/C Switch" -> HvacTopic.AC_SWITCH
+        "Air Recirculation Mode Switch", "Air Recirculation Door Motor Direction",
+        "Recirculation Door" -> HvacTopic.AIR_INLET
+        "Mode Door Motor Command", "Mode Door Position" -> HvacTopic.AIR_MODE
+        "Left Temperature Door Motor Direction", "Left Temperature Door Position" -> HvacTopic.TEMPERATURE_DOOR
+        "Rear Defog" -> HvacTopic.REAR_DEFOG
+        "A/C Indicator", "Air Recirculation LED", "Front Defrost Indicator",
+        "Rear Defog Indicator", "Rear Defogger Indicator", "Blower Speed Indicator 1-6" -> HvacTopic.INDICATOR
+        "HVAC Actuators", "HVAC Afterblow Configuration" -> HvacTopic.LEARN_OR_CONFIGURATION
+        "A/C Compressor Clutch Status", "A/C Request Signal", "Blower Motor Speed",
+        "Desired Left Temperature", "Desired Left Temperature Motor Door Position",
+        "Front Defrost Switch", "Floor Mode Switch", "Bi-level Switch",
+        "Instrument Panel Vents switch", "Rear Defogger Switch",
+        "Recirculation Door Motor Direction" -> HvacTopic.OBSERVATION
+        else -> null
+    }
+    private fun isHvacLabel(kind: Int) = kind in HVAC_LABEL_BASE until HVAC_LABEL_BASE + HvacTopic.entries.size
     private fun hasFamily(text: String, family: String): Boolean {
         val prefix = "Engine Control Module\$" + family
         return text.startsWith(prefix) && (text.length == prefix.length ||
@@ -88,6 +122,9 @@ object VatObjectGraphReview {
         "Engine Control Module" -> ECM
         "Body Control Module" -> BCM
         "Instrument Cluster" -> IPC
+        "HVAC Control Module", "Heating, Ventilation and Air Conditioning Control Module",
+        "Heating Ventilation and Air Conditioning Control Module",
+        "Remote Heater and Air Conditioning Control Module" -> HVAC
         "Odometer" -> GENERIC_ODOMETER
         "Module Data Node" -> MODULE_NODE
         "Freeze Frame/Failure Records" -> FREEZE_LIST
@@ -96,6 +133,7 @@ object VatObjectGraphReview {
         else -> when {
             hasFamily(text,"E39") -> E39_CHOICE
             hasFamily(text,"E39A") -> E39A_CHOICE
+            hvacTopic(text) != null -> HVAC_LABEL_BASE + requireNotNull(hvacTopic(text)).ordinal
             text.length <= 64 && text.firstOrNull()?.isDigit() == true && key.matches(text) -> LABEL_KEY
             else -> 0
         }
@@ -129,6 +167,14 @@ object VatObjectGraphReview {
         val parentEdges = ArrayList<ParentEdge>()
         val targetTopics = HashMap<Int, Int>()
         val targetArrays = HashMap<Int, Int>()
+        val hvacTargetRows = HashMap<Int, Int>()
+        val hvacTargetArrays = HashMap<Int, Int>()
+        val hvacKeys = HashMap<Long, Int>()
+        val hvacDefinitions = HashMap<Long, Int>()
+        val hvacRows = IntArray(HvacTopic.entries.size)
+        // Join exact string group pointers, not the broad topic classification.
+        fun hvacKey(key: Double, label: Double): Long =
+            (key.toLong() shl 32) or label.toLong()
         val familyChoices = HashMap<Int,Int>()
         val moduleNodes = HashMap<Int,Int>()
         val familyArrays = HashMap<Int,Int>()
@@ -240,6 +286,13 @@ object VatObjectGraphReview {
                     require(definitionTargets.size < 100_000 || definitionTargets.containsKey(key))
                     definitionTargets[key] = (definitionTargets[key] ?: 0) or (1 shl definitionTopic)
                 }
+                if (kinds[2] == HVAC && isHvacLabel(kinds[3])) {
+                    val topic = kinds[3] - HVAC_LABEL_BASE
+                    hvacRows[topic]++
+                    require(hvacTargetRows.size < 100_000)
+                    hvacTargetRows[at.toInt()] = 1 shl topic
+                    hvacKeys[hvacKey(values[1], values[3])] = topic
+                }
                 val topic = kinds[3] - 1
                 if (topic in engines.indices) {
                     if (kinds[2] == ECM) {
@@ -258,11 +311,13 @@ object VatObjectGraphReview {
             if (marker == 17297 && (n == 8 || (n == 9 && tags[8] == 6)) &&
                 tags[0] == 5 && tags[1] == 6 && tags[2] == 6 && tags[3] == 3 &&
                 tags[4] == 6 && tags[5] == 5 && tags[6] == 5 && tags[7] == 5 &&
-                kinds[0] == LABEL_KEY && (kinds[5] in 1..6 || kinds[5] == GENERIC_ODOMETER)) {
+                kinds[0] == LABEL_KEY && (kinds[5] in 1..6 || kinds[5] == GENERIC_ODOMETER || isHvacLabel(kinds[5]))) {
                 if (n == 9) expectedEmptyDefinitionArrays.set(bit(reference(values[8])))
-                val key = joinKey(values[0], kinds[5])
-                require(definitionKeyCounts.size < 100_000 || definitionKeyCounts.containsKey(key))
-                definitionKeyCounts[key] = (definitionKeyCounts[key] ?: 0) + 1
+                val isHvac = isHvacLabel(kinds[5])
+                val key = if (isHvac) hvacKey(values[0], values[5]) else joinKey(values[0], kinds[5])
+                val counts = if (isHvac) hvacDefinitions else definitionKeyCounts
+                require(counts.size < 100_000 || counts.containsKey(key))
+                counts[key] = (counts[key] ?: 0) + 1
             }
             val parentCategory = when (marker) {
                 17355 -> if (n == 5 && tags[3] == 5 && kinds[3] == FREEZE_LIST) 1 else 0
@@ -324,6 +379,7 @@ object VatObjectGraphReview {
             arrayValues += n
             var hasRule = false
             var targetMask = 0
+            var hvacMask = 0
             var familyMask = 0
             val indexed = if (type==17160 && navigation?.isEcuTarget(at.toInt())==true) {
                 require(indexedValues<=1_000_000-n)
@@ -347,13 +403,19 @@ object VatObjectGraphReview {
                         if (type == 17157 && types[i] == type)
                             familyMask = familyMask or (familyChoices[offset] ?: 0)
                         if (indexed != null && types[i] == type) indexed[index] = offset
-                        if (type == 16924 && types[i] == type)
+                        if (type == 16924 && types[i] == type) {
                             targetMask = targetMask or (targetTopics[offset] ?: 0)
+                            hvacMask = hvacMask or (hvacTargetRows[offset] ?: 0)
+                        }
                         // Original GM sources contain two such disagreements.
                         // Preserve the count; do not silently repair the type.
                         if (types[i] != type) mismatches++
                     }
                 }
+            }
+            if (hvacMask != 0) {
+                require(hvacTargetArrays.size < 100_000)
+                hvacTargetArrays[at.toInt()] = hvacMask
             }
             if (familyMask != 0) familyArrays[at.toInt()] = familyMask
             if (indexed != null) indexedModuleArrays[at.toInt()] = indexed
@@ -378,11 +440,15 @@ object VatObjectGraphReview {
             if(mask!=0)navigation.classifyFamily(offset,mask)
         }
         val parentCounts = Array(6) { IntArray(4) }
+        val hvacParents = Array(HvacTopic.entries.size) { IntArray(4) }
+        var hvacParentMask = 0
         var distinctParents = 0
         var owner = -1
         var category = -1
         var mask = 0
         fun flushParent() {
+            if (hvacParentMask != 0) for (i in HvacTopic.entries.indices)
+                if (hvacParentMask and (1 shl i) != 0) hvacParents[i][category]++
             if (mask == 0) return
             distinctParents++
             for (i in 0 until 6) if (mask and (1 shl i) != 0) parentCounts[i][category]++
@@ -394,8 +460,10 @@ object VatObjectGraphReview {
                 owner = edge.owner
                 category = edge.category
                 mask = 0
+                hvacParentMask = 0
             }
             mask = mask or (targetArrays[edge.array] ?: 0)
+            hvacParentMask = hvacParentMask or (hvacTargetArrays[edge.array] ?: 0)
         }
         flushParent()
         val parentAudit = ParentAudit(distinctParents, topicKeys.mapIndexed { i, topic ->
@@ -444,10 +512,22 @@ object VatObjectGraphReview {
             val i = topic.ordinal
             DefinitionCount(definitionLabelRows[i], matchedKeys[i], matchingDefinitions[i])
         }, odometerAliases)
+        val hvacDistinct = IntArray(HvacTopic.entries.size)
+        val hvacMatches = IntArray(HvacTopic.entries.size)
+        for ((key, index) in hvacKeys) {
+            guard()
+            hvacDistinct[index]++
+            hvacMatches[index] += hvacDefinitions[key] ?: 0
+        }
+        val hvacAudit = HvacAudit(HvacTopic.entries.associateWith { topic ->
+            val i = topic.ordinal
+            val p = hvacParents[i]
+            HvacCount(hvacRows[i], hvacDistinct[i], hvacMatches[i], p[0] + p[1], p[2], p[3])
+        })
         guard()
         return Report(objectCount, objectFields, arrayCount, arrayValues, zeroFields,
             taggedArrays, zeroValues, mismatches, moduleRows,
             topicKeys.mapIndexed { i, topic -> topic to ModuleCount(engines[i], others[i]) }.toMap(),
-            t43Links, fpcmLinks, zeta, parentAudit, definitionAudit)
+            t43Links, fpcmLinks, zeta, parentAudit, definitionAudit, hvacAudit)
     }
 }
