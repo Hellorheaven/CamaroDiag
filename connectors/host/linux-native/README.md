@@ -1391,3 +1391,34 @@ Les réponses étrangères, les requêtes de mutation et les trames malformées 
 Le fichier de sortie doit être nouveau. Les pages de disponibilité, DTC et déclencheurs
 Mode 02 utilisent désormais les décodeurs communs aux scans CAN et au rejeu historique.
 La suppression du module Python reste subordonnée à la clôture de ses consommateurs.
+
+## Analyse FlexFuel inter-OS (locale)
+
+```sh
+./camarodiag-native --inspect-flexfuel-cross-os reference-2012.bin candidat-2013.bin
+```
+
+Sous Windows, la même commande est disponible dans CamaroDiag.J2534Bridge.exe.
+La référence est reconnue d'après les marqueurs cohérents de l'OS 12648907 ;
+le second OS appartient au catalogue étudié (12655008, 12644447 ou 12654753).
+Les fichiers complets et courts de 160 octets sont acceptés si leurs
+marqueurs sont reconnus. L'ordre des deux fichiers est libre. Les trois
+longueurs d'ancrage (16, 32, 64 octets) doivent identifier une position
+unique commune avant de rapporter les champs candidats. Les résultats
+sont des positions de fichier et des compteurs d'égalité, jamais des
+identifiants OBD, valeurs de calibration authentifiées ou preuves d'activation.
+
+L'onglet FlexFuel inter-OS de l'interface Qt lance cette même commande locale
+sans shell ; il permet de sélectionner deux fichiers et d'annuler l'analyse.
+Aucun adaptateur, VIN, réseau ou écriture de fichier n'est nécessaire.
+Tests natifs et UI intégrés aux recettes existantes, non encore exécutés.
+
+L'historique GDS2 candidat accepte également un second corps de 92 octets :
+
+```sh
+./camarodiag-native --inspect-gds-calibration-history per-slot be DATA_HEX SECOND_DATA_HEX
+```
+
+L'onglet Historique ECU / GMLAN propose le même choix en interface graphique.
+Le format et l'ordre des octets restent explicitement sélectionnés ;
+la comparaison ne constitue pas une chronologie ECU vérifiée.
