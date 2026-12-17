@@ -123,7 +123,7 @@ internal static class NativeQualifiedTransactions
                     if(!Current()||r.Length!=definition.Width+3||r[0]!=0x62||
                         r[1]!=(byte)(definition.ReadDid>>8)||r[2]!=(byte)definition.ReadDid)return null;
                     return r[3..];
-                }catch(Exception e) when(e is IOException or TimeoutException or InvalidOperationException){return null;}
+                }catch(Exception e) when(e is IOException or TimeoutException or InvalidOperationException or UnauthorizedAccessException){return null;}
             }
             if(!IdentityMatches())return new WriteResult("REFUSED");
             byte[]? actual=Read();
