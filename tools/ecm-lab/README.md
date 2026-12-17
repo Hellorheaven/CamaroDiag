@@ -1,6 +1,6 @@
 # CamaroDiag — ECM research bench (external, offline)
 
-Two independent backends. Neither is distributed in CamaroDiag nor constitutes
+Two external backends and one standalone native synthetic bench. None constitutes
 physical ECU validation. No external code is vendored; no firmware is copied
 into this repository. Do not connect any real CAN adapter or vehicle.
 
@@ -20,6 +20,7 @@ Run for each independently (never pad or alter the original):
 
     bash tools/ecm-lab/prepare-renode.sh /private/path/original.bin
     bash tools/ecm-lab/prepare-renode.sh /private/path/original.bin --launch
+    bash tools/ecm-lab/prepare-renode.sh /private/path/full-original.bin --launch-step
 
 The script checks exact Git blob identity and size, stages a private copy,
 records SHA-256, loads the full image at 0 or the short image at 0xA0.
@@ -35,7 +36,11 @@ opcode 18 (branch). NXP RM sections 4.4.3.5 and 16.4 corroborate LAS1
 and reports the candidate. It does NOT run BAM, set MMU/VLE state, or
 execute the image. For an explicitly controlled first step in an isolated
 Renode instance, the candidate monitor command is `sysbus.cpu PC 0x4010`;
-then inspect CPU state before any stepping. No inference of physical
+then inspect CPU state before any stepping. The optional --launch-step script
+selects SingleStepBlocking, prints PC, requests exactly one instruction and
+prints PC again. It refuses short images. See https://renode.readthedocs.io/en/latest/basic/control.html .
+The experiment is not a successful boot, and the monitor remains interactive.
+No inference of physical
 programming support follows. Delete the staging directory after
 manual sessions; never publish logs containing firmware or personal identifiers.
 
@@ -82,6 +87,28 @@ configure any guessed FlexFuel write DID. Explicitly record the simulator
 configuration and distinguish synthetic responses from firmware execution.
 Linux path is Renode/vcan after the FlexCAN implementation; the simulator
 TCP mode is not assumed to be compatible with CamaroDiag's bridge protocol.
+
+## C. Native synthetic bench (no external simulator license required)
+
+Build independently with a C++20 compiler: make -C tools/ecm-lab.
+Portable stdin/stdout: tools/ecm-lab/synthetic-ecu --stdio normal.
+Enter one hex PDU per line, e.g. 0902, 221234, 3BA101, 221234.
+The synthetic fault can be normal, reject, wrong-ack, lost-ack or no-effect.
+The 1234/1235/1236, A1 and 63 identifiers are fictional fixtures, not GM
+identifiers. The state exists only in RAM. The tool does not open firmware,
+persist changes, unlock security or expose a production profile. The Android
+owner simulator supports the same three initial read-only fixtures; mutation
+remains refused there. Neither synthetic backend qualifies any OEM mapping.
+
+Linux virtual ISO-TP: in an isolated VM/network namespace, create an interface
+named vcan-cd using ip link add dev vcan-cd type vcan and bring it up. Run
+tools/ecm-lab/synthetic-ecu --vcan normal within the same namespace as the
+lab client. The executable verifies the kernel's vcan link kind and binds
+only 7E0/7E8, never a physical CAN interface or broadcast address. Do not
+forward this bus to hardware. No other transport is opened. Idle limit 60s,
+1000 requests per process. ISO-TP and fault behavior require grouped bench
+validation; no production bridge integration is implied. The portable
+make -C tools/ecm-lab self-test target is for the grouped recipe.
 
 Acceptance matrix:
 - Windows bridge: virtual device discovery, connect, OBD reads, disconnect.
