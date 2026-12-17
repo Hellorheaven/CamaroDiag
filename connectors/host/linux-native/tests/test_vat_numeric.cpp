@@ -58,7 +58,7 @@ cd::vat_numeric::Report review(const Bytes& b){
 int main(){
     const auto original=fixture();
     const auto r=review(original);
-    assert(r.rows.size()==1&&r.rows[0].linked_control_parent&&r.rows[0].numeric_fields[1]==8355);
+    assert(r.rows.size()==1&&r.rows[0].linked_control_parent&&r.rows[0].numeric_fields[1]==8355&&r.rows[0].control_parents.size()==1);
     assert(r.rows[0].conversion_array_counts[0]==0&&r.rows[0].conversion_array_counts[1]==0);
     assert(cd::vat_numeric::encode(r).find("\"permitsTransmission\":false")!=std::string::npos);
     assert(review(fixture(true,false)).rows.empty());
