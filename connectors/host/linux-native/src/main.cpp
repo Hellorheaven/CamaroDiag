@@ -3,6 +3,7 @@
 #include "native_evidence_io.hpp"
 #include "gds_calibration_history_preview.hpp"
 #include "flexfuel_cross_os.hpp"
+#include "e39_diagnostic_dispatch.hpp"
 #include "vat_numeric_review.hpp"
 #include "gmlan_envelope_preview.hpp"
 #include "knowledge_native.hpp"
@@ -4963,6 +4964,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --assess-j1979-gm-dpf WORKSHEET.json (offline JSON assessment to stdout)\n"
         "  camarodiag-native --inspect-gmlan-envelope tx|rx DATA_HEX (assembled application payload, offline only)\n"
         "  camarodiag-native --inspect-flexfuel-cross-os FIRST_BIN SECOND_BIN (offline structural anchors)\n"
+        "  camarodiag-native --inspect-e39-diagnostic-dispatch ORIGINAL_BIN (offline OS 12648907)\n"
         "  camarodiag-native --inspect-gds-calibration-history per-slot|global be|le DATA_HEX [SECOND_DATA_HEX] (92 data bytes each, offline preview or comparison)\n"
         "  camarodiag-native --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM (conditional offline review)\n"
         "      Linux, Windows or pinned Android CAN archives; ordered observations only, no verified chronology or activation.\n"
@@ -6421,6 +6423,8 @@ int main(int argc, char **argv) {
         return cd::gmlan_envelope::cli(argc,argv);
     for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::vat_numeric::command)
         return cd::vat_numeric::cli(argc,argv);
+    for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::e39_diagnostic_dispatch::command)
+        return cd::e39_diagnostic_dispatch::cli(argc,argv);
     for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::flexfuel_cross_os::command)
         return cd::flexfuel_cross_os::cli(argc,argv);
     for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::gds_history::command)
