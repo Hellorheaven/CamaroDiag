@@ -23,6 +23,9 @@ namespace Antmicro.Renode.Peripherals.CAN
         private uint configuration,control,globalMask,mask14,mask15,interruptMaskHigh,interruptMaskLow;
         private uint timer,flagsHigh,flagsLow;
         private int lockedBuffer=-1;
+        private Frame deferredReceive;
+        private uint deferredTimestamp;
+        private uint deferredReplacements;
         private readonly bool[] unread=new bool[64];
         private const uint Loopback=0x1000, ListenOnly=8, CodeMask=0x0f000000, Ide=0x00200000, Srr=0x00400000, Rtr=0x00100000;
         private bool Running { get { return !Disabled&&!Frozen; } }
@@ -80,6 +83,7 @@ namespace Antmicro.Renode.Peripherals.CAN
             configuration=disabled|Frz|Halt|15;
             interruptMaskHigh=interruptMaskLow=timer=flagsHigh=flagsLow=0;
             lockedBuffer=-1;pendingTx=-1;attemptsWithoutAck=0;
+            deferredReceive=null;deferredTimestamp=deferredReplacements=0;
             Array.Clear(unread,0,unread.Length);
             UpdateIrqs();
         }
@@ -132,10 +136,32 @@ namespace Antmicro.Renode.Peripherals.CAN
         // Same pending mask state drives GPIOs and monitor observations.
         public uint PendingLow(){return flagsLow&interruptMaskLow;}
         public uint PendingHigh(){return flagsHigh&interruptMaskHigh;}
+        // The CPU's CS read and subsequent unlock consume the old MB.
+        // Move the latest matching frame from the internal SMB only now;
+        // keep its arrival timestamp, rather than the time of CPU access.
         private void Unlock()
         {
-            if(lockedBuffer>=0){unread[lockedBuffer]=false;lockedBuffer=-1;}
+            if(lockedBuffer<0)return;
+            int index=lockedBuffer;
+            lockedBuffer=-1;
+            unread[index]=false;
+            Frame pending=deferredReceive;
+            uint timestamp=deferredTimestamp;
+            deferredReceive=null;
+            deferredTimestamp=0;
+            if(pending!=null)StoreReceived(pending,index,timestamp);
         }
+        private void DeactivateLockedBuffer(int index)
+        {
+            if(index!=lockedBuffer)return;
+            // A CS write deactivates the locked MB; no transfer from SMB.
+            lockedBuffer=-1;
+            unread[index]=false;
+            deferredReceive=null;
+            deferredTimestamp=0;
+        }
+        public bool HasDeferredReceive(){return deferredReceive!=null;}
+        public uint DeferredReplacements(){return deferredReplacements;}
         private uint MatchMask(int index)
         {
             if((configuration&IndividualMaskEnable)==0)
@@ -174,7 +200,7 @@ namespace Antmicro.Renode.Peripherals.CAN
             int firstFree=-1,lastMatch=-1;
             bool queue=(configuration&IndividualMaskEnable)!=0;
             for(int i=0;i<=(int)(configuration&MaxMb);i++){
-                if(i==excluded||i==lockedBuffer)continue;
+                if(i==excluded)continue;
                 int r=i*4;
                 if(!mailboxKnown[r])throw new InvalidOperationException("Uninitialized active CS");
                 uint rc=Code(mailbox[r]);
@@ -184,17 +210,23 @@ namespace Antmicro.Renode.Peripherals.CAN
                 uint mask=MatchMask(i)&(ext?IdMask:0x1ffc0000u);
                 if(((mailbox[r+1]^frame.Id)&mask)!=0)continue;
                 if(!queue)return i;
-                if(firstFree<0&&!unread[i])firstFree=i;
+                if(firstFree<0&&!unread[i]&&i!=lockedBuffer)firstFree=i;
                 lastMatch=i;
             }
             return firstFree>=0?firstFree:lastMatch;
         }
-        private void StoreReceived(Frame frame,int receiver)
+        private void StoreReceived(Frame frame,int receiver,uint timestamp)
         {
             if(receiver<0)return;
+            if(receiver==lockedBuffer){
+                if(deferredReceive!=null&&deferredReplacements<uint.MaxValue)deferredReplacements++;
+                deferredReceive=frame;
+                deferredTimestamp=timestamp;
+                return;
+            }
             int dst=receiver*4;
             uint rxCode=unread[receiver]?6u:2u;
-            mailbox[dst]=(frame.Cs&(Ide|Srr|0x000f0000u))|(rxCode<<24)|timer;
+            mailbox[dst]=(frame.Cs&(Ide|Srr|0x000f0000u))|(rxCode<<24)|(timestamp&0xffff);
             mailbox[dst+1]=frame.Id;
             mailbox[dst+2]=frame.Word0;mailbox[dst+3]=frame.Word1;
             for(int w=0;w<4;w++)mailboxKnown[dst+w]=true;
@@ -206,7 +238,7 @@ namespace Antmicro.Renode.Peripherals.CAN
             timer=(timer+1)&0xffff;
             mailbox[index*4]=(frame.Cs&~(CodeMask|0xffffu))|0x08000000|timer;
             SetFlag(index);
-            StoreReceived(frame,selfReceiver);
+            StoreReceived(frame,selfReceiver,timer);
         }
         private void TransmitLoopback(int index,uint cs)
         {
@@ -239,10 +271,11 @@ namespace Antmicro.Renode.Peripherals.CAN
             // All validation before commit. Idealized peer ACK even if no
             // acceptance filter matches; no simulated electrical ACK timing.
             peer.timer=(peer.timer+1)&0xffff;
-            peer.StoreReceived(frame,rx);
+            bool deferred=rx>=0&&rx==peer.lockedBuffer;
+            peer.StoreReceived(frame,rx,peer.timer);
             CompleteTransmission(index,frame,selfRx);
             pendingTx=-1;
-            return rx>=0?"ACK_AND_RX_BUFFER":"ACK_NO_RX_BUFFER";
+            return deferred?"ACK_RX_DEFERRED":rx>=0?"ACK_AND_RX_BUFFER":"ACK_NO_RX_BUFFER";
         }
         public uint ReadDoubleWord(long offset)
         {
@@ -288,15 +321,17 @@ namespace Antmicro.Renode.Peripherals.CAN
             if(offset==0x30){flagsLow&=~value;UpdateIrqs();return;}
             if(Running&&MailboxOffset(offset)){
                 int i=(int)((offset-0x80)/4), index=i/4;
-                if(index>(int)(configuration&MaxMb)||index==lockedBuffer)throw Unsupported(offset);
+                if(index>(int)(configuration&MaxMb))throw Unsupported(offset);
+                if(index==lockedBuffer&&i%4!=0)throw Unsupported(offset);
                 if(i%4==0){
                     uint code=Code(value);
-                    if(code==12){if(RunningLoopback)TransmitLoopback(index,value);else ArmPeerTransmission(index,value);return;}
+                    if(code==12){if(index==lockedBuffer)throw Unsupported(offset);if(RunningLoopback)TransmitLoopback(index,value);else ArmPeerTransmission(index,value);return;}
                     if(code!=0&&code!=4&&code!=8)throw Unsupported(offset);
                     if(index==pendingTx){
                         if(code!=8)throw new NotSupportedException("Cancel pending TX with inactive TX code");
                         pendingTx=-1;
                     }
+                    DeactivateLockedBuffer(index);
                     unread[index]=false;
                 }else if(!mailboxKnown[index*4]||(Code(mailbox[index*4])!=0&&Code(mailbox[index*4])!=8))throw Unsupported(offset);
                 mailbox[i]=value;mailboxKnown[i]=true;return;
@@ -345,7 +380,8 @@ namespace Antmicro.Renode.Peripherals.CAN
             p.WriteDoubleWord(0x30,1);
             // Locked RX buffer cannot be overwritten.
             p.WriteDoubleWord(0x470,0x0c080000);
-            if(p.PendingLow()!=0||Code(p.ReadDoubleWord(0x80))!=2||p.ReadDoubleWord(8)!=2)return false;
+            if(p.PendingLow()!=0||!p.HasDeferredReceive()||Code(p.ReadDoubleWord(0x80))!=2||p.ReadDoubleWord(8)!=2)return false;
+            if(p.HasDeferredReceive()||p.PendingLow()!=1||(p.mailbox[0]&0xffff)!=2)return false;
             p.WriteDoubleWord(0x470,0x0c080000);
             p.WriteDoubleWord(0x470,0x0c080000);
             if(Code(p.ReadDoubleWord(0x80))!=6)return false;
@@ -355,6 +391,37 @@ namespace Antmicro.Renode.Peripherals.CAN
             p.WriteDoubleWord(0,Frz|63|SelfReceptionDisable);
             p.WriteDoubleWord(0x470,0x0c080000);
             return p.PendingHigh()==0x80000000&&p.PendingLow()==0;
+        }
+
+        public bool DeferredReceiveSelfTest()
+        {
+            var p=new Mpc5566FlexCan2Init();
+            p.WriteDoubleWord(0,Frz|Halt|1);
+            p.WriteDoubleWord(4,Loopback);
+            p.WriteDoubleWord(0x84,0x123u<<18);p.WriteDoubleWord(0x80,0x04000000);
+            p.WriteDoubleWord(0x90,0x08000000);p.WriteDoubleWord(0x94,0x123u<<18);
+            p.WriteDoubleWord(0x98,0x11000000);
+            p.WriteDoubleWord(0x28,1);
+            p.WriteDoubleWord(0,Frz|1);
+            p.WriteDoubleWord(0x90,0x0c010000);
+            if(Code(p.ReadDoubleWord(0x80))!=2||p.ReadDoubleWord(0x88)!=0x11000000)return false;
+            p.WriteDoubleWord(0x30,3);
+            p.WriteDoubleWord(0x98,0x22000000);p.WriteDoubleWord(0x90,0x0c010000);
+            p.WriteDoubleWord(0x98,0x33000000);p.WriteDoubleWord(0x90,0x0c010000);
+            if(!p.HasDeferredReceive()||p.DeferredReplacements()!=1||p.PendingLow()!=0||
+                p.ReadDoubleWord(0x88)!=0x11000000)return false;
+            // A nonmatching subsequent frame advances the model timer
+            // but must not overwrite the deferred matching frame.
+            p.WriteDoubleWord(0x94,0x456u<<18);p.WriteDoubleWord(0x90,0x0c010000);
+            if(p.ReadDoubleWord(8)!=4||p.HasDeferredReceive()||p.PendingLow()!=1||
+                p.ReadDoubleWord(0x88)!=0x33000000||(p.mailbox[0]&0xffff)!=3)return false;
+            // Deactivation discards a deferred frame without raising RX.
+            p.ReadDoubleWord(0x80);p.WriteDoubleWord(0x30,3);
+            p.WriteDoubleWord(0x94,0x123u<<18);p.WriteDoubleWord(0x90,0x0c010000);
+            if(!p.HasDeferredReceive())return false;
+            p.WriteDoubleWord(0x80,0);
+            p.ReadDoubleWord(8);
+            return !p.HasDeferredReceive()&&p.PendingLow()==0&&Code(p.mailbox[0])==0;
         }
 
         public bool InterruptSelfTest()
