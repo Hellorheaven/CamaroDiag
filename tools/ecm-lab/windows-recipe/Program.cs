@@ -16,8 +16,8 @@ internal static class Program
         private readonly Process process;
         private bool entered,failed;
         private int requests;
-        internal int Writes,Backups;
-        internal LabSession(string executable,string fault)
+        internal int Writes,Backups,Controls;
+        internal LabSession(string executable,string fault,bool denied=false)
         {
             if(!Faults.Contains(fault,StringComparer.Ordinal))throw new ArgumentException("Unknown fixture");
             var start=new ProcessStartInfo(executable){
@@ -26,6 +26,7 @@ internal static class Program
                 StandardOutputEncoding=Encoding.ASCII
             };
             start.ArgumentList.Add("--stdio");start.ArgumentList.Add(fault);
+            if(denied)start.ArgumentList.Add("--denied");
             process=Process.Start(start)??throw new IOException("Synthetic process not started");
             try {
                 // Read the fixed lab marker before use; no other output is expected.
@@ -66,6 +67,7 @@ internal static class Program
             if(!SameConnection||timeoutMs<=0||timeoutMs>2500||request.Length is <1 or >128||++requests>64)
                 throw new IOException("Synthetic exchange unavailable");
             if(request[0] is 0x3B or 0x2E)++Writes;
+            if(request[0]==0xAE&&request.Length>1&&request[1]!=0)++Controls;
             try{
                 using var deadline=new CancellationTokenSource(timeoutMs);
                 process.StandardInput.WriteLineAsync(Convert.ToHexString(request).AsMemory(),deadline.Token).GetAwaiter().GetResult();
@@ -128,6 +130,15 @@ internal static class Program
                         throw new InvalidOperationException("Unexpected synthetic control outcome");
                     Console.WriteLine($"SYNTHETIC_ONLY {fault} HVAC: {result.Outcome}");
                 }
+            }
+            foreach(string fault in Faults){
+                using var lab=new LabSession(args[0],fault,true);
+                var result=Execute(actuator,lab);
+                bool unchanged=lab.Exclusive(()=>lab.Exchange([0x22,0x12,0x35],2500)
+                    .AsSpan().SequenceEqual(new byte[]{0x62,0x12,0x35,0}));
+                if(result.Outcome!="REFUSED"||result.Acknowledged||result.Effect||lab.Controls!=0||!unchanged)
+                    throw new InvalidOperationException("Denied synthetic admission must not send a control request");
+                Console.WriteLine($"SYNTHETIC_ONLY {fault} HVAC admission denied: {result.Outcome}");
             }
             Console.WriteLine("SYNTHETIC_ONLY: no physical validation, no durable backup, no OEM qualification.");
             return 0;
