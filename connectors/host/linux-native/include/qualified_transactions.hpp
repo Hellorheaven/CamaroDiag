@@ -45,6 +45,7 @@ public:
         // bitrate with a verified single-wire transceiver.
         if((protocol_!=33&&protocol_!=34&&protocol_!=35&&protocol_!=36)||
             !tx_||!rx_||tx_>maximum||rx_>maximum||tx_==rx_||tx_==0x7df||
+            (extended()&&(tx_<=0x7ff||rx_<=0x7ff))||
             (tx_&0x1fff0000u)==0x18db0000u||dids_.empty()||dids_.size()>64||!identity_||!admission_)
             throw std::invalid_argument("Incomplete OEM physical route");
     }
@@ -106,6 +107,20 @@ public:
         return r;
     }
 };
+// Exact positive ACK length and echoed identifier; never expect write data
+// bytes to be echoed. Negative responses are correlated to the service.
+inline bool matches_reply(Bytes q,Bytes r)noexcept{
+    if(q.empty()||r.empty())return false;
+    if(r[0]==0x7f)return r.size()==3&&r[1]==q[0]&&r[2]!=0;
+    switch(q[0]){
+        case 0x22:return q.size()==3&&r.size()>=4&&r.size()<=67&&r[0]==0x62&&r[1]==q[1]&&r[2]==q[2];
+        case 0x3b:return q.size()>=3&&q.size()<=66&&r.size()==2&&r[0]==0x7b&&r[1]==q[1];
+        case 0x2e:return q.size()>=4&&q.size()<=67&&r.size()==3&&r[0]==0x6e&&r[1]==q[1]&&r[2]==q[2];
+        case 0xae:return q.size()>=2&&q.size()<=7&&r.size()==2&&r[0]==0xee&&r[1]==q[1];
+        case 0x20:return q.size()==1&&r.size()==1&&r[0]==0x60;
+        default:return false;
+    }
+}
 struct WriteResult {
     std::string_view outcome{"REFUSED"};bool attempted{},acknowledged{},backup{};
     bool parameter_readback_verified()const{return outcome=="REQUESTED_VALUE_OBSERVED";}
