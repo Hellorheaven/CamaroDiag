@@ -72,6 +72,9 @@ int main(){
     const auto mismatch=review(fixture(false,true));
     assert(mismatch.rows.empty()&&mismatch.unresolved_definitions==1&&mismatch.typed_array_mismatches==1);
     const auto shared=review(fixture(false,false,true));
+    assert(shared.rows.size()==2&&shared.rows[0].module_label_object_positions.size()==1&&
+        shared.rows[1].module_label_object_positions.size()==1&&
+        shared.rows[1].module_label_object_positions[0]==shared.rows[0].module_label_object_positions[0]+60);
     assert(shared.rows.size()==2&&shared.rows[0].module==shared.rows[1].module&&
         shared.rows[0].module_string_position!=shared.rows[1].module_string_position&&
         shared.rows[0].linked_control_parent&&!shared.rows[1].linked_control_parent&&shared.rows[1].control_parents.empty());

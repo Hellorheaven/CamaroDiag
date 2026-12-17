@@ -70,7 +70,7 @@ struct ObjectCandidate{int position;std::vector<ScalarField> scalar_fields;};
 struct Row{
     int definition_position,key_string_position,label_string_position,module_string_position,numeric_array_position,numeric_object_position;
     std::array<int,2> conversion_array_positions;
-    std::string definition_key,module,label;bool linked_control_parent;
+    std::string definition_key,module,label;std::vector<int> module_label_object_positions;bool linked_control_parent;
     std::array<double,7> numeric_fields;std::array<std::optional<int>,2> conversion_array_counts;
     std::array<std::optional<ObjectCandidate>,2> conversion_objects;
     std::vector<ObjectCandidate> control_parents;
@@ -207,8 +207,8 @@ inline Report inspect(std::FILE* file,int size){
         need(it!=objects.end()&&it->first==p);return it->second;
     };
     for(auto [p,t]:typed_refs)need(object_type(p)==t);
-    std::map<Key,std::set<std::tuple<int,std::string,std::string>>> modules;
-    for(const auto& item:labels){const auto& l=item.second;modules[l.key].emplace(l.module_position,l.module,l.label);}
+    std::map<Key,std::map<std::tuple<int,std::string,std::string>,std::vector<int>>> modules;
+    for(const auto& item:labels){const auto& l=item.second;modules[l.key][{l.module_position,l.module,l.label}].push_back(item.first);}
     std::erase_if(definitions,[&](const Definition& d){return !modules.contains(d.key);});
     std::unordered_set<int> needed;
     for(const auto& d:definitions){needed.insert(d.numeric);needed.insert(d.a);needed.insert(d.b);if(d.extension)needed.insert(*d.extension);}
@@ -286,17 +286,22 @@ inline Report inspect(std::FILE* file,int size){
         while(true){auto c=r.read(2,end);if(!c)break;need(c<=127&&value.size()<64);value+=static_cast<char>(c);}
         need(key_text(value));return value;
     };
-    int emitted_parents=0;
+    int emitted_parents=0,emitted_module_objects=0;
     for(const auto& d:definitions){
         if(d.extension){auto i=arrays.find(*d.extension);need(i!=arrays.end()&&i->second.type==5&&i->second.count==0);}
         auto fields=numeric(d.numeric);if(!fields){++out.unresolved_definitions;continue;}
         const std::array<std::optional<int>,2> conversions{conversion(d.a),conversion(d.b)};
-        for(const auto& [module_position,m,l]:modules.at(d.key)){
+        for(const auto& [identity,module_objects]:modules.at(d.key)){
+            const auto& [module_position,m,l]=identity;
             if(out.rows.size()>=2048){out.truncated=true;break;}
+            const auto object_count=std::min(module_objects.size(),static_cast<std::size_t>(std::min(128,4096-emitted_module_objects)));
+            if(object_count<module_objects.size())out.truncated=true;
+            std::vector<int> label_positions(module_objects.begin(),module_objects.begin()+static_cast<std::ptrdiff_t>(object_count));
+            emitted_module_objects+=static_cast<int>(object_count);
             const auto parents=controlled.find(ModuleKey{d.key,module_position,m,l});
             const bool linked=parents!=controlled.end()&&!parents->second.empty();
             Row row{d.position,d.key.first,d.key.second,module_position,d.numeric,*arrays.at(d.numeric).member,
-                {d.a,d.b},definition_key_at(d.key.first),m,l,linked,*fields,conversions,
+                {d.a,d.b},definition_key_at(d.key.first),m,l,std::move(label_positions),linked,*fields,conversions,
                 {conversion_object(d.a,conversions[0]),conversion_object(d.b,conversions[1])},{}};
             if(linked)for(int p:parents->second){
                 if(row.control_parents.size()>=256||emitted_parents>=4096){out.truncated=true;break;}
@@ -338,7 +343,9 @@ inline std::string encode(const Report& r){
          <<",\"definitionKey\":"<<json::quote(row.definition_key)
          <<",\"moduleStringPosition\":"<<row.module_string_position
          <<",\"module\":"<<json::quote(row.module)
-         <<",\"label\":"<<json::quote(row.label)<<",\"linkedControlParent\":"<<(row.linked_control_parent?"true":"false")
+         <<",\"label\":"<<json::quote(row.label)<<",\"moduleLabelObjectPositions\":[";
+        for(std::size_t i=0;i<row.module_label_object_positions.size();++i){if(i)s<<',';s<<row.module_label_object_positions[i];}
+        s<<"],\"linkedControlParent\":"<<(row.linked_control_parent?"true":"false")
          <<",\"numericFields\":[";
         for(std::size_t i=0;i<row.numeric_fields.size();++i){if(i)s<<',';s<<row.numeric_fields[i];}
         s<<"],\"conversionArrayCounts\":["<<nullable(row.conversion_array_counts[0])<<','

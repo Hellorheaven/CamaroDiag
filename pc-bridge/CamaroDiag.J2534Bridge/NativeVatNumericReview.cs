@@ -32,7 +32,7 @@ internal static class NativeVatNumericReview
     private sealed record ObjectCandidate(int position,ScalarField[] scalarFields);
     private sealed record Row(int definitionPosition,int keyStringPosition,int labelStringPosition,int moduleStringPosition,
         int numericArrayPosition,int numericObjectPosition,int[] conversionArrayPositions,
-        string definitionKey,string module,string label,bool linkedControlParent,
+        string definitionKey,string module,string label,int[] moduleLabelObjectPositions,bool linkedControlParent,
         double[] numericFields,int?[] conversionArrayCounts,
         ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents);
     private sealed record Report(string sourceVatSha256,long sourceVatBytes,int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
@@ -215,24 +215,30 @@ internal static class NativeVatNumericReview
             while((c=U16(end))!=0){Need(c<=127&&n<64);chars[n++]=(char)c;}
             string value=new(chars,0,n);Need(KeyPattern.IsMatch(value));return value;
         }
-        var modules=labels.Values.Distinct().ToLookup(v=>v.key);
-        var rows=new List<Row>();int unresolved=0;bool truncated=false;int emittedParents=0;
+        // Preserve exact 16924 objects for later navigation joins, not merely their strings.
+        var modules=labels.GroupBy(v=>v.Value).ToLookup(g=>g.Key.key);
+        var rows=new List<Row>();int unresolved=0;bool truncated=false;int emittedParents=0,emittedModuleObjects=0;
         foreach(var d in definitions)
         {
             if(d.extension is int e)Need(arrays.TryGetValue(e,out var ext)&&ext.type==5&&ext.count==0);
             var numeric=Numeric(d.numeric);
             if(numeric==null){unresolved++;continue;}
             var conversion=new int?[]{Conversion(d.a),Conversion(d.b)};
-            foreach(var l in modules[d.key])
+            foreach(var moduleObjects in modules[d.key])
             {
                 if(rows.Count>=2048){truncated=true;break;}
+                var l=moduleObjects.Key;
+                int objectCount=Math.Min(moduleObjects.Count(),Math.Min(128,4096-emittedModuleObjects));
+                if(objectCount<moduleObjects.Count())truncated=true;
+                int[] labelPositions=moduleObjects.Select(v=>v.Key).Order().Take(objectCount).ToArray();
+                emittedModuleObjects+=objectCount;
                 var parents=controlled.TryGetValue(l,out var positions)?positions.Order().ToArray():Array.Empty<int>();
                 // Bound output independently of archive graph size; preserve a visible truncation flag.
                 int count=Math.Min(parents.Length,Math.Min(256,4096-emittedParents));
                 if(count<parents.Length)truncated=true;
                 emittedParents+=count;
                 rows.Add(new(d.position,d.key.key,d.key.label,l.modulePosition,d.numeric,arrays[d.numeric].member!.Value,
-                    [d.a,d.b],DefinitionKeyAt(d.key.key),l.module,l.label,parents.Length>0,numeric,conversion,
+                    [d.a,d.b],DefinitionKeyAt(d.key.key),l.module,l.label,labelPositions,parents.Length>0,numeric,conversion,
                     [ConversionObject(d.a,conversion[0]),ConversionObject(d.b,conversion[1])],
                     parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray()));
             }
@@ -325,6 +331,8 @@ internal static class NativeVatNumericReview
         var wrong=InspectInput(wrongType);Need(wrong.unresolvedDefinitions==1&&wrong.typedArrayMismatches==1&&wrong.rows.Length==0);
         using var shared=new MemoryStream(Fixture(duplicateModule:true));
         var distinct=InspectInput(shared).rows.OrderBy(r=>r.moduleStringPosition).ToArray();
+        Need(distinct.Length==2&&distinct[0].moduleLabelObjectPositions.Length==1&&distinct[1].moduleLabelObjectPositions.Length==1&&
+            distinct[1].moduleLabelObjectPositions[0]==distinct[0].moduleLabelObjectPositions[0]+60);
         Need(distinct.Length==2&&distinct[0].module==distinct[1].module&&distinct[0].moduleStringPosition!=distinct[1].moduleStringPosition&&
             distinct[0].linkedControlParent&&!distinct[1].linkedControlParent&&distinct[1].controlParents.Length==0);
         using var zipBytes=new MemoryStream();
