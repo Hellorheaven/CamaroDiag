@@ -29,7 +29,8 @@ object VatNavigationReview {
         private val indexedStates: Int, private val pending: MutableSet<Int>,
         private val ecuTargets: Map<Int, Int>, private val targetStatePairs: LongArray,
         private val stateRoots: IntArray, private val statePositions: IntArray,
-        private val directoryPairs: LongArray = LongArray(0)) {
+        private val directoryPairs: LongArray = LongArray(0),
+        private val ecuRootPositions: Set<Int> = emptySet()) {
         private var e39 = 0
         private var e39a = 0
         private var both = 0
@@ -63,7 +64,11 @@ object VatNavigationReview {
             return lo
         }
 
-        fun referencesTo(target: Int, limit: Int): SourceReferences {
+        fun referencesTo(target: Int, limit: Int): SourceReferences = referencesTo(target, limit, false)
+
+        fun ecuReferencesTo(target: Int, limit: Int): SourceReferences = referencesTo(target, limit, true)
+
+        private fun referencesTo(target: Int, limit: Int, ecuOnly: Boolean): SourceReferences {
             require(target >= 0 && limit in 0..128)
             require(target !in pending) { "Unresolved VAT navigation target" }
             var lo = firstTarget(target)
@@ -72,6 +77,7 @@ object VatNavigationReview {
             while (lo < targetStatePairs.size && (targetStatePairs[lo] ushr 32).toInt() == target) {
                 val state = targetStatePairs[lo++].toInt()
                 if (state == previous) continue
+                if (ecuOnly && stateRoots[state] !in ecuRootPositions) continue
                 if (rows.size == limit) return SourceReferences(rows, true)
                 previous = state
                 rows.add(SourceReference(stateRoots[state], statePositions[state], target))
@@ -202,20 +208,24 @@ object VatNavigationReview {
         var distinct=0
         for(i in triples.indices) {
             if(i%4096==0)guard()
-            if(i==0 || triples[i]!=triples[i-1])distinct++
+            val pair = triples[i]
+            if(distinct==0 || pair!=triples[distinct-1]) triples[distinct++]=pair
         }
-        // Reuse the primitive array for reverse lookup; no boxed edge index.
-        for (i in triples.indices) {
+        // Compact repeated edges before reversing: a lookup never scans
+        // repeated copies of the same (root,state,target) record.
+        val reverse = triples.copyOf(distinct)
+        for (i in reverse.indices) {
             if (i%4096==0) guard()
-            val pair=triples[i]
-            triples[i]=(pair shl 32) or (pair ushr 32)
+            val pair=reverse[i]
+            reverse[i]=(pair shl 32) or (pair ushr 32)
         }
-        triples.sort()
+        reverse.sort()
         guard()
         val directoryIndex = directoryPairs.copyOf(directoryReferences)
         directoryIndex.sort()
         guard()
         return Index(roots,states,directoryReferences,normal,ecuReferences,distinct,
-            indexed.count{it},pending,ecuTargets,triples,stateRoots,statePositions,directoryIndex)
+            indexed.count{it},pending,ecuTargets,reverse,stateRoots,statePositions,directoryIndex,
+            ecuRoot.indices.filter { ecuRoot[it] }.map { (rootStart+it*56L).toInt() }.toSet())
     }
 }
