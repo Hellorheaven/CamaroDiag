@@ -74,6 +74,11 @@ QWidget* gds_history_panel(){
     input->setObjectName("gdsHistoryInput");
     input->setPlaceholderText(tr("Données hexadécimales","Hexadecimal data"));
     input->setMaximumHeight(120);grid->addWidget(input);
+    auto* secondInput=new QPlainTextEdit;
+    secondInput->setObjectName("gdsHistorySecondInput");
+    secondInput->setPlaceholderText(tr("Second historique facultatif (92 octets hexadécimaux)",
+        "Optional second history (92 hex bytes)"));
+    secondInput->setMaximumHeight(85);grid->addWidget(secondInput);
     auto* form=new QFormLayout;
     auto* layout=new QComboBox;
     layout->setObjectName("gdsHistoryLayout");
@@ -97,12 +102,15 @@ QWidget* gds_history_panel(){
         const auto text=input->toPlainText();
         const bool history=mode->currentIndex()==0;
         const qsizetype limit=history?1024:16384;
-        layout->setEnabled(history);order->setEnabled(history);
+        layout->setEnabled(history);order->setEnabled(history);secondInput->setEnabled(history);
+        const auto second=secondInput->toPlainText();
+        button->setText(history&&!second.isEmpty()?tr("Comparer hors ligne","Compare offline"):tr("Analyser hors ligne","Preview offline"));
         button->setEnabled(mode->currentIndex()>=0&&!text.isEmpty()&&text.size()<=limit&&
-            (!history||(layout->currentIndex()>=0&&order->currentIndex()>=0)));
-        if(text.size()>limit)status->setText(tr("Entrée trop longue.","Input too long."));
+            (!history||(layout->currentIndex()>=0&&order->currentIndex()>=0&&second.size()<=1024)));
+        if(text.size()>limit||(history&&second.size()>1024))status->setText(tr("Entrée trop longue.","Input too long."));
     };
     QObject::connect(input,&QPlainTextEdit::textChanged,panel,reset);
+    QObject::connect(secondInput,&QPlainTextEdit::textChanged,panel,reset);
     QObject::connect(mode,&QComboBox::currentIndexChanged,panel,reset);
     QObject::connect(layout,&QComboBox::currentIndexChanged,panel,reset);
     QObject::connect(order,&QComboBox::currentIndexChanged,panel,reset);
@@ -122,8 +130,18 @@ QWidget* gds_history_panel(){
         if(text.size()>1024||layout->currentIndex()<0||order->currentIndex()<0)return;
         const auto preview=cd::gds_history::decode(u(text),u(layout->currentData().toString()),u(order->currentData().toString()));
         if(!preview){status->setText(tr("Entrée invalide : exactement 92 octets hexadécimaux.","Invalid input: exactly 92 hexadecimal bytes."));return;}
-        status->setText(tr("Interprétation candidate — non validée sur véhicule.","Candidate interpretation — not vehicle verified."));
-        result->setPlainText(QString::fromUtf8(QJsonDocument::fromJson(QByteArray::fromStdString(cd::gds_history::json(*preview))).toJson(QJsonDocument::Indented)));
+        const auto second=secondInput->toPlainText();
+        if(second.isEmpty()){
+            status->setText(tr("Interprétation candidate — non validée sur véhicule.","Candidate interpretation — not vehicle verified."));
+            result->setPlainText(QString::fromUtf8(QJsonDocument::fromJson(QByteArray::fromStdString(cd::gds_history::json(*preview))).toJson(QJsonDocument::Indented)));
+        }else{
+            const auto other=cd::gds_history::decode(u(second),u(layout->currentData().toString()),u(order->currentData().toString()));
+            const auto comparison=other?cd::gds_history::compare(*preview,*other):std::nullopt;
+            if(!comparison){status->setText(tr("Second buffer invalide : exactement 92 octets.","Invalid second buffer: exactly 92 bytes."));return;}
+            status->setText(tr("Comparaison de deux historiques candidats, sans chronologie ECU vérifiée.",
+                "Comparing two candidate histories; ECU chronology unverified."));
+            result->setPlainText(QString::fromUtf8(QJsonDocument::fromJson(QByteArray::fromStdString(cd::gds_history::comparison_json(*comparison))).toJson(QJsonDocument::Indented)));
+        }
     });
     return panel;
 }
