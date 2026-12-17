@@ -63,7 +63,10 @@ object VatObjectGraphReview {
         val moduleStringPosition: Int? = null, val moduleLabel: String? = null,
         val exactLabel: String? = null,
         val navigationReferences: List<VatNavigationReview.SourceReference> = emptyList(),
-        val menuNavigationPaths: List<MenuNavigationPath> = emptyList()
+        val menuNavigationPaths: List<MenuNavigationPath> = emptyList(),
+        val moduleNavigationReferences: List<VatNavigationReview.SourceReference> = emptyList(),
+        val sharedFamilySourceIndices: List<Int> = emptyList(),
+        val sharedSelectionSourceIndices: List<Int> = emptyList()
     )
     data class LocalNumericEvidence(val rows: List<NumericFieldCandidate>,
         val unresolvedDefinitions: Int, val truncated: Boolean) {
@@ -82,6 +85,10 @@ object VatObjectGraphReview {
         val conditionStringPosition: Int, val arrayPositions: List<Int>,
         val navigationReferences: List<VatNavigationReview.SourceReference> = emptyList())
     data class LocalSelectionEvidence(val rows: List<SelectionSource>, val truncated: Boolean)
+    enum class EcmFamily { E39, E39A }
+    data class FamilySource(val family: EcmFamily, val reference: VatNavigationReview.SourceReference,
+        val moduleNodePosition: Int, val choiceArrayPosition: Int, val choicePosition: Int)
+    data class LocalFamilyEvidence(val rows: List<FamilySource>, val truncated: Boolean)
     data class Report(
         val objects: Int, val objectFields: Int, val arrays: Int, val arrayValues: Int,
         val zeroStringFields: Int, val stringTaggedArrayReferences: Int,
@@ -91,7 +98,8 @@ object VatObjectGraphReview {
         val parentAudit: ParentAudit? = null, val definitionAudit: DefinitionAudit? = null,
         val hvacAudit: HvacAudit? = null,
         val localNumericEvidence: LocalNumericEvidence? = null,
-        val localSelectionEvidence: LocalSelectionEvidence? = null
+        val localSelectionEvidence: LocalSelectionEvidence? = null,
+        val localFamilyEvidence: LocalFamilyEvidence? = null
     ) {
         val permitsProgramming get() = false
         val vehicleApplicabilityVerified get() = false
@@ -262,6 +270,9 @@ object VatObjectGraphReview {
         val moduleNodes = HashMap<Int,Int>()
         val familyArrays = HashMap<Int,Int>()
         val indexedModuleArrays = HashMap<Int,IntArray>()
+        val choiceRowsByArray = HashMap<Int, MutableSet<Int>>()
+        var retainedChoiceRows = 0
+        var familyTruncated = false
         var indexedValues = 0
         // Join exact documentary key + label, never numeric request identifiers.
         // Count each definition once per module/label even when several label
@@ -500,6 +511,7 @@ object VatObjectGraphReview {
         }
         // Keep only arrays referenced by matched candidate definitions, not
         // millions of other arrays. Numeric objects can precede their definitions.
+        val familyArrayTargets = moduleNodes.values.toHashSet()
         val numericTargets = candidateDefinitions.mapTo(HashSet()) { it.numericArray }
         val conversionTargets = HashSet<Int>()
         candidateDefinitions.forEach { conversionTargets.add(it.conversionA); conversionTargets.add(it.conversionB) }
@@ -572,8 +584,20 @@ object VatObjectGraphReview {
                     else -> {
                         val offset = reference(value)
                         val i = objectIndex(offset)
-                        if (type == 17157 && types[i] == type)
-                            familyMask = familyMask or (familyChoices[offset] ?: 0)
+                        if (type == 17157 && types[i] == type) {
+                            val family = familyChoices[offset] ?: 0
+                            familyMask = familyMask or family
+                            if (family != 0 && at.toInt() in familyArrayTargets) {
+                                val existing = choiceRowsByArray[at.toInt()]
+                                if (existing?.contains(offset) != true) {
+                                    if (retainedChoiceRows >= 1_000_000) familyTruncated = true
+                                    else {
+                                        choiceRowsByArray.getOrPut(at.toInt()) { linkedSetOf() }.add(offset)
+                                        retainedChoiceRows++
+                                    }
+                                }
+                            }
+                        }
                         if (indexed != null && types[i] == type) indexed[index] = offset
                         if (type == 16924 && types[i] == type) {
                             targetMask = targetMask or (targetTopics[offset] ?: 0)
@@ -666,11 +690,61 @@ object VatObjectGraphReview {
         }
         require(arrayCount > 0 && expectedArrays.isEmpty() &&
             expectedEmptyDefinitionArrays.isEmpty())
-        if (navigation != null) for ((offset, members) in indexedModuleArrays) {
+        val familySources = LinkedHashSet<FamilySource>()
+        var familyVisits = 0
+        if (navigation != null) for ((offset, members) in indexedModuleArrays.toSortedMap()) {
             guard()
             var mask=0
             for (member in members) mask=mask or (moduleNodes[member]?.let { familyArrays[it] } ?: 0)
-            if(mask!=0)navigation.classifyFamily(offset,mask)
+            if(mask==0) continue
+            navigation.classifyFamily(offset,mask)
+            if (familySources.size >= 4096 || familyVisits >= 1_000_000) {
+                familyTruncated = true
+                continue
+            }
+            val refs = navigation.ecuReferencesTo(offset,128)
+            if (refs.truncated) familyTruncated = true
+            membersLoop@ for (member in members.distinct()) {
+                guard()
+                val choiceArray = moduleNodes[member] ?: continue
+                for (choice in choiceRowsByArray[choiceArray].orEmpty()) {
+                    for (ref in refs.rows) {
+                        if (familySources.size >= 4096 || familyVisits >= 1_000_000) {
+                            familyTruncated = true
+                            break@membersLoop
+                        }
+                        guard()
+                        familyVisits++
+                        val family = if (familyChoices.getValue(choice)==1) EcmFamily.E39 else EcmFamily.E39A
+                        familySources.add(FamilySource(family,ref,member,choiceArray,choice))
+                    }
+                }
+            }
+        }
+        val familyEvidence = familySources.toList()
+        var emittedSelectionRefs = 0
+        val selectionEvidence = selectionSources.map { source ->
+            guard()
+            val refs = ArrayList<VatNavigationReview.SourceReference>()
+            if (navigation != null) for (target in (listOf(source.objectPosition)+source.arrayPositions).distinct()) {
+                val found = navigation.referencesTo(target,minOf(128-refs.size,4096-emittedSelectionRefs))
+                refs.addAll(found.rows)
+                emittedSelectionRefs += found.rows.size
+                if (found.truncated) { selectionTruncated = true; break }
+            }
+            source.copy(navigationReferences=refs)
+        }
+        // Only exact root/state co-occurrence, never a selection evaluation.
+        fun stateKey(ref: VatNavigationReview.SourceReference) =
+            (ref.rootPosition.toLong() shl 32) or ref.statePosition.toLong()
+        val familyByState = HashMap<Long, MutableList<Int>>()
+        familyEvidence.forEachIndexed { index, source ->
+            familyByState.getOrPut(stateKey(source.reference)) { arrayListOf() }.add(index)
+        }
+        val selectionByState = HashMap<Long, MutableSet<Int>>()
+        selectionEvidence.forEachIndexed { index, source ->
+            for (ref in source.navigationReferences)
+                selectionByState.getOrPut(stateKey(ref)) { linkedSetOf() }.add(index)
         }
         val parentCounts = Array(6) { IntArray(4) }
         val hvacParents = Array(HvacTopic.entries.size) { IntArray(4) }
@@ -786,6 +860,9 @@ object VatObjectGraphReview {
         var emittedControlPositions = 0
         var emittedNavigationReferences = 0
         var emittedMenuPaths = 0
+        var emittedModuleReferences = 0
+        var emittedFamilyLinks = 0
+        var emittedSelectionLinks = 0
         fun conversionAt(array: Int): ObjectCandidate? {
             if (conversionArrays[array] != 1) return null
             val position = conversionObjectByArray[array] ?: return null
@@ -831,8 +908,6 @@ object VatObjectGraphReview {
                     // Exact graph boundaries only, not evaluated vehicle/module selection.
                     val targets = linkedSetOf(def.position, def.numericArray, numericPosition,
                         def.conversionA, def.conversionB)
-                    targets.addAll(labelRowsByBinding[binding].orEmpty().sorted())
-                    targets.addAll(retained)
                     for (target in targets) {
                         guard()
                         val allowance = minOf(128-navRefs.size, 4096-emittedNavigationReferences)
@@ -843,6 +918,19 @@ object VatObjectGraphReview {
                             numericTruncated = true
                             break
                         }
+                    }
+                }
+                val moduleRefs = ArrayList<VatNavigationReview.SourceReference>()
+                if (navigation != null) {
+                    val moduleTargets = linkedSetOf<Int>()
+                    moduleTargets.addAll(labelRowsByBinding[binding].orEmpty().sorted())
+                    moduleTargets.addAll(retained)
+                    for (target in moduleTargets) {
+                        guard()
+                        val found = navigation.referencesTo(target,minOf(128-moduleRefs.size,4096-emittedModuleReferences))
+                        moduleRefs.addAll(found.rows)
+                        emittedModuleReferences += found.rows.size
+                        if (found.truncated) { numericTruncated = true; break }
                     }
                 }
                 val menuPaths = ArrayList<MenuNavigationPath>()
@@ -861,33 +949,38 @@ object VatObjectGraphReview {
                         }
                     }
                 }
+                val states = (moduleRefs.asSequence() + menuPaths.asSequence().map { it.reference })
+                    .map(::stateKey).toSet()
+                fun sharedIndices(index: Map<Long, Collection<Int>>, allowance: Int): List<Int> {
+                    val out = linkedSetOf<Int>()
+                    for (state in states) for (source in index[state].orEmpty()) {
+                        guard()
+                        if (source in out) continue
+                        if (out.size >= allowance) { numericTruncated = true; return out.sorted() }
+                        out.add(source)
+                    }
+                    return out.sorted()
+                }
+                val familyLinks = sharedIndices(familyByState,minOf(128,4096-emittedFamilyLinks))
+                val selectionLinks = sharedIndices(selectionByState,minOf(128,4096-emittedSelectionLinks))
+                emittedFamilyLinks += familyLinks.size
+                emittedSelectionLinks += selectionLinks.size
                 val row = NumericFieldCandidate(topic, binding in controlKeys, numeric.toList(),
                     listOf(conversionArrays[def.conversionA], conversionArrays[def.conversionB]),
                     def.position, keyPosition, def.key.toInt(),
                     def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB), exactKey, retained,
                     listOf(conversionAt(def.conversionA), conversionAt(def.conversionB)), parentDetails,
-                    module, moduleLabel, exactLabel, navRefs, menuPaths)
+                    module, moduleLabel, exactLabel, navRefs, menuPaths, moduleRefs, familyLinks, selectionLinks)
                 localRows.add(row)
             }
         }
         val numericEvidence = LocalNumericEvidence(localRows.toList(), unresolved, numericTruncated)
-        var emittedSelectionRefs = 0
-        val selectionEvidence = selectionSources.map { source ->
-            guard()
-            val refs = ArrayList<VatNavigationReview.SourceReference>()
-            if (navigation != null) for (target in (listOf(source.objectPosition)+source.arrayPositions).distinct()) {
-                val found = navigation.referencesTo(target,minOf(128-refs.size,4096-emittedSelectionRefs))
-                refs.addAll(found.rows)
-                emittedSelectionRefs += found.rows.size
-                if (found.truncated) { selectionTruncated = true; break }
-            }
-            source.copy(navigationReferences=refs)
-        }
         guard()
         return Report(objectCount, objectFields, arrayCount, arrayValues, zeroFields,
             taggedArrays, zeroValues, mismatches, moduleRows,
             topicKeys.mapIndexed { i, topic -> topic to ModuleCount(engines[i], others[i]) }.toMap(),
             t43Links, fpcmLinks, zeta, parentAudit, definitionAudit, hvacAudit, numericEvidence,
-            LocalSelectionEvidence(selectionEvidence,selectionTruncated).takeIf { it.rows.isNotEmpty() || it.truncated })
+            LocalSelectionEvidence(selectionEvidence,selectionTruncated).takeIf { it.rows.isNotEmpty() || it.truncated },
+            LocalFamilyEvidence(familyEvidence,familyTruncated).takeIf { it.rows.isNotEmpty() || it.truncated })
     }
 }
