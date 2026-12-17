@@ -69,10 +69,22 @@ mailboxes, with acceptance masks, RX full/overrun, read lock/unlock,
 self-reception disable, TX/RX flags and write-one-to-clear behavior.
 The model exposes masked pending flags but does not assert CPU IRQ lines.
 The frame-event counter is not a real timer or bus clock. Handshakes and
-frame completion are instantaneous model approximations. Multiple pending
-TX arbitration, multiple matches in individual-mask queue mode, remote
-frames and external normal/listen-only mode are unsupported. No external
-CAN or fabricated external ACK. No claim of successful boot. Run the independent model assertions, without a firmware image:
+frame completion are instantaneous model approximations. Multiple matching RX mailboxes now follow the documented first-free /
+last-overwritten queue rule in individual-mask mode. An explicit two-node
+laboratory link is also available: connect two frozen instances in the
+same paused machine, initialize their mailboxes, enter normal mode and
+call StepLaboratoryBus on the sender to process its single armed TX.
+The receiver must be active in the peer mode and configured with matching
+bit-timing fields (a conservative equality approximation, not physical
+timing). Without an eligible peer TX stays pending and no completion flag
+is set. An eligible peer acknowledges the idealized frame even if no RX
+filter matches. Simultaneous TX requests are reported as unsupported
+rather than inventing an arbitration winner. Cancellation uses inactive
+TX CODE 8. This is a manually advanced in-process model, not CANHub,
+vCAN, a real bus or automatic delivery while the CPU executes.
+Locked-buffer deferred SMB storage, actual error confinement/retries,
+remote frames, listen-only mode, IRQ routing and real timing remain
+unsupported. No claim of successful boot. Run the independent model assertions, without a firmware image:
 
     cd tools/ecm-lab
     renode --console --disable-gui flexcan2-init-check.resc
