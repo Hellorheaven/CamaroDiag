@@ -55,7 +55,9 @@ object VatObjectGraphReview {
         val conversionArrayPositions: List<Int>, val definitionKey: String? = null,
         val controlParentPositions: List<Int> = emptyList(),
         val conversionObjects: List<ObjectCandidate?> = emptyList(),
-        val controlParents: List<ObjectCandidate> = emptyList()
+        val controlParents: List<ObjectCandidate> = emptyList(),
+        val moduleStringPosition: Int? = null, val moduleLabel: String? = null,
+        val exactLabel: String? = null
     )
     data class LocalNumericEvidence(val rows: List<NumericFieldCandidate>,
         val unresolvedDefinitions: Int, val truncated: Boolean) {
@@ -132,6 +134,11 @@ object VatObjectGraphReview {
 
     internal fun isDefinitionKey(text: String): Boolean = text.length <= 64 && key.matches(text)
 
+    internal fun isNumericContextLabel(text: String): Boolean {
+        val kind = classify(text)
+        return kind == ECM || kind == HVAC || kind in 1..6 || isHvacLabel(kind)
+    }
+
     /** Only retain small classifications of the actual English string groups. */
     internal fun classify(text: String): Int = when (text) {
         "Fuel Composition Sensor" -> 1
@@ -167,7 +174,8 @@ object VatObjectGraphReview {
         start: Long, end: Long, position: () -> Long, word: () -> Long,
         stringKind: (Int) -> Int?, guard: () -> Unit,
         navigation: VatNavigationReview.Index? = null,
-        definitionKeyAt: ((Int) -> String?)? = null
+        definitionKeyAt: ((Int) -> String?)? = null,
+        contextLabelAt: ((Int) -> String?)? = null
     ): Report {
         require(position() == start && start >= 0 && end > start && end <= 512L * 1024 * 1024)
         require((end - start) % 4L == 0L)
@@ -213,8 +221,13 @@ object VatObjectGraphReview {
         val conversionObjects = HashMap<Int, PackedScalars>()
         val conversionObjectByArray = HashMap<Int, Int>()
         val controlObjects = HashMap<Int, PackedScalars>()
-        val controlKeys = HashSet<Long>()
-        val controlPositions = HashMap<Long, MutableSet<Int>>()
+        // A shared definition is not a shared control path. Keep the exact
+        // module string-group position as part of the documentary binding.
+        data class ModuleBinding(val key: Long, val modulePosition: Int)
+        val bindingsByRow = HashMap<Int, ModuleBinding>()
+        val modulesByKey = HashMap<Long, MutableSet<Int>>()
+        val controlKeys = HashSet<ModuleBinding>()
+        val controlPositions = HashMap<ModuleBinding, MutableSet<Int>>()
         var retainedControlPositions = 0
         val ecmExactKeys = HashSet<Long>()
         val ecmRowKeys = HashMap<Int, Long>()
@@ -328,6 +341,14 @@ object VatObjectGraphReview {
                 tags[2] == 5 && tags[3] == 5 && kinds[1] == LABEL_KEY &&
                 string(values[2]) != null && string(values[3]) != null) {
                 moduleRows++
+                if ((kinds[2] == ECM && kinds[3] in 1..6) ||
+                    (kinds[2] == HVAC && isHvacLabel(kinds[3]))) {
+                    require(bindingsByRow.size < 100_000)
+                    val key = hvacKey(values[1], values[3])
+                    val module = values[2].toInt()
+                    bindingsByRow[at.toInt()] = ModuleBinding(key, module)
+                    modulesByKey.getOrPut(key) { linkedSetOf() }.add(module)
+                }
                 val definitionTopic = definitionTopic(kinds[2], kinds[3])
                 if (definitionTopic >= 0) {
                     definitionLabelRows[definitionTopic]++
@@ -447,7 +468,7 @@ object VatObjectGraphReview {
         val numericTargets = candidateDefinitions.mapTo(HashSet()) { it.numericArray }
         val conversionTargets = HashSet<Int>()
         candidateDefinitions.forEach { conversionTargets.add(it.conversionA); conversionTargets.add(it.conversionB) }
-        val hvacKeysByArray = HashMap<Int, Set<Long>>()
+        val hvacKeysByArray = HashMap<Int, Set<ModuleBinding>>()
         var retainedHvacArrayKeys = 0
         while (true) {
             guard()
@@ -471,7 +492,7 @@ object VatObjectGraphReview {
             var targetMask = 0
             var hvacMask = 0
             var hvacMatchedMask = 0
-            val matchedKeysInArray = if (type == 16924) HashSet<Long>() else null
+            val matchedKeysInArray = if (type == 16924) HashSet<ModuleBinding>() else null
             val numericTarget = at.toInt() in numericTargets && type == 17283 && n == 1
             val conversionTarget = at.toInt() in conversionTargets && type == 17276 && n in 0..1
             var conversionShapeValid = conversionTarget
@@ -503,11 +524,12 @@ object VatObjectGraphReview {
                             val hvacTopicMask = hvacTargetRows[offset] ?: 0
                             hvacMask = hvacMask or hvacTopicMask
                             val ecmKey = ecmRowKeys[offset]
-                            if (ecmKey != null && ecmKey in ecmDefinitionKeys) matchedKeysInArray?.add(ecmKey)
+                            if (ecmKey != null && ecmKey in ecmDefinitionKeys)
+                                bindingsByRow[offset]?.let { matchedKeysInArray?.add(it) }
                             val exactKey = hvacRowKeys[offset]
                             if (exactKey != null && (hvacDefinitions[exactKey] ?: 0) > 0) {
                                 hvacMatchedMask = hvacMatchedMask or hvacTopicMask
-                                matchedKeysInArray?.add(exactKey)
+                                bindingsByRow[offset]?.let { matchedKeysInArray?.add(it) }
                             }
                         }
                         // Original GM sources contain two such disagreements.
@@ -687,19 +709,31 @@ object VatObjectGraphReview {
             val keyPosition = (def.key ushr 32).toInt()
             val exactKey = definitionKeyAt?.invoke(keyPosition)?.takeIf(::isDefinitionKey)
             if (definitionKeyAt != null && exactKey == null) numericTruncated = true
-            if (localRows.size >= 2048) { numericTruncated = true; continue }
-            val parents = controlPositions[def.key]?.sorted().orEmpty()
-            val retained = parents.take(4096 - emittedControlPositions)
-            if (retained.size < parents.size) numericTruncated = true
-            emittedControlPositions += retained.size
-            val parentDetails = retained.mapNotNull { p -> controlObjects[p]?.let { unpack(p, it) } }
-            if (parentDetails.size != retained.size) numericTruncated = true
-            val row = NumericFieldCandidate(topic, def.key in controlKeys, numeric.toList(),
-                listOf(conversionArrays[def.conversionA], conversionArrays[def.conversionB]),
-                def.position, keyPosition, def.key.toInt(),
-                def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB), exactKey, retained,
-                listOf(conversionAt(def.conversionA), conversionAt(def.conversionB)), parentDetails)
-            localRows.add(row)
+            for (module in modulesByKey[def.key].orEmpty().sorted()) {
+                guard()
+                if (localRows.size >= 2048) { numericTruncated = true; break }
+                val binding = ModuleBinding(def.key, module)
+                val moduleLabel = contextLabelAt?.invoke(module)?.takeIf {
+                    classify(it) == if (isHvacLabel(def.labelKind)) HVAC else ECM
+                }
+                val exactLabel = contextLabelAt?.invoke(def.key.toInt())?.takeIf {
+                    classify(it) == def.labelKind
+                }
+                if (contextLabelAt != null && (moduleLabel == null || exactLabel == null)) numericTruncated = true
+                val parents = controlPositions[binding]?.sorted().orEmpty()
+                val retained = parents.take(4096 - emittedControlPositions)
+                if (retained.size < parents.size) numericTruncated = true
+                emittedControlPositions += retained.size
+                val parentDetails = retained.mapNotNull { p -> controlObjects[p]?.let { unpack(p, it) } }
+                if (parentDetails.size != retained.size) numericTruncated = true
+                val row = NumericFieldCandidate(topic, binding in controlKeys, numeric.toList(),
+                    listOf(conversionArrays[def.conversionA], conversionArrays[def.conversionB]),
+                    def.position, keyPosition, def.key.toInt(),
+                    def.numericArray, numericPosition, listOf(def.conversionA, def.conversionB), exactKey, retained,
+                    listOf(conversionAt(def.conversionA), conversionAt(def.conversionB)), parentDetails,
+                    module, moduleLabel, exactLabel)
+                localRows.add(row)
+            }
         }
         val numericEvidence = LocalNumericEvidence(localRows.toList(), unresolved, numericTruncated)
         guard()
