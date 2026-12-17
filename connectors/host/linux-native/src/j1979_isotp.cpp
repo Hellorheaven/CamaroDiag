@@ -135,7 +135,7 @@ static int ready(const j1979_isotp_link *link, short events,
 }
 static int exchange_scoped(void *context, const uint8_t *request,
                          size_t n, uint8_t *response,
-                         size_t *response_size, unsigned timeout_ms,const cd::J1979FreezeScope* scope,unsigned mode=0,unsigned frame=0,bool gm_identity=false,bool gm_failure=false,bool flexfuel_candidate=false,bool qualified=false,const std::function<bool()>* qualified_before_send=nullptr) {
+                         size_t *response_size, unsigned timeout_ms,const cd::J1979FreezeScope* scope,unsigned mode=0,unsigned frame=0,bool gm_identity=false,bool gm_failure=false,bool flexfuel_candidate=false,bool qualified=false,const std::function<bool()>* qualified_before_send=nullptr,bool* qualified_send_attempted=nullptr) {
     auto *link = static_cast<j1979_isotp_link *>(context);
     if(!response_size)return -1;
     const auto capacity=*response_size;*response_size=0;
@@ -170,6 +170,7 @@ static int exchange_scoped(void *context, const uint8_t *request,
     if(!current_impl(link,qualified))return -1;
     const auto before_send = monotonic_ms();
     if (!before_send || before_send >= deadline) return -1;
+    if(qualified&&qualified_send_attempted)*qualified_send_attempted=true;
     ssize_t sent = send(link->socket_fd, request, n, MSG_DONTWAIT);
     if (sent < 0 || (size_t)sent != n) return -1; /* No retry after uncertain TX */
     unsigned pending = 0;
@@ -297,13 +298,8 @@ Data QualifiedSocket::exchange(Bytes q,unsigned timeout,const std::function<bool
     if(!allowed)throw std::runtime_error("Out-of-scope OEM request");
     std::array<std::uint8_t,J1979_CAN_MAX_PAYLOAD> buffer{};
     std::size_t n=buffer.size();
-    const std::function<bool()> final_guard=[&]{
-        if(!before_send())return false;
-        if(activating)activation_may_have_transmitted_=true;
-        return true;
-    };
     const int rc=identity?j1979_isotp_exchange_gmlan_identity(&link_,q.data(),q.size(),buffer.data(),&n,timeout):
-        exchange_scoped(&link_,q.data(),q.size(),buffer.data(),&n,timeout,nullptr,0,0,false,false,false,true,&final_guard);
+        exchange_scoped(&link_,q.data(),q.size(),buffer.data(),&n,timeout,nullptr,0,0,false,false,false,true,&before_send,activating?&activation_may_have_transmitted_:nullptr);
     if(rc||!n||!current())throw std::runtime_error("Unconfirmed physical exchange");
     return Data(buffer.begin(),buffer.begin()+n);
 }
