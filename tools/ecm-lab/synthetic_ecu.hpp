@@ -31,7 +31,7 @@ class Ecu {
         return ack;
     }
 public:
-    explicit Ecu(Fault fault=Fault::normal):fault_(fault){}
+    explicit Ecu(Fault fault=Fault::normal, bool admitted=true):fault_(fault),admitted_(admitted){}
     // RAM-only state. Recreate Ecu to reset, no firmware or persistent writes.
     std::optional<Pdu> exchange(Bytes q) {
         if(q.empty()||q.size()>128)return std::nullopt;
