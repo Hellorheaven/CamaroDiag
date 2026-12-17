@@ -40,7 +40,8 @@ object VatObjectGraphReview {
         REAR_DEFOG, INDICATOR, LEARN_OR_CONFIGURATION, OBSERVATION
     }
     data class HvacCount(val moduleRows: Int, val distinctKeys: Int, val matchingDefinitions: Int,
-        val dataParents: Int, val controlParents: Int, val otherParents: Int)
+        val dataParents: Int, val controlParents: Int, val otherParents: Int,
+        val controlParentsWithDefinition: Int = 0)
     data class HvacAudit(val topics: Map<HvacTopic, HvacCount>) {
         val vehicleApplicabilityVerified get() = false
         val permitsActuation get() = false
@@ -169,6 +170,8 @@ object VatObjectGraphReview {
         val targetArrays = HashMap<Int, Int>()
         val hvacTargetRows = HashMap<Int, Int>()
         val hvacTargetArrays = HashMap<Int, Int>()
+        val hvacRowKeys = HashMap<Int, Long>()
+        val hvacMatchedArrays = HashMap<Int, Int>()
         val hvacKeys = HashMap<Long, Int>()
         val hvacDefinitions = HashMap<Long, Int>()
         val hvacRows = IntArray(HvacTopic.entries.size)
@@ -291,7 +294,9 @@ object VatObjectGraphReview {
                     hvacRows[topic]++
                     require(hvacTargetRows.size < 100_000)
                     hvacTargetRows[at.toInt()] = 1 shl topic
-                    hvacKeys[hvacKey(values[1], values[3])] = topic
+                    val key = hvacKey(values[1], values[3])
+                    hvacKeys[key] = topic
+                    hvacRowKeys[at.toInt()] = key
                 }
                 val topic = kinds[3] - 1
                 if (topic in engines.indices) {
@@ -380,6 +385,7 @@ object VatObjectGraphReview {
             var hasRule = false
             var targetMask = 0
             var hvacMask = 0
+            var hvacMatchedMask = 0
             var familyMask = 0
             val indexed = if (type==17160 && navigation?.isEcuTarget(at.toInt())==true) {
                 require(indexedValues<=1_000_000-n)
@@ -405,7 +411,11 @@ object VatObjectGraphReview {
                         if (indexed != null && types[i] == type) indexed[index] = offset
                         if (type == 16924 && types[i] == type) {
                             targetMask = targetMask or (targetTopics[offset] ?: 0)
-                            hvacMask = hvacMask or (hvacTargetRows[offset] ?: 0)
+                            val hvacTopicMask = hvacTargetRows[offset] ?: 0
+                            hvacMask = hvacMask or hvacTopicMask
+                            val exactKey = hvacRowKeys[offset]
+                            if (exactKey != null && (hvacDefinitions[exactKey] ?: 0) > 0)
+                                hvacMatchedMask = hvacMatchedMask or hvacTopicMask
                         }
                         // Original GM sources contain two such disagreements.
                         // Preserve the count; do not silently repair the type.
@@ -416,6 +426,7 @@ object VatObjectGraphReview {
             if (hvacMask != 0) {
                 require(hvacTargetArrays.size < 100_000)
                 hvacTargetArrays[at.toInt()] = hvacMask
+                if (hvacMatchedMask != 0) hvacMatchedArrays[at.toInt()] = hvacMatchedMask
             }
             if (familyMask != 0) familyArrays[at.toInt()] = familyMask
             if (indexed != null) indexedModuleArrays[at.toInt()] = indexed
@@ -442,6 +453,8 @@ object VatObjectGraphReview {
         val parentCounts = Array(6) { IntArray(4) }
         val hvacParents = Array(HvacTopic.entries.size) { IntArray(4) }
         var hvacParentMask = 0
+        var hvacMatchedParentMask = 0
+        val hvacMatchedControlParents = IntArray(HvacTopic.entries.size)
         var distinctParents = 0
         var owner = -1
         var category = -1
@@ -449,6 +462,8 @@ object VatObjectGraphReview {
         fun flushParent() {
             if (hvacParentMask != 0) for (i in HvacTopic.entries.indices)
                 if (hvacParentMask and (1 shl i) != 0) hvacParents[i][category]++
+            if (category == 2 && hvacMatchedParentMask != 0) for (i in HvacTopic.entries.indices)
+                if (hvacMatchedParentMask and (1 shl i) != 0) hvacMatchedControlParents[i]++
             if (mask == 0) return
             distinctParents++
             for (i in 0 until 6) if (mask and (1 shl i) != 0) parentCounts[i][category]++
@@ -461,9 +476,11 @@ object VatObjectGraphReview {
                 category = edge.category
                 mask = 0
                 hvacParentMask = 0
+                hvacMatchedParentMask = 0
             }
             mask = mask or (targetArrays[edge.array] ?: 0)
             hvacParentMask = hvacParentMask or (hvacTargetArrays[edge.array] ?: 0)
+            hvacMatchedParentMask = hvacMatchedParentMask or (hvacMatchedArrays[edge.array] ?: 0)
         }
         flushParent()
         val parentAudit = ParentAudit(distinctParents, topicKeys.mapIndexed { i, topic ->
@@ -522,7 +539,7 @@ object VatObjectGraphReview {
         val hvacAudit = HvacAudit(HvacTopic.entries.associateWith { topic ->
             val i = topic.ordinal
             val p = hvacParents[i]
-            HvacCount(hvacRows[i], hvacDistinct[i], hvacMatches[i], p[0] + p[1], p[2], p[3])
+            HvacCount(hvacRows[i], hvacDistinct[i], hvacMatches[i], p[0] + p[1], p[2], p[3], hvacMatchedControlParents[i])
         })
         guard()
         return Report(objectCount, objectFields, arrayCount, arrayValues, zeroFields,
