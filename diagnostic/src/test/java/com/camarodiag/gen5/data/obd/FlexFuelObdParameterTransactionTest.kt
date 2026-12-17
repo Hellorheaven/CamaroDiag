@@ -27,6 +27,11 @@ class FlexFuelObdParameterTransactionTest {
         1, listOf(bytes(0), bytes(1)), "Synthetic fixture only"
     )
 
+    private fun udsDefinition() = FlexFuelObdParameterTransaction.Definition(
+        201, identity, 0x1234, 0x1234, FlexFuelObdParameterTransaction.WriteService.UDS_TWO_BYTE,
+        1, listOf(bytes(0), bytes(1)), "Synthetic fixture only"
+    )
+
     private inner class Wire : UdsPayloadTransport {
         val requests = mutableListOf<List<Int>>()
         var value = 0
@@ -42,6 +47,11 @@ class FlexFuelObdParameterTransactionTest {
                     onWrite()
                     bytes(0x7B, if (returnWrongAck) 0xA2 else 0xA1)
                 }
+                pdu == listOf(0x2E, 0x12, 0x34, 1) -> {
+                    value = 1
+                    onWrite()
+                    bytes(0x6E, 0x12, if (returnWrongAck) 0x35 else 0x34)
+                }
                 else -> error("Unexpected synthetic request")
             }
         }
@@ -50,7 +60,7 @@ class FlexFuelObdParameterTransactionTest {
     }
 
     private inner class Session(val wire: Wire = Wire()) : FlexFuelObdParameterTransaction.PhysicalSession {
-        override var client = UdsClient(wire, policy())
+        override var client = UdsClient(wire, policy(uds=setOf(0x1234)))
         var onBackup: () -> Unit = {}
         var attached = true
         var owner = true
@@ -88,6 +98,26 @@ class FlexFuelObdParameterTransactionTest {
         assertEquals(listOf(listOf(0x22,0x12,0x34), listOf(0x22,0x12,0x34),
             listOf(0x3B,0xA1,1), listOf(0x22,0x12,0x34)), session.wire.requests)
         assertTrue(FlexFuelObdParameterTransaction.qualifiedEditorNumbers.isEmpty())
+    }
+
+    @Test fun deniedAdmissionAndRevocationDuringBackupNeverSendEitherWriteDialect() = runBlocking {
+        for (d in listOf(definition(), udsDefinition())) {
+            val denied = Session().apply { owner = false }
+            val refused = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), true, denied)
+            assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, refused.outcome)
+            assertFalse(refused.writeAttempted)
+            assertNull(denied.backup)
+            assertTrue(denied.wire.requests.isEmpty())
+            assertEquals(0, denied.wire.value)
+            val revoked = Session()
+            revoked.onBackup = { revoked.owner = false }
+            val stopped = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), true, revoked)
+            assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, stopped.outcome)
+            assertTrue(stopped.originalBackupPersisted)
+            assertFalse(stopped.writeAttempted)
+            assertEquals(listOf(listOf(0x22,0x12,0x34)),revoked.wire.requests)
+            assertEquals(0, revoked.wire.value)
+        }
     }
 
     @Test fun staleOriginalOrFailedBackupNeverSendsWrite() = runBlocking {
