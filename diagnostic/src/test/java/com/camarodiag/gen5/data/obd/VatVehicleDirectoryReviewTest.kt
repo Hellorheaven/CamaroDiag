@@ -54,6 +54,22 @@ class VatVehicleDirectoryReviewTest {
         assertEquals(2,o.transmissionChoices)
         assertTrue(o.automatic && o.manual)
     }
+    @Test fun retainsExactDirectoryOffsetsRatherThanRepeatedIds() {
+        val positions = requireNotNull(inspect(fixture()).localPositions)
+        assertFalse(positions.truncated)
+        val vehicle = positions.vehicles.single()
+        assertEquals(recordStart, vehicle.rowPosition)
+        assertEquals(childStart, vehicle.rootGroupPosition)
+        val engine = vehicle.questions[0]
+        assertEquals(childStart + 16, engine.groupPosition)
+        assertEquals(listOf(VatVehicleDirectoryReview.ChoicePosition("LFX", recordStart + 132)), engine.choices)
+        val transmission = vehicle.questions[1]
+        assertEquals(childStart + 32, transmission.groupPosition)
+        assertEquals(listOf(
+            VatVehicleDirectoryReview.ChoicePosition("Automatic", recordStart + 176),
+            VatVehicleDirectoryReview.ChoicePosition("Manual", recordStart + 220)
+        ), transmission.choices)
+    }
     @Test fun rejectsMisalignedChildRange() {
         val bytes=fixture()
         ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
