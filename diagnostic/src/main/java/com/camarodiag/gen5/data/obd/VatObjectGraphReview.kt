@@ -196,6 +196,8 @@ object VatObjectGraphReview {
         val conversionObjects = HashSet<Int>()
         val controlKeys = HashSet<Long>()
         val ecmExactKeys = HashSet<Long>()
+        val ecmRowKeys = HashMap<Int, Long>()
+        val ecmDefinitionKeys = HashSet<Long>()
         val conversionTags = intArrayOf(2,5,4,4,5,5,6,6)
         var numericTruncated = false
         // Join exact string group pointers, not the broad topic classification.
@@ -325,7 +327,9 @@ object VatObjectGraphReview {
                 if (topic in engines.indices) {
                     if (kinds[2] == ECM) {
                         engines[topic]++
-                        ecmExactKeys.add(hvacKey(values[1], values[3]))
+                        val exactKey = hvacKey(values[1], values[3])
+                        ecmExactKeys.add(exactKey)
+                        ecmRowKeys[at.toInt()] = exactKey
                         require(targetTopics.size < 100_000)
                         targetTopics[at.toInt()] = 1 shl topic
                     } else others[topic]++
@@ -348,6 +352,7 @@ object VatObjectGraphReview {
                         kinds[5], reference(values[1]), reference(values[2]), reference(values[4])))
                 } else numericTruncated = true
                 val isHvac = isHvacLabel(kinds[5])
+                if (!isHvac && kinds[5] in 1..6) ecmDefinitionKeys.add(hvacKey(values[0], values[5]))
                 val key = if (isHvac) hvacKey(values[0], values[5]) else joinKey(values[0], kinds[5])
                 val counts = if (isHvac) hvacDefinitions else definitionKeyCounts
                 require(counts.size < 100_000 || counts.containsKey(key))
@@ -461,6 +466,8 @@ object VatObjectGraphReview {
                             targetMask = targetMask or (targetTopics[offset] ?: 0)
                             val hvacTopicMask = hvacTargetRows[offset] ?: 0
                             hvacMask = hvacMask or hvacTopicMask
+                            val ecmKey = ecmRowKeys[offset]
+                            if (ecmKey != null && ecmKey in ecmDefinitionKeys) matchedKeysInArray?.add(ecmKey)
                             val exactKey = hvacRowKeys[offset]
                             if (exactKey != null && (hvacDefinitions[exactKey] ?: 0) > 0) {
                                 hvacMatchedMask = hvacMatchedMask or hvacTopicMask
