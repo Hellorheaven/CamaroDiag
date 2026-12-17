@@ -14,6 +14,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <string>
 #include <string_view>
 
@@ -146,8 +147,9 @@ int passive_capture_cli(int argc,char** argv){
             last=stamp;
             const auto seconds=stamp->tv_sec-first->tv_sec;
             const auto nanos=stamp->tv_nsec-first->tv_nsec;
-            long long micros=static_cast<long long>(seconds)*1000000LL+nanos/1000LL;
-            if(seconds>3600||micros<0){outcome="CLOCK_DISCONTINUITY";break;}
+            if(seconds>3600){outcome="CLOCK_DISCONTINUITY";break;}
+            const long long micros=(static_cast<long long>(seconds)*1000000000LL+nanos)/1000LL;
+            if(micros<0){outcome="CLOCK_DISCONTINUITY";break;}
             const bool extended=(frame.can_id&CAN_EFF_FLAG)!=0;
             const auto id=frame.can_id&(extended?CAN_EFF_MASK:CAN_SFF_MASK);
             char row[128]{};
