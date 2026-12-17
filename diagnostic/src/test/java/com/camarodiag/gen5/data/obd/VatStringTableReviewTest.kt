@@ -126,6 +126,13 @@ class VatStringTableReviewTest {
         val zipped = VatStringTableReview.inspectPackage(ByteArrayInputStream(output.toByteArray()))
         val bytes = fixture()
         val raw = VatStringTableReview.inspect(ByteArrayInputStream(bytes))
+        assertEquals(raw, VatStringTableReview.inspectInput(ByteArrayInputStream(bytes)))
+        assertEquals(zipped, VatStringTableReview.inspectInput(ByteArrayInputStream(output.toByteArray())))
+        try {
+            VatStringTableReview.inspectInput(ByteArrayInputStream(byteArrayOf(1,2,3,4)))
+            fail("Unknown input magic was accepted")
+        } catch (_: IllegalArgumentException) { }
+
         assertEquals(2, zipped.groups)
         assertEquals(bytes.size.toLong(), raw.sourceVatBytes)
         assertEquals(raw.sourceVatBytes, zipped.sourceVatBytes)
