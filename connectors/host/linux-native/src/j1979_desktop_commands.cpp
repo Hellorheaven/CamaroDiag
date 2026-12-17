@@ -215,6 +215,7 @@ const std::vector<Operation>& operations(){
             {interface(),tx(),rx(),discover_vin(),optional_vin(),budget(),output(),
              f("historical-output","Nouvelles projections historiques JSON","--historical-output",K::output_file,"",false)},physical),
         op("inspect-can-link","CAN — État du contrôleur et débit","Inspecte la configuration noyau sans émission CAN ; 33333 bit/s ne certifie pas le transceiver SW-CAN.","--inspect-socketcan-link",{interface()}),
+        op("capture-can-passive","CAN / SW-CAN — Capture passive CSV","Écoute seule matérielle déjà configurée ; aucun envoi ni changement de mode. Direction des trames inconnue ; CSV local importable dans Android.","--capture-socketcan-passive",{interface(),f("baud","Débit CAN (bit/s)","--baud",K::decimal,"33333",true,33333,500000),f("duration","Durée maximale (ms)","--duration-ms",K::decimal,"10000",true,100,60000),output()}),
         op("gm-identity","GM / Chevrolet — Identification GMLAN","Lecture VIN et OSID sur une paire physique documentée, deux lectures indépendantes, sans programmation.","probe-gmlan-identity",{interface(),tx(),rx(),vin(),output()},physical),
         op("gm-flexfuel-vat","GM / Chevrolet — Lire les candidats FlexFuel VAT","Lecture seule 20A3 et 4D04, ECM 7E0/7E8, OS 12648907. Identité avant/après, aucune qualification de sémantique ou écriture.","probe-gmlan-identity",{interface(),vin(),output()},physical),
         op("can-live","CAN — Mesures live","Acquisition brute bornée avec relecture d’identité ; projection numérique séparée.","--j1979-live",{interface(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),journal(true),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
@@ -503,6 +504,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
                 field.kind==K::protocol?5:field.kind==K::profile?9:field.maximum,"Valeur numérique hors limites");
             if(field.key=="baud"&&(op.id=="can-mode08-inventory"||op.id=="can-pid-inventory"||op.id=="can-mode06-campaign"||op.id=="can-mode06-read"||op.id=="can-mode06-discover"||op.id=="can-mode09-discover"||op.id=="can-mode09-campaign"||op.id=="can-mode09-read"))
                 require(n==250000||n==500000,"Débit CAN 250000 ou 500000 requis");
+            if(field.key=="baud"&&op.id=="capture-can-passive")require(n==33333||n==250000||n==500000,"Débit 33333, 250000 ou 500000 requis");
             if(field.key=="cycles")cycle_count=n;
             if(field.key=="profile")elm_profile=n;
             if(field.key=="window")network_window=n;
