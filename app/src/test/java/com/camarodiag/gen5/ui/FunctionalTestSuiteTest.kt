@@ -42,7 +42,9 @@ class FunctionalTestSuiteTest {
 
     @Test fun releaseHardwareChecksUseExistingCampaignAndDefaultToNotTested() {
         val rows = FunctionalTestPlanner.releaseReadChecks()
-        assertEquals(22, rows.size)
+        assertEquals(24, rows.size)
+        assertTrue(rows.any { it.key == "release:flex-targeted-parameter" })
+        assertTrue(rows.any { it.key == "release:hvac-controls" })
         assertEquals(rows.size, rows.map { it.key }.distinct().size)
         assertTrue(rows.all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
         val vm = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
