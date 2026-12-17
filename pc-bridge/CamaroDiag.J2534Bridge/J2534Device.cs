@@ -344,7 +344,7 @@ internal sealed partial class J2534Device : IDisposable
 
     // The future isolated bench caller uses a separate reply dialect.
     // The public network exchange above always remains read-only.
-    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false, bool qualifiedReply = false, Func<bool>? qualifiedBeforeSend = null)
+    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false, bool qualifiedReply = false, Func<bool>? qualifiedBeforeSend = null, Action? qualifiedOnSend = null)
     {
         EnsureOpen();
         var deadline = Stopwatch.GetTimestamp() + (long)(Math.Clamp(timeoutMs, 100, 10000) / 1000.0 * Stopwatch.Frequency);
@@ -359,6 +359,7 @@ internal sealed partial class J2534Device : IDisposable
             ? (int)Math.Clamp((deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency, 0, timeoutMs)
             : Math.Clamp(timeoutMs, 100, 10000);
         if (writeTimeout <= 0) throw new TimeoutException("Physical observation budget exhausted before send.");
+        if (qualifiedReply) qualifiedOnSend?.Invoke();
         Check(_write!(_channelId, messages, ref count, (uint)writeTimeout), "PassThruWriteMsgs");
         if (count != 1) throw new IOException("J2534 driver did not queue the UDS request.");
 
