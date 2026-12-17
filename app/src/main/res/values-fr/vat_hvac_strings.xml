@@ -16,6 +16,8 @@
     <string name="vat_numeric_truncated">Extraction limitée : résultat incomplet.</string>
     <string name="vat_numeric_row">%1$s — champs : %2$s ; tableaux de conversion : %3$s ; %4$s</string>
     <string name="vat_numeric_source">SHA-256 du VAT local : %1$s (%2$d octets)</string>
+    <string name="vat_numeric_menu_path">Chemin de menu documentaire : racine %1$d ; état %2$d ; cible %3$d ; tableau %4$d ; ligne de libellé %5$d</string>
+    <string name="vat_numeric_menu_path_limit">8 chemins de menu affichés sur %1$d conservés.</string>
     <string name="vat_numeric_navigation_reference">Référence directe de navigation : racine %1$d ; état %2$d ; cible %3$d (positions VAT uniquement)</string>
     <string name="vat_numeric_navigation_limit">8 références directes affichées sur %1$d conservées.</string>
     <string name="vat_numeric_context">Module documentaire : %1$s (position %2$s) ; libellé exact : %3$s</string>
