@@ -124,6 +124,16 @@ int main(){
     using cd::j1979::socketcan::inspect_link_message;
     const auto sw=inspect_link_message(fixture(4,33333,ARPHRD_CAN,true,true,true,true),4);
     assert(sw&&sw->bitrate==33333&&sw->active_transmission_ready(33333));
+    assert(!sw->passive_capture_ready(33333));
+    const auto passive=inspect_link_message(fixture(4,33333,ARPHRD_CAN,true,true,true,true,CAN_CTRLMODE_LISTENONLY),4);
+    assert(passive&&passive->passive_capture_ready(33333)&&!passive->passive_capture_ready(500000));
+    const auto passive_loop=inspect_link_message(fixture(4,33333,ARPHRD_CAN,true,true,true,true,
+        CAN_CTRLMODE_LISTENONLY|CAN_CTRLMODE_LOOPBACK),4);
+    assert(passive_loop&&!passive_loop->passive_capture_ready(33333));
+    const auto passive_off=inspect_link_message(fixture(4,33333,ARPHRD_CAN,true,true,true,true,
+        CAN_CTRLMODE_LISTENONLY,CAN_STATE_BUS_OFF),4);
+    assert(passive_off&&!passive_off->passive_capture_ready(33333));
+
     assert(!accepts(fixture(4,33333),4,33333)); // standard J1979 API remains 250/500 only
     const auto unknown=inspect_link_message(valid,4);
     assert(unknown&&unknown->bitrate==500000&&!unknown->active_transmission_ready(500000));
