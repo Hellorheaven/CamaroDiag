@@ -134,6 +134,8 @@ object VatStringTableReview {
         // Store only documentary keys, not arbitrary archive strings.
         val keyOffsets = if (graphStart != 0L) IntArray(expected.toInt()) else IntArray(0)
         val keyBytes = ByteArrayOutputStream()
+        val contextLabels = HashMap<Int, String>()
+        val canonicalContextLabels = HashMap<String, String>()
         val directoryKinds = ByteArray(expected.toInt())
         val navigationKinds = ByteArray(expected.toInt())
         val seen = mutableSetOf<Int>()
@@ -177,6 +179,11 @@ object VatStringTableReview {
                 }
                 directoryKinds[groups - 1] = VatVehicleDirectoryReview.classify(english).toByte()
                 if (english.substringBefore('/') == "Navigation ECU ID") navigationKinds[groups - 1] = 1
+                if (graphStart != 0L && VatObjectGraphReview.isNumericContextLabel(english) &&
+                    contextLabels.size < 100_000) {
+                    // Only exact allowlisted module/parameter labels are retained.
+                    contextLabels[recordStart.toInt()] = canonicalContextLabels.getOrPut(english) { english }
+                }
                 current = topic(english)
                 current?.let { counts[it.ordinal]++ }
                 packedCandidate(english)?.let { (kind, raw) ->
@@ -225,7 +232,7 @@ object VatStringTableReview {
                 val i = offsets.binarySearch(pointer)
                 val at = if (i < 0) -1 else keyOffsets[i] - 1
                 if (at < 0) null else String(packedKeys, at + 1, packedKeys[at].toInt() and 255, Charsets.US_ASCII)
-            })
+            }, contextLabelAt = { contextLabels[it] })
         } else null
         advance(dtcStart)
         readLimit = dtcEnd
