@@ -312,7 +312,9 @@ object VatStringTableReview {
         return Report(groups, records, (end - begin).toInt(),
             Topic.entries.associateWith { Count(counts[it.ordinal], french[it.ordinal]) },
             DtcReport(dtcLists.toInt(), references.toInt(), rows.toInt(), five, fiveMismatch,
-                seven, sevenMismatch, other, frenchDescriptions), graph, functions, directory,
+                seven, sevenMismatch, other, frenchDescriptions), graph, functions,
+                if (directory != null && navigation != null)
+                    VatVehicleDirectoryReview.withDirectoryReferences(directory,navigation,guard) else directory,
                 navigation?.finish(), declaredEdition,
                 digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }, size)
     }
