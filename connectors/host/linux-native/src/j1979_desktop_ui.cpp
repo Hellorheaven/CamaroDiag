@@ -138,6 +138,87 @@ void stop_child(QProcess* child,QObject* receiver)noexcept{
         child->waitForFinished(3000);
     }
 }
+// Local binary analysis uses the same native CLI as headless Linux.
+// Keep file reading off the UI thread; never pass paths through a shell.
+class FlexFuelCrossOsPanel final:public QWidget {
+    QProcess* process_{};
+    QLineEdit *first_{},*second_{};
+    QPushButton *chooseFirst_{},*chooseSecond_{},*compare_{},*cancel_{};
+    QPlainTextEdit* result_{};
+    QLabel* status_{};
+    QByteArray output_;
+    QString executable_;
+    bool running_{};
+    QString tr2(const char* fr,const char* en)const{
+        return QString::fromUtf8(QLocale().language()==QLocale::French?fr:en);
+    }
+    void controls(){
+        chooseFirst_->setEnabled(!running_);chooseSecond_->setEnabled(!running_);
+        compare_->setEnabled(!running_&&!first_->text().isEmpty()&&!second_->text().isEmpty()&&first_->text()!=second_->text());
+        cancel_->setEnabled(running_);
+    }
+    void consume(){
+        const auto bytes=process_->readAllStandardOutput();
+        if(bytes.size()>65536-output_.size()){output_.resize(65537);process_->kill();return;}
+        output_.append(bytes);
+    }
+    void finish(int code,QProcess::ExitStatus exit){
+        if(!running_)return;
+        consume();running_=false;controls();
+        const auto doc=QJsonDocument::fromJson(output_);
+        const auto obj=doc.object();
+        if(code!=0||exit!=QProcess::NormalExit||output_.size()>65536||
+           obj.value("schema").toString()!="camarodiag-flexfuel-cross-os-anchors-v1"||
+           !obj.value("executionAuthorized").isBool()||obj.value("executionAuthorized").toBool()||
+           !obj.value("semanticIdentityVerified").isBool()||obj.value("semanticIdentityVerified").toBool()){
+            status_->setText(tr2("Comparaison interrompue, fichiers illisibles ou paire non reconnue.",
+                "Comparison interrupted, unreadable files or unrecognized pair."));return;
+        }
+        status_->setText(tr2("Comparaison structurelle terminée. Aucune activation ni définition OBD prouvée.",
+            "Structural comparison complete. No activation or OBD definition established."));
+        result_->setPlainText(QString::fromUtf8(doc.toJson(QJsonDocument::Indented)));
+    }
+public:
+    ~FlexFuelCrossOsPanel()override{stop_child(process_,this);}
+    explicit FlexFuelCrossOsPanel(QString executable):executable_(std::move(executable)){
+        setObjectName("flexFuelCrossOsPanel");
+        auto* layout=new QVBoxLayout(this);
+        auto* notice=new QLabel(tr2("Comparez un BIN 2012 (OS 12648907) et un BIN compatible de 2013 à 2015. Analyse locale uniquement, sans écriture ECU.",
+            "Compare a 2012 BIN (OS 12648907) with a recognized 2013–2015 BIN. Local analysis only, no ECU write."));
+        notice->setWordWrap(true);layout->addWidget(notice);
+        first_=new QLineEdit;second_=new QLineEdit;
+        first_->setReadOnly(true);second_->setReadOnly(true);
+        chooseFirst_=new QPushButton(tr2("Premier BIN…","First BIN…"));
+        chooseSecond_=new QPushButton(tr2("Second BIN…","Second BIN…"));
+        auto* row1=new QHBoxLayout;row1->addWidget(first_,1);row1->addWidget(chooseFirst_);layout->addLayout(row1);
+        auto* row2=new QHBoxLayout;row2->addWidget(second_,1);row2->addWidget(chooseSecond_);layout->addLayout(row2);
+        compare_=new QPushButton(tr2("Comparer les champs FlexFuel","Compare FlexFuel fields"));compare_->setObjectName("flexFuelCrossOsCompare");
+        cancel_=new QPushButton(tr2("Annuler","Cancel"));cancel_->setObjectName("flexFuelCrossOsCancel");
+        auto* buttons=new QHBoxLayout;buttons->addWidget(compare_);buttons->addWidget(cancel_);layout->addLayout(buttons);
+        status_=new QLabel;status_->setWordWrap(true);layout->addWidget(status_);
+        result_=new QPlainTextEdit;result_->setReadOnly(true);layout->addWidget(result_,1);
+        process_=new QProcess(this);controls();
+        const auto pick=[this](QLineEdit* field){
+            if(running_)return;
+            const auto path=QFileDialog::getOpenFileName(this,tr2("Choisir un fichier BIN","Select a BIN file"),{},tr2("Images binaires (*.bin);;Tous les fichiers (*)","Binary images (*.bin);;All files (*)"));
+            if(path.isEmpty())return;
+            field->setText(path);result_->clear();status_->clear();controls();
+        };
+        connect(chooseFirst_,&QPushButton::clicked,this,[this,pick]{pick(first_);});
+        connect(chooseSecond_,&QPushButton::clicked,this,[this,pick]{pick(second_);});
+        connect(compare_,&QPushButton::clicked,this,[this]{
+            if(running_||!compare_->isEnabled())return;
+            output_.clear();result_->clear();running_=true;controls();
+            status_->setText(tr2("Comparaison locale…","Local comparison…"));
+            process_->start(executable_,{"--inspect-flexfuel-cross-os",first_->text(),second_->text()});
+        });
+        connect(cancel_,&QPushButton::clicked,this,[this]{if(running_)process_->kill();});
+        connect(process_,&QProcess::readyReadStandardOutput,this,[this]{consume();});
+        connect(process_,&QProcess::readyReadStandardError,this,[this]{process_->readAllStandardError();});
+        connect(process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){finish(code,exit);});
+        connect(process_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)finish(2,QProcess::CrashExit);});
+    }
+};
 class ReportView final:public QWidget{
     QTreeWidget* tree_{};
     QPlainTextEdit* raw_{};
@@ -808,6 +889,11 @@ public:
     ~Window()override{if(about_)about_->on_firmware_busy({});}
     bool self_test_ui(){
         if(!about_||!about_->self_test_firmware_gate())return false;
+        auto* flex=findChild<QWidget*>("flexFuelCrossOsPanel");
+        if(!flex)return false;
+        auto* flexCompare=flex->findChild<QPushButton*>("flexFuelCrossOsCompare");
+        auto* flexCancel=flex->findChild<QPushButton*>("flexFuelCrossOsCancel");
+        if(!flexCompare||!flexCancel||flexCompare->isEnabled()||flexCancel->isEnabled())return false;
         auto* history=findChild<QWidget*>("gdsHistoryPanel");
         if(!history)return false;
         auto* input=history->findChild<QPlainTextEdit*>("gdsHistoryInput");
@@ -900,6 +986,7 @@ public:
         console_->setMaximumBlockCount(3000);report_=new ReportView;
         tabs_->addTab(console_,"Exécution locale");tabs_->addTab(report_,"Rapport");
         tabs_->addTab(gds_history_panel(),QLocale().language()==QLocale::French?"Historique ECU / GMLAN":"ECU history / GMLAN");
+        tabs_->addTab(new FlexFuelCrossOsPanel(executable_),QLocale().language()==QLocale::French?"FlexFuel inter-OS":"Cross-OS FlexFuel");
         about_=new ReleaseAbout(executable_);
         about_->on_firmware_busy([this](bool busy){firmware_busy_=busy;show_preview();});
         tabs_->addTab(about_,QLocale().language()==QLocale::French?"À propos":"About");
