@@ -123,6 +123,18 @@ class VatStringTableReviewTest {
             it.write(byteArrayOf(1, 2))
             it.closeEntry()
         }
-        assertEquals(2, VatStringTableReview.inspectPackage(ByteArrayInputStream(output.toByteArray())).groups)
+        val zipped = VatStringTableReview.inspectPackage(ByteArrayInputStream(output.toByteArray()))
+        val bytes = fixture()
+        val raw = VatStringTableReview.inspect(ByteArrayInputStream(bytes))
+        assertEquals(2, zipped.groups)
+        assertEquals(bytes.size.toLong(), raw.sourceVatBytes)
+        assertEquals(raw.sourceVatBytes, zipped.sourceVatBytes)
+        assertEquals(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }, raw.sourceVatSha256)
+        assertEquals(raw.sourceVatSha256, zipped.sourceVatSha256)
+        val changed = VatStringTableReview.inspect(ByteArrayInputStream(bytes.copyOf().also {
+            it[it.lastIndex] = 1
+        }))
+        assertNotEquals(raw.sourceVatSha256, changed.sourceVatSha256)
     }
 }
