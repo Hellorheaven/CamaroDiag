@@ -14,7 +14,8 @@ object VatVehicleDirectoryReview {
     )
     /** Exact local directory positions, not evaluated options or CAN addresses. */
     data class ChoicePosition(val label: String, val rowPosition: Int)
-    data class QuestionPosition(val groupPosition: Int, val choices: List<ChoicePosition>)
+    data class QuestionPosition(val groupPosition: Int, val choices: List<ChoicePosition>,
+        val carrierRowPositions: List<Int> = emptyList())
     data class VehiclePosition(val rowPosition: Int, val rootGroupPosition: Int,
         val questions: List<QuestionPosition>)
     data class LocalPositions(val vehicles: List<VehiclePosition>, val truncated: Boolean)
@@ -137,11 +138,23 @@ object VatVehicleDirectoryReview {
             val rootGroup=children[target]
             require(rootGroup>=0)
             val groupIndices=LinkedHashSet<Int>()
+            val carriers = HashMap<Int, MutableList<Int>>()
             // Only the directly observed question layer of this vehicle entry.
             // No recursive traversal or evaluation of opaque conditions.
             repeat(count[rootGroup]) { i ->
+                if (i % 4096 == 0) guard()
                 val row=first[rootGroup]+i
-                if (children[row]>=0) groupIndices.add(children[row])
+                val g=children[row]
+                if (g>=0) {
+                    groupIndices.add(g)
+                    if (question[g].toInt() in ENGINE_QUESTION..TRANSMISSION_QUESTION) {
+                        val existing = carriers[g]
+                        if (retained < 4096 && (existing?.size ?: 0) < 128) {
+                            carriers.getOrPut(g) { ArrayList() }.add(rowPosition(row))
+                            retained++
+                        } else truncated = true
+                    }
+                }
             }
             val localQuestions = ArrayList<QuestionPosition>()
             val engines=linkedSetOf<Engine>()
@@ -152,61 +165,44 @@ object VatVehicleDirectoryReview {
             for (g in groupIndices) {
                 guard()
                 val q = question[g].toInt()
-                if (q == ENGINE_QUESTION || q == TRANSMISSION_QUESTION) {
-                    val localChoices = ArrayList<ChoicePosition>()
-                    // Retain only recognized choices, without reconstructing a
-                    // combination of engine and transmission across groups.
-                    repeat(count[g]) { j ->
-                        if (j % 4096 == 0) guard()
-                        val row = first[g] + j
-                        val label = when (q) {
-                            ENGINE_QUESTION -> when (names[row].toInt()) {
-                                LFX -> "LFX"
-                                L99 -> "L99"
-                                LS3 -> "LS3"
-                                LSA -> "LSA"
-                                else -> null
-                            }
-                            else -> when (names[row].toInt()) {
-                                AUTOMATIC -> "Automatic"
-                                MANUAL -> "Manual"
-                                else -> null
-                            }
-                        }
-                        if (label != null) {
-                            if (retained < 4096 && localChoices.size < 128) {
-                                localChoices.add(ChoicePosition(label, rowPosition(row)))
-                                retained++
-                            } else truncated = true
-                        }
-                    }
-                    if (retained < 4096 && localQuestions.size < 128) {
-                        localQuestions.add(QuestionPosition(groupPosition(g), localChoices))
-                        retained++
-                    } else truncated = true
+                if (q != ENGINE_QUESTION && q != TRANSMISSION_QUESTION) continue
+                // The aggregate counters must fit the directory's own row bound.
+                if (q == ENGINE_QUESTION) {
+                    require(count[g] <= rowCount - engineCount)
+                    engineCount += count[g]
+                } else {
+                    require(count[g] <= rowCount - transmissionCount)
+                    transmissionCount += count[g]
                 }
-                when(q) {
-                    ENGINE_QUESTION -> {
-                        engineCount+=count[g]
-                        repeat(count[g]) { j ->
-                            when(names[first[g]+j].toInt()) {
-                                LFX -> engines.add(Engine.LFX)
-                                L99 -> engines.add(Engine.L99)
-                                LS3 -> engines.add(Engine.LS3)
-                                LSA -> engines.add(Engine.LSA)
-                            }
+                val keepGroup = retained < 4096 && localQuestions.size < 128
+                if (keepGroup) retained++ else truncated = true
+                val localChoices = ArrayList<ChoicePosition>()
+                repeat(count[g]) { j ->
+                    if (j % 4096 == 0) guard()
+                    val row = first[g] + j
+                    val label = when (q) {
+                        ENGINE_QUESTION -> when (names[row].toInt()) {
+                            LFX -> Engine.LFX
+                            L99 -> Engine.L99
+                            LS3 -> Engine.LS3
+                            LSA -> Engine.LSA
+                            else -> null
+                        }?.let { engines.add(it); it.name }
+                        else -> when (names[row].toInt()) {
+                            AUTOMATIC -> { automatic = true; "Automatic" }
+                            MANUAL -> { manual = true; "Manual" }
+                            else -> null
                         }
                     }
-                    TRANSMISSION_QUESTION -> {
-                        transmissionCount+=count[g]
-                        repeat(count[g]) { j ->
-                            when(names[first[g]+j].toInt()) {
-                                AUTOMATIC -> automatic=true
-                                MANUAL -> manual=true
-                            }
-                        }
+                    if (label != null && keepGroup) {
+                        if (retained < 4096 && localChoices.size < 128) {
+                            localChoices.add(ChoicePosition(label, rowPosition(row)))
+                            retained++
+                        } else truncated = true
                     }
                 }
+                if (keepGroup) localQuestions.add(QuestionPosition(groupPosition(g), localChoices,
+                    carriers[g].orEmpty().toList()))
             }
             localVehicles.add(VehiclePosition(rowPosition(target), groupPosition(rootGroup), localQuestions))
             Options(if(names[target].toInt()==GLOBAL) Market.GLOBAL else Market.CHINA,
