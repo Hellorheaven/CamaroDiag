@@ -25,9 +25,11 @@ internal static class NativeQualifiedTransactions
         internal Dialect Service {get;}
         internal int Width {get;}
         internal string Source {get;}
+        // A compiled OEM profile must explicitly prove the default-session contract.
+        internal bool DefaultSessionNoSecurityVerified {get;}
         private readonly byte[][] values;
         internal Parameter(int editor,Identity expected,ushort readDid,ushort writeDid,Dialect service,
-            int width,IEnumerable<byte[]> allowed,string source)
+            int width,IEnumerable<byte[]> allowed,string source,bool defaultSessionNoSecurityVerified=false)
         {
             values=allowed.Take(257).Select(v=>v.ToArray()).ToArray();
             if(editor is not (201 or 20220 or 330 or 3145 or 3146 or 3147 or 3148)||
@@ -37,6 +39,7 @@ internal static class NativeQualifiedTransactions
                 values.Length is <1 or >256||values.Any(v=>v.Length!=width)||string.IsNullOrWhiteSpace(source))
                 throw new ArgumentException("Incomplete OEM parameter contract.");
             Editor=editor;Expected=expected;ReadDid=readDid;WriteDid=writeDid;Service=service;Width=width;Source=source;
+            DefaultSessionNoSecurityVerified=defaultSessionNoSecurityVerified;
         }
         internal bool Allows(byte[] v)=>v.Length==Width&&values.Any(x=>x.AsSpan().SequenceEqual(v));
         internal byte[] ReadRequest()=>[0x22,(byte)(ReadDid>>8),(byte)ReadDid];
@@ -64,6 +67,14 @@ internal static class NativeQualifiedTransactions
         public bool FlexFuelActivationVerified=>false;
     }
     internal static IReadOnlyList<Parameter> QualifiedParameters {get;}=Array.AsReadOnly(Array.Empty<Parameter>());
+    // Production entry point is not an arbitrary caller-supplied profile.
+    // The testable core below is used only by this entry point and fixtures.
+    internal static WriteResult ExecuteQualified(int editor,Identity expected,byte[] reviewedOriginal,
+        byte[] requested,IParameterSession session)
+    {
+        var matches=QualifiedParameters.Where(p=>p.Editor==editor&&p.Expected==expected&&p.DefaultSessionNoSecurityVerified).Take(2).ToArray();
+        return matches.Length==1?Execute(matches[0],reviewedOriginal,requested,session):new("REFUSED");
+    }
     internal static WriteResult Execute(Parameter definition,byte[] reviewedOriginal,byte[] requested,IParameterSession session)
     {
         if(reviewedOriginal.Length!=definition.Width||!definition.Allows(requested)||!session.OwnerStationaryAndConsented)
@@ -144,6 +155,11 @@ internal static class NativeQualifiedTransactions
     }
     internal sealed record ControlResult(string Outcome,bool Acknowledged=false,bool Effect=false,bool Restored=false);
     internal static IReadOnlyList<Actuator> QualifiedActuators{get;}=Array.AsReadOnly(Array.Empty<Actuator>());
+    internal static ControlResult ExecuteQualified(string name,Identity expected,IActuatorSession session)
+    {
+        var matches=QualifiedActuators.Where(a=>a.Name==name&&a.Expected==expected).Take(2).ToArray();
+        return matches.Length==1?Execute(matches[0],session):new("REFUSED");
+    }
     internal static ControlResult Execute(Actuator action,IActuatorSession session)=>session.Exclusive(()=>{
         if(!session.SameConnection||!session.FreshAdmission(action)||!session.SameConnection)
             return new ControlResult("REFUSED");
