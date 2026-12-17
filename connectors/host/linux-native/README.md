@@ -1430,3 +1430,12 @@ la comparaison ne constitue pas une chronologie ECU vérifiée.
 ```
 
 Le nom d'interface et le VIN sont à remplacer par les valeurs réelles. L'interface SocketCAN doit déjà être configurée sur le réseau physique sélectionné. Confirmation interactive requise, sortie privée créée sans écrasement. Mode exclusif des failure records. Identité stable avant/après, lectures 22 limitées à 20A3/4D04. Aucun balayage, changement de session ou service d'écriture. Le reçu contient des informations privées et ne doit pas être publié. Même méthode que le pont Windows, sans supposer la sémantique ni l'activation FlexFuel. Validation physique groupée en attente.
+
+## Analyse locale des définitions GDS2/VAT (ECM et HVAC)
+
+```
+./camarodiag-native --inspect-vat-numeric "deliverable_GM Global v2026.06.06.zip"
+./camarodiag-native --inspect-vat-numeric vatbin.bin
+```
+
+Cette commande hors ligne ouvre uniquement le membre exact `BinaryFile/vatbin.bin` (maximum 512 Mio) et contrôle sa longueur et son CRC32 si ZIP. Le fichier temporaire privé est supprimé à la fermeture. Le JSON local joint les objets 16924/17297 par clé et libellé exacts, les tableaux 17283/17276, et les parents de contrôle 16982 du même module/libellé. Les positions et scalaires sont des candidats documentaires, **pas** des identifiants DID/CPID qualifiés. Aucun envoi ECU. Extraction ciblée, pas de validation VAT complète ni de CRC des autres membres. Ne pas publier les tuples OEM ou les archives. Sortie bornée (2 048 lignes, 4 096 parents au total), indicateur de troncature explicite. Recette groupée en attente.
