@@ -40,8 +40,7 @@ then inspect CPU state before any stepping. The optional --launch-step script
 selects SingleStepBlocking, prints PC, requests exactly one instruction and
 prints PC again. It refuses short images. See https://renode.readthedocs.io/en/latest/basic/control.html .
 The experiment is not a successful boot, and the monitor remains interactive.
-No inference of physical
-programming support follows. Delete the staging directory after
+No inference of physical programming support follows. Delete the staging directory after
 manual sessions; never publish logs containing firmware or personal identifiers.
 
 Milestones (all NOT RUN):
@@ -59,6 +58,28 @@ Milestones (all NOT RUN):
    Use one read watchpoint at a time; log the PC and access, not raw dumps.
    Correlate any diagnostic request and response with a firmware access.
    Repeat with other same-OS images. Do not infer a DID from an offset.
+
+An opt-in initialization-only model is now provided separately:
+`Mpc5566FlexCan2Init.cs`, `mpc5566-flexcan2-init.repl` and
+`flexcan2-init-check.resc`. It covers the four FlexCAN2 instances, MCR
+freeze/disable and reset configuration, masks and 64 message-buffer storage.
+Undefined words are rejected until initialized. Normal/loopback mode,
+timer progression, IRQ, bus traffic and ACK are not implemented. The
+handshakes are instantaneous model approximations. No claim of successful
+boot. Run the independent model assertions, without a firmware image:
+
+    cd tools/ecm-lab
+    renode --console --disable-gui flexcan2-init-check.resc
+
+Or load a verified original with the initialization subset (no CPU start):
+
+    bash tools/ecm-lab/prepare-renode.sh /private/path/original.bin --launch-flexcan-init
+
+Register source: NXP MPC5566RM rev 2, ch.22, pp.22-6, 22-10..13, 22-17..18,
+https://www.nxp.com/docs/pcn_attachments/15160_MPC5566RM.pdf .
+Renode C# peripheral and preinit loading: https://renode.readthedocs.io/en/latest/advanced/writing-peripherals.html
+and https://renode.readthedocs.io/en/latest/advanced/platform_description_format.html .
+These source assertions have not been executed.
 
 References: https://www.nxp.com/products/MPC5566 ;
 https://renode.readthedocs.io/en/latest/basic/machines.html ;
@@ -78,8 +99,9 @@ is performed by this project.
 See gm-simulator-preflight.ps1 for read-only inspection of both registry
 views. Install/register the external shim only inside a dedicated Windows
 VM with no physical adapter; follow upstream setup. Select J2534 mode,
-never Hardware; start in Key-On Engine-Off. Use the existing CamaroDiag
-Windows bridge device selector for the virtual shim. Select J2534 ISO15765.
+never Hardware; start in Key-On Engine-Off. The known GmEcuSim registration is now excluded from normal physical
+CamaroDiag bridge discovery, like the existing CamaroDiag virtual PassThru
+provider. Do not route it through a production physical session.
 Android and bridge virtual-device provenance must first be wired and
 verified as simulation; do not connect through a production physical
 session or reuse simulated ECU identity as physical validation. Do not
@@ -100,15 +122,33 @@ persist changes, unlock security or expose a production profile. The Android
 owner simulator supports the same three initial read-only fixtures; mutation
 remains refused there. Neither synthetic backend qualifies any OEM mapping.
 
-Linux virtual ISO-TP: in an isolated VM/network namespace, create an interface
-named vcan-cd using ip link add dev vcan-cd type vcan and bring it up. Run
-tools/ecm-lab/synthetic-ecu --vcan normal within the same namespace as the
-lab client. The executable verifies the kernel's vcan link kind and binds
-only 7E0/7E8, never a physical CAN interface or broadcast address. Do not
+Linux virtual ISO-TP: use a dedicated namespace containing exactly lo and
+an UP vcan0, following the existing tools/obd-simulator/README.md lab setup.
+Run tools/ecm-lab/synthetic-ecu --vcan normal as non-root within that
+namespace. The existing vcan_guard is reused, rejects physical/master/link
+interfaces, and checks topology before request dispatch and reply. The
+endpoint binds only 7E0/7E8; no hardware fallback. Do not
 forward this bus to hardware. No other transport is opened. Idle limit 60s,
 1000 requests per process. ISO-TP and fault behavior require grouped bench
 validation; no production bridge integration is implied. The portable
 make -C tools/ecm-lab self-test target is for the grouped recipe.
+
+### Windows transaction recipe against the same native process
+
+Build synthetic_ecu.cpp with a C++20 compiler on Windows (for example MSVC
+`cl /std:c++20 /EHsc synthetic_ecu.cpp /Fe:synthetic-ecu.exe` from the lab
+directory). Then run the standalone .NET 8 recipe:
+
+    dotnet run --project tools/ecm-lab/windows-recipe -- C:\absolute\path\synthetic-ecu.exe
+
+It links the real native transaction core from the Windows bridge, but not
+its driver, network, or installer. The process receives only fixed synthetic
+PDUs via stdin/stdout, and checks the lab marker. Run only your own reviewed
+local executable. Every scenario gets a fresh RAM-only state. It exercises
+GMLAN 3B, UDS 2E and HVAC across the five faults, with explicit synthetic
+result labels and independent readback after cleanup. This is not a J2534
+shim test, durable backup or physical validation. No commercial GM ECU
+Simulator license or third-party code is required for our own lab.
 
 Acceptance matrix:
 - Windows bridge: virtual device discovery, connect, OBD reads, disconnect.
