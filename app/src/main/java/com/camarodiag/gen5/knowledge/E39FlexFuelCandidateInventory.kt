@@ -6,8 +6,8 @@ package com.camarodiag.gen5.knowledge
  * EFILive/HP Tuners parameter names.
  *
  * Individual Camaro LFX 2012 HPT/BIN comparisons reported on 2026-12-13
- * link editor labels with seven experimental file positions. These earlier
- * findings still need source-file rechecking and independent OEM validation.
+ * link editor labels with seven experimental file positions. The ten experiment BINs were re-opened on 2026-12-17;
+ * file-level associations are corroborated, but OEM diagnostic access is not.
  * File offsets are NOT ECU memory addresses, diagnostic identifiers or
  * programming commands. This inventory never
  * builds or applies a patch and never asserts checksum/flash compatibility.
@@ -68,19 +68,20 @@ internal object E39FlexFuelCandidateInventory {
      * Historical one-parameter-at-a-time Camaro 2012 LFX/E39/12648907
      * BIN experiments, separately reported on 2026-12-13. Unlike the three
      * factory-source Camaro dumps, these edits intentionally varied individual
-     * HPT settings. Original experiment BIN byte pairs have not been independently
-     * re-opened on the current branch; keep this status as REPORTED until then.
+     * HPT settings. Original experiment BIN byte pairs were re-opened on 2026-12-17.
+     * Seven field associations are corroborated at file level; the delay-volume
+     * experiment also changes one threshold byte, so is not strictly isolated.
      *
      * A mapping to a BIN *file* position is not a DID, an address on the wire,
      * a verified security/programming service, or ECU write authority.
      */
-    enum class ExperimentalEvidenceStatus { REPORTED_NOT_SOURCE_RECHECKED }
+    enum class ExperimentalEvidenceStatus { REPORTED_NOT_SOURCE_RECHECKED, SOURCE_BIN_RECHECKED }
     data class ExperimentalParameterPair(
         val editorNumber: Int,
         val candidateKey: String,
         val oldValueReported: String,
         val newValueReported: String,
-        val status: ExperimentalEvidenceStatus = ExperimentalEvidenceStatus.REPORTED_NOT_SOURCE_RECHECKED
+        val status: ExperimentalEvidenceStatus = ExperimentalEvidenceStatus.SOURCE_BIN_RECHECKED
     ) {
         val diagnosticWriteIdentifierKnown: Boolean get() = false
         val permitsEcuWrite: Boolean get() = false
@@ -90,9 +91,9 @@ internal object E39FlexFuelCandidateInventory {
         ExperimentalParameterPair(201, "activation", "00", "01"),
         ExperimentalParameterPair(20220, "sensor", "00", "01"),
         ExperimentalParameterPair(330, "diagnostic", "00", "01"),
-        ExperimentalParameterPair(3145, "frequency", "90 Hz", "100 or 110 Hz (source variant unresolved)"),
+        ExperimentalParameterPair(3145, "frequency", "90 Hz", "100 / 110 Hz (two separate BINs)"),
         ExperimentalParameterPair(3146, "composition-threshold", "2 %", "5 %"),
-        ExperimentalParameterPair(3147, "delay-volume", "0.20 L", "1 L"),
+        ExperimentalParameterPair(3147, "delay-volume", "0.20 L", "1 L (threshold also +1 raw count)"),
         ExperimentalParameterPair(3148, "transition-volume", "0.65 L", "2 L")
     ).also { pairs ->
         require(pairs.map { it.editorNumber }.distinct().size == pairs.size)
