@@ -1,0 +1,8 @@
+// Run from tools/ecm-lab. No firmware, no bus or listener.
+mach create "MPC5566-FlexCAN2-init-only"
+machine LoadPlatformDescription @mpc5566-flexcan2-init.repl
+sysbus.canA ConfigurationSelfTest
+sysbus.canB ConfigurationSelfTest
+sysbus.canC ConfigurationSelfTest
+sysbus.canD ConfigurationSelfTest
+// All four must return True. No CPU execution.
