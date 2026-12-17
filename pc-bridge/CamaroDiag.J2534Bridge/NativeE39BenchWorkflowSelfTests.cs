@@ -176,6 +176,34 @@ internal static class NativeE39BenchWorkflowSelfTests
             NativeE39BenchWorkflow.Policy p,NativeE39BackupQualification.Evidence e) =>
             NativeE39BenchWorkflow.RunAsync(b,j,p,e,original,target,kernel,CancellationToken.None)
                 .GetAwaiter().GetResult();
+        // Same OS ID, changed OS data and recalculated OS checksum words.
+        // Calibration-only must reject it; explicit OS image mode can
+        // prepare it without relaxing boot, table pointers or live identity.
+        var osTarget = original.ToArray();
+        osTarget[0x80040] ^= 0x31;
+        BinaryPrimitives.WriteUInt16BigEndian(osTarget.AsSpan(NativeE39ImageInspector.MasterChecksumTable, 2),
+            NativeE39ImageInspector.ComputeSum(osTarget,(0x80040,0x8004F),(0x80050,0x800FF)));
+        BinaryPrimitives.WriteUInt16BigEndian(osTarget.AsSpan(NativeE39ImageInspector.MasterChecksumTable+0x20,2),
+            NativeE39ImageInspector.ComputeCvn(osTarget,(0x80040,0x8004F),(0x80050,0x8005F),(0x80060,0x8006F)));
+        Reject<UnauthorizedAccessException>(() =>
+            NativeE39BenchWorkflow.Prepare(policy,backup,original,osTarget,kernel));
+        var imagePolicy = policy with { Mode = NativeE39BenchWorkflow.ImageMode.OperatingSystemAndCalibration };
+        var imagePrepared = NativeE39BenchWorkflow.Prepare(imagePolicy,backup,original,osTarget,kernel);
+        Check(!imagePrepared.Image.CalibrationOnly && imagePrepared.Image.ChangedBytes > 0,
+            "Explicit image mode prepares same-OS changes and recalculated checksums");
+        var imageBench = new Bench(original,id);
+        var imageResult = NativeE39BenchWorkflow.RunAsync(imageBench,new Journal(),imagePolicy,
+            backup,original,osTarget,kernel,CancellationToken.None).GetAwaiter().GetResult();
+        Check(imageResult.SectorsWritten > 0 && imageBench.Memory.SequenceEqual(osTarget),
+            "Explicit OS image mode reaches the same native sector and readback engine");
+        var tableChanged = osTarget.ToArray();
+        tableChanged[NativeE39ImageInspector.MasterChecksumTable+0x0F] ^= 1;
+        Reject<UnauthorizedAccessException>(() =>
+            NativeE39BenchWorkflow.Prepare(imagePolicy,backup,original,tableChanged,kernel));
+        var bootChanged = osTarget.ToArray();
+        bootChanged[0x100] ^= 1;
+        Reject<UnauthorizedAccessException>(() =>
+            NativeE39BenchWorkflow.Prepare(imagePolicy,backup,original,bootChanged,kernel));
         var noMap = new Bench(original,id);
         Reject<UnauthorizedAccessException>(() => Execute(noMap,new Journal(),
             policy with { QualifiedFirmwareLayout = null },backup));
