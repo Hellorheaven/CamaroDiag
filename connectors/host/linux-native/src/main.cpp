@@ -59,6 +59,7 @@
 #include "j1979_elm_can_campaign.hpp"
 #include "j1979_catalogue_projection.hpp"
 #include "j1979_isotp.h"
+#include "j1979_socketcan_bitrate.hpp"
 #include "j1979_cm1.hpp"
 #include "j1979_host_maintenance.hpp"
 #include "j1979_cu45_session.hpp"
@@ -4863,6 +4864,7 @@ static void usage(FILE *stream) {
         "    Historical aliases: --addressing 11bit|29bit, --source RX (repeat), --discovery-timeout SECONDS, --budget SECONDS, --confirm-functional-pid00. Do not mix equivalent options.\n"
         "  camarodiag-native --j1979-network --interface can0 --addressing 11bit --discover-only --discovery-ms 1500 --budget-seconds 180 --output responders.json --confirm-functional-pid00\n"
         "  camarodiag-native --j1979-network --interface can0 --addressing 11bit --source 7E8 --vin VIN --output network.json --confirm-functional-pid00 --confirm-physical-channels\n"
+        "  camarodiag-native --inspect-socketcan-link --interface can0\n"
         "  camarodiag-native probe-gmlan-identity --help\n"
         "  camarodiag-native scan-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --confirm-physical-channel [--vin VIN] [--budget 180]\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --vin VIN --budget-ms 180000 --confirm-physical-channel [--journal capture.scj]\n"
@@ -6570,6 +6572,7 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"verify-legacy-freeze"))return verify_legacy_compat_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"verify-legacy"))return verify_legacy_compat_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-network"))return verify_network_compat_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"--inspect-socketcan-link"))return cd::j1979::socketcan::inspect_link_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"probe-gmlan-identity"))return cd::gmlan::cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-scan-can"))return verify_scan_can_cli(argc,argv);
     if(argc==5&&!strcmp(argv[1],"--inspect-j1979-historical-can-network"))return historical_can_network_cli(argv[2],argv[3],argv[4]);
