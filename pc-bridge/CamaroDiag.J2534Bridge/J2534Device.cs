@@ -457,6 +457,25 @@ internal sealed partial class J2534Device : IDisposable
             physicalRead: true);
     }
 
+    internal NativeGmlanIdentification.Identity ReadFreshGmlanIdentityForFlexFuel()
+    {
+        EnsureOpen();
+        if (_requestCanId != 0x7E0 || _responseCanId != 0x7E8)
+            throw new UnauthorizedAccessException("Incorrect ECM route.");
+        return NativeGmlanIdentification.Read(did => {
+            ClearNativeReceiveQueue();
+            return Exchange(NativeGmlanIdentification.BuildRequest(did), 1500);
+        }, physicalRead: true);
+    }
+
+    internal byte[] ObserveFlexFuelVatCandidate(byte[] request)
+    {
+        EnsureOpen();
+        if (_requestCanId != 0x7E0 || _responseCanId != 0x7E8 || !NativeFlexFuelVatProbe.Allows(request))
+            throw new UnauthorizedAccessException("Invalid FlexFuel candidate read scope.");
+        return ObserveMileageRead(request, 5000);
+    }
+
     public object ReadCalibrationIdentification()
     {
         EnsureOpen();
