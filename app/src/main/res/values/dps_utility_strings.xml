@@ -28,4 +28,6 @@
     <string name="gm_dps_candidate_possible_hex">possible hexadecimal interpretation</string>
     <string name="gm_dps_candidate_lengths">Length literals in the same XML parent: %1$s</string>
     <string name="gm_dps_candidate_truncated">Incomplete inventory: source or comparison limit reached.</string>
+    <string name="gm_dps_candidate_sections">Documentary sections (not executed): %1$s</string>
+    <string name="gm_dps_candidate_section_addresses">Address literals in the same innermost section (not a qualified route): %1$s</string>
 </resources>
