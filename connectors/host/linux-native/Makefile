@@ -30,6 +30,7 @@ build/%.o: src/%.cpp | build
 	$(CXX) $(CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) -c $< -o $@
 
 build/main.o build/test_flexfuel_cross_os.o: include/flexfuel_cross_os.hpp include/native_evidence_io.hpp
+build/main.o: include/e39_diagnostic_dispatch.hpp
 build/main.o build/test_vat_numeric.o: include/vat_numeric_review.hpp include/native_json.hpp
 build/test_qualified_transactions.o: include/qualified_transactions.hpp ../../../tools/ecm-lab/synthetic_ecu.hpp
 build/j1979_isotp.o: include/qualified_socket_internal.hpp include/qualified_transactions.hpp
