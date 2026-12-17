@@ -76,9 +76,8 @@ internal sealed partial class J2534Device
             =>device.ExchangeCore(q,timeout,nativeBenchReply:false,qualifiedReply:true,
                 qualifiedBeforeSend:()=>{
                     if(!SameConnection||(!cleanup&&!consent())||(requireBackup&&backup?.Preserved()!=true))return false;
-                    if(activating)activationMayHaveTransmitted=true;
                     return true;
-                });
+                },qualifiedOnSend:()=>{if(activating)activationMayHaveTransmitted=true;});
 
         private byte[] ReadDid(ushort did)
         {
