@@ -4,13 +4,7 @@
 #include "j1979_can.h"
 #include "j1979_freeze_scope.h"
 #include "gmlan_identity.hpp"
-#include "qualified_transactions.hpp"
-#include "j1979_socketcan_bitrate.hpp"
-#include "native_evidence_io.hpp"
-#include "native_json.hpp"
-#include <chrono>
-#include <thread>
-#include <filesystem>
+#include "qualified_socket_internal.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -249,4 +243,61 @@ bool j1979_isotp_close_checked(j1979_isotp_link *link) {
 
 void j1979_isotp_close(j1979_isotp_link *link) {
     (void)j1979_isotp_close_checked(link);
+}
+
+namespace cd::qualified::detail {
+QualifiedSocket::QualifiedSocket(){link_.socket_fd=-1;}
+QualifiedSocket::~QualifiedSocket(){
+    close();
+    // The target bytes are local temporary data; do not retain them.
+    for(volatile std::uint8_t& b:write_)b=0;
+}
+bool QualifiedSocket::open(const char* interface,const Parameter& p,Bytes requested){
+    if(ever_opened_||!p.route()||!p.default_session_verified()||!p.allows(requested)||
+        std::none_of(qualified_parameters().begin(),qualified_parameters().end(),[&](const Parameter& candidate){return &candidate==&p;}))
+        return false;
+    ever_opened_=true;parameter_=&p;write_=p.write_request(requested);
+    opened_=open_impl(&link_,interface,p.route()->tx(),p.route()->rx(),nullptr,true);
+    return opened_;
+}
+bool QualifiedSocket::open(const char* interface,const Actuator& a){
+    if(ever_opened_||!a.route()||
+        std::none_of(qualified_actuators().begin(),qualified_actuators().end(),[&](const Actuator& candidate){return &candidate==&a;}))
+        return false;
+    ever_opened_=true;actuator_=&a;
+    opened_=open_impl(&link_,interface,a.route()->tx(),a.route()->rx(),nullptr,true);
+    return opened_;
+}
+bool QualifiedSocket::current()const noexcept{return opened_&&current_impl(const_cast<j1979_isotp_link*>(&link_),true);}
+bool QualifiedSocket::close()noexcept{opened_=false;return j1979_isotp_close_checked(&link_);}
+Data QualifiedSocket::exchange(Bytes q,unsigned timeout){
+    if(!current()||q.empty()||timeout==0||timeout>2500)throw std::runtime_error("Physical scope unavailable");
+    const auto& route=parameter_?*parameter_->route():*actuator_->route();
+    bool allowed=false,identity=false;
+    if(q.size()==3&&q[0]==0x22){
+        const auto did=static_cast<std::uint16_t>((unsigned(q[1])<<8)|q[2]);
+        allowed=route.allows_read(did)||(parameter_&&did==parameter_->read_did());
+    }else if(parameter_){
+        if(cd::gmlan::allowed_identity(q)){allowed=true;identity=true;}
+        else if(!write_attempted_&&std::equal(q.begin(),q.end(),write_.begin(),write_.end())){
+            allowed=true;write_attempted_=true;
+        }
+    }else if(actuator_){
+        const auto activate=actuator_->request();
+        if(!activate_attempted_&&std::equal(q.begin(),q.end(),activate.begin(),activate.end())){
+            allowed=true;activate_attempted_=true;
+        }else if(activate_attempted_&&!cancel_attempted_&&q.size()==2&&q[0]==0xae&&q[1]==0){
+            allowed=true;cancel_attempted_=true;
+        }else if(activate_attempted_&&cancel_attempted_&&!normal_attempted_&&q.size()==1&&q[0]==0x20){
+            allowed=true;normal_attempted_=true;
+        }
+    }
+    if(!allowed)throw std::runtime_error("Out-of-scope OEM request");
+    std::array<std::uint8_t,J1979_CAN_MAX_PAYLOAD> buffer{};
+    std::size_t n=buffer.size();
+    const int rc=identity?j1979_isotp_exchange_gmlan_identity(&link_,q.data(),q.size(),buffer.data(),&n,timeout):
+        exchange_scoped(&link_,q.data(),q.size(),buffer.data(),&n,timeout,nullptr,0,0,false,false,false,true);
+    if(rc||!n||!current())throw std::runtime_error("Unconfirmed physical exchange");
+    return Data(buffer.begin(),buffer.begin()+n);
+}
 }
