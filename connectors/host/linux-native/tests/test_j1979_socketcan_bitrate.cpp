@@ -36,11 +36,17 @@ void append(Bytes& target,const Bytes& value){
     target.insert(target.end(),value.begin(),value.end());
 }
 Bytes fixture(unsigned index,unsigned baud,unsigned type=ARPHRD_CAN,
-    bool up=true,bool include_baud=true,bool kind_can=true) {
+    bool up=true,bool include_baud=true,bool kind_can=true,
+    bool include_state=false,unsigned mode_flags=0,unsigned state=CAN_STATE_ERROR_ACTIVE) {
     can_bittiming timing{};
     timing.bitrate=baud;
     Bytes data;
     if(include_baud)data=attribute(IFLA_CAN_BITTIMING,copy(timing));
+    if(include_state){
+        can_ctrlmode mode{};mode.flags=mode_flags;
+        append(data,attribute(IFLA_CAN_CTRLMODE,copy(mode)));
+        append(data,attribute(IFLA_CAN_STATE,copy(static_cast<std::uint32_t>(state))));
+    }
     const char can_kind[]={'c','a','n',0};
     const char virtual_kind[]={'v','c','a','n',0};
     const Bytes kind=kind_can?encode(can_kind,sizeof(can_kind)):
@@ -115,6 +121,23 @@ int main(){
     auto duplicate=valid;
     append(duplicate,valid);
     assert(!accepts(duplicate));
+    using cd::j1979::socketcan::inspect_link_message;
+    const auto sw=inspect_link_message(fixture(4,33333,ARPHRD_CAN,true,true,true,true),4);
+    assert(sw&&sw->bitrate==33333&&sw->active_transmission_ready(33333));
+    assert(!accepts(fixture(4,33333),4,33333)); // standard J1979 API remains 250/500 only
+    const auto unknown=inspect_link_message(valid,4);
+    assert(unknown&&unknown->bitrate==500000&&!unknown->active_transmission_ready(500000));
+    for(unsigned flags:{static_cast<unsigned>(CAN_CTRLMODE_LOOPBACK),static_cast<unsigned>(CAN_CTRLMODE_LISTENONLY)}){
+        const auto info=inspect_link_message(fixture(4,33333,ARPHRD_CAN,true,true,true,true,flags),4);
+        assert(info&&!info->active_transmission_ready(33333));
+    }
+    const auto off=inspect_link_message(fixture(4,500000,ARPHRD_CAN,true,true,true,true,0,CAN_STATE_BUS_OFF),4);
+    assert(off&&!off->active_transmission_ready(500000));
+    const auto down=inspect_link_message(fixture(4,33333,ARPHRD_CAN,false,true,true,true),4);
+    assert(down&&!down->up&&!down->active_transmission_ready(33333));
+    const auto simulated=inspect_link_message(fixture(4,33333,ARPHRD_CAN,true,true,false,true),4);
+    assert(simulated&&simulated->kind==cd::j1979::socketcan::LinkEvidence::Kind::virtual_can&&
+        !simulated->bitrate&&!simulated->active_transmission_ready(33333));
     const auto empty=Bytes{};
     assert(!accepts(empty));
     return 0;
