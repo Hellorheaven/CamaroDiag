@@ -210,6 +210,25 @@ internal fun VatSourceReviewPanel(
                     }
                 }
             }
+            g.hvacAudit?.let { audit ->
+                Text(stringResource(R.string.vat_hvac_summary), fontSize = 12.sp)
+                audit.topics.forEach { (topic, c) ->
+                    val label = when (topic) {
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.BLOWER_SWITCH -> R.string.vat_hvac_blower
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.AC_SWITCH -> R.string.vat_hvac_ac
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.AIR_INLET -> R.string.vat_hvac_inlet
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.AIR_MODE -> R.string.vat_hvac_mode
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.TEMPERATURE_DOOR -> R.string.vat_hvac_temperature
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.REAR_DEFOG -> R.string.vat_hvac_rear_defog
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.INDICATOR -> R.string.vat_hvac_indicator
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.LEARN_OR_CONFIGURATION -> R.string.vat_hvac_learn
+                        com.camarodiag.gen5.data.obd.VatObjectGraphReview.HvacTopic.OBSERVATION -> R.string.vat_hvac_observation
+                    }
+                    Text(stringResource(R.string.vat_hvac_row, stringResource(label), c.moduleRows,
+                        c.distinctKeys,c.matchingDefinitions,c.dataParents,c.controlParents,c.otherParents),fontSize=12.sp)
+                }
+                Text(stringResource(R.string.vat_hvac_warning), fontSize=12.sp)
+            }
             Text(stringResource(R.string.vat_graph_selection, g.lfxT43Links, g.lfxFpcmLinks, g.zetaE39Conditions), fontSize = 12.sp)
         } ?: Text(stringResource(R.string.vat_graph_missing), fontSize = 12.sp)
         r.directory?.let { d ->
