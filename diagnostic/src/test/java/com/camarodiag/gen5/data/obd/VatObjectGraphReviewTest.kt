@@ -216,9 +216,11 @@ class VatObjectGraphReviewTest {
 
     @Test fun sharedDefinitionDoesNotTransferControlParentsBetweenModules() {
         val labels=mapOf(100 to "100_200",120 to "HVAC Control Module",140 to "Remote Heater and Air Conditioning Control Module",
-            160 to "Mode Door Position")
-        val arrayStart=start+360
-        val b=ByteBuffer.allocate(360+24+16+16+24).order(ByteOrder.LITTLE_ENDIAN)
+            160 to "Mode Door Position",180 to "Engine Control Module\$E39 - 6cyl",
+            200 to "Engine Control Module\$E39A - 6cyl",220 to "Module Data Node",
+            240 to "BCD(Vehicle Menu,Global Zeta - GMX521,=)&&BCD(Module Data Node,Engine Control Module\$E39 - 6cyl,=)")
+        val arrayStart=start+564
+        val b=ByteBuffer.allocate(564+24+16+16+24+32+24+16).order(ByteOrder.LITTLE_ENDIAN)
         fun field(tag:Int,value:Double){b.putInt(tag).putDouble(value)}
         fun obj(type:Int,id:Int,count:Int){b.putInt(type).putInt(id).putInt(count)}
         fun arr(type:Int,count:Int){b.putInt(6).putInt(1).putInt(type).putInt(count)}
@@ -230,23 +232,45 @@ class VatObjectGraphReviewTest {
         field(5,160.0);field(5,0.0);field(5,0.0)
         obj(17283,3,8);repeat(7){field(3,it.toDouble())};field(5,0.0)
         obj(16982,4,1);field(6,(arrayStart+56).toDouble())
+        for(label in listOf(180,200)) {
+            obj(17157,label,3);field(3,1.0);field(5,label.toDouble());field(6,(arrayStart+136).toDouble())
+        }
+        obj(17160,5,3);field(3,1.0);field(5,220.0);field(6,(arrayStart+80).toDouble())
+        obj(17423,6,4);field(3,1.0);field(5,240.0)
+        repeat(2){field(6,(arrayStart+136).toDouble())}
         arr(17283,1);b.putDouble((start+228).toDouble())
         repeat(2){arr(17276,0)}
         arr(16924,1);b.putDouble(start.toDouble())
+        arr(17157,2);b.putDouble((start+360).toDouble());b.putDouble((start+408).toDouble())
+        arr(17160,1);b.putDouble((start+456).toDouble())
+        arr(5,0)
         assertFalse(b.hasRemaining())
         b.position(0)
         // Direct reference to the first label and another to the shared definition.
         // The second module must not inherit the first label's navigation edge.
-        val nav=VatNavigationReview.Index(1,4,0,4,0,4,4,
-            mutableSetOf(start,start+120,start+336,arrayStart+56),emptyMap(),
+        val familyArray=arrayStart+112
+        val nav=VatNavigationReview.Index(2,5,0,8,2,8,5,
+            mutableSetOf(start,start+120,start+336,start+504,arrayStart+56,familyArray),mapOf(familyArray to 2),
             longArrayOf(start.toLong() shl 32,((start+120).toLong() shl 32) or 1L,
-                ((start+336).toLong() shl 32) or 2L,((arrayStart+56).toLong() shl 32) or 3L),
-            intArrayOf(500,500,500,500),intArrayOf(556,584,612,640))
-        val evidence=requireNotNull(VatObjectGraphReview.inspect(start.toLong(),start.toLong()+b.limit(),
+                ((start+336).toLong() shl 32) or 2L,((start+504).toLong() shl 32),
+                ((arrayStart+56).toLong() shl 32) or 3L,
+                familyArray.toLong() shl 32,(familyArray.toLong() shl 32) or 1L,
+                (familyArray.toLong() shl 32) or 4L),
+            intArrayOf(500,500,500,500,528),intArrayOf(556,584,612,640,668),
+            ecuRootPositions=setOf(500))
+        val report=VatObjectGraphReview.inspect(start.toLong(),start.toLong()+b.limit(),
             {start.toLong()+b.position()},{b.int.toLong() and 0xffffffffL},
             {p->labels[p]?.let(VatObjectGraphReview::classify)},{},navigation=nav,
-            definitionKeyAt={labels[it]},contextLabelAt={labels[it]}).localNumericEvidence)
-        assertEquals(4,nav.finish().distinctGraphReferences)
+            definitionKeyAt={labels[it]},contextLabelAt={labels[it]})
+        val evidence=requireNotNull(report.localNumericEvidence)
+        assertEquals(8,nav.finish().distinctGraphReferences)
+        val families=requireNotNull(report.localFamilyEvidence)
+        assertFalse(families.truncated)
+        assertEquals(4,families.rows.size)
+        assertEquals(setOf(VatObjectGraphReview.EcmFamily.E39,VatObjectGraphReview.EcmFamily.E39A),
+            families.rows.map{it.family}.toSet())
+        assertTrue(families.rows.all{it.reference.rootPosition==500 &&
+            it.moduleNodePosition==start+456 && it.choiceArrayPosition==arrayStart+80})
         assertFalse(evidence.truncated)
         assertEquals(2,evidence.rows.size)
         val rows=evidence.rows.associateBy { it.moduleStringPosition }
@@ -259,8 +283,15 @@ class VatObjectGraphReviewTest {
         assertEquals(listOf(start+336),controlled.controlParentPositions)
         assertFalse(other.linkedControlParent)
         assertTrue(other.controlParentPositions.isEmpty())
-        assertEquals(setOf(start,start+120,start+336),controlled.navigationReferences.map{it.targetPosition}.toSet())
+        assertEquals(listOf(start+120),controlled.navigationReferences.map{it.targetPosition})
         assertEquals(listOf(start+120),other.navigationReferences.map{it.targetPosition})
+        assertEquals(setOf(start,start+336),controlled.moduleNavigationReferences.map{it.targetPosition}.toSet())
+        assertTrue(other.moduleNavigationReferences.isEmpty())
+        assertEquals(families.rows.indices.filter{families.rows[it].reference.statePosition==556},
+            controlled.sharedFamilySourceIndices)
+        assertEquals(listOf(0),controlled.sharedSelectionSourceIndices)
+        assertTrue(other.sharedFamilySourceIndices.isEmpty())
+        assertTrue(other.sharedSelectionSourceIndices.isEmpty())
         assertEquals(setOf(
             VatObjectGraphReview.MenuNavigationPath(VatNavigationReview.SourceReference(500,612,start+336),
                 arrayStart+56,start,2),
