@@ -482,12 +482,17 @@ internal sealed partial class J2534Device : IDisposable
     }
 
     internal NativeGmlanIdentification.Identity ReadFreshGmlanIdentityForFlexFuel()
+        =>ReadFreshGmlanIdentityForFlexFuel(CancellationToken.None);
+
+    internal NativeGmlanIdentification.Identity ReadFreshGmlanIdentityForFlexFuel(CancellationToken cancel)
     {
         EnsureOpen();
-        if (_requestCanId != 0x7E0 || _responseCanId != 0x7E8)
+        if (_requestCanId != 0x7E0 || _responseCanId != 0x7E8 || _protocolNumber != 33)
             throw new UnauthorizedAccessException("Incorrect ECM route.");
         return NativeGmlanIdentification.Read(did => {
+            cancel.ThrowIfCancellationRequested();
             ClearNativeReceiveQueue();
+            cancel.ThrowIfCancellationRequested();
             return Exchange(NativeGmlanIdentification.BuildRequest(did), 1500);
         }, physicalRead: true);
     }
