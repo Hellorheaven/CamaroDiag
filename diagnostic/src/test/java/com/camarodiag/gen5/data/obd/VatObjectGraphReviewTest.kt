@@ -212,10 +212,17 @@ class VatObjectGraphReviewTest {
         arr(16924,1);b.putDouble(start.toDouble())
         assertFalse(b.hasRemaining())
         b.position(0)
+        // Direct reference to the first label and another to the shared definition.
+        // The second module must not inherit the first label's navigation edge.
+        val nav=VatNavigationReview.Index(1,2,0,2,0,2,2,
+            mutableSetOf(start,start+120),emptyMap(),
+            longArrayOf(start.toLong() shl 32,((start+120).toLong() shl 32) or 1L),
+            intArrayOf(500,500),intArrayOf(556,584))
         val evidence=requireNotNull(VatObjectGraphReview.inspect(start.toLong(),start.toLong()+b.limit(),
             {start.toLong()+b.position()},{b.int.toLong() and 0xffffffffL},
-            {p->labels[p]?.let(VatObjectGraphReview::classify)},{},
+            {p->labels[p]?.let(VatObjectGraphReview::classify)},{},navigation=nav,
             definitionKeyAt={labels[it]},contextLabelAt={labels[it]}).localNumericEvidence)
+        assertEquals(2,nav.finish().distinctGraphReferences)
         assertFalse(evidence.truncated)
         assertEquals(2,evidence.rows.size)
         val rows=evidence.rows.associateBy { it.moduleStringPosition }
@@ -228,6 +235,8 @@ class VatObjectGraphReviewTest {
         assertEquals(listOf(start+336),controlled.controlParentPositions)
         assertFalse(other.linkedControlParent)
         assertTrue(other.controlParentPositions.isEmpty())
+        assertEquals(setOf(start,start+120),controlled.navigationReferences.map{it.targetPosition}.toSet())
+        assertEquals(listOf(start+120),other.navigationReferences.map{it.targetPosition})
         assertFalse(evidence.permitsTransmission)
     }
 
