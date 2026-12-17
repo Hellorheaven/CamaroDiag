@@ -23,4 +23,7 @@
     <string name="vat_numeric_other">no identified control parent</string>
     <string name="vat_numeric_display_limit">Display limited to the first 100 rows.</string>
     <string name="vat_numeric_warning">Seven source fields in original order, not interpreted as DIDs, CPIDs or commands. Local analysis only.</string>
+    <string name="vat_numeric_conversion_detail">Conversion %1$d • object %2$d • index:tag=value: %3$s</string>
+    <string name="vat_numeric_parent_detail">Control parent %1$d • index:tag=value: %2$s</string>
+    <string name="vat_numeric_parent_display_limit">Showing 8 of %1$d retained control parents.</string>
 </resources>
