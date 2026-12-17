@@ -69,6 +69,7 @@ internal sealed partial class BridgeDesktopForm
             {
                 string json=await Task.Run(()=>NativeVatNumericReview.InspectLocalFile(selected,cancellation.Token));
                 if(IsDisposed||Disposing||cancellation.IsCancellationRequested)return;
+                if(json.Length>16*1024*1024){status.Text=T("Rapport trop volumineux pour cet aperçu.","Report exceeds preview limit.");return;}
                 output.Text=json;status.Text=T("Analyse documentaire terminée, sans qualification véhicule.","Documentary inspection complete, no vehicle qualification.");
             }
             catch(OperationCanceledException){if(!IsDisposed&&!Disposing)status.Text=T("Analyse annulée.","Inspection cancelled.");}
@@ -91,8 +92,9 @@ internal sealed partial class BridgeDesktopForm
             string expected=vin.Text;
             using var cancellation=new CancellationTokenSource();
             vatPhysicalCancellation=cancellation;Controls();output.Clear();
+            adapter.Enabled=false;
             status.Text=T("Lecture physique en cours…","Physical read in progress…");
-            await RunBusyAsync(async ()=>{
+            try { await RunBusyAsync(async ()=>{
                 try
                 {
                     var report=await Task.Run(()=>NativeFlexFuelVatProbe.ReadPhysical(choice.Adapter,expected,cancellation.Token));
@@ -102,8 +104,10 @@ internal sealed partial class BridgeDesktopForm
                         T("Lecture incomplète : ","Incomplete read: ")+report.stopReason;
                 }
                 catch(OperationCanceledException){if(!IsDisposed&&!Disposing)status.Text=T("Lecture arrêtée.","Read stopped.");}
-            });
-            vatPhysicalCancellation=null;if(!IsDisposed&&!Disposing)Controls();
+            }); } finally {
+                vatPhysicalCancellation=null;
+                if(!IsDisposed&&!Disposing){adapter.Enabled=true;Controls();}
+            }
         };
         grid.Controls.Add(notice,0,0);grid.Controls.Add(fileRow,0,1);grid.Controls.Add(buttons,0,2);
         grid.Controls.Add(physicalNotice,0,3);grid.Controls.Add(physicalRow,0,4);grid.Controls.Add(status,0,5);
