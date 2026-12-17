@@ -344,7 +344,7 @@ internal sealed partial class J2534Device : IDisposable
 
     // The future isolated bench caller uses a separate reply dialect.
     // The public network exchange above always remains read-only.
-    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false, bool qualifiedReply = false)
+    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false, bool qualifiedReply = false, Func<bool>? qualifiedBeforeSend = null)
     {
         EnsureOpen();
         var deadline = Stopwatch.GetTimestamp() + (long)(Math.Clamp(timeoutMs, 100, 10000) / 1000.0 * Stopwatch.Frequency);
@@ -353,10 +353,12 @@ internal sealed partial class J2534Device : IDisposable
         var tx = CreatePayloadMessage(_requestCanId, payload);
         var messages = new[] { tx };
         uint count = 1;
+        if (qualifiedReply && (qualifiedBeforeSend is null || !qualifiedBeforeSend()))
+            throw new UnauthorizedAccessException("Qualified physical context changed before send.");
         var writeTimeout = observation || qualifiedReply
             ? (int)Math.Clamp((deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency, 0, timeoutMs)
             : Math.Clamp(timeoutMs, 100, 10000);
-        if (writeTimeout <= 0) throw new TimeoutException("Mileage observation budget exhausted before send.");
+        if (writeTimeout <= 0) throw new TimeoutException("Physical observation budget exhausted before send.");
         Check(_write!(_channelId, messages, ref count, (uint)writeTimeout), "PassThruWriteMsgs");
         if (count != 1) throw new IOException("J2534 driver did not queue the UDS request.");
 
@@ -379,6 +381,8 @@ internal sealed partial class J2534Device : IDisposable
                 message.DataSize, message.ExtraDataIndex, message.Data,
                 _protocolId, _responseCanId, payload, nativeBenchReply, observation, qualifiedReply);
             if (response is null) continue;
+            if (qualifiedReply && Stopwatch.GetTimestamp() >= deadline)
+                throw ClassifyExchangeDeadline(_responseCanId,timeoutMs,pendingResponses);
             if (observation) return response;
             if (response.Length >= 3 && response[0] == 0x7F && response[1] == payload[0] && response[2] == 0x78)
             {
