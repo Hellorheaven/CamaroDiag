@@ -43,13 +43,15 @@ internal static class KnowledgeNativeComparison
         catch { CryptographicOperations.ZeroMemory(bytes); throw; }
     }
 
-    internal static Result CompareFiles(string reference, string candidate)
+    internal static Result CompareFiles(string reference, string candidate) => CompareFilesDetailed(reference, candidate).Binary;
+
+    internal static (Result Binary, NativeFlexFuelAnchors.Report? FlexFuel) CompareFilesDetailed(string reference, string candidate)
     {
         byte[] a = Read(reference);
         try
         {
             byte[] b = Read(candidate);
-            try { return Compare(a, b); }
+            try { return (Compare(a, b), NativeFlexFuelAnchors.Compare(a, b)); }
             finally { CryptographicOperations.ZeroMemory(b); }
         }
         finally { CryptographicOperations.ZeroMemory(a); }
