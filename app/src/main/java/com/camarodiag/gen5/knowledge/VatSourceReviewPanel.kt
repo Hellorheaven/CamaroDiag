@@ -265,6 +265,14 @@ internal fun VatSourceReviewPanel(
                         if (row.navigationReferences.size > 8)
                             Text(stringResource(R.string.vat_numeric_navigation_limit,
                                 row.navigationReferences.size), fontSize=11.sp)
+                        row.menuNavigationPaths.take(8).forEach { path ->
+                            Text(stringResource(R.string.vat_numeric_menu_path,
+                                path.reference.rootPosition, path.reference.statePosition,
+                                path.reference.targetPosition, path.arrayPosition, path.labelRowPosition), fontSize=11.sp)
+                        }
+                        if (row.menuNavigationPaths.size > 8)
+                            Text(stringResource(R.string.vat_numeric_menu_path_limit,
+                                row.menuNavigationPaths.size), fontSize=11.sp)
                         row.conversionObjects.forEachIndexed { index, candidate ->
                             candidate?.let {
                                 Text(stringResource(R.string.vat_numeric_conversion_detail, index + 1,
