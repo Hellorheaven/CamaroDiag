@@ -68,5 +68,22 @@ struct FailureResult {
 };
 FailureResult read_failure_records(std::string_view expected_vin,const Exchange&,const Current&);
 
+/* Two documentary read candidates only. Their semantics and write IDs are unknown. */
+inline bool allowed_flexfuel_candidate(Bytes q) noexcept {
+    return q.size()==3&&q[0]==0x22&&
+        ((q[1]==0x20&&q[2]==0xa3)||(q[1]==0x4d&&q[2]==0x04));
+}
+struct FlexFuelObservation {
+    Data request,response;
+    std::string status;
+    int transport_result{};
+};
+struct FlexFuelResult {
+    bool completed{};
+    std::string stop_reason;
+    Result before,after;
+    std::vector<FlexFuelObservation> observations;
+};
+FlexFuelResult read_flexfuel_candidates(std::string_view expected_vin,const Exchange&,const Current&);
 int cli(int argc,char** argv);
 }
