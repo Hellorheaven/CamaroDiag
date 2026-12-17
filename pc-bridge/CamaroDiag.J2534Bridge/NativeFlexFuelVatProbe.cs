@@ -114,7 +114,7 @@ internal static class NativeFlexFuelVatProbe
         {
             report=Acquire(expectedVin,()=>{
                 cancel.ThrowIfCancellationRequested();
-                return device.ReadFreshGmlanIdentityForFlexFuel();
+                return device.ReadFreshGmlanIdentityForFlexFuel(cancel);
             },request=>{
                 cancel.ThrowIfCancellationRequested();
                 return device.ObserveFlexFuelVatCandidate(request);
