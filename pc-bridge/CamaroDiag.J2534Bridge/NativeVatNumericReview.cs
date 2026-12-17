@@ -155,6 +155,7 @@ internal static class NativeVatNumericReview
         var parentArrays=new Dictionary<int,List<int>>();
         int parentEdges=0;
         var arrayRefs=new BitArray((limit-graph)/4);
+        var emptyExtensions=new BitArray(arrayRefs.Length);int extensionCount=0;
         int outstanding=0;
         void MarkArray(int p) {int i=(p-graph)/4;if(!arrayRefs[i]){arrayRefs[i]=true;outstanding++;}}
         void ResolveArray(int p) {int i=(p-graph)/4;if(arrayRefs[i]){arrayRefs[i]=false;outstanding--;}}
@@ -181,6 +182,12 @@ internal static class NativeVatNumericReview
                 if(m!=null&&l!=null&&((m=="Engine Control Module"&&EcmLabels.Contains(l))||
                     (HvacModules.Contains(m)&&HvacLabels.Contains(l))))
                 {Need(labels.Count<MaxTargets);labels.Add(at,(((int)values[1],(int)values[3]),(int)values[2],m,l));}
+            }
+            // Validate the observed 2026 extension before filtering module/label matches.
+            if(marker==17297&&n==9&&tags.AsSpan(0,8).SequenceEqual(definitionTags))
+            {
+                Need(tags[8]==6);int bit=(Pointer(values[8])-graph)/4;
+                if(!emptyExtensions[bit]){emptyExtensions[bit]=true;extensionCount++;}
             }
             if(marker==17297&&(n==8||(n==9&&tags[8]==6))&&
                 tags.AsSpan(0,8).SequenceEqual(definitionTags)&&Exact(values[0],keys)&&
@@ -213,6 +220,8 @@ internal static class NativeVatNumericReview
             Need(marker==6&&++arrayCount<=MaxRecords);ResolveArray(at);pendingNavigation.Remove(at);
             U32(limit);int type=U32(limit),n=U32(limit);
             Need((type is 1 or 3 or 4 or 5||type is >=16000 and <=50000000)&&n<=100_000&&arrayValues<=50_000_000-n);
+            int extensionBit=(at-graph)/4;
+            if(emptyExtensions[extensionBit]){Need(type==5&&n==0);emptyExtensions[extensionBit]=false;extensionCount--;}
             arrayValues+=n;int? member=null;
             for(int i=0;i<n;i++)
             {
@@ -237,7 +246,7 @@ internal static class NativeVatNumericReview
             if(stream.Position==limit)break;
             marker=U32(limit);
         }
-        Need(outstanding==0&&pendingNavigation.Count==0);
+        Need(outstanding==0&&extensionCount==0&&pendingNavigation.Count==0);
         double[]? Numeric(int address)
         {
             if(!arrays.TryGetValue(address,out var a)||a.type!=17283||a.count!=1||a.member==null)return null;
