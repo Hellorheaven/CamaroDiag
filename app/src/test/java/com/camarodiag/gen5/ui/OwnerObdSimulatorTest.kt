@@ -29,6 +29,19 @@ class OwnerObdSimulatorTest {
         assertEquals("?\r>",e.exchange("A".repeat(513)))
     }
 
+    @Test fun nativeLabFixtureReadsDoNotAuthorizeWrites(){
+        val e=OwnerElmFixture(false)
+        e.exchange("ATE0");e.exchange("ATS0")
+        assertEquals("NO DATA\r>",e.exchange("221234"))
+        e.exchange("ATSH7E0")
+        assertEquals("62123400\r>",e.exchange("221234"))
+        assertEquals("62123500\r>",e.exchange("221235"))
+        assertEquals("62123601\r>",e.exchange("221236"))
+        for(cmd in listOf("3BA101","2E123401","AE6301","AE00","20","2220A3","224D04"))
+            assertEquals("NO DATA\r>",e.exchange(cmd))
+        assertEquals("62123400\r>",e.exchange("221234"))
+    }
+
     @Test fun liveValuesAndTwoFictionalResponders(){
         val e=OwnerElmFixture(false)
         e.exchange("ATE0");e.exchange("ATS0");e.exchange("ATH1")
