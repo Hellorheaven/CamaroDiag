@@ -69,7 +69,8 @@ internal sealed partial class BridgeDesktopForm
             result.Text = "Comparaison locale…";
             try
             {
-                var report = await Task.Run(() => KnowledgeNativeComparison.CompareFiles(a, b));
+                var detail = await Task.Run(() => KnowledgeNativeComparison.CompareFilesDetailed(a, b));
+                var report = detail.Binary;
                 if (IsDisposed || Disposing || result.IsDisposed) return;
                 result.Text = $"Référence : {report.ReferenceSize:N0} octets\r\n" +
                     $"Fichier local : {report.CandidateSize:N0} octets\r\n" +
@@ -78,6 +79,18 @@ internal sealed partial class BridgeDesktopForm
                     $"Plages modifiées : {report.ChangedRanges:N0}\r\n" +
                     $"Octets supplémentaires — référence : {report.ReferenceOnly:N0}, candidat : {report.CandidateOnly:N0}\r\n" +
                     (report.Equal ? "Fichiers identiques." : "Fichiers différents.");
+                if (detail.FlexFuel is { } flex)
+                {
+                    result.AppendText($"\r\n\r\nFlexFuel inter-OS : 12648907 → {flex.candidateOs}, {flex.matchedFieldCount}/7 champs candidats.\r\n");
+                    result.AppendText(flex.referenceIsFirst ? "Le premier fichier est la référence 2012.\r\n" : "Le second fichier est la référence 2012.\r\n");
+                    foreach (var window in flex.windows)
+                    {
+                        result.AppendText($"{window.region} — ancrages 16/32/64 : {string.Join("/", window.matchCounts)}\r\n");
+                        foreach (var field in window.fields)
+                            result.AppendText($"{field.key} : position fichier 0x{field.candidateFileOffset:X}, {field.equalBytes}/{field.length} octets égaux.\r\n");
+                    }
+                    result.AppendText("Correspondances structurelles uniquement ; aucune définition OBD ni activation prouvée.");
+                }
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or NotSupportedException)
             {
