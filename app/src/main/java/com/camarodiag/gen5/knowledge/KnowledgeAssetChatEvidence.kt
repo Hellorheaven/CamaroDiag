@@ -250,7 +250,8 @@ internal sealed interface KnowledgeAssetChatEvidence {
                     })
                     a.copy(topics=a.topics.toMap())
                 }
-                g.copy(topics=g.topics.toMap(),parentAudit=parents,definitionAudit=definitions,hvacAudit=hvac)
+                g.copy(topics=g.topics.toMap(),parentAudit=parents,definitionAudit=definitions,hvacAudit=hvac,
+                    localNumericEvidence=null)
             }
             report.functions?.let { f ->
                 require(f.entries in 1..10_000 && f.libraryReferences in 0..f.entries &&
