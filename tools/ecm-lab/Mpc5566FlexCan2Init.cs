@@ -286,6 +286,25 @@ namespace Antmicro.Renode.Peripherals.CAN
             }
             return DeliverPendingFrame(frame);
         }
+        // Bounded, explicit progression for a paused two-node experiment.
+        // May be invoked from either end. Stops on the first non-progress
+        // result; it never spins on a missing ACK or equal arbitration.
+        public string AdvanceLaboratoryBus(int maxFrames)
+        {
+            if(maxFrames<1||maxFrames>2)throw new ArgumentOutOfRangeException(nameof(maxFrames));
+            if(peer==null||!ReferenceEquals(peer.peer,this))return "NO_LAB_PAIR";
+            int delivered=0;
+            while(delivered<maxFrames){
+                Mpc5566FlexCan2Init sender=pendingTx>=0?this:peer.pendingTx>=0?peer:null;
+                if(sender==null)return "DRAINED:"+delivered;
+                string result=sender.StepLaboratoryBus();
+                if(!result.StartsWith("ACK_",StringComparison.Ordinal)&&
+                    !result.StartsWith("PEER_WON_ACK_",StringComparison.Ordinal))
+                    return "BLOCKED:"+delivered+":"+result;
+                delivered++;
+            }
+            return (pendingTx<0&&peer.pendingTx<0?"DRAINED:":"LIMIT:")+delivered;
+        }
         private string DeliverPendingFrame(Frame frame)
         {
             int index=pendingTx;
@@ -531,6 +550,32 @@ namespace Antmicro.Renode.Peripherals.CAN
             a.WriteDoubleWord(0x80,0x0c000000|Ide|Srr);b.WriteDoubleWord(0x80,0x0c000000|Ide|Srr);
             return a.StepLaboratoryBus()=="PEER_WON_ACK_NO_RX_BUFFER"&&a.HasPendingTransmission()&&
                 !b.HasPendingTransmission()&&a.StepLaboratoryBus()=="ACK_NO_RX_BUFFER"&&!a.HasPendingTransmission();
+        }
+
+        public bool AdvanceBusSelfTest()
+        {
+            var a=new Mpc5566FlexCan2Init();var b=new Mpc5566FlexCan2Init();
+            if(a.AdvanceLaboratoryBus(1)!="NO_LAB_PAIR")return false;
+            a.ConnectLaboratoryPeer(b);
+            foreach(var p in new[]{a,b}){
+                p.WriteDoubleWord(0,Frz|Halt);
+                p.WriteDoubleWord(0x80,0x08000000);
+                p.WriteDoubleWord(0x84,0x123u<<18);
+            }
+            a.WriteDoubleWord(0,Frz|SelfReceptionDisable);
+            a.WriteDoubleWord(0x80,0x0c000000);
+            if(b.AdvanceLaboratoryBus(2)!="BLOCKED:0:NO_ACK_MODEL_PENDING"||
+                a.AttemptsWithoutAck()!=1||!a.HasPendingTransmission())return false;
+            b.WriteDoubleWord(0,Frz|SelfReceptionDisable);
+            if(b.AdvanceLaboratoryBus(2)!="DRAINED:1"||a.HasPendingTransmission())return false;
+            a.WriteDoubleWord(0x30,1);
+            a.WriteDoubleWord(0x80,0x0c000000);b.WriteDoubleWord(0x80,0x0c000000);
+            if(b.AdvanceLaboratoryBus(2)!="BLOCKED:0:EQUAL_ARBITRATION_UNSUPPORTED"||
+                a.ReadDoubleWord(0x30)!=0||b.ReadDoubleWord(0x30)!=0)return false;
+            b.WriteDoubleWord(0x80,0x08000000);
+            b.WriteDoubleWord(0x84,0x456u<<18);b.WriteDoubleWord(0x80,0x0c000000);
+            if(b.AdvanceLaboratoryBus(1)!="LIMIT:1"||a.HasPendingTransmission()||!b.HasPendingTransmission())return false;
+            return a.AdvanceLaboratoryBus(2)=="DRAINED:1"&&b.AdvanceLaboratoryBus(1)=="DRAINED:0";
         }
 
         public bool ReceiveQueueSelfTest()
