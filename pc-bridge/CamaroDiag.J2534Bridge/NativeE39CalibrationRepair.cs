@@ -83,8 +83,11 @@ internal static class NativeE39CalibrationRepair
         var fixedFields = 0;
         // Each SUM and CVN check references the stored checksum location.
         // Only checks belonging to changed calibration segments are repaired.
-        // Reinspect after SUM repair because an OEM CVN block may include SUM.
-        foreach (var kind in new[] { "SUM", "CVN" })
+        // Rechecked all ten OS12648907 experiment BINs: CVN excludes both
+        // checksum words; SUM includes the CVN word. Repair CVN first,
+        // then recompute SUM over the final CVN. Final inspection still
+        // rejects any other layout whose checksum dependencies do not agree.
+        foreach (var kind in new[] { "CVN", "SUM" })
         {
             var latest = NativeE39ImageInspector.Inspect(repaired);
             if (latest.Status == NativeE39ImageInspector.Verdict.InvalidLayout)
