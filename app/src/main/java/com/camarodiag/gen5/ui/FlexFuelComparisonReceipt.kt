@@ -109,6 +109,55 @@ internal object FlexFuelComparisonReceipt {
             .put("activationVerified", false).put("programmingAuthorized", false)
     }
 
+    private fun crossOsFlexFuel(comparison: FlexFuelArchiveStore.Compared): Any {
+        val report = comparison.crossOsFlexFuel ?: return JSONObject.NULL
+        require(report.candidateOs in setOf(12655008L, 12644447L, 12654753L))
+        require(comparison.experimentalLayout == null && comparison.alignedLfx2012 == null &&
+            comparison.sameLengthLfx2012 == null)
+        require(report.windows.map { it.region } == listOf("Engine", "EngineDiag"))
+        val targetSize = (if (report.referenceIsFirst) comparison.candidate else comparison.reference).size
+        return JSONObject().put("scope", "CROSS_OS_STRUCTURAL_ANCHORS_ONLY")
+            .put("referenceOsId", E39FlexFuelBinaryEvidence.OS)
+            .put("candidateOsId", report.candidateOs)
+            .put("referenceIsFirstFile", report.referenceIsFirst)
+            .put("matchedFieldCount", report.matchedFieldCount)
+            .put("windows", JSONArray().apply {
+                for (window in report.windows) {
+                    require(window.matchCounts.size == 3 && window.matchCounts.all { it >= 0 })
+                    val expected = if (window.region == "Engine") 26 else 1
+                    require(window.windowBytes == expected)
+                    val offset = window.candidateWindowOffset
+                    if (offset == null) {
+                        require(window.equalWindowBytes == null && window.fields.isEmpty())
+                    } else {
+                        require(window.matchCounts.all { it == 1 } && offset >= 0 &&
+                            offset.toLong() + expected <= targetSize)
+                        require(window.equalWindowBytes != null && window.equalWindowBytes in 0..expected)
+                        require(window.fields.size == if (window.region == "Engine") 6 else 1)
+                        require(window.fields.map { it.key }.distinct().size == window.fields.size)
+                        require(window.fields.all { it.length in 1..4 && it.equalBytes in 0..it.length &&
+                            it.candidateFileOffset >= offset &&
+                            it.candidateFileOffset.toLong() + it.length <= offset.toLong() + expected })
+                    }
+                    put(JSONObject().put("region", window.region)
+                        .put("flankBytes", JSONArray(listOf(16, 32, 64)))
+                        .put("matchCounts", JSONArray(window.matchCounts))
+                        .put("candidateFileOffset", offset ?: JSONObject.NULL)
+                        .put("equalWindowBytes", window.equalWindowBytes ?: JSONObject.NULL)
+                        .put("windowBytes", expected)
+                        .put("fields", JSONArray().apply {
+                            window.fields.forEach { field ->
+                                put(JSONObject().put("key", field.key)
+                                    .put("candidateFileOffset", field.candidateFileOffset)
+                                    .put("equalBytes", field.equalBytes).put("length", field.length))
+                            }
+                        }))
+                }
+            })
+            .put("semanticIdentityVerified", false).put("obdIdentifierVerified", false)
+            .put("programmingAuthorized", false)
+    }
+
     fun encode(comparison:FlexFuelArchiveStore.Compared,observedAtMillis:Long):JSONObject {
         val a=comparison.reference
         val b=comparison.candidate
@@ -166,6 +215,7 @@ internal object FlexFuelComparisonReceipt {
                 if(a.size==b.size)a.size else 0L,r.changedBytes))
             .put("alignedLfx2012", alignedLfx2012(comparison))
             .put("sameLengthLfx2012", sameLengthLfx2012(comparison))
+            .put("crossOsFlexFuel", crossOsFlexFuel(comparison))
             .put("physicalOriginVerified",false).put("activationVerified",false).put("programmingAuthorized",false)
     }
 
