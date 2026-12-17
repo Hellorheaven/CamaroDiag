@@ -84,17 +84,25 @@ class VatObjectGraphReviewTest {
         b.putInt(6).putInt(3).putInt(16924).putInt(2)
             .putDouble((start+60).toDouble()).putDouble((start+180).toDouble())
         assertFalse(b.hasRemaining())
-        b.flip()
-        val r=VatObjectGraphReview.inspect(start.toLong(),start.toLong()+b.limit(),
-            { start.toLong()+b.position() },{b.int.toLong() and 0xffffffffL},
-            { pointer -> labels[pointer]?.let(VatObjectGraphReview::classify) },{})
-        val hvac=requireNotNull(r.hvacAudit)
+        fun read(): VatObjectGraphReview.HvacAudit {
+            b.position(0)
+            return requireNotNull(VatObjectGraphReview.inspect(start.toLong(),start.toLong()+b.limit(),
+                { start.toLong()+b.position() },{b.int.toLong() and 0xffffffffL},
+                { pointer -> labels[pointer]?.let(VatObjectGraphReview::classify) },{}).hvacAudit)
+        }
+        val hvac=read()
         assertEquals(VatObjectGraphReview.HvacCount(2,2,1,1,1,0,1),
             hvac.topics.getValue(VatObjectGraphReview.HvacTopic.AIR_MODE))
         assertEquals(VatObjectGraphReview.HvacCount(1,1,0,0,1,0),
             hvac.topics.getValue(VatObjectGraphReview.HvacTopic.INDICATOR))
         assertFalse(hvac.permitsActuation)
         assertFalse(hvac.vehicleApplicabilityVerified)
+        // The control menu now points only to the same-topic row that has
+        // no exact definition. A data-menu match must not qualify it.
+        b.putDouble(arrays-start+48+16,(start+60).toDouble())
+        b.putDouble(arrays-start+80+16,start.toDouble())
+        assertEquals(VatObjectGraphReview.HvacCount(2,2,1,1,1,0,0),
+            read().topics.getValue(VatObjectGraphReview.HvacTopic.AIR_MODE))
     }
 
     @Test fun distinguishesTypeMismatchFromAnInvalidBoundary() {
