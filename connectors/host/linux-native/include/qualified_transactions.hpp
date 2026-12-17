@@ -222,10 +222,12 @@ inline std::span<const Actuator> qualified_actuators(){return {};}
 inline ControlResult execute(const Actuator& action,ActuatorSession& session){
     return session.exclusive([&]()->ControlResult{
         if(!session.same_connection()||!session.fresh_admission(action)||!session.same_connection())return {};
-        bool ack=false,effect=false,cancel=false,normal=false;
+        bool ack=false,rejected=false,effect=false,cancel=false,normal=false;
         try{
             const auto q=action.request();
-            ack=session.exchange(q,2500)==Data{0xee,action.cpid()};
+            const auto response=session.exchange(q,2500);
+            ack=response==Data{0xee,action.cpid()};
+            rejected=response.size()==3&&response[0]==0x7f&&response[1]==0xae&&response[2]!=0&&response[2]!=0x78;
             if(ack&&session.same_connection())effect=session.observe_effect(action,action.hold_ms())&&session.same_connection();
         }catch(...){}
         if(session.same_connection()){
@@ -235,7 +237,7 @@ inline ControlResult execute(const Actuator& action,ActuatorSession& session){
             }
         }
         const bool restored=cancel&&normal&&session.same_connection();
-        return {!restored?"CLEANUP_FAILED":!ack?"ECU_REJECTED":effect?"OBSERVED_ACTUATION":"ECU_ACK_ONLY",ack,effect,restored};
+        return {!restored?"CLEANUP_FAILED":!ack?(rejected?"ECU_REJECTED":"ACTUATION_UNCONFIRMED"):effect?"OBSERVED_ACTUATION":"ECU_ACK_ONLY",ack,effect,restored};
     });
 }
 inline ControlResult execute_qualified(std::string_view name,const Identity& expected,ActuatorSession& session){
