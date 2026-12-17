@@ -30,7 +30,7 @@ internal static class NativeVatNumericReview
     private sealed record Definition(int position,(int key,int label) key,int numeric,int a,int b,int? extension);
     private sealed record ScalarField(int index,int tag,double value);
     private sealed record ObjectCandidate(int position,ScalarField[] scalarFields);
-    private sealed record Row(int definitionPosition,int keyStringPosition,int labelStringPosition,
+    private sealed record Row(int definitionPosition,int keyStringPosition,int labelStringPosition,int moduleStringPosition,
         int numericArrayPosition,int numericObjectPosition,int[] conversionArrayPositions,
         string definitionKey,string module,string label,bool linkedControlParent,
         double[] numericFields,int?[] conversionArrayCounts,
@@ -90,7 +90,7 @@ internal static class NativeVatNumericReview
         string? Label(double d)=>d>=0&&d<=int.MaxValue&&d==Math.Truncate(d)&&strings.TryGetValue((int)d,out var v)?v:null;
         stream.Position=graph;
         var objects=new Dictionary<int,int>();
-        var labels=new Dictionary<int,((int key,int label) key,string module,string label)>();
+        var labels=new Dictionary<int,((int key,int label) key,int modulePosition,string module,string label)>();
         var definitions=new List<Definition>();
         var parentArrays=new Dictionary<int,List<int>>();
         int parentEdges=0;
@@ -120,7 +120,7 @@ internal static class NativeVatNumericReview
                 string? m=Label(values[2]),l=Label(values[3]);
                 if(m!=null&&l!=null&&((m=="Engine Control Module"&&EcmLabels.Contains(l))||
                     (HvacModules.Contains(m)&&HvacLabels.Contains(l))))
-                {Need(labels.Count<MaxTargets);labels.Add(at,(((int)values[1],(int)values[3]),m,l));}
+                {Need(labels.Count<MaxTargets);labels.Add(at,(((int)values[1],(int)values[3]),(int)values[2],m,l));}
             }
             if(marker==17297&&(n==8||(n==9&&tags[8]==6))&&
                 tags.AsSpan(0,8).SequenceEqual(definitionTags)&&Exact(values[0],keys)&&
@@ -143,7 +143,7 @@ internal static class NativeVatNumericReview
         definitions.RemoveAll(d=>!targetKeys.Contains(d.key));
         var needed=definitions.SelectMany(d=>new[]{d.numeric,d.a,d.b,d.extension??d.numeric}).ToHashSet();
         var arrays=new Dictionary<int,(int type,int count,int? member)>();
-        var controlled=new Dictionary<((int key,int label) key,string module,string label),HashSet<int>>();
+        var controlled=new Dictionary<((int key,int label) key,int modulePosition,string module,string label),HashSet<int>>();
         int controlLinks=0;
         int arrayCount=0,arrayValues=0,mismatches=0;
         while(true)
@@ -231,7 +231,7 @@ internal static class NativeVatNumericReview
                 int count=Math.Min(parents.Length,Math.Min(256,4096-emittedParents));
                 if(count<parents.Length)truncated=true;
                 emittedParents+=count;
-                rows.Add(new(d.position,d.key.key,d.key.label,d.numeric,arrays[d.numeric].member!.Value,
+                rows.Add(new(d.position,d.key.key,d.key.label,l.modulePosition,d.numeric,arrays[d.numeric].member!.Value,
                     [d.a,d.b],DefinitionKeyAt(d.key.key),l.module,l.label,parents.Length>0,numeric,conversion,
                     [ConversionObject(d.a,conversion[0]),ConversionObject(d.b,conversion[1])],
                     parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray()));
