@@ -6,7 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VatNavigationReviewTest {
-    private fun index(badState:Boolean=false, duplicate:Boolean=false):VatNavigationReview.Index {
+    private fun index(badState:Boolean=false, duplicate:Boolean=false, ecuRoot:Boolean=true):VatNavigationReview.Index {
         val start=1000
         val root=start+if(duplicate)36 else 24
         val state=root+56
@@ -25,7 +25,7 @@ class VatNavigationReviewTest {
         b.flip()
         return VatNavigationReview.inspect(start.toLong(),root.toLong(),1,graph.toLong(),
             graph.toLong()+100,500,1,{start.toLong()+b.position()},
-            {b.int.toLong() and 0xffffffffL},{if(it==100)1 else null},{})
+            {b.int.toLong() and 0xffffffffL},{if(it==100) (if(ecuRoot) 1 else 0) else null},{})
     }
     @Test fun resolvesOnlyActualStateAndGraphBoundary() {
         val i=index()
@@ -39,6 +39,12 @@ class VatNavigationReviewTest {
         val refs=i.referencesTo(1108,128)
         assertEquals(listOf(VatNavigationReview.SourceReference(1024,1080,1108)),refs.rows)
         assertFalse(refs.truncated)
+        assertEquals(refs,i.ecuReferencesTo(1108,128))
+        val other=index(ecuRoot=false)
+        other.markBoundary(1108)
+        assertEquals(refs,other.referencesTo(1108,128))
+        assertTrue(other.ecuReferencesTo(1108,128).rows.isEmpty())
+        assertFalse(other.ecuReferencesTo(1108,0).truncated)
         assertTrue(i.referencesTo(1108,0).truncated)
         assertFalse(i.referencesTo(1112,0).truncated)
         val r=i.finish()
