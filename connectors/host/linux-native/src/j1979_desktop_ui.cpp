@@ -69,6 +69,7 @@ QWidget* gds_history_panel(){
     mode->setObjectName("gdsHistoryInputMode");
     mode->addItem(tr("Corps historique (92 octets)","History body (92 bytes)"),"history");
     mode->addItem("GMLAN TX","tx");mode->addItem("GMLAN RX","rx");
+    mode->addItem(tr("Comparer TX / RX","Compare TX / RX"),"pair");
     grid->addWidget(mode);
     auto* input=new QPlainTextEdit;
     input->setObjectName("gdsHistoryInput");
@@ -102,11 +103,14 @@ QWidget* gds_history_panel(){
         const auto text=input->toPlainText();
         const bool history=mode->currentIndex()==0;
         const qsizetype limit=history?1024:16384;
-        layout->setEnabled(history);order->setEnabled(history);secondInput->setEnabled(history);
+        const bool pair=mode->currentIndex()==3;
+        layout->setEnabled(history);order->setEnabled(history);secondInput->setEnabled(history||pair);
+        secondInput->setPlaceholderText(pair?tr("Réponse RX assemblée","Assembled RX response"):tr("Second historique facultatif (92 octets hexadécimaux)","Optional second history (92 hex bytes)"));
         const auto second=secondInput->toPlainText();
-        button->setText(history&&!second.isEmpty()?tr("Comparer hors ligne","Compare offline"):tr("Analyser hors ligne","Preview offline"));
+        button->setText(pair||(history&&!second.isEmpty())?tr("Comparer hors ligne","Compare offline"):tr("Analyser hors ligne","Preview offline"));
         button->setEnabled(mode->currentIndex()>=0&&!text.isEmpty()&&text.size()<=limit&&
-            (!history||(layout->currentIndex()>=0&&order->currentIndex()>=0&&second.size()<=1024)));
+            (!history||(layout->currentIndex()>=0&&order->currentIndex()>=0&&second.size()<=1024))&&
+            (!pair||(!second.isEmpty()&&second.size()<=16384)));
         if(text.size()>limit||(history&&second.size()>1024))status->setText(tr("Entrée trop longue.","Input too long."));
     };
     QObject::connect(input,&QPlainTextEdit::textChanged,panel,reset);
@@ -118,6 +122,16 @@ QWidget* gds_history_panel(){
         result->clear();
         const auto text=input->toPlainText();
         if(mode->currentIndex()<0)return;
+        if(mode->currentIndex()==3){
+            const auto response=secondInput->toPlainText();
+            if(text.size()>16384||response.size()>16384)return;
+            const auto comparison=cd::gmlan_envelope::compare(u(text),u(response));
+            if(!comparison){status->setText(tr("Messages hexadécimaux invalides.","Invalid hexadecimal messages."));return;}
+            status->setText(tr("Comparaison de forme seulement : aucun bus, route ou échange ECU vérifié.",
+                "Shape comparison only: no verified bus, route or ECU exchange."));
+            result->setPlainText(QString::fromUtf8(QJsonDocument::fromJson(QByteArray::fromStdString(cd::gmlan_envelope::comparison_json(*comparison))).toJson(QJsonDocument::Indented)));
+            return;
+        }
         if(mode->currentIndex()!=0){
             if(text.size()>16384)return;
             const auto envelope=cd::gmlan_envelope::decode(u(mode->currentData().toString()),u(text));
@@ -1062,6 +1076,18 @@ public:
         if(QJsonDocument::fromJson(output->toPlainText().toUtf8()).object().value("kind").toString()!="CONTROL_AE_REQUEST")return false;
         mode->setCurrentIndex(2);preview->click();
         if(QJsonDocument::fromJson(output->toPlainText().toUtf8()).object().value("kind").toString()!="UNCLASSIFIED")return false;
+        mode->setCurrentIndex(3);input->setPlainText(QStringLiteral("3BA101"));
+        secondInput->clear();
+        if(preview->isEnabled()||!secondInput->isEnabled())return false;
+        secondInput->setPlainText(QStringLiteral("7BA1"));
+        if(!preview->isEnabled())return false;
+        preview->click();
+        const auto shape=QJsonDocument::fromJson(output->toPlainText().toUtf8()).object();
+        if(shape.value("status").toString()!="POSITIVE_SHAPE"||shape.value("paired").toBool(true)||
+            shape.value("permits_transmission").toBool(true))return false;
+        secondInput->setPlainText(QStringLiteral("7BA101"));preview->click();
+        if(QJsonDocument::fromJson(output->toPlainText().toUtf8()).object().value("status").toString()!="MISMATCH")return false;
+        mode->setCurrentIndex(2);secondInput->clear();
         input->setPlainText(QStringLiteral("X1"));preview->click();
         if(!output->toPlainText().isEmpty())return false;
         input->setPlainText(QString(16385,QChar('0')));
