@@ -187,7 +187,7 @@ object VatObjectGraphReview {
         val hvacKeys = HashMap<Long, Int>()
         val hvacDefinitions = HashMap<Long, Int>()
         val hvacRows = IntArray(HvacTopic.entries.size)
-        data class CandidateDefinition(val key: Long, val legacyKey: Long?, val labelKind: Int, val numericArray: Int,
+        data class CandidateDefinition(val key: Long, val labelKind: Int, val numericArray: Int,
             val conversionA: Int, val conversionB: Int)
         val candidateDefinitions = ArrayList<CandidateDefinition>()
         val numericObjects = HashMap<Int, List<Double>>()
@@ -195,6 +195,8 @@ object VatObjectGraphReview {
         val conversionArrays = HashMap<Int, Int>()
         val conversionObjects = HashSet<Int>()
         val controlKeys = HashSet<Long>()
+        val ecmExactKeys = HashSet<Long>()
+        val conversionTags = intArrayOf(2,5,4,4,5,5,6,6)
         var numericTruncated = false
         // Join exact string group pointers, not the broad topic classification.
         fun hvacKey(key: Double, label: Double): Long =
@@ -323,6 +325,7 @@ object VatObjectGraphReview {
                 if (topic in engines.indices) {
                     if (kinds[2] == ECM) {
                         engines[topic]++
+                        ecmExactKeys.add(hvacKey(values[1], values[3]))
                         require(targetTopics.size < 100_000)
                         targetTopics[at.toInt()] = 1 shl topic
                     } else others[topic]++
@@ -342,7 +345,6 @@ object VatObjectGraphReview {
                 if (candidateDefinitions.size < 100_000) {
                     candidateDefinitions.add(CandidateDefinition(
                         hvacKey(values[0], values[5]),
-                        if (isHvacLabel(kinds[5])) null else joinKey(values[0], kinds[5]),
                         kinds[5], reference(values[1]), reference(values[2]), reference(values[4])))
                 } else numericTruncated = true
                 val isHvac = isHvacLabel(kinds[5])
@@ -355,7 +357,7 @@ object VatObjectGraphReview {
                 if (numericObjects.size < 100_000) numericObjects[at.toInt()] = (0..6).map { values[it] }
                 else numericTruncated = true
             }
-            if (marker == 17276 && n == 8 && (0..7).all { tags[it] == intArrayOf(2,5,4,4,5,5,6,6)[it] }) {
+            if (marker == 17276 && n == 8 && (0..7).all { tags[it] == conversionTags[it] }) {
                 if (conversionObjects.size < 100_000) conversionObjects.add(at.toInt())
                 else numericTruncated = true
             }
@@ -428,7 +430,7 @@ object VatObjectGraphReview {
             var targetMask = 0
             var hvacMask = 0
             var hvacMatchedMask = 0
-            val matchedKeysInArray = HashSet<Long>()
+            val matchedKeysInArray = if (type == 16924) HashSet<Long>() else null
             val numericTarget = at.toInt() in numericTargets && type == 17283 && n == 1
             val conversionTarget = at.toInt() in conversionTargets && type == 17276 && n in 0..1
             var conversionShapeValid = conversionTarget
@@ -462,7 +464,7 @@ object VatObjectGraphReview {
                             val exactKey = hvacRowKeys[offset]
                             if (exactKey != null && (hvacDefinitions[exactKey] ?: 0) > 0) {
                                 hvacMatchedMask = hvacMatchedMask or hvacTopicMask
-                                matchedKeysInArray.add(exactKey)
+                                matchedKeysInArray?.add(exactKey)
                             }
                         }
                         // Original GM sources contain two such disagreements.
@@ -476,7 +478,7 @@ object VatObjectGraphReview {
                 }
             }
             if (conversionShapeValid) conversionArrays[at.toInt()] = n
-            if (matchedKeysInArray.isNotEmpty()) {
+            if (matchedKeysInArray != null && matchedKeysInArray.isNotEmpty()) {
                 if (retainedHvacArrayKeys <= 500_000 - matchedKeysInArray.size) {
                     retainedHvacArrayKeys += matchedKeysInArray.size
                     hvacKeysByArray[at.toInt()] = matchedKeysInArray
@@ -609,7 +611,7 @@ object VatObjectGraphReview {
                 val index = hvacKeys[def.key] ?: continue
                 "HVAC_" + HvacTopic.entries[index].name
             } else {
-                if (def.legacyKey == null || def.legacyKey !in definitionTargets) continue
+                if (def.key !in ecmExactKeys) continue
                 if (def.labelKind !in 1..6) continue
                 "ECM_" + topicKeys[def.labelKind-1].name
             }
