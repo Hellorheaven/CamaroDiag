@@ -10,11 +10,17 @@ internal sealed interface KnowledgeAssetChatEvidence {
         val sameSizeObjects:Int,val otherSizeObjects:Int,override val sourceIds:List<String>,
         val comparisonCandidateCount:Int=0,val displayedComparisonCandidates:Int=0,val sameSizeComparisonCandidates:Int=0):
         KnowledgeAssetChatEvidence
+    data class CrossOsWindowSummary(val region: String, val uniqueAnchor: Boolean,
+        val matchedFields: Int, val equalFieldBytes: Int, val comparedFieldBytes: Int)
+    data class CrossOsFlexFuelSummary(val candidateOs: Long, val windows: List<CrossOsWindowSummary>) {
+        val matchedFields get() = windows.sumOf { it.matchedFields }
+    }
     data class Comparison(val referenceSize:Int,val localSize:Int,val changedBytes:Int,val changedRanges:Int,
         val identical:Boolean,val regions:KnowledgeAssetAnalysis.RegionComparison,
         override val sourceIds:List<String>,val tables:KnowledgeTableComparison.Report = KnowledgeTableComparison.Report(KnowledgeTableComparison.Status.NO_REVIEWED_PAIR),
         val tableIdentity:KnowledgeTableIdentity.Report?=null,
-        val privateDistribution:com.camarodiag.gen5.data.obd.CalibrationDifferenceDistribution?=null):KnowledgeAssetChatEvidence
+        val privateDistribution:com.camarodiag.gen5.data.obd.CalibrationDifferenceDistribution?=null,
+        val crossOsFlexFuel: CrossOsFlexFuelSummary? = null):KnowledgeAssetChatEvidence
     data class CandidateGroup(val kind:String,val rankedCount:Int,val closestCount:Int,val minimumChangedBytes:Int?,
         val differentSizeCount:Int,val unavailableCount:Int)
     data class Candidates(val localSize:Int,val candidateCount:Int,val attemptedCount:Int,val comparedCount:Int,
@@ -351,7 +357,27 @@ internal sealed interface KnowledgeAssetChatEvidence {
 
         /** Convert a completed private archive comparison to the existing detached chat format.
          * Neither the operator-assigned fuel role nor raw positions prove table identity. */
-        fun privateArchive(report:com.camarodiag.gen5.data.obd.CalibrationComparison):Comparison {
+        fun privateArchive(report:com.camarodiag.gen5.data.obd.CalibrationComparison,
+            crossOs: E39FlexFuelBinaryEvidence.CrossOsAnchorReport? = null):Comparison {
+            // Detach counts only; no source offsets, raw values, hashes or
+            // live ECU identity pass into the documentary chat.
+            val summary = crossOs?.let { evidence ->
+                require(evidence.candidateOs in setOf(12655008L, 12644447L, 12654753L))
+                require(evidence.windows.map { it.region } == listOf("Engine", "EngineDiag"))
+                CrossOsFlexFuelSummary(evidence.candidateOs, evidence.windows.map { window ->
+                    val unique = window.candidateWindowOffset != null
+                    val expectedFields = if (window.region == "Engine") 6 else 1
+                    val expectedBytes = if (window.region == "Engine") 14 else 1
+                    require(window.matchCounts.size == 3 && window.matchCounts.all { it >= 0 })
+                    require(if (unique) window.matchCounts.all { it == 1 } &&
+                        window.fields.size == expectedFields &&
+                        window.fields.sumOf { it.length } == expectedBytes
+                    else window.fields.isEmpty())
+                    require(window.fields.all { it.equalBytes in 0..it.length })
+                    CrossOsWindowSummary(window.region, unique, window.fields.size,
+                        window.fields.sumOf { it.equalBytes }, window.fields.sumOf { it.length })
+                })
+            }
             require(report.referenceSize in 1L..KnowledgeAssetCrypto.MAX.toLong() &&
                 report.modifiedSize in 1L..KnowledgeAssetCrypto.MAX.toLong())
             require(report.comparedBytes==minOf(report.referenceSize,report.modifiedSize))
@@ -363,7 +389,7 @@ internal sealed interface KnowledgeAssetChatEvidence {
             return Comparison(report.referenceSize.toInt(),report.modifiedSize.toInt(),
                 report.changedBytes.toInt(),ranges.toInt(),report.identical,
                 KnowledgeAssetAnalysis.RegionComparison(KnowledgeAssetAnalysis.RegionStatus.NO_REVIEWED_LAYOUT),
-                emptyList(),privateDistribution=report.distribution).also{KnowledgeAssetInsights.analyze(it)}
+                emptyList(),privateDistribution=report.distribution,crossOsFlexFuel=summary).also{KnowledgeAssetInsights.analyze(it)}
         }
         fun validateCandidates(report:Candidates):Candidates {
             require(report.localSize in 1..KnowledgeAssetDownload.MOBILE_MAX &&
