@@ -32,6 +32,11 @@ class VatNavigationReviewTest {
         assertTrue(i.isEcuTarget(1108))
         i.markBoundary(1108)
         i.classifyFamily(1108,3)
+        val refs=i.referencesTo(1108,128)
+        assertEquals(listOf(VatNavigationReview.SourceReference(1024,1080,1108)),refs.rows)
+        assertFalse(refs.truncated)
+        assertTrue(i.referencesTo(1108,0).truncated)
+        assertFalse(i.referencesTo(1112,0).truncated)
         val r=i.finish()
         assertEquals(VatNavigationReview.Report(1,1,1,1,1,1,1,1,1,1),r)
         assertFalse(r.vehicleApplicabilityVerified)
@@ -43,6 +48,8 @@ class VatNavigationReviewTest {
         i.markBoundary(target)
         i.classifyFamily(target,3)
         val r=i.finish()
+        assertEquals(listOf(VatNavigationReview.SourceReference(1036,1092,target)),i.referencesTo(target,1).rows)
+        assertFalse(i.referencesTo(target,1).truncated)
         assertEquals(2,r.objectReferences)
         assertEquals(1,r.distinctGraphReferences)
         assertEquals(1,r.repeatedGraphReferences)
@@ -53,5 +60,6 @@ class VatNavigationReviewTest {
     @Test fun rejectsUnknownStateOrUnresolvedTarget() {
         try{index(true);fail("Unknown state accepted")}catch(_:IllegalArgumentException){}
         try{index().finish();fail("Unresolved target accepted")}catch(_:IllegalArgumentException){}
+        try{index().referencesTo(1108,1);fail("Unresolved reference exposed")}catch(_:IllegalArgumentException){}
     }
 }
