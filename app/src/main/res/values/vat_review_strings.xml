@@ -43,6 +43,8 @@
     <string name="vat_navigation_summary">Navigation: %1$d roots, %2$d states, %3$d directory references, %4$d graph references.</string>
     <string name="vat_navigation_coverage">Graph: %1$d distinct references, %2$d repeated entries; %3$d indexed states, %4$d states without an index entry. Documentary coverage only.</string>
     <string name="vat_navigation_families">ECU identification: %1$d references, E39 %2$d, E39A %3$d, shared %4$d. Actual controller unverified.</string>
+    <string name="vat_selection_source">Condition %1$s: object %2$d; string %3$d; arrays %4$s. Documentary offsets, not an evaluated selection.</string>
+    <string name="vat_selection_source_limit">Condition source display or extraction limited.</string>
     <string name="vat_directory_index_summary">Exact directory index entries: %1$d retained. These entries do not identify a navigation state.</string>
     <string name="vat_directory_index_entry">Index entry %1$d → directory row %2$d (VAT offsets)</string>
     <string name="vat_directory_local_vehicle">Local vehicle row %1$d; root group %2$d (VAT offsets)</string>
