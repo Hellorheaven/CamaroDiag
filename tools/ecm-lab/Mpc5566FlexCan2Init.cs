@@ -3,7 +3,7 @@ using Antmicro.Renode.Peripherals.Bus;
 
 // Independent implementation of the MPC5566 FlexCAN2 configuration subset.
 // NXP MPC5566RM rev 2, ch.22, pp.22-6, 22-10..13, 22-17..18.
-// Internal loopback subset only. No external CAN, IRQ routing or real clock.
+// Internal loopback and explicit two-node laboratory bus; no host CAN or real clock.
 namespace Antmicro.Renode.Peripherals.CAN
 {
     public sealed class Mpc5566FlexCan2Init : IDoubleWordPeripheral, IKnownSize
@@ -23,7 +23,23 @@ namespace Antmicro.Renode.Peripherals.CAN
         private int lockedBuffer=-1;
         private readonly bool[] unread=new bool[64];
         private const uint Loopback=0x1000, ListenOnly=8, CodeMask=0x0f000000, Ide=0x00200000, Srr=0x00400000, Rtr=0x00100000;
-        private bool RunningLoopback { get { return !Disabled&&!Frozen&&(control&Loopback)!=0; } }
+        private bool Running { get { return !Disabled&&!Frozen; } }
+        private bool RunningLoopback { get { return Running&&(control&Loopback)!=0; } }
+        private bool RunningPeer { get { return Running&&(control&Loopback)==0&&peer!=null; } }
+        private Mpc5566FlexCan2Init peer;
+        private int pendingTx=-1;
+        private uint attemptsWithoutAck;
+        // Only a paused, single-machine experiment. The link is a direct
+        // in-process pair, not Renode CANHub, SocketCAN or a host connection.
+        public void ConnectLaboratoryPeer(Mpc5566FlexCan2Init other)
+        {
+            if(other==null||ReferenceEquals(this,other)||!Frozen||!other.Frozen||
+                peer!=null||other.peer!=null)
+                throw new InvalidOperationException("Connect two distinct frozen unconnected lab controllers");
+            peer=other;other.peer=this;
+        }
+        public uint AttemptsWithoutAck(){return attemptsWithoutAck;}
+        public bool HasPendingTransmission(){return pendingTx>=0;}
 
         public Mpc5566FlexCan2Init(){Reset();}
         public long Size { get { return 0x4000; } }
@@ -48,7 +64,7 @@ namespace Antmicro.Renode.Peripherals.CAN
             uint disabled=preserveDisabled?configuration&Mdis:0;
             configuration=disabled|Frz|Halt|15;
             interruptMaskHigh=interruptMaskLow=timer=flagsHigh=flagsLow=0;
-            lockedBuffer=-1;
+            lockedBuffer=-1;pendingTx=-1;attemptsWithoutAck=0;
             Array.Clear(unread,0,unread.Length);
         }
         private static bool MailboxOffset(long offset){return offset>=0x80&&offset<0x480&&(offset&3)==0;}
@@ -63,8 +79,8 @@ namespace Antmicro.Renode.Peripherals.CAN
         }
         private void WriteConfiguration(uint value)
         {
-            // Instantaneous handshake is a model approximation. Permit only
-            // explicit internal loopback, never external bus normal mode.
+            // Instantaneous handshake is a model approximation. Normal mode
+            // requires an explicitly paired in-process laboratory peer.
             uint next=value&Writable;
             if((value&SoftReset)!=0){
                 configuration=(configuration&~Mdis)|(next&Mdis);
@@ -72,9 +88,11 @@ namespace Antmicro.Renode.Peripherals.CAN
                 return;
             }
             bool run=(next&Mdis)==0&&(next&(Frz|Halt))!=(Frz|Halt);
-            if(run&&((control&Loopback)==0||(control&ListenOnly)!=0))
-                throw new NotSupportedException("MPC5566 FlexCAN2 external normal/listen-only mode not implemented");
-            if(run&&!RunningLoopback){
+            if(run&&((control&ListenOnly)!=0||((control&Loopback)==0&&peer==null)))
+                throw new NotSupportedException("MPC5566 FlexCAN2 requires loopback or explicit peer; listen-only unsupported");
+            if(!run&&pendingTx>=0)
+                throw new InvalidOperationException("Deactivate pending TX before freeze/disable");
+            if(run&&!Running){
                 // Simultaneous pending TX arbitration is not modeled. Require
                 // software to arm TX after leaving freeze for this experiment.
                 for(int i=0;i<=(int)(next&MaxMb);i++){
@@ -86,7 +104,7 @@ namespace Antmicro.Renode.Peripherals.CAN
             if(!Frozen&&(next&MaxMb)!=(configuration&MaxMb))
                 throw new InvalidOperationException("MAXMB requires freeze mode");
             configuration=next;
-            if(!RunningLoopback)lockedBuffer=-1;
+            if(!Running)Unlock();
         }
         private static uint Code(uint cs){return (cs>>24)&15;}
         private void SetFlag(int index)
@@ -108,56 +126,106 @@ namespace Antmicro.Renode.Peripherals.CAN
             if(!individualKnown[index])throw new InvalidOperationException("Initialize RX mask");
             return individualMask[index];
         }
-        private void TransmitLoopback(int index,uint cs)
+        private sealed class Frame
         {
-            int p=index*4;
-            int length=(int)((cs>>16)&15);
+            public readonly uint Cs,Id,Word0,Word1;
+            public Frame(uint cs,uint id,uint word0,uint word1)
+            {Cs=cs;Id=id;Word0=word0;Word1=word1;}
+        }
+        private Frame MakeFrame(int index,uint cs,uint requiredCode)
+        {
+            int p=index*4,length=(int)((cs>>16)&15);
             bool ext=(cs&Ide)!=0;
             if(length>8||(cs&Rtr)!=0||(ext&&(cs&Srr)==0))
                 throw new NotSupportedException("Only classic data frames with DLC 0..8");
-            if(!mailboxKnown[p]||Code(mailbox[p])!=8||!mailboxKnown[p+1]||
+            if(!mailboxKnown[p]||Code(mailbox[p])!=requiredCode||!mailboxKnown[p+1]||
                 (length>0&&!mailboxKnown[p+2])||(length>4&&!mailboxKnown[p+3]))
-                throw new InvalidOperationException("Incomplete inactive TX mailbox");
-            uint id=mailbox[p+1]&(ext?IdMask:0x1ffc0000u);
-            int receiver=-1;
-            if((configuration&SelfReceptionDisable)==0){
-                for(int i=0;i<=(int)(configuration&MaxMb);i++){
-                    if(i==index||i==lockedBuffer)continue;
-                    int r=i*4;
-                    if(!mailboxKnown[r])throw new InvalidOperationException("Uninitialized active CS");
-                    uint rc=Code(mailbox[r]);
-                    if(rc!=4&&rc!=2&&rc!=6)continue;
-                    if(!mailboxKnown[r+1])throw new InvalidOperationException("Uninitialized RX ID");
-                    if(((mailbox[r]&Ide)!=0)!=ext)continue;
-                    uint mask=MatchMask(i)&(ext?IdMask:0x1ffc0000u);
-                    if(((mailbox[r+1]^id)&mask)!=0)continue;
-                    // In individual-mask mode, reception queue arbitration
-                    // is not implemented. Refuse multiple eligible matches.
-                    if(receiver>=0&&(configuration&IndividualMaskEnable)!=0)
-                        throw new NotSupportedException("Multiple matching RX mailboxes in queue mode");
-                    if(receiver<0)receiver=i;
-                }
+                throw new InvalidOperationException("Incomplete TX mailbox");
+            uint word0=0,word1=0;
+            for(int i=0;i<length;i++){
+                uint mask=0xff000000u>>(8*(i%4));
+                if(i<4)word0|=mailbox[p+2]&mask;
+                else word1|=mailbox[p+3]&mask;
             }
-            // Deterministic frame-event counter, NOT real CAN bit timing.
-            timer=(timer+1)&0xffff;
-            mailbox[p]=(cs&~(CodeMask|0xffffu))|0x08000000|timer;
-            SetFlag(index);
+            return new Frame(cs,mailbox[p+1]&(ext?IdMask:0x1ffc0000u),word0,word1);
+        }
+        // No changes to either node during matching. ACK eligibility is
+        // independent of acceptance by a specific RX buffer.
+        private int FindReceiver(Frame frame,int excluded)
+        {
+            bool ext=(frame.Cs&Ide)!=0;
+            int firstFree=-1,lastMatch=-1;
+            bool queue=(configuration&IndividualMaskEnable)!=0;
+            for(int i=0;i<=(int)(configuration&MaxMb);i++){
+                if(i==excluded||i==lockedBuffer)continue;
+                int r=i*4;
+                if(!mailboxKnown[r])throw new InvalidOperationException("Uninitialized active CS");
+                uint rc=Code(mailbox[r]);
+                if(rc!=4&&rc!=2&&rc!=6)continue;
+                if(!mailboxKnown[r+1])throw new InvalidOperationException("Uninitialized RX ID");
+                if(((mailbox[r]&Ide)!=0)!=ext)continue;
+                uint mask=MatchMask(i)&(ext?IdMask:0x1ffc0000u);
+                if(((mailbox[r+1]^frame.Id)&mask)!=0)continue;
+                if(!queue)return i;
+                if(firstFree<0&&!unread[i])firstFree=i;
+                lastMatch=i;
+            }
+            return firstFree>=0?firstFree:lastMatch;
+        }
+        private void StoreReceived(Frame frame,int receiver)
+        {
             if(receiver<0)return;
             int dst=receiver*4;
             uint rxCode=unread[receiver]?6u:2u;
-            mailbox[dst]=(cs&(Ide|Srr|0x000f0000u))|(rxCode<<24)|timer;
-            mailbox[dst+1]=id;
-            for(int word=0;word<2;word++){
-                uint value=0;
-                for(int b=0;b<4;b++){
-                    int byteIndex=word*4+b;
-                    if(byteIndex<length)value|=mailbox[p+2+word]&(0xff000000u>>(8*b));
-                }
-                mailbox[dst+2+word]=value;
-            }
+            mailbox[dst]=(frame.Cs&(Ide|Srr|0x000f0000u))|(rxCode<<24)|timer;
+            mailbox[dst+1]=frame.Id;
+            mailbox[dst+2]=frame.Word0;mailbox[dst+3]=frame.Word1;
             for(int w=0;w<4;w++)mailboxKnown[dst+w]=true;
             unread[receiver]=true;
             SetFlag(receiver);
+        }
+        private void CompleteTransmission(int index,Frame frame,int selfReceiver)
+        {
+            timer=(timer+1)&0xffff;
+            mailbox[index*4]=(frame.Cs&~(CodeMask|0xffffu))|0x08000000|timer;
+            SetFlag(index);
+            StoreReceived(frame,selfReceiver);
+        }
+        private void TransmitLoopback(int index,uint cs)
+        {
+            Frame frame=MakeFrame(index,cs,8);
+            int receiver=(configuration&SelfReceptionDisable)==0?FindReceiver(frame,index):-1;
+            CompleteTransmission(index,frame,receiver);
+        }
+        private void ArmPeerTransmission(int index,uint cs)
+        {
+            if(pendingTx>=0)throw new NotSupportedException("Only one pending TX per laboratory node");
+            MakeFrame(index,cs,8);
+            mailbox[index*4]=cs;pendingTx=index;
+        }
+        // Explicit monitor step only while the emulation is paused. No
+        // background retries, bus clock, error confinement or arbitration.
+        // On an absent/incompatible peer, leave TX armed and IFLAG unchanged.
+        public string StepLaboratoryBus()
+        {
+            if(!RunningPeer||pendingTx<0)return "NO_PENDING_TX";
+            if(!peer.RunningPeer||!ReferenceEquals(peer.peer,this)||
+                (control&0xffff0007u)!=(peer.control&0xffff0007u)){
+                if(attemptsWithoutAck<uint.MaxValue)attemptsWithoutAck++;
+                return "NO_ACK_MODEL_PENDING";
+            }
+            if(peer.pendingTx>=0)return "SIMULTANEOUS_TX_UNSUPPORTED";
+            int index=pendingTx;
+            Frame frame=MakeFrame(index,mailbox[index*4],12);
+            int rx=peer.FindReceiver(frame,-1);
+            int selfRx=(configuration&SelfReceptionDisable)==0?FindReceiver(frame,index):-1;
+            // All validation before commit. Idealized peer ACK even if no
+            // acceptance filter matches; no simulated electrical ACK timing.
+            peer.timer=(peer.timer+1)&0xffff;
+            peer.StoreReceived(frame,rx);
+            CompleteTransmission(index,frame,selfRx);
+            pendingTx=-1;
+            return rx>=0?"ACK_AND_RX_BUFFER":"ACK_NO_RX_BUFFER";
         }
         public uint ReadDoubleWord(long offset)
         {
@@ -170,12 +238,12 @@ namespace Antmicro.Renode.Peripherals.CAN
             if(offset==0x28)return interruptMaskLow;
             if(offset==0x2c)return flagsHigh;
             if(offset==0x30)return flagsLow;
-            if(!RunningLoopback)RequireFreeze(offset);
+            if(!Running)RequireFreeze(offset);
             if(offset==8){Unlock();return timer;}
             if(MailboxOffset(offset)){
                 int i=(int)((offset-0x80)/4);
                 if(!mailboxKnown[i])throw new InvalidOperationException("Undefined FlexCAN mailbox word");
-                if(RunningLoopback){
+                if(Running){
                     if(i/4>(int)(configuration&MaxMb))throw Unsupported(offset);
                     if(i%4==0){
                         // Rereading the same CS is not an unlock event.
@@ -201,13 +269,17 @@ namespace Antmicro.Renode.Peripherals.CAN
             if(offset==0x28){interruptMaskLow=value;return;}
             if(offset==0x2c){flagsHigh&=~value;return;}
             if(offset==0x30){flagsLow&=~value;return;}
-            if(RunningLoopback&&MailboxOffset(offset)){
+            if(Running&&MailboxOffset(offset)){
                 int i=(int)((offset-0x80)/4), index=i/4;
                 if(index>(int)(configuration&MaxMb)||index==lockedBuffer)throw Unsupported(offset);
                 if(i%4==0){
                     uint code=Code(value);
-                    if(code==12){TransmitLoopback(index,value);return;}
+                    if(code==12){if(RunningLoopback)TransmitLoopback(index,value);else ArmPeerTransmission(index,value);return;}
                     if(code!=0&&code!=4&&code!=8)throw Unsupported(offset);
+                    if(index==pendingTx){
+                        if(code!=8)throw new NotSupportedException("Cancel pending TX with inactive TX code");
+                        pendingTx=-1;
+                    }
                     unread[index]=false;
                 }else if(!mailboxKnown[index*4]||(Code(mailbox[index*4])!=0&&Code(mailbox[index*4])!=8))throw Unsupported(offset);
                 mailbox[i]=value;mailboxKnown[i]=true;return;
@@ -266,6 +338,39 @@ namespace Antmicro.Renode.Peripherals.CAN
             p.WriteDoubleWord(0,Frz|63|SelfReceptionDisable);
             p.WriteDoubleWord(0x470,0x0c080000);
             return p.PendingHigh()==0x80000000&&p.PendingLow()==0;
+        }
+
+        public bool PeerBusSelfTest()
+        {
+            var a=new Mpc5566FlexCan2Init();var b=new Mpc5566FlexCan2Init();
+            a.ConnectLaboratoryPeer(b);
+            a.WriteDoubleWord(0,Frz|Halt|0|SelfReceptionDisable);
+            b.WriteDoubleWord(0,Frz|Halt|0);
+            a.WriteDoubleWord(0x80,0x08000000);a.WriteDoubleWord(0x84,0x123u<<18);
+            a.WriteDoubleWord(0x88,0x11220000);
+            b.WriteDoubleWord(0x80,0x04000000);b.WriteDoubleWord(0x84,0x123u<<18);
+            a.WriteDoubleWord(0,Frz|SelfReceptionDisable);
+            a.WriteDoubleWord(0x80,0x0c020000);
+            if(a.StepLaboratoryBus()!="NO_ACK_MODEL_PENDING"||a.AttemptsWithoutAck()!=1||
+                !a.HasPendingTransmission()||a.ReadDoubleWord(0x30)!=0||
+                Code(a.ReadDoubleWord(0x80))!=12)return false;
+            b.WriteDoubleWord(0,Frz);
+            if(a.StepLaboratoryBus()!="ACK_AND_RX_BUFFER"||a.HasPendingTransmission()||
+                a.ReadDoubleWord(0x30)!=1||b.ReadDoubleWord(0x30)!=1||
+                Code(a.ReadDoubleWord(0x80))!=8||Code(b.ReadDoubleWord(0x80))!=2||
+                b.ReadDoubleWord(0x88)!=0x11220000)return false;
+            b.ReadDoubleWord(8);b.WriteDoubleWord(0x30,1);
+            a.WriteDoubleWord(0x30,1);a.WriteDoubleWord(0x84,0x456u<<18);
+            a.WriteDoubleWord(0x80,0x0c020000);
+            if(a.StepLaboratoryBus()!="ACK_NO_RX_BUFFER"||a.ReadDoubleWord(0x30)!=1||b.ReadDoubleWord(0x30)!=0)return false;
+            // Both nodes armed: no invented winner, no completion.
+            b.WriteDoubleWord(0x80,0x08000000);b.WriteDoubleWord(0x84,0x456u<<18);
+            b.WriteDoubleWord(0x80,0x0c000000);a.WriteDoubleWord(0x30,1);
+            a.WriteDoubleWord(0x80,0x0c020000);
+            if(a.StepLaboratoryBus()!="SIMULTANEOUS_TX_UNSUPPORTED"||a.ReadDoubleWord(0x30)!=0||
+                b.ReadDoubleWord(0x30)!=0)return false;
+            b.WriteDoubleWord(0x80,0x08000000);
+            return a.StepLaboratoryBus()=="ACK_NO_RX_BUFFER"&&!a.HasPendingTransmission()&&!b.HasPendingTransmission();
         }
 
         public bool ExtendedLoopbackSelfTest()
