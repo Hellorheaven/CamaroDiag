@@ -29,15 +29,47 @@ struct Identity {
     }
 };
 enum class Dialect{gmlan3b,uds2e};
+using DidReader=std::function<Data(std::uint16_t)>;
+class PhysicalRoute{
+    std::uint32_t tx_,rx_;unsigned protocol_;std::vector<std::uint16_t> dids_;
+    std::function<std::optional<Identity>(const DidReader&)> identity_;
+    std::function<bool(const DidReader&)> admission_,effect_;
+public:
+    PhysicalRoute(std::uint32_t tx,std::uint32_t rx,unsigned protocol,std::vector<std::uint16_t> dids,
+        std::function<std::optional<Identity>(const DidReader&)> identity,
+        std::function<bool(const DidReader&)> admission,std::function<bool(const DidReader&)> effect={})
+        :tx_(tx),rx_(rx),protocol_(protocol),dids_(std::move(dids)),identity_(std::move(identity)),
+         admission_(std::move(admission)),effect_(std::move(effect)){
+        const auto maximum=protocol_==34||protocol_==36?0x1fffffffu:0x7ffu;
+        // Linux scope is standard two-wire CAN only. Do not equate configured
+        // bitrate with a verified single-wire transceiver.
+        if((protocol_!=33&&protocol_!=34&&protocol_!=35&&protocol_!=36)||
+            !tx_||!rx_||tx_>maximum||rx_>maximum||tx_==rx_||tx_==0x7df||
+            (tx_&0x1fff0000u)==0x18db0000u||dids_.empty()||dids_.size()>64||!identity_||!admission_)
+            throw std::invalid_argument("Incomplete OEM physical route");
+    }
+    std::uint32_t tx()const{return tx_;}
+    std::uint32_t rx()const{return rx_;}
+    unsigned protocol()const{return protocol_;}
+    unsigned bitrate()const{return protocol_==33||protocol_==34?500000u:250000u;}
+    bool extended()const{return protocol_==34||protocol_==36;}
+    bool allows_read(std::uint16_t did)const{return std::find(dids_.begin(),dids_.end(),did)!=dids_.end();}
+    std::optional<Identity> decode_identity(const DidReader& read)const{return identity_(read);}
+    bool read_admission(const DidReader& read)const{return admission_(read);}
+    bool has_effect()const{return bool(effect_);}
+    bool read_effect(const DidReader& read)const{return effect_&&effect_(read);}
+};
 class Parameter {
     int editor_;Identity expected_;std::uint16_t read_did_,write_did_;Dialect service_;
     int width_;std::vector<Data> values_;std::string source_;bool default_session_verified_;
+    std::optional<PhysicalRoute> route_;
 public:
     Parameter(int editor,Identity expected,std::uint16_t read_did,std::uint16_t write_did,
-        Dialect service,int width,std::vector<Data> allowed,std::string source,bool default_session_verified=false)
+        Dialect service,int width,std::vector<Data> allowed,std::string source,bool default_session_verified=false,
+        std::optional<PhysicalRoute> route={})
         :editor_(editor),expected_(std::move(expected)),read_did_(read_did),write_did_(write_did),
          service_(service),width_(width),values_(std::move(allowed)),source_(std::move(source)),
-         default_session_verified_(default_session_verified){
+         default_session_verified_(default_session_verified),route_(std::move(route)){
         constexpr std::array editors{201,20220,330,3145,3146,3147,3148};
         if(std::find(editors.begin(),editors.end(),editor_)==editors.end()||
             !expected_.complete()||(expected_.family!="E39"&&expected_.family!="E39A")||
@@ -45,8 +77,14 @@ public:
             width_<1||width_>64||values_.empty()||values_.size()>256||source_.empty()||
             std::any_of(values_.begin(),values_.end(),[&](const Data& v){return v.size()!=static_cast<std::size_t>(width_);}))
             throw std::invalid_argument("Incomplete OEM parameter contract");
+        if(route_&&(route_->tx()!=0x7e0||route_->rx()!=0x7e8||route_->protocol()!=33))
+            throw std::invalid_argument("Incorrect targeted ECM route");
     }
     int editor()const{return editor_;}
+    std::uint16_t read_did()const{return read_did_;}
+    std::uint16_t write_did()const{return write_did_;}
+    Dialect dialect()const{return service_;}
+    const std::optional<PhysicalRoute>& route()const{return route_;}
     bool default_session_verified()const{return default_session_verified_;}
     int width()const{return width_;}
     const Identity& expected()const{return expected_;}
@@ -138,14 +176,18 @@ inline WriteResult execute_qualified(int editor,const Identity& expected,Bytes r
 }
 class Actuator {
     std::string name_;Identity expected_;std::uint8_t cpid_;Data data_;unsigned hold_;std::string source_;
+    std::optional<PhysicalRoute> route_;
 public:
-    Actuator(std::string name,Identity expected,std::uint8_t cpid,Data data,unsigned hold,std::string source)
-        :name_(std::move(name)),expected_(std::move(expected)),cpid_(cpid),data_(std::move(data)),hold_(hold),source_(std::move(source)){
+    Actuator(std::string name,Identity expected,std::uint8_t cpid,Data data,unsigned hold,std::string source,
+        std::optional<PhysicalRoute> route={})
+        :name_(std::move(name)),expected_(std::move(expected)),cpid_(cpid),data_(std::move(data)),hold_(hold),source_(std::move(source)),route_(std::move(route)){
         if(!name_.starts_with("HVAC_")||!expected_.complete()||!cpid_||cpid_==255||
             data_.empty()||data_.size()>5||hold_<1||hold_>750||source_.empty())
             throw std::invalid_argument("Incomplete OEM actuator contract");
+        if(route_&&!route_->has_effect())throw std::invalid_argument("Independent effect decoder required");
     }
     const std::string& name()const{return name_;}
+    const std::optional<PhysicalRoute>& route()const{return route_;}
     const Identity& expected()const{return expected_;}
     std::uint8_t cpid()const{return cpid_;}
     unsigned hold_ms()const{return hold_;}
