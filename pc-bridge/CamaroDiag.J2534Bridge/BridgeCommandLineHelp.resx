@@ -40,7 +40,7 @@ Usage:
   Inspect one assembled application payload offline; response framing is provisional, no pairing or ECU access.
   CamaroDiag.J2534Bridge.exe --inspect-flexfuel-cross-os FIRST_BIN SECOND_BIN
   Local cross-OS structural anchors only; no ECU write or verified parameter definition.
-  CamaroDiag.J2534Bridge.exe --inspect-gds-calibration-history per-slot|global be|le DATA_HEX
+  CamaroDiag.J2534Bridge.exe --inspect-gds-calibration-history per-slot|global be|le DATA_HEX [SECOND_DATA_HEX]
   Offline candidate preview of exactly 92 data bytes; no ECU request or verified layout.
   CamaroDiag.J2534Bridge.exe --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM
   Conditional SCR history review, uppercase 15-byte PID 88 application PDUs, same ECU and ordered captures assumed. No adapter access; context is not authenticated.
