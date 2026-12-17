@@ -35,6 +35,35 @@ class DpsFlexFuelCandidateReviewTest {
         assertFalse(r.permitsTransmission)
     }
 
+    @Test fun readWriteAndNestedMessageContextsNeverBorrowAddressLiterals() {
+        val document = xml("""
+            <DiagnosticAddress>0x111</DiagnosticAddress>
+            <ReadSection>
+                <DiagnosticAddress>0x222</DiagnosticAddress>
+                <ReadConfigMessage><DidNo>20A3</DidNo><DiagnosticAddress>0x333</DiagnosticAddress></ReadConfigMessage>
+                <ReadConfigMessage><DidNo>4D04</DidNo></ReadConfigMessage>
+                <DidNo>20A3</DidNo>
+            </ReadSection>
+            <WriteSection><DidNo>20A3</DidNo><DiagnosticAddress>0x444</DiagnosticAddress></WriteSection>
+            <ReadSection><DidNo>4D04</DidNo></ReadSection>
+            <n:ReadSection xmlns:n="urn:fixture"><DidNo>20A3</DidNo><DiagnosticAddress>0x555</DiagnosticAddress></n:ReadSection>
+        """)
+        val r=DpsFlexFuelCandidateReview.inspect(document)!!
+        assertEquals(6,r.matches.size)
+        assertEquals(listOf(listOf("0x333"),emptyList(),listOf("0x222"),listOf("0x444"),emptyList(),emptyList()),
+            r.matches.map { match -> match.sameSectionAddresses.map { it.literal } })
+        assertEquals(listOf(DpsConfigurationDocumentReview.Section.READ_SECTION,
+            DpsConfigurationDocumentReview.Section.READ_MESSAGE),r.matches[0].declaration.sections.map{it.kind})
+        assertEquals(DpsConfigurationDocumentReview.Section.WRITE_SECTION,r.matches[3].declaration.sections.single().kind)
+        assertTrue(r.matches[5].declaration.sections.isEmpty())
+        assertFalse(r.permitsTransmission)
+        val capped=DpsFlexFuelCandidateReview.inspect(xml("<ReadSection><DidNo>20A3</DidNo>"+
+            "<DiagnosticAddress>123</DiagnosticAddress>".repeat(17)+"</ReadSection>"))!!
+        assertEquals(16,capped.matches.single().sameSectionAddresses.size)
+        assertTrue(capped.matches.single().addressLiteralsTruncated)
+        assertTrue(capped.truncated)
+    }
+
     @Test fun preservesTruncationAndDoesNotCompareThe09Family() {
         val capped = DpsFlexFuelCandidateReview.inspect(xml("<DidNo>20A3</DidNo>".repeat(129)))!!
         assertEquals(128,capped.matches.size)
