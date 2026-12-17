@@ -31,7 +31,7 @@ build/%.o: src/%.cpp | build
 
 build/main.o build/test_flexfuel_cross_os.o: include/flexfuel_cross_os.hpp include/native_evidence_io.hpp
 build/main.o build/test_vat_numeric.o: include/vat_numeric_review.hpp include/native_json.hpp
-build/test_qualified_transactions.o: include/qualified_transactions.hpp
+build/test_qualified_transactions.o: include/qualified_transactions.hpp ../../../tools/ecm-lab/synthetic_ecu.hpp
 build/j1979_isotp.o: include/qualified_socket_internal.hpp include/qualified_transactions.hpp
 build/qualified_physical.o: include/qualified_physical.hpp include/qualified_socket_internal.hpp include/qualified_transactions.hpp include/native_evidence_io.hpp include/native_json.hpp include/j1979_socketcan_bitrate.hpp
 
