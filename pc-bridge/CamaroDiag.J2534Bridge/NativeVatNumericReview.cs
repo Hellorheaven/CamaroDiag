@@ -224,6 +224,52 @@ internal static class NativeVatNumericReview
         }
         finally {Array.Clear(buffer);}
     }
+    internal static void SelfTest()
+    {
+        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false)
+        {
+            using var stream=new MemoryStream();
+            using var w=new BinaryWriter(stream,Encoding.Unicode,true);
+            stream.SetLength(84);stream.Position=84;
+            int Text(string t){int p=(int)stream.Position;w.Write(1);w.Write((ushort)0);
+                foreach(char c in t)w.Write((ushort)c);w.Write((ushort)0);return p;}
+            int key=Text("100_200"),module=Text("HVAC Control Module"),
+                label=Text("Mode Door Position"),other=Text("Mode Door Motor Command");
+            int end=(int)stream.Position;
+            while(stream.Position%4!=0)w.Write((byte)0);
+            int graph=(int)stream.Position,arrays=graph+300;
+            void Field(int tag,double v){w.Write(tag);w.Write(v);}
+            void Obj(int type,int id,int count){w.Write(type);w.Write(id);w.Write(count);}
+            void Arr(int type,int count){w.Write(6);w.Write(1);w.Write(type);w.Write(count);}
+            Obj(16924,1,4);Field(3,1);Field(5,key);Field(5,module);Field(5,label);
+            Obj(17297,2,8);Field(5,key);Field(6,arrays);Field(6,arrays+24);
+            Field(3,1);Field(6,arrays+40);Field(5,otherLabel?other:label);Field(5,0);Field(5,0);
+            Obj(17283,3,8);foreach(int v in new[]{9,8355,1,0,2,3,4})Field(3,v);Field(5,0);
+            Obj(16982,4,1);Field(6,arrays+56);
+            Arr(17283,1);w.Write((double)(wrongNumericType?graph:graph+168));
+            Arr(17276,0);Arr(17276,0);Arr(16924,1);w.Write((double)graph);
+            int limit=(int)stream.Position;
+            stream.Position=0;uint[] h=new uint[21];
+            h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=4;
+            h[9]=84;h[10]=(uint)end;h[13]=(uint)graph;h[15]=(uint)limit;
+            foreach(uint v in h)w.Write(v);w.Flush();return stream.ToArray();
+        }
+        var good=Fixture();
+        using var input=new MemoryStream(good);
+        var report=InspectInput(input);
+        Need(report.rows.Length==1&&report.rows[0].linkedControlParent&&report.rows[0].numericFields[1]==8355
+            &&report.rows[0].conversionArrayCounts.SequenceEqual(new int?[]{0,0})&&!report.permitsTransmission);
+        using var mismatch=new MemoryStream(Fixture(otherLabel:true));
+        Need(InspectInput(mismatch).rows.Length==0);
+        using var wrongType=new MemoryStream(Fixture(wrongNumericType:true));
+        var wrong=InspectInput(wrongType);Need(wrong.unresolvedDefinitions==1&&wrong.typedArrayMismatches==1&&wrong.rows.Length==0);
+        using var zipBytes=new MemoryStream();
+        using(var archive=new ZipArchive(zipBytes,ZipArchiveMode.Create,true))
+        {
+            using var entry=archive.CreateEntry("BinaryFile/vatbin.bin").Open();entry.Write(good);
+        }
+        zipBytes.Position=0;Need(InspectInput(zipBytes).rows.Length==1);
+    }
     internal static int Run(string[] args)
     {
         if(args.Length!=2||args[0]!=Command||string.IsNullOrWhiteSpace(args[1])||args[1].StartsWith('-'))
