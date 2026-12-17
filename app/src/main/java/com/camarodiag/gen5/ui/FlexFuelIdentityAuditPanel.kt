@@ -22,7 +22,8 @@ import com.camarodiag.gen5.ui.theme.*
 internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, selectedVin: String,
     busy: Boolean, gmlanPhysicalRouteAvailable: Boolean, onReadGmlan: () -> Unit,
     onPin: () -> Unit, onClear: () -> Unit,
-    onPinOs: () -> Unit, onClearOs: () -> Unit) {
+    onPinOs: () -> Unit, onClearOs: () -> Unit,
+    vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null) {
     val selected = selectedVin.trim().uppercase(java.util.Locale.ROOT)
     val current = state.fuelIdentityCurrent?.takeIf { it.vin == selected }
     val baseline = state.fuelIdentityBaseline?.takeIf { it.vin == selected }
@@ -70,6 +71,36 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             state.gmlanIdentity?.takeIf { it.vin == selected }?.let {
                 Text(stringResource(R.string.cal_gmlan_osid, it.operatingSystemId), color = CamaroAmber)
                 Text(stringResource(R.string.cal_gmlan_vin_can, it.vin, it.responseCanId), fontSize = 11.sp)
+            }
+            if (onReadVatCandidates != null) {
+                OutlinedButton(onClick = onReadVatCandidates,
+                    enabled = canPin && vatReadAvailable, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (frenchGmlan) "Vérifier deux candidats VAT sur l’ECM (lecture seule)"
+                        else "Check two VAT candidates on ECM (read only)")
+                }
+                Text(if (frenchGmlan)
+                    "Essai explicite des deux identifiants documentaires 20A3 et 4D04 par service 22 sur OS 12648907. Aucun DID d’écriture ni activation prouvée."
+                    else "Explicit service 22 read attempt for documentary identifiers 20A3 and 4D04 on OS 12648907. No verified write DID or activation.",
+                    fontSize=11.sp,color=TextMuted)
+                if (state.flexFuelVatReadFailed) Text(if (frenchGmlan) "Lecture non confirmée ou interrompue."
+                    else "Read unconfirmed or interrupted.",color=WarnRed)
+                state.flexFuelVatRead?.takeIf { physicalMatch && vatReadAvailable && it.vin==selected }?.let { report ->
+                    Text(if (report.finalIdentityMatched) {
+                        if (frenchGmlan) "Identité ECM confirmée avant et après lecture." else "ECM identity confirmed before and after read."
+                    } else {
+                        if (frenchGmlan) "Identité finale non confirmée ; résultat partiel." else "Final identity unconfirmed; partial result."
+                    },fontSize=12.sp,color=if(report.finalIdentityMatched) TextMuted else WarnRed)
+                    report.observations.forEach { observation ->
+                        val status = when(observation.status) {
+                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE -> if(frenchGmlan) "Réponse positive" else "Positive reply"
+                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.NEGATIVE -> if(frenchGmlan) "Réponse négative" else "Negative reply"
+                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.MALFORMED -> if(frenchGmlan) "Réponse invalide" else "Malformed reply"
+                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.PENDING -> if(frenchGmlan) "Réponse en attente" else "Pending reply"
+                        }
+                        val detail = observation.bytesHex ?: observation.negativeCode?.let { "NRC %02X".format(it) } ?: "—"
+                        Text("0x%04X — %s : %s".format(observation.did,status,detail),fontSize=12.sp)
+                    }
+                }
             }
             val osBaseline = state.fuelOsIdentityBaseline?.takeIf { it.identity.vin == selected }
             val osCurrent = state.fuelOsIdentityCurrent?.takeIf { it.identity.vin == selected }
