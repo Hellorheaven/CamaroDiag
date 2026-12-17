@@ -118,6 +118,8 @@ data class CalibrationWorkspaceState(
     val fuelOsIdentityBaseline: Lfx2012IdentityComparison.OperatingSystemCapture? = null,
     val gmlanIdentity: GmlanIdentityEvidence? = null,
     val gmlanIdentityFailed: Boolean = false,
+    val flexFuelVatRead: com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Report? = null,
+    val flexFuelVatReadFailed: Boolean = false,
     val ecuVinResponse: String = "",
     /** Mode 09 VIN actually attributed to the physical ECM responder 7E8,
      * not merely an anonymous VIN or an unrelated ECU answering PID 00.
