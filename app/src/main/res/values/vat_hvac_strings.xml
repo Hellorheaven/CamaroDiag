@@ -9,6 +9,6 @@
     <string name="vat_hvac_indicator">Indicators only</string>
     <string name="vat_hvac_learn">Learning / configuration</string>
     <string name="vat_hvac_observation">Observed data / switch status</string>
-    <string name="vat_hvac_row">%1$s: %2$d rows, %3$d keys, %4$d definitions; %5$d data, %6$d control, %7$d other parents.</string>
+    <string name="vat_hvac_row">%1$s: %2$d rows, %3$d keys, %4$d definitions; %5$d data, %6$d control, %7$d other parents; %8$d control parents with exact definition links.</string>
     <string name="vat_hvac_warning">A control-menu association does not establish a CPID, ECU route or vehicle applicability. Indicators are not physical actuator readback.</string>
 </resources>
