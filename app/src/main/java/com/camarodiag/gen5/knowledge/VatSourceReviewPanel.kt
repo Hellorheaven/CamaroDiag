@@ -255,6 +255,10 @@ internal fun VatSourceReviewPanel(
                             row.definitionPosition, row.keyStringPosition, row.labelStringPosition,
                             row.numericArrayPosition, row.numericObjectPosition,
                             row.conversionArrayPositions.joinToString(" / ")), fontSize=11.sp)
+                        if (row.linkedControlParent) {
+                            Text(stringResource(R.string.vat_numeric_parent_positions,
+                                row.controlParentPositions.joinToString(" / ").ifEmpty { "—" }), fontSize=11.sp)
+                        }
                     }
                     if (evidence.rows.size > 100) Text(stringResource(R.string.vat_numeric_display_limit),fontSize=12.sp)
                     Text(stringResource(R.string.vat_numeric_warning),fontSize=12.sp)
