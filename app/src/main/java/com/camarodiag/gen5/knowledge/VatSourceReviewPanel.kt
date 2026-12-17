@@ -239,12 +239,18 @@ internal fun VatSourceReviewPanel(
                 if (evidence.truncated) Text(stringResource(R.string.vat_numeric_truncated),fontSize=12.sp)
                 if (expanded) {
                     // Local only: never copy these field tuples to the AI or corpus.
+                    r.sourceVatSha256?.let { hash ->
+                        r.sourceVatBytes?.let { bytes ->
+                            Text(stringResource(R.string.vat_numeric_source, hash, bytes), fontSize=11.sp)
+                        }
+                    }
                     evidence.rows.take(100).forEach { row ->
                         Text(stringResource(R.string.vat_numeric_row, row.topic,
                             row.numericFields.joinToString(" | "),
                             row.conversionArrayCounts.joinToString(" / ") { it?.toString() ?: "?" },
                             stringResource(if (row.linkedControlParent) R.string.vat_numeric_control else R.string.vat_numeric_other)),
                             fontSize=11.sp)
+                        Text(stringResource(R.string.vat_numeric_key, row.definitionKey ?: "—"), fontSize=11.sp)
                         Text(stringResource(R.string.vat_numeric_positions,
                             row.definitionPosition, row.keyStringPosition, row.labelStringPosition,
                             row.numericArrayPosition, row.numericObjectPosition,
