@@ -135,7 +135,7 @@ static int ready(const j1979_isotp_link *link, short events,
 }
 static int exchange_scoped(void *context, const uint8_t *request,
                          size_t n, uint8_t *response,
-                         size_t *response_size, unsigned timeout_ms,const cd::J1979FreezeScope* scope,unsigned mode=0,unsigned frame=0,bool gm_identity=false,bool gm_failure=false,bool flexfuel_candidate=false,bool qualified=false) {
+                         size_t *response_size, unsigned timeout_ms,const cd::J1979FreezeScope* scope,unsigned mode=0,unsigned frame=0,bool gm_identity=false,bool gm_failure=false,bool flexfuel_candidate=false,bool qualified=false,const std::function<bool()>* qualified_before_send=nullptr) {
     auto *link = static_cast<j1979_isotp_link *>(context);
     if(!response_size)return -1;
     const auto capacity=*response_size;*response_size=0;
@@ -166,6 +166,8 @@ static int exchange_scoped(void *context, const uint8_t *request,
         return -1;
     // poll can wake after its requested timeout (scheduler latency).
     // Recheck immediately before the first and only transmission.
+    if(qualified&&(!qualified_before_send||!(*qualified_before_send)()))return -1;
+    if(!current_impl(link,qualified))return -1;
     const auto before_send = monotonic_ms();
     if (!before_send || before_send >= deadline) return -1;
     ssize_t sent = send(link->socket_fd, request, n, MSG_DONTWAIT);
@@ -270,8 +272,8 @@ bool QualifiedSocket::open(const char* interface,const Actuator& a){
 }
 bool QualifiedSocket::current()const noexcept{return opened_&&current_impl(const_cast<j1979_isotp_link*>(&link_),true);}
 bool QualifiedSocket::close()noexcept{opened_=false;return j1979_isotp_close_checked(&link_);}
-Data QualifiedSocket::exchange(Bytes q,unsigned timeout){
-    if(!current()||q.empty()||timeout==0||timeout>2500)throw std::runtime_error("Physical scope unavailable");
+Data QualifiedSocket::exchange(Bytes q,unsigned timeout,const std::function<bool()>& before_send){
+    if(!current()||q.empty()||timeout==0||timeout>2500||!before_send||!before_send())throw std::runtime_error("Physical scope unavailable");
     const auto& route=parameter_?*parameter_->route():*actuator_->route();
     bool allowed=false,identity=false;
     if(q.size()==3&&q[0]==0x22){
@@ -296,7 +298,7 @@ Data QualifiedSocket::exchange(Bytes q,unsigned timeout){
     std::array<std::uint8_t,J1979_CAN_MAX_PAYLOAD> buffer{};
     std::size_t n=buffer.size();
     const int rc=identity?j1979_isotp_exchange_gmlan_identity(&link_,q.data(),q.size(),buffer.data(),&n,timeout):
-        exchange_scoped(&link_,q.data(),q.size(),buffer.data(),&n,timeout,nullptr,0,0,false,false,false,true);
+        exchange_scoped(&link_,q.data(),q.size(),buffer.data(),&n,timeout,nullptr,0,0,false,false,false,true,&before_send);
     if(rc||!n||!current())throw std::runtime_error("Unconfirmed physical exchange");
     return Data(buffer.begin(),buffer.begin()+n);
 }
