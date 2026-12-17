@@ -48,6 +48,11 @@ class V211ReportedScreensRecoverySourceTest {
         assertTrue(ui.contains("capability.id in qualifiedVehicleControlIds"))
         assertTrue(ui.contains("ownerAllowed && validVin && camaro2012Body && !busy"))
         assertTrue(ui.contains("VehicleControlTarget.REAR_DEFOG_CIRCUIT"))
+        assertTrue(ui.contains("pendingClimateControl"))
+        assertTrue(ui.contains("climateConfirmationStage"))
+        assertTrue(ui.contains("clearClimateConfirmation()"))
+        assertTrue(ui.contains("if (climateConfirmationStage == 0) climateConfirmationStage = 1"))
+        assertTrue(ui.contains("onExecuteVehicleControl?.invoke(action)"))
     }
 
     @Test fun pilotageIsStillListedWithoutClaimingEightCommandsAreImplemented() {
