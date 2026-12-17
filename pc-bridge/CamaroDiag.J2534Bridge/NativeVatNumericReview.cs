@@ -30,13 +30,14 @@ internal static class NativeVatNumericReview
     private sealed record Definition(int position,(int key,int label) key,int numeric,int a,int b,int? extension);
     private sealed record ScalarField(int index,int tag,double value);
     private sealed record ObjectCandidate(int position,ScalarField[] scalarFields);
+    private sealed record NavigationReference(int rootPosition,int statePosition,int targetPosition);
     private sealed record Row(int definitionPosition,int keyStringPosition,int labelStringPosition,int moduleStringPosition,
         int numericArrayPosition,int numericObjectPosition,int[] conversionArrayPositions,
         string definitionKey,string module,string label,int[] moduleLabelObjectPositions,bool linkedControlParent,
         double[] numericFields,int?[] conversionArrayCounts,
-        ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents);
+        ObjectCandidate?[] conversionObjects,ObjectCandidate[] controlParents,NavigationReference[] moduleNavigationReferences);
     private sealed record Report(string sourceVatSha256,long sourceVatBytes,int stringGroups,int graphObjects,int graphArrays,int matchedDefinitions,
-        int unresolvedDefinitions,int typedArrayMismatches,bool truncated,Row[] rows)
+        int unresolvedDefinitions,int typedArrayMismatches,bool navigationIndexed,bool truncated,Row[] rows)
     {
         public string schema=>"camarodiag-vat-local-numeric-v1";
         public bool fullVatValidated=>false;
@@ -88,6 +89,59 @@ internal static class NativeVatNumericReview
         Need(stream.Position==end&&groups==h[8]);
         bool Exact(double d,HashSet<int> set)=>d>=0&&d<=int.MaxValue&&d==Math.Truncate(d)&&set.Contains((int)d);
         string? Label(double d)=>d>=0&&d<=int.MaxValue&&d==Math.Truncate(d)&&strings.TryGetValue((int)d,out var v)?v:null;
+        // Observed directory framing + index only; no selection conditions are evaluated.
+        var navigation=new Dictionary<int,List<NavigationReference>>();
+        var pendingNavigation=new HashSet<int>();
+        bool navigationIndexed=h[11]!=0;
+        if(navigationIndexed)
+        {
+            int rootStart=checked((int)h[12]), roots=checked((int)h[11]);
+            Need(roots is >=1 and <=128&&end+44<=rootStart&&rootStart<graph);
+            stream.Position=end;
+            int[] directory=new int[11];for(int i=0;i<11;i++)directory[i]=U32(rootStart);
+            int recordStart=end+44,propertyStart=directory[9],childStart=directory[10],indexStart=directory[5];
+            Need(recordStart<propertyStart&&propertyStart<childStart&&childStart<indexStart&&indexStart<=rootStart&&
+                (propertyStart-recordStart)%44==0&&(childStart-propertyStart)%8==0&&(indexStart-childStart)%16==0&&
+                (rootStart-indexStart)%12==0);
+            int n=(rootStart-indexStart)/12;
+            Need(n is >=1 and <=500_000&&(long)rootStart+roots*56L<=graph);
+            stream.Position=indexStart;
+            var entries=new List<(int root,uint state,int target)>();
+            for(int i=0;i<n;i++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                int root=U32(rootStart);uint state=r.ReadUInt32();int target=U32(rootStart);
+                if(root==0&&state==0){Need(target>=recordStart&&target<propertyStart&&(target-recordStart)%44==0);continue;}
+                Need(root>=rootStart&&root<rootStart+roots*56&&(root-rootStart)%56==0&&target>=graph&&target<limit&&(target-graph)%4==0);
+                entries.Add((root,state,target));pendingNavigation.Add(target);
+            }
+            int next=rootStart+roots*56,totalStates=0;
+            var counts=new int[roots];
+            for(int i=0;i<roots;i++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                r.ReadUInt32();Need(english.Contains(U32(graph)));
+                stream.Position+=16;
+                int count=U32(graph),pointer=U32(graph);stream.Position+=24;
+                Need(count is >=1 and <=100_000&&totalStates<=500_000-count&&pointer==next&&(long)next+count*28L<=graph);
+                counts[i]=count;totalStates+=count;next+=count*28;
+            }
+            var states=new Dictionary<(int root,uint id),int>();
+            for(int i=0;i<roots;i++)for(int j=0;j<counts[i];j++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                int pos=(int)stream.Position;uint id=r.ReadUInt32();stream.Position+=24;
+                Need(states.TryAdd((rootStart+i*56,id),pos));
+            }
+            Need(stream.Position==next);
+            foreach(var e in entries)
+            {
+                cancel.ThrowIfCancellationRequested();
+                Need(states.TryGetValue((e.root,e.state),out int pos));
+                if(!navigation.TryGetValue(e.target,out var refs))navigation.Add(e.target,refs=new());
+                refs.Add(new(e.root,pos,e.target));
+            }
+        }
         stream.Position=graph;
         var objects=new Dictionary<int,int>();
         var labels=new Dictionary<int,((int key,int label) key,int modulePosition,string module,string label)>();
@@ -107,7 +161,7 @@ internal static class NativeVatNumericReview
             cancel.ThrowIfCancellationRequested();
             int at=(int)stream.Position;marker=U32(limit);if(marker==6)break;
             Need(marker is >=16000 and <=50000000&&objects.Count<MaxRecords);
-            objects.Add(at,marker);U32(limit);int n=U32(limit);
+            objects.Add(at,marker);pendingNavigation.Remove(at);U32(limit);int n=U32(limit);
             Need(n<=24&&fields<=50_000_000-n);fields+=n;
             for(int i=0;i<n;i++)
             {
@@ -150,7 +204,7 @@ internal static class NativeVatNumericReview
         {
             cancel.ThrowIfCancellationRequested();
             int at=(int)stream.Position-4;
-            Need(marker==6&&++arrayCount<=MaxRecords);ResolveArray(at);
+            Need(marker==6&&++arrayCount<=MaxRecords);ResolveArray(at);pendingNavigation.Remove(at);
             U32(limit);int type=U32(limit),n=U32(limit);
             Need((type is 1 or 3 or 4 or 5||type is >=16000 and <=50000000)&&n<=100_000&&arrayValues<=50_000_000-n);
             arrayValues+=n;int? member=null;
@@ -177,7 +231,7 @@ internal static class NativeVatNumericReview
             if(stream.Position==limit)break;
             marker=U32(limit);
         }
-        Need(outstanding==0);
+        Need(outstanding==0&&pendingNavigation.Count==0);
         double[]? Numeric(int address)
         {
             if(!arrays.TryGetValue(address,out var a)||a.type!=17283||a.count!=1||a.member==null)return null;
@@ -217,7 +271,7 @@ internal static class NativeVatNumericReview
         }
         // Preserve exact 16924 objects for later navigation joins, not merely their strings.
         var modules=labels.GroupBy(v=>v.Value).ToLookup(g=>g.Key.key);
-        var rows=new List<Row>();int unresolved=0;bool truncated=false;int emittedParents=0,emittedModuleObjects=0;
+        var rows=new List<Row>();int unresolved=0;bool truncated=false;int emittedParents=0,emittedModuleObjects=0,emittedNavigation=0;
         foreach(var d in definitions)
         {
             if(d.extension is int e)Need(arrays.TryGetValue(e,out var ext)&&ext.type==5&&ext.count==0);
@@ -232,6 +286,16 @@ internal static class NativeVatNumericReview
                 if(objectCount<moduleObjects.Count())truncated=true;
                 int[] labelPositions=moduleObjects.Select(v=>v.Key).Order().Take(objectCount).ToArray();
                 emittedModuleObjects+=objectCount;
+                var navRows=new List<NavigationReference>();
+                foreach(int target in labelPositions)
+                {
+                    if(!navigation.TryGetValue(target,out var refs))continue;
+                    foreach(var reference in refs.Distinct().OrderBy(v=>v.rootPosition).ThenBy(v=>v.statePosition))
+                    {
+                        if(navRows.Count>=128||emittedNavigation>=4096){truncated=true;break;}
+                        navRows.Add(reference);emittedNavigation++;
+                    }
+                }
                 var parents=controlled.TryGetValue(l,out var positions)?positions.Order().ToArray():Array.Empty<int>();
                 // Bound output independently of archive graph size; preserve a visible truncation flag.
                 int count=Math.Min(parents.Length,Math.Min(256,4096-emittedParents));
@@ -240,10 +304,10 @@ internal static class NativeVatNumericReview
                 rows.Add(new(d.position,d.key.key,d.key.label,l.modulePosition,d.numeric,arrays[d.numeric].member!.Value,
                     [d.a,d.b],DefinitionKeyAt(d.key.key),l.module,l.label,labelPositions,parents.Length>0,numeric,conversion,
                     [ConversionObject(d.a,conversion[0]),ConversionObject(d.b,conversion[1])],
-                    parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray()));
+                    parents.Take(count).Select(p=>ScalarsAt(p,16982)).ToArray(),navRows.ToArray()));
             }
         }
-        return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,truncated,rows.ToArray());
+        return new(sourceHash,stream.Length,groups,objects.Count,arrayCount,definitions.Count,unresolved,mismatches,navigationIndexed,truncated,rows.ToArray());
     }
     // Inspect just the one bounded VAT member. The archive is not unpacked
     // into a directory; the private temporary backing file has no archive name
@@ -286,7 +350,7 @@ internal static class NativeVatNumericReview
     }
     internal static void SelfTest()
     {
-        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false)
+        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false,bool withNavigation=false,bool badNavigation=false)
         {
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream,Encoding.Unicode,true);
@@ -297,7 +361,21 @@ internal static class NativeVatNumericReview
                 label=Text("Mode Door Position"),other=Text("Mode Door Motor Command");
             int secondModule=duplicateModule?Text("HVAC Control Module"):module;
             int end=(int)stream.Position;
-            while(stream.Position%4!=0)w.Write((byte)0);
+            int rootStart=0;
+            if(withNavigation)
+            {
+                int recordStart=end+44,property=recordStart+44,child=property+8,index=child+16;
+                rootStart=index+12;int target=rootStart+56+28;
+                int[] directory=new int[11];directory[5]=index;directory[9]=property;directory[10]=child;
+                foreach(int value in directory)w.Write(value);
+                for(int i=0;i<17;i++)w.Write(0); // row, property, child; opaque in this reader
+                w.Write(rootStart);w.Write(7);w.Write(target+(badNavigation?4:0));
+                w.Write(0);w.Write(module);for(int i=0;i<4;i++)w.Write(0);
+                w.Write(1);w.Write(rootStart+56);for(int i=0;i<6;i++)w.Write(0);
+                w.Write(7);for(int i=0;i<6;i++)w.Write(0);
+                Need(stream.Position==target);
+            }
+            else while(stream.Position%4!=0)w.Write((byte)0);
             int graph=(int)stream.Position,arrays=graph+300+(duplicateModule?60:0);
             void Field(int tag,double v){w.Write(tag);w.Write(v);}
             void Obj(int type,int id,int count){w.Write(type);w.Write(id);w.Write(count);}
@@ -313,7 +391,7 @@ internal static class NativeVatNumericReview
             int limit=(int)stream.Position;
             stream.Position=0;uint[] h=new uint[21];
             h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=duplicateModule?5u:4u;
-            h[9]=84;h[10]=(uint)end;h[13]=(uint)graph;h[15]=(uint)limit;
+            h[9]=84;h[10]=(uint)end;h[11]=withNavigation?1u:0u;h[12]=(uint)rootStart;h[13]=(uint)graph;h[15]=(uint)limit;
             foreach(uint v in h)w.Write(v);w.Flush();return stream.ToArray();
         }
         var good=Fixture();
@@ -332,9 +410,16 @@ internal static class NativeVatNumericReview
         using var shared=new MemoryStream(Fixture(duplicateModule:true));
         var distinct=InspectInput(shared).rows.OrderBy(r=>r.moduleStringPosition).ToArray();
         Need(distinct.Length==2&&distinct[0].moduleLabelObjectPositions.Length==1&&distinct[1].moduleLabelObjectPositions.Length==1&&
-            distinct[1].moduleLabelObjectPositions[0]==distinct[0].moduleLabelObjectPositions[0]+60);
+            distinct[1].moduleLabelObjectPositions[0]==distinct[0].moduleLabelObjectPositions[0]+300);
         Need(distinct.Length==2&&distinct[0].module==distinct[1].module&&distinct[0].moduleStringPosition!=distinct[1].moduleStringPosition&&
             distinct[0].linkedControlParent&&!distinct[1].linkedControlParent&&distinct[1].controlParents.Length==0);
+        using var nav=new MemoryStream(Fixture(duplicateModule:true,withNavigation:true));
+        var navReport=InspectInput(nav);var navModules=navReport.rows.OrderBy(row=>row.moduleStringPosition).ToArray();
+        Need(navReport.navigationIndexed&&navModules.Length==2&&navModules[0].moduleNavigationReferences.Length==1&&
+            navModules[0].moduleNavigationReferences[0].targetPosition==navModules[0].moduleLabelObjectPositions[0]&&
+            navModules[1].moduleNavigationReferences.Length==0);
+        using var badNav=new MemoryStream(Fixture(withNavigation:true,badNavigation:true));
+        bool invalidNav=false;try{InspectInput(badNav);}catch(InvalidDataException){invalidNav=true;}Need(invalidNav);
         using var zipBytes=new MemoryStream();
         using(var archive=new ZipArchive(zipBytes,ZipArchiveMode.Create,true))
         {

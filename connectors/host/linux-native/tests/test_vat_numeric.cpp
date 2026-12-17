@@ -4,7 +4,7 @@ namespace {
 using Bytes=std::vector<unsigned char>;
 void put(Bytes& b,std::uint64_t n,unsigned width=4){for(unsigned i=0;i<width;++i)b.push_back(static_cast<unsigned char>(n>>(i*8)));}
 void at(Bytes& b,std::size_t p,std::uint32_t n){for(unsigned i=0;i<4;++i)b[p+i]=static_cast<unsigned char>(n>>(i*8));}
-Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module=false){
+Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module=false,bool with_navigation=false,bool bad_navigation=false){
     Bytes b(84);
     const auto text=[&](std::string_view s){
         const auto start=b.size();put(b,1);put(b,0,2);
@@ -14,7 +14,18 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
     const auto key=text("100_200"),module=text("HVAC Control Module"),
         label=text("Mode Door Position"),other=text("Mode Door Motor Command");
     const auto second_module=duplicate_module?text("HVAC Control Module"):module;
-    const auto end=b.size();while(b.size()%4)b.push_back(0);
+    const auto end=b.size();std::size_t root_start=0;
+    if(with_navigation){
+        const auto record=end+44,property=record+44,child=property+8,index=child+16;
+        root_start=index+12;const auto target=root_start+56+28;
+        for(int i=0;i<11;++i)put(b,i==5?index:i==9?property:i==10?child:0);
+        for(int i=0;i<17;++i)put(b,0);
+        put(b,root_start);put(b,7);put(b,target+(bad_navigation?4:0));
+        put(b,0);put(b,module);for(int i=0;i<4;++i)put(b,0);
+        put(b,1);put(b,root_start+56);for(int i=0;i<6;++i)put(b,0);
+        put(b,7);for(int i=0;i<6;++i)put(b,0);
+        assert(b.size()==target);
+    }else while(b.size()%4)b.push_back(0);
     const auto graph=b.size(),arrays=graph+300+(duplicate_module?60:0);
     const auto obj=[&](int t,int id,int n){put(b,t);put(b,id);put(b,n);};
     const auto number=[&](double v){put(b,std::bit_cast<std::uint64_t>(v),8);};
@@ -31,6 +42,7 @@ Bytes fixture(bool wrong_label=false,bool wrong_type=false,bool duplicate_module
     arr(17276,0);arr(17276,0);arr(16924,1);number(graph);
     at(b,0,0x4ff);at(b,8,static_cast<std::uint32_t>(b.size()-20));at(b,16,2);
     at(b,24,15);at(b,28,96);at(b,32,duplicate_module?5:4);at(b,36,84);at(b,40,static_cast<std::uint32_t>(end));
+    at(b,44,with_navigation?1:0);at(b,48,static_cast<std::uint32_t>(root_start));
     at(b,52,static_cast<std::uint32_t>(graph));at(b,60,static_cast<std::uint32_t>(b.size()));
     return b;
 }
@@ -74,10 +86,16 @@ int main(){
     const auto shared=review(fixture(false,false,true));
     assert(shared.rows.size()==2&&shared.rows[0].module_label_object_positions.size()==1&&
         shared.rows[1].module_label_object_positions.size()==1&&
-        shared.rows[1].module_label_object_positions[0]==shared.rows[0].module_label_object_positions[0]+60);
+        shared.rows[1].module_label_object_positions[0]==shared.rows[0].module_label_object_positions[0]+300);
     assert(shared.rows.size()==2&&shared.rows[0].module==shared.rows[1].module&&
         shared.rows[0].module_string_position!=shared.rows[1].module_string_position&&
         shared.rows[0].linked_control_parent&&!shared.rows[1].linked_control_parent&&shared.rows[1].control_parents.empty());
+    const auto nav=review(fixture(false,false,true,true));
+    assert(nav.navigation_indexed&&nav.rows.size()==2&&nav.rows[0].module_navigation_references.size()==1&&
+        nav.rows[0].module_navigation_references[0].target_position==nav.rows[0].module_label_object_positions[0]&&
+        nav.rows[1].module_navigation_references.empty());
+    bool invalid_nav=false;try{review(fixture(false,false,false,true,true));}catch(const std::invalid_argument&){invalid_nav=true;}
+    assert(invalid_nav);
     auto archive=zip(original);const auto zipped=review(archive);
     assert(zipped.rows.size()==1&&zipped.rows[0].definition_key==r.rows[0].definition_key&&zipped.source_vat_sha256==r.source_vat_sha256&&zipped.source_vat_bytes==r.source_vat_bytes);
     archive[30+std::string_view("BinaryFile/vatbin.bin").size()+4]^=1;

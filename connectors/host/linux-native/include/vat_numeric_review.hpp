@@ -4,6 +4,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <compare>
 #include <cstdio>
 #include <cstdint>
 #include <fcntl.h>
@@ -67,6 +68,7 @@ using ModuleKey=std::tuple<Key,int,std::string,std::string>;
 struct Array{int type,count;std::optional<int> member;};
 struct ScalarField{int index,tag;double value;};
 struct ObjectCandidate{int position;std::vector<ScalarField> scalar_fields;};
+struct NavigationReference{int root_position,state_position,target_position;auto operator<=>(const NavigationReference&)const=default;};
 struct Row{
     int definition_position,key_string_position,label_string_position,module_string_position,numeric_array_position,numeric_object_position;
     std::array<int,2> conversion_array_positions;
@@ -74,12 +76,13 @@ struct Row{
     std::array<double,7> numeric_fields;std::array<std::optional<int>,2> conversion_array_counts;
     std::array<std::optional<ObjectCandidate>,2> conversion_objects;
     std::vector<ObjectCandidate> control_parents;
+    std::vector<NavigationReference> module_navigation_references;
 };
 struct Report{
     std::string source_vat_sha256;
     int source_vat_bytes{};
     int string_groups{},graph_objects{},graph_arrays{},matched_definitions{},unresolved_definitions{},typed_array_mismatches{};
-    bool truncated{};
+    bool navigation_indexed{},truncated{};
     std::vector<Row> rows;
 };
 class Reader{
@@ -157,6 +160,48 @@ inline Report inspect(std::FILE* file,int size){
         if(!valid_index(d))return {};
         const auto i=strings.find(static_cast<int>(d));return i==strings.end()?std::string_view{}:i->second;
     };
+    // Observed directory framing and exact index edges, not selection evaluation.
+    std::map<int,std::set<NavigationReference>> navigation;
+    std::unordered_set<int> pending_navigation;
+    const bool navigation_indexed=h[11]!=0;
+    if(navigation_indexed){
+        need(h[11]<=128&&h[12]<=static_cast<unsigned>(graph));
+        const int roots=static_cast<int>(h[11]),root_start=static_cast<int>(h[12]);
+        need(end+44<=root_start&&root_start<graph&&root_start+roots*56<=graph);
+        r.seek(end);std::array<int,11> directory{};for(auto& v:directory)v=r.word(root_start);
+        const int record_start=end+44,property=directory[9],child=directory[10],index=directory[5];
+        need(record_start<property&&property<child&&child<index&&index<=root_start&&
+            (property-record_start)%44==0&&(child-property)%8==0&&(index-child)%16==0&&(root_start-index)%12==0);
+        const int n=(root_start-index)/12;need(n>=1&&n<=500'000);
+        r.seek(index);
+        std::vector<std::tuple<int,std::uint32_t,int>> entries;
+        for(int i=0;i<n;++i){
+            const int root=r.word(root_start);const auto state=static_cast<std::uint32_t>(r.read(4,root_start));
+            const int target=r.word(root_start);
+            if(root==0&&state==0){need(target>=record_start&&target<property&&(target-record_start)%44==0);continue;}
+            need(root>=root_start&&root<root_start+roots*56&&(root-root_start)%56==0&&
+                target>=graph&&target<limit&&(target-graph)%4==0);
+            entries.emplace_back(root,state,target);pending_navigation.insert(target);
+        }
+        int next=root_start+roots*56,total=0;
+        std::vector<int> counts;
+        for(int i=0;i<roots;++i){
+            r.read(4,graph);need(english.contains(r.word(graph)));r.seek(r.pos()+16);
+            const int count=r.word(graph),pointer=r.word(graph);r.seek(r.pos()+24);
+            need(count>=1&&count<=100'000&&total<=500'000-count&&pointer==next&&next+count*28<=graph);
+            counts.push_back(count);total+=count;next+=count*28;
+        }
+        std::map<std::pair<int,std::uint32_t>,int> states;
+        for(int i=0;i<roots;++i)for(int j=0;j<counts[i];++j){
+            const int pos=r.pos();const auto id=static_cast<std::uint32_t>(r.read(4,graph));r.seek(r.pos()+24);
+            need(states.emplace(std::pair{root_start+i*56,id},pos).second);
+        }
+        need(r.pos()==next);
+        for(const auto& [root,id,target]:entries){
+            const auto state=states.find({root,id});need(state!=states.end());
+            navigation[target].insert({root,state->second,target});
+        }
+    }
     r.seek(graph);
     std::vector<std::pair<int,int>> objects;
     std::map<int,Label> labels;
@@ -174,7 +219,7 @@ inline Report inspect(std::FILE* file,int size){
     while(true){
         const int at=r.pos();marker=r.word(limit);if(marker==6)break;
         need(marker>=16000&&marker<=50000000&&objects.size()<max_records);
-        objects.emplace_back(at,marker);r.word(limit);const int n=r.word(limit);
+        objects.emplace_back(at,marker);pending_navigation.erase(at);r.word(limit);const int n=r.word(limit);
         need(n<=24&&fields<=50'000'000-n);fields+=n;
         for(int i=0;i<n;++i){
             const int tag=tags[i]=r.word(limit);const double d=values[i]=r.number(limit);
@@ -215,11 +260,11 @@ inline Report inspect(std::FILE* file,int size){
     std::unordered_map<int,Array> arrays;
     std::map<ModuleKey,std::set<int>> controlled;
     int control_links=0;
-    Report out{};out.source_vat_sha256=source_hash;out.source_vat_bytes=size;out.string_groups=groups;out.graph_objects=static_cast<int>(objects.size());
+    Report out{};out.navigation_indexed=navigation_indexed;out.source_vat_sha256=source_hash;out.source_vat_bytes=size;out.string_groups=groups;out.graph_objects=static_cast<int>(objects.size());
     out.matched_definitions=static_cast<int>(definitions.size());
     int array_values=0;
     while(true){
-        const int at=r.pos()-4;need(marker==6&&++out.graph_arrays<=max_records);array_refs[bit(at)]=false;
+        const int at=r.pos()-4;need(marker==6&&++out.graph_arrays<=max_records);array_refs[bit(at)]=false;pending_navigation.erase(at);
         r.word(limit);const int type=r.word(limit),n=r.word(limit);
         need((type==1||type==3||type==4||type==5||(type>=16000&&type<=50000000))&&
             n<=max_targets&&array_values<=50'000'000-n);
@@ -247,7 +292,7 @@ inline Report inspect(std::FILE* file,int size){
         if(r.pos()==limit)break;
         marker=r.word(limit);
     }
-    need(std::none_of(array_refs.begin(),array_refs.end(),[](bool v){return v;}));
+    need(pending_navigation.empty()&&std::none_of(array_refs.begin(),array_refs.end(),[](bool v){return v;}));
     const auto numeric=[&](int address)->std::optional<std::array<double,7>>{
         auto it=arrays.find(address);
         if(it==arrays.end()||it->second.type!=17283||it->second.count!=1||!it->second.member)return {};
@@ -286,7 +331,7 @@ inline Report inspect(std::FILE* file,int size){
         while(true){auto c=r.read(2,end);if(!c)break;need(c<=127&&value.size()<64);value+=static_cast<char>(c);}
         need(key_text(value));return value;
     };
-    int emitted_parents=0,emitted_module_objects=0;
+    int emitted_parents=0,emitted_module_objects=0,emitted_navigation=0;
     for(const auto& d:definitions){
         if(d.extension){auto i=arrays.find(*d.extension);need(i!=arrays.end()&&i->second.type==5&&i->second.count==0);}
         auto fields=numeric(d.numeric);if(!fields){++out.unresolved_definitions;continue;}
@@ -302,7 +347,14 @@ inline Report inspect(std::FILE* file,int size){
             const bool linked=parents!=controlled.end()&&!parents->second.empty();
             Row row{d.position,d.key.first,d.key.second,module_position,d.numeric,*arrays.at(d.numeric).member,
                 {d.a,d.b},definition_key_at(d.key.first),m,l,std::move(label_positions),linked,*fields,conversions,
-                {conversion_object(d.a,conversions[0]),conversion_object(d.b,conversions[1])},{}};
+                {conversion_object(d.a,conversions[0]),conversion_object(d.b,conversions[1])},{},{}};
+            for(int target:row.module_label_object_positions){
+                const auto refs=navigation.find(target);if(refs==navigation.end())continue;
+                for(const auto& ref:refs->second){
+                    if(row.module_navigation_references.size()>=128||emitted_navigation>=4096){out.truncated=true;break;}
+                    row.module_navigation_references.push_back(ref);++emitted_navigation;
+                }
+            }
             if(linked)for(int p:parents->second){
                 if(row.control_parents.size()>=256||emitted_parents>=4096){out.truncated=true;break;}
                 row.control_parents.push_back(scalars_at(p,16982));++emitted_parents;
@@ -321,6 +373,7 @@ inline std::string encode(const Report& r){
      <<",\"sourceVatBytes\":"<<r.source_vat_bytes<<",\"stringGroups\":"<<r.string_groups
      <<",\"graphObjects\":"<<r.graph_objects<<",\"graphArrays\":"<<r.graph_arrays<<",\"matchedDefinitions\":"<<r.matched_definitions
      <<",\"unresolvedDefinitions\":"<<r.unresolved_definitions<<",\"typedArrayMismatches\":"<<r.typed_array_mismatches
+     <<",\"navigationIndexed\":"<<(r.navigation_indexed?"true":"false")
      <<",\"truncated\":"<<(r.truncated?"true":"false")<<",\"rows\":[";
     const auto object=[&](const ObjectCandidate& o){
         s<<"{\"position\":"<<o.position<<",\"scalarFields\":[";
@@ -356,6 +409,12 @@ inline std::string encode(const Report& r){
         }
         s<<"],\"controlParents\":[";
         for(std::size_t i=0;i<row.control_parents.size();++i){if(i)s<<',';object(row.control_parents[i]);}
+        s<<"],\"moduleNavigationReferences\":[";
+        for(std::size_t i=0;i<row.module_navigation_references.size();++i){
+            if(i)s<<',';
+            const auto& ref=row.module_navigation_references[i];
+            s<<"{\"rootPosition\":"<<ref.root_position<<",\"statePosition\":"<<ref.state_position<<",\"targetPosition\":"<<ref.target_position<<'}';
+        }
         s<<"]}";
     }
     s<<"]}";return s.str();
