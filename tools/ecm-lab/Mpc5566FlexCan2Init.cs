@@ -113,8 +113,7 @@ namespace Antmicro.Renode.Peripherals.CAN
             if(!run&&pendingTx>=0)
                 throw new InvalidOperationException("Deactivate pending TX before freeze/disable");
             if(run&&!Running){
-                // Simultaneous pending TX arbitration is not modeled. Require
-                // software to arm TX after leaving freeze for this experiment.
+                // Require software to arm TX after leaving freeze for this experiment.
                 for(int i=0;i<=(int)(next&MaxMb);i++){
                     if(!mailboxKnown[4*i])throw new InvalidOperationException("Initialize active mailbox CS before loopback");
                     if(Code(mailbox[4*i])!=0&&Code(mailbox[4*i])!=4&&Code(mailbox[4*i])!=8)
@@ -252,8 +251,19 @@ namespace Antmicro.Renode.Peripherals.CAN
             MakeFrame(index,cs,8);
             mailbox[index*4]=cs;pendingTx=index;
         }
+        // Compare classic data frame arbitration fields, not payload or
+        // mailbox number. Bosch CAN 2.0 part B, pp.43-45: lower base ID
+        // dominates; at equal base a standard data frame wins over SRR.
+        private static int CompareArbitration(Frame a,Frame b)
+        {
+            int order=(a.Id>>18).CompareTo(b.Id>>18);
+            if(order!=0)return order;
+            bool extendedA=(a.Cs&Ide)!=0,extendedB=(b.Cs&Ide)!=0;
+            if(extendedA!=extendedB)return extendedA?1:-1;
+            return a.Id.CompareTo(b.Id);
+        }
         // Explicit monitor step only while the emulation is paused. No
-        // background retries, bus clock, error confinement or arbitration.
+        // background retries, bus clock or error confinement.
         // On an absent/incompatible peer, leave TX armed and IFLAG unchanged.
         public string StepLaboratoryBus()
         {
@@ -263,9 +273,22 @@ namespace Antmicro.Renode.Peripherals.CAN
                 if(attemptsWithoutAck<uint.MaxValue)attemptsWithoutAck++;
                 return "NO_ACK_MODEL_PENDING";
             }
-            if(peer.pendingTx>=0)return "SIMULTANEOUS_TX_UNSUPPORTED";
             int index=pendingTx;
             Frame frame=MakeFrame(index,mailbox[index*4],12);
+            if(peer.pendingTx>=0){
+                Frame other=peer.MakeFrame(peer.pendingTx,peer.mailbox[peer.pendingTx*4],12);
+                int order=CompareArbitration(frame,other);
+                // Equal arbitration fields may lead to identical transmission
+                // without a third-node ACK, or a later bit error. Neither is
+                // modeled: preserve both mailboxes and all completion flags.
+                if(order==0)return "EQUAL_ARBITRATION_UNSUPPORTED";
+                if(order>0)return "PEER_WON_"+peer.DeliverPendingFrame(other);
+            }
+            return DeliverPendingFrame(frame);
+        }
+        private string DeliverPendingFrame(Frame frame)
+        {
+            int index=pendingTx;
             int rx=peer.FindReceiver(frame,-1);
             int selfRx=(configuration&SelfReceptionDisable)==0?FindReceiver(frame,index):-1;
             // All validation before commit. Idealized peer ACK even if no
@@ -469,14 +492,45 @@ namespace Antmicro.Renode.Peripherals.CAN
             a.WriteDoubleWord(0x30,1);a.WriteDoubleWord(0x84,0x456u<<18);
             a.WriteDoubleWord(0x80,0x0c020000);
             if(a.StepLaboratoryBus()!="ACK_NO_RX_BUFFER"||a.ReadDoubleWord(0x30)!=1||b.ReadDoubleWord(0x30)!=0)return false;
-            // Both nodes armed: no invented winner, no completion.
+            // Equal arbitration fields: no invented ACK or completion.
             b.WriteDoubleWord(0x80,0x08000000);b.WriteDoubleWord(0x84,0x456u<<18);
             b.WriteDoubleWord(0x80,0x0c000000);a.WriteDoubleWord(0x30,1);
             a.WriteDoubleWord(0x80,0x0c020000);
-            if(a.StepLaboratoryBus()!="SIMULTANEOUS_TX_UNSUPPORTED"||a.ReadDoubleWord(0x30)!=0||
+            if(a.StepLaboratoryBus()!="EQUAL_ARBITRATION_UNSUPPORTED"||a.ReadDoubleWord(0x30)!=0||
                 b.ReadDoubleWord(0x30)!=0)return false;
             b.WriteDoubleWord(0x80,0x08000000);
             return a.StepLaboratoryBus()=="ACK_NO_RX_BUFFER"&&!a.HasPendingTransmission()&&!b.HasPendingTransmission();
+        }
+
+        public bool ArbitrationSelfTest()
+        {
+            var a=new Mpc5566FlexCan2Init();var b=new Mpc5566FlexCan2Init();
+            a.ConnectLaboratoryPeer(b);
+            foreach(var p in new[]{a,b}){
+                p.WriteDoubleWord(0,Frz|Halt);
+                p.WriteDoubleWord(0x80,0x08000000);
+                p.WriteDoubleWord(0x84,0);
+                p.WriteDoubleWord(0,Frz|SelfReceptionDisable);
+            }
+            // Initiator loses; the peer completes and the losing TX remains armed.
+            a.WriteDoubleWord(0x84,0x456u<<18);b.WriteDoubleWord(0x84,0x123u<<18);
+            a.WriteDoubleWord(0x80,0x0c000000);b.WriteDoubleWord(0x80,0x0c000000);
+            if(a.StepLaboratoryBus()!="PEER_WON_ACK_NO_RX_BUFFER"||!a.HasPendingTransmission()||
+                b.HasPendingTransmission()||a.ReadDoubleWord(0x30)!=0||b.ReadDoubleWord(0x30)!=1)return false;
+            if(a.StepLaboratoryBus()!="ACK_NO_RX_BUFFER"||a.HasPendingTransmission())return false;
+            a.WriteDoubleWord(0x30,1);b.WriteDoubleWord(0x30,1);
+            // Equal base ID: standard data beats extended, irrespective of suffix.
+            a.WriteDoubleWord(0x84,(0x123u<<18)|1);b.WriteDoubleWord(0x84,0x123u<<18);
+            a.WriteDoubleWord(0x80,0x0c000000|Ide|Srr);b.WriteDoubleWord(0x80,0x0c000000);
+            if(b.StepLaboratoryBus()!="ACK_NO_RX_BUFFER"||!a.HasPendingTransmission()||
+                b.HasPendingTransmission()||a.ReadDoubleWord(0x30)!=0)return false;
+            if(a.StepLaboratoryBus()!="ACK_NO_RX_BUFFER")return false;
+            a.WriteDoubleWord(0x30,1);b.WriteDoubleWord(0x30,1);
+            // Extended frames with the same base compare all 18 remaining bits.
+            a.WriteDoubleWord(0x84,(0x123u<<18)|2);b.WriteDoubleWord(0x84,(0x123u<<18)|1);
+            a.WriteDoubleWord(0x80,0x0c000000|Ide|Srr);b.WriteDoubleWord(0x80,0x0c000000|Ide|Srr);
+            return a.StepLaboratoryBus()=="PEER_WON_ACK_NO_RX_BUFFER"&&a.HasPendingTransmission()&&
+                !b.HasPendingTransmission()&&a.StepLaboratoryBus()=="ACK_NO_RX_BUFFER"&&!a.HasPendingTransmission();
         }
 
         public bool ReceiveQueueSelfTest()
