@@ -13,4 +13,12 @@ sysbus.canA ExtendedLoopbackSelfTest
 sysbus.canB ExtendedLoopbackSelfTest
 sysbus.canC ExtendedLoopbackSelfTest
 sysbus.canD ExtendedLoopbackSelfTest
-// All twelve must return True. No CPU execution.
+sysbus.canA PeerBusSelfTest
+sysbus.canB PeerBusSelfTest
+sysbus.canC PeerBusSelfTest
+sysbus.canD PeerBusSelfTest
+sysbus.canA ReceiveQueueSelfTest
+sysbus.canB ReceiveQueueSelfTest
+sysbus.canC ReceiveQueueSelfTest
+sysbus.canD ReceiveQueueSelfTest
+// All twenty must return True. No CPU execution.
