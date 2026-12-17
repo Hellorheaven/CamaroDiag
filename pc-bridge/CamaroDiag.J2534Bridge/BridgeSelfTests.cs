@@ -48,6 +48,8 @@ internal static class BridgeSelfTests
             "Virtual registration excluded by owner marker");
         Assert(J2534Registry.IsVirtualLabProvider("other", null, @"C:\Lab\CAMARODIAGVIRTUALPASSTHRU.DLL"),
             "Virtual registration excluded by DLL name");
+        Assert(J2534Registry.IsVirtualLabProvider("GmEcuSim", null, @"C:\Lab\PassThruShim64.dll"),
+            "External GM simulator registration excluded from physical discovery");
         Assert(!J2534Registry.IsVirtualLabProvider("Vendor adapter", null, @"C:\Vendor\adapter.dll"),
             "Physical vendor DLL remains eligible for discovery");
 
