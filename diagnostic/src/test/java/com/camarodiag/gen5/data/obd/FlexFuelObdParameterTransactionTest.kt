@@ -126,6 +126,23 @@ class FlexFuelObdParameterTransactionTest {
         assertTrue(replacement.requests.isEmpty())
     }
 
+    @Test fun exactWritePduCannotBeWidenedToAnotherParameterOrValue() {
+        val d=definition()
+        assertTrue(d.matchesWritePdu(bytes(0x3B,0xA1,1),bytes(1)))
+        assertFalse(d.matchesWritePdu(bytes(0x3B,0xA2,1),bytes(1)))
+        assertFalse(d.matchesWritePdu(bytes(0x3B,0xA1,2),bytes(2)))
+        assertFalse(d.matchesWritePdu(bytes(0x3B,0xA1,0),bytes(1)))
+        assertFalse(d.matchesWritePdu(bytes(0x2E,0,0xA1,1),bytes(1)))
+        assertNull(d.physicalRoute)
+        assertThrows(IllegalArgumentException::class.java) {
+            FlexFuelObdParameterTransaction.DefaultSessionPhysicalRoute(setOf(0x1234),false) { identity }
+        }
+        val dids=mutableSetOf(0x1234)
+        val route=FlexFuelObdParameterTransaction.DefaultSessionPhysicalRoute(dids,true) { identity }
+        dids.add(0x1235)
+        assertEquals(setOf(0x1234),route.identityReadDids)
+    }
+
     @Test fun legacyAndUdsPermissionsAreSeparateAndFrozen() = runBlocking {
         val wire = Wire()
         val onlyUds = UdsClient(wire, policy(legacy = emptyMap(), uds = setOf(0xA1)))
