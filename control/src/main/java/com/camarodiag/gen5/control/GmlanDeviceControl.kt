@@ -1,7 +1,7 @@
 package com.camarodiag.gen5.control
 
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 /**
@@ -187,9 +187,13 @@ object GmlanDeviceControl {
                 if (!ack) {
                     error = "ECU did not echo the requested control packet"
                 } else {
-                    delay(action.maxHoldMillis)
+                    // The qualified readback must poll within the hold budget.
+                    // This is a coroutine deadline, not a hardware watchdog;
+                    // a blocking vendor driver can delay physical restitution.
                     if (transport.samePhysicalConnection()) {
-                        observed = observedPhysicalEffect() == true && transport.samePhysicalConnection()
+                        observed = withTimeoutOrNull(action.maxHoldMillis) {
+                            observedPhysicalEffect()
+                        } == true && transport.samePhysicalConnection()
                     } else {
                         error = "Physical session changed before readback"
                     }
