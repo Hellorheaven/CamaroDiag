@@ -329,3 +329,11 @@ CamaroDiag.J2534Bridge.exe --verify-j1979-mode09-data-report cvn-new.json cvn-re
 
 Un fichier existant ne sera pas écrasé. Les tests de cette fonctionnalité
 restent écrits mais non exécutés jusqu'au gate de clôture SAE J1979.
+
+## Lecture locale FlexFuel — candidats VAT, OS 12648907
+
+```powershell
+CamaroDiag.J2534Bridge.exe --probe-flexfuel-vat --adapter-index 0 --request-can-id 7E0 --response-can-id 7E8 --protocol 33 --vin VIN_REEL_17_CARACTERES
+```
+
+Remplacer le VIN et l'indice par les valeurs réelles. Connexion physique et confirmation interactive obligatoires ; la sortie JSON locale contient le VIN, les observations brutes et les deux identités corroborées. Ne pas publier ce reçu. Deux candidats documentaires seulement, 20A3 et 4D04, lus par service 22. Une réponse positive ne qualifie ni la signification du champ ni un identifiant d'écriture. Aucune commande de programmation ni d'actionneur. Validation physique groupée en attente.
