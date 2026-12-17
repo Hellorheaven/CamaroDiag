@@ -29,6 +29,8 @@ build/knowledge_native.o: src/knowledge_native.cpp $(wildcard build/knowledge_bu
 build/%.o: src/%.cpp | build
 	$(CXX) $(CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) -c $< -o $@
 
+build/main.o build/test_flexfuel_cross_os.o: include/flexfuel_cross_os.hpp include/native_evidence_io.hpp
+
 build/test_%.o: tests/test_%.cpp | build
 	$(CXX) $(CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) -c $< -o $@
 
@@ -214,8 +216,8 @@ test-j1979-context: build/test_j1979_context.o build/j1979_context.o build/j1979
 test-j1979-measurement: build/test_j1979_measurement.o build/j1979_measurement.o
 	$(CXX) $(LDFLAGS) $^ -o $@
 
-test-gmlan-identity: build/test_gmlan_identity.o build/gmlan_identity.o build/j1979_policy.o
-	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) -o $@
+test-gmlan-identity: build/test_gmlan_identity.o build/gmlan_identity.o build/j1979_policy.o build/native_evidence_io.o
+	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) -o $@ $(LDLIBS)
 
 test-j1979-vehicle-info: build/test_j1979_vehicle_info.o build/j1979_vehicle_info.o
 	$(CXX) $(LDFLAGS) $^ -o $@
@@ -332,7 +334,7 @@ deb: $(TARGET)
 # Optional native Qt 6 Widgets front end. Core CLI remains headless.
 QT_CFLAGS = $(shell pkg-config --cflags Qt6Widgets)
 QT_LIBS = $(shell pkg-config --libs Qt6Widgets)
-DESKTOP_OBJECTS = build/j1979_desktop_commands.o build/j1979_desktop_process.o build/j1979_desktop_ui.o build/j1979_can_network.o build/j1979_can.o build/j1979_isotp.o build/j1979_policy.o $(DECODER_OBJECTS)
+DESKTOP_OBJECTS = build/j1979_desktop_commands.o build/j1979_desktop_process.o build/j1979_desktop_ui.o build/native_evidence_io.o build/j1979_can_network.o build/j1979_can.o build/j1979_isotp.o build/j1979_policy.o $(DECODER_OBJECTS)
 
 build/j1979_desktop_ui.o: src/j1979_desktop_ui.cpp | build
 	$(CXX) $(CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) $(QT_CFLAGS) -fPIC -c $< -o $@
