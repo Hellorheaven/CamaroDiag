@@ -280,7 +280,7 @@ internal static class NativeVatNumericReview
     }
     internal static void SelfTest()
     {
-        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false)
+        byte[] Fixture(bool otherLabel=false,bool wrongNumericType=false,bool duplicateModule=false)
         {
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream,Encoding.Unicode,true);
@@ -289,9 +289,10 @@ internal static class NativeVatNumericReview
                 foreach(char c in t)w.Write((ushort)c);w.Write((ushort)0);return p;}
             int key=Text("100_200"),module=Text("HVAC Control Module"),
                 label=Text("Mode Door Position"),other=Text("Mode Door Motor Command");
+            int secondModule=duplicateModule?Text("HVAC Control Module"):module;
             int end=(int)stream.Position;
             while(stream.Position%4!=0)w.Write((byte)0);
-            int graph=(int)stream.Position,arrays=graph+300;
+            int graph=(int)stream.Position,arrays=graph+300+(duplicateModule?60:0);
             void Field(int tag,double v){w.Write(tag);w.Write(v);}
             void Obj(int type,int id,int count){w.Write(type);w.Write(id);w.Write(count);}
             void Arr(int type,int count){w.Write(6);w.Write(1);w.Write(type);w.Write(count);}
@@ -300,11 +301,12 @@ internal static class NativeVatNumericReview
             Field(3,1);Field(6,arrays+40);Field(5,otherLabel?other:label);Field(5,0);Field(5,0);
             Obj(17283,3,8);foreach(int v in new[]{9,8355,1,0,2,3,4})Field(3,v);Field(5,0);
             Obj(16982,4,1);Field(6,arrays+56);
+            if(duplicateModule){Obj(16924,5,4);Field(3,1);Field(5,key);Field(5,secondModule);Field(5,label);}
             Arr(17283,1);w.Write((double)(wrongNumericType?graph:graph+168));
             Arr(17276,0);Arr(17276,0);Arr(16924,1);w.Write((double)graph);
             int limit=(int)stream.Position;
             stream.Position=0;uint[] h=new uint[21];
-            h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=4;
+            h[0]=0x4FF;h[2]=(uint)(limit-20);h[4]=2;h[6]=15;h[7]=96;h[8]=duplicateModule?5u:4u;
             h[9]=84;h[10]=(uint)end;h[13]=(uint)graph;h[15]=(uint)limit;
             foreach(uint v in h)w.Write(v);w.Flush();return stream.ToArray();
         }
@@ -321,6 +323,10 @@ internal static class NativeVatNumericReview
         Need(InspectInput(mismatch).rows.Length==0);
         using var wrongType=new MemoryStream(Fixture(wrongNumericType:true));
         var wrong=InspectInput(wrongType);Need(wrong.unresolvedDefinitions==1&&wrong.typedArrayMismatches==1&&wrong.rows.Length==0);
+        using var shared=new MemoryStream(Fixture(duplicateModule:true));
+        var distinct=InspectInput(shared).rows.OrderBy(r=>r.moduleStringPosition).ToArray();
+        Need(distinct.Length==2&&distinct[0].module==distinct[1].module&&distinct[0].moduleStringPosition!=distinct[1].moduleStringPosition&&
+            distinct[0].linkedControlParent&&!distinct[1].linkedControlParent&&distinct[1].controlParents.Length==0);
         using var zipBytes=new MemoryStream();
         using(var archive=new ZipArchive(zipBytes,ZipArchiveMode.Create,true))
         {
