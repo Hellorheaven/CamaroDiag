@@ -138,7 +138,8 @@ class VatObjectGraphReviewTest {
         assertFalse(evidence.permitsTransmission)
         assertEquals(0,evidence.unresolvedDefinitions)
         assertEquals(VatObjectGraphReview.NumericFieldCandidate("HVAC_AIR_MODE",true,fields,listOf(0,0),
-            start+60,100,160,arrayStart,start+168,listOf(arrayStart+24,arrayStart+40),"100_200",listOf(start+276)),evidence.rows.single())
+            start+60,100,160,arrayStart,start+168,listOf(arrayStart+24,arrayStart+40),"100_200",listOf(start+276),listOf(null,null),
+            listOf(VatObjectGraphReview.ObjectCandidate(start+276,emptyList()))),evidence.rows.single())
         val missing = read(resolveKey = false)
         assertTrue(missing.truncated)
         assertNull(missing.rows.single().definitionKey)
