@@ -221,6 +221,26 @@ inline Walk walk(Image b,std::uint32_t root) {
     out.truncated=next<todo.size();
     return out;
 }
+// Aligned literal words in the OS region, independent of graph reachability.
+// A numerical hit may be data or an instruction; never infer a pointer.
+inline void report_literal_candidates(Image b) {
+    constexpr std::array<std::uint32_t,8> targets{{
+        0x48310,0x48314,0x4831c,0x4831e,0x48328,0x48329,0x29b3e,0x400010c4
+    }};
+    std::array<std::size_t,targets.size()> counts{};
+    for(std::size_t p=os_start;p+4<=b.size();p+=4){
+        const auto v=be32(b,p);
+        for(std::size_t i=0;i<targets.size();++i)if(v==targets[i]){
+            if(counts[i]<reference_detail_limit)
+                std::cout<<"  literal candidate 0x"<<std::hex<<v
+                         <<" at file offset 0x"<<p<<std::dec<<"\n";
+            ++counts[i];
+        }
+    }
+    for(std::size_t i=0;i<targets.size();++i)
+        std::cout<<"Aligned OS literal 0x"<<std::hex<<targets[i]<<std::dec
+                 <<" count="<<counts[i]<<"\n";
+}
 inline int cli(int argc,char** argv){
     if(argc!=3||std::string_view(argv[1])!=command){
         std::cerr<<"Usage: camarodiag-native "<<command<<" ORIGINAL_BIN\n";return 10;
@@ -244,6 +264,7 @@ inline int cli(int argc,char** argv){
     }
     std::cout<<"OFFLINE E39 OS 12648907; SID entries="<<sid.size()
              <<"; 3B DID entries="<<did.size()<<"\n";
+    report_literal_candidates(b);
     for(auto e:sid)std::cout<<"SID 0x"<<std::hex<<e.id<<" handler file offset 0x"<<e.handler<<std::dec<<"\n";
     for(auto e:did){
         const auto r=walk(b,e.handler);
