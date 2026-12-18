@@ -596,6 +596,79 @@ inline void report_local_persistence(Image b,const Entry& writer,bool alias_matc
              <<" service34 transition flag path="<<p->service34_transition
              <<" 3B3B-triggered save=unproven; calibration write=unproven\n";
 }
+// The boot program is outside the OS digest. Match the independent lower
+// program region as well as the application OS, then check control-flow
+// witnesses. No imported binary data, utility payload or execution route.
+inline constexpr std::size_t boot_region_end=0x1c000;
+inline constexpr std::string_view boot_region_sha=
+    "3d4e85145a4eb8c90c47c92fa9bb6894127233fabae0350987e0aebe7b9a50c6";
+struct BootWitness { std::size_t offset; std::uint32_t instruction; };
+inline constexpr std::array<BootWitness,66> boot_witnesses{{
+    // Separate dispatcher, download and transfer handlers, single-byte ACK.
+    {0x11b74,0x89630002},{0x11b78,0x2c0b0034},{0x11b80,0x418200a0},
+    {0x11ba8,0x2c0b0036},{0x11bac,0x41820094},{0x11c38,0x4bfff841},
+    {0x11490,0x38600034},{0x11494,0x4bfff7b5},{0x114b8,0x39200074},
+    {0x11c6c,0x480004c1},{0x11c78,0x48001041},{0x11c7c,0x7c03f840},
+    {0x11c80,0x41820014},{0x11cc8,0x4bfff845},{0x11ce8,0x39200076},
+    {0x11528,0x38600036},{0x1152c,0x4bfff71d},{0x11580,0x39200076},
+    // Transfer reception and computed branches; callbacks are not resolved.
+    {0x10570,0x7d64f0ae},{0x10578,0x7d6cf9ae},{0x105d0,0x7c6903a6},
+    {0x105d4,0x4e800421},{0x113c4,0x48001981},{0x12d24,0x818c8000},
+    {0x12d28,0x7d8903a6},{0x12d2c,0x4e800421},{0x12d54,0x818c8004},
+    {0x12d58,0x7d8903a6},{0x12d5c,0x4e800421},
+    // Separate forwarding path; do not identify destination as main flash.
+    {0x111f4,0x480011ed},{0x11224,0x480011bd},{0x124b4,0x996c0002},
+    // Application OS is distinct: 34 schedules state transition, 36 rejects.
+    {0x2454c4,0x996f445a},{0x2454d8,0x38800022},
+    {0x2454dc,0x480017fc},{0x2714e0,0x4be5455d},
+    // Local DID C0: boot header, boot reply, application callback table.
+    {0x10005,0x00c0c0de},{0x11718,0x2c0300c0},{0x1171c,0x41820124},
+    {0x11840,0x48000999},{0x11864,0x398000c0},{0x1186c,0x88830000},
+    {0x11870,0x98850004},{0x11874,0x88830001},{0x11878,0x98850005},
+    {0x1187c,0x88830002},{0x11880,0x98850006},{0x11884,0x88830003},
+    {0x11888,0x98850007},{0x121d8,0x3c600001},{0x121dc,0x38630005},
+    {0x121e0,0x4e800020},{0x22b1b4,0x4bebce61},{0x22b1bc,0x8d430001},
+    {0x22b1c4,0x9d5f0001},{0x22b1cc,0x9d3f0001},{0x22b1d4,0x9d9f0001},
+    {0x22b1dc,0x997f0001},{0xe8020,0x3d800002},{0xe8024,0x818cafa8},
+    {0xe8028,0x7d8903a6},{0xe802c,0x4e800421},{0x1afa8,0x000121d8},
+    {0x242b2c,0xc0000000},{0x242b30,0x0022b1a0},{0x242b34,0x00040000}
+}};
+inline bool boot_witnesses_match(Image b) {
+    return b.size()==image_size&&std::all_of(boot_witnesses.begin(),boot_witnesses.end(),
+        [b](BootWitness w){return be32(b,w.offset)==w.instruction;});
+}
+struct BootProgrammingEvidence {
+    bool distinct_boot_dispatcher=true;
+    std::uint32_t reference_boot_part=12632286;
+    bool local_c0_boot_part_verified=true;
+    bool download_and_transfer_handlers=true;
+    bool runtime_callback_dependency=true;
+    bool separate_forwarding_path=true;
+    bool application_transfer_rejects=true;
+    bool exact_capture_verified=false;
+    bool targeted_calibration_write_verified=false;
+    bool permits_programming=false;
+};
+inline std::optional<BootProgrammingEvidence> boot_programming_evidence(Image b) {
+    if(!boot_witnesses_match(b))return std::nullopt;
+    char boot[65]{},os[65]{};
+    if(!evidenceio::sha256(b.first(boot_region_end),boot)||
+       !evidenceio::sha256(b.subspan(os_start),os)||
+       std::string_view(boot)!=boot_region_sha||std::string_view(os)!=os_sha)
+        return std::nullopt;
+    return BootProgrammingEvidence{};
+}
+inline void report_boot_programming(Image b) {
+    const auto evidence=boot_programming_evidence(b);
+    if(!evidence){
+        std::cout<<"Separate boot programming profile not verified on this image.\n";return;
+    }
+    std::cout<<"Independent boot program fingerprint matched; part 12632286.\n"
+             <<"Local DID 1A C0: four-byte big-endian boot part in both application and boot; not a boot-state indicator.\n"
+             <<"Boot 34/36 handlers and one-byte 74/76 reply shapes present; runtime OS 36 rejects.\n"
+             <<"Computed transfer callbacks and separate forwarding path present; target utility not resolved.\n"
+             <<"No OEM programming capture, calibration destination or targeted write verified.\n";
+}
 inline bool pid52_advertised(Image b) {
     // Mode 01 support test for 0x41..0x60. Calibration can differ even
     // when the OS SHA matches. Read the bitmap from the supplied image.
@@ -633,6 +706,7 @@ inline int cli(int argc,char** argv){
              <<"; 3B DID entries="<<did.size()<<"\n";
     report_literal_candidates(b);
     report_calibration_accesses(b);
+    report_boot_programming(b);
     for(auto e:sid)std::cout<<"SID 0x"<<std::hex<<e.id<<" handler file offset 0x"<<e.handler<<std::dec<<"\n";
     Coverage read_coverage,write_coverage,local_coverage;
     std::size_t paired=0;

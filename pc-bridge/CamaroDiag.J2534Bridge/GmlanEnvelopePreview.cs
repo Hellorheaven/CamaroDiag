@@ -10,7 +10,11 @@ internal static class GmlanEnvelopePreview
     internal const string Command = "--inspect-gmlan-envelope";
     internal sealed record Preview(string schema, string direction, string kind, string raw_hex,
         string? candidate_history_body_hex, bool paired = false, bool layout_verified = false,
-        bool vehicle_verified = false, bool permits_transmission = false);
+        bool vehicle_verified = false, bool permits_transmission = false,
+        bool payload_redacted = false, int? observed_payload_bytes = null);
+    private static bool IsBootTransfer(byte[] p) =>
+        p.Length is >=7 and <=4095 && p[0]==0x36 &&
+        (ulong)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(p.AsSpan(2,4))+(ulong)p.Length-7<=uint.MaxValue;
     internal static Preview? Decode(string direction, string input)
     {
         if (direction is not ("tx" or "rx") || input.Length > 16384) return null;
@@ -31,6 +35,8 @@ internal static class GmlanEnvelopePreview
             0x3B when p.Length is >=3 and <=66 => "PARAMETER_3B_REQUEST",
             0x2E when p.Length is >=4 and <=67 => "PARAMETER_2E_REQUEST",
             0x20 when p.Length == 1 => "NORMAL_20_REQUEST",
+            0x34 when p.Length == 5 => "BOOT_34_REFERENCE_REQUEST",
+            0x36 when IsBootTransfer(p) => "BOOT_36_REFERENCE_TRANSFER",
             0x12 when p.Length == 2 && p[1] == 1 => "FAILURE_INDEX_REQUEST",
             0x12 when p.Length == 6 && p[1] == 2 => "FAILURE_RECORD_REQUEST",
             0xA9 when p.Length >= 2 => "DTC_REQUEST",
@@ -45,21 +51,42 @@ internal static class GmlanEnvelopePreview
             0x7B when p.Length == 2 => "PARAMETER_7B_ACK",
             0x6E when p.Length == 3 => "PARAMETER_6E_ACK",
             0x60 when p.Length == 1 => "NORMAL_60_ACK",
+            0x74 when p.Length == 1 => "BOOT_74_REFERENCE_REPLY",
+            0x76 when p.Length == 1 => "BOOT_76_REFERENCE_REPLY",
             0x52 when p.Length is >= 3 and <= 131 && p[1] == 1 && p[2] <= 1 &&
                 (p.Length - 3) % 4 == 0 => "FAILURE_INDEX_REPLY_CANDIDATE",
             0x52 when p.Length >= 6 && p[1] == 2 => "FAILURE_RECORD_REPLY_CANDIDATE",
             0xE9 => "DTC_REPLY_CANDIDATE",
             0xEE => "CONTROL_EE_REPLY_CANDIDATE",
             0x6C when p.Length >= 2 => "DYNAMIC_6C_REPLY_CANDIDATE",
-            0x7F when p.Length == 3 && (p[1] is 0x1A or 0xA9 or 0xAE or 0x2C or 0x12 or 0x22 or 0x3B or 0x2E or 0x20) && p[2] != 0 => "NEGATIVE_REPLY",
+            0x7F when p.Length == 3 && (p[1] is 0x1A or 0xA9 or 0xAE or 0x2C or 0x12 or 0x22 or 0x3B or 0x2E or 0x20 or 0x34 or 0x36) && p[2] != 0 => "NEGATIVE_REPLY",
             _ => null
         };
         return new Preview("camarodiag-gmlan-envelope-preview-v1", direction, kind ?? "UNCLASSIFIED", raw,
             kind == "HISTORY_BUFFER_CANDIDATE" ? raw[4..] : null);
     }
 
+    internal sealed record BootObservation(string stage,int? data_bytes,string? numeric_destination,
+        int[] overlapping_editor_numbers,int[] fully_covered_editor_numbers,
+        bool persistence_verified=false,bool physical_destination_verified=false,bool permits_writing=false);
+    internal sealed record BootPart(uint part_number,bool matches_reference,
+        bool boot_state_verified=false,bool permits_writing=false);
     internal sealed record ShapeComparison(string schema,string status,string request_kind,string response_kind,
-        bool paired=false,bool vehicle_verified=false,bool permits_transmission=false);
+        bool paired=false,bool vehicle_verified=false,bool permits_transmission=false,
+        BootObservation? boot_observation=null,BootPart? boot_part=null);
+    private static BootObservation ObserveBoot(byte[] q)
+    {
+        if(q[0]==0x34)return new("DOWNLOAD_REQUEST",null,null,[],[]);
+        ulong start=System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(q.AsSpan(2,4));
+        int count=q.Length-6;
+        ulong end=start+(ulong)count;
+        string region=start==0x40006000?"BOOT_BUFFER_BASE":
+            (start>=0x28000&&end<=0x38000)||(start>=0x38000&&end<=0x80000)?
+                "CALIBRATION_FILE_POSITION":"OTHER";
+        var overlap=NativeE39CalibrationRead.Fields.Where(f=>start<(ulong)f.address+f.width&&end>f.address).ToArray();
+        return new("TRANSFER",count,region,overlap.Select(f=>f.editorNumber).ToArray(),
+            overlap.Where(f=>start<=f.address&&end>=(ulong)f.address+f.width).Select(f=>f.editorNumber).ToArray());
+    }
     // Explicit, offline comparison of two application PDUs. No captured
     // endpoints/timestamps are provided here, so causality is never established.
     internal static ShapeComparison? Compare(string tx,string rx)
@@ -68,14 +95,31 @@ internal static class GmlanEnvelopePreview
         if(request==null||response==null)return null;
         var q=Convert.FromHexString(request.raw_hex);
         var r=Convert.FromHexString(response.raw_hex);
-        bool supported=request.kind is "PARAMETER_22_REQUEST" or "PARAMETER_3B_REQUEST" or
+        bool boot=request.kind is "BOOT_34_REFERENCE_REQUEST" or "BOOT_36_REFERENCE_TRANSFER";
+        bool c0=request.raw_hex=="1AC0";
+        BootPart? part=null;
+        if(c0&&r.Length==6&&r[0]==0x5A&&r[1]==0xC0){
+            uint n=System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(r.AsSpan(2,4));
+            if(n!=0&&n!=uint.MaxValue)part=new(n,n==12632286);
+        }
+        bool supported=c0||boot||request.kind is "PARAMETER_22_REQUEST" or "PARAMETER_3B_REQUEST" or
             "PARAMETER_2E_REQUEST" or "NORMAL_20_REQUEST" ||
             (q[0]==0xAE&&((q.Length==2&&q[1]==0)||(q.Length is >=3 and <=7&&q[1]!=0)));
-        string status=!supported?"UNSUPPORTED":!J2534Device.QualifiedReplyMatches(q,r)?"MISMATCH":
+        // The live qualified reply matcher must never be extended for boot programming.
+        bool matches=c0?(part!=null||(r.Length==3&&r[0]==0x7f&&r[1]==0x1A&&r[2]!=0)):
+            boot?(r.Length==1&&r[0]==q[0]+0x40)||
+            (r.Length==3&&r[0]==0x7f&&r[1]==q[0]&&r[2]!=0):
+            J2534Device.QualifiedReplyMatches(q,r);
+        string status=!supported?"UNSUPPORTED":!matches?"MISMATCH":
             r[0]==0x7F?(r[2]==0x78?"PENDING":"NEGATIVE"):"POSITIVE_SHAPE";
-        return new("camarodiag-gmlan-shape-comparison-v1",status,request.kind,response.kind);
+        return new("camarodiag-gmlan-shape-comparison-v1",status,request.kind,response.kind,
+            boot_observation:boot&&status=="POSITIVE_SHAPE"?ObserveBoot(q):null,boot_part:part);
     }
 
+    internal static Preview ExportPreview(Preview result) =>
+        result.direction=="tx"&&result.raw_hex.StartsWith("36",StringComparison.Ordinal)
+            ? result with {raw_hex="",payload_redacted=true,observed_payload_bytes=result.raw_hex.Length/2}
+            : result;
     internal static int Run(string[] args)
     {
         var result = args.Length == 3 && args[0] == Command ? Decode(args[1], args[2]) : null;
@@ -84,7 +128,7 @@ internal static class GmlanEnvelopePreview
             Console.Error.WriteLine("Usage: --inspect-gmlan-envelope tx|rx DATA_HEX (assembled application payload only)");
             return 2;
         }
-        Console.WriteLine(JsonSerializer.Serialize(result));
+        Console.WriteLine(JsonSerializer.Serialize(ExportPreview(result)));
         return 0;
     }
 
@@ -100,6 +144,25 @@ internal static class GmlanEnvelopePreview
             Compare("20","60")?.status!="POSITIVE_SHAPE"||
             Compare("20","60")?.paired!=false||Compare("20","60")?.permits_transmission!=false)
             throw new InvalidOperationException("GMLAN PDU shape comparison fixture failed");
+        var c0=Compare("1AC0","5AC000C0C0DE");
+        if(c0?.status!="POSITIVE_SHAPE"||c0.boot_part?.part_number!=12632286||
+            c0.boot_part.matches_reference!=true||c0.boot_part.boot_state_verified||
+            Compare("1AC0","5AC000C0C0")?.status!="MISMATCH"||
+            Compare("1AC0","5AC000C0C0DF")?.boot_part?.matches_reference!=false)
+            throw new InvalidOperationException("GM boot part fixture failed");
+        var boot=Compare("360000048328AABB","76");
+        var masked=ExportPreview(Decode("tx","360000048328AABB")!);
+        if(!masked.payload_redacted||masked.raw_hex.Length!=0||masked.observed_payload_bytes!=8)
+            throw new InvalidOperationException("GM boot transfer masking fixture failed");
+        if(Compare("3400000000","74")?.status!="POSITIVE_SHAPE"||
+            boot is null||boot.status!="POSITIVE_SHAPE"||boot.boot_observation is null||boot.boot_observation.data_bytes!=2||
+            !boot.boot_observation.overlapping_editor_numbers.SequenceEqual(new[]{201,20220})||
+            boot.boot_observation.permits_writing||boot.boot_observation.persistence_verified||
+            Compare("360000048328AA","7601")?.status!="MISMATCH"||
+            Compare("360000048328AA","7F3678")?.status!="PENDING"||
+            Compare("3600FFFFFFFFAABB","76")?.status!="UNSUPPORTED"||
+            Decode("rx","74")?.kind!="BOOT_74_REFERENCE_REPLY")
+            throw new InvalidOperationException("GM boot trace shape fixture failed");
         var body = new string('F', 184);
         var h = Decode("rx", "5a29" + body);
         if (h is null || h.kind != "HISTORY_BUFFER_CANDIDATE" || h.candidate_history_body_hex != body ||

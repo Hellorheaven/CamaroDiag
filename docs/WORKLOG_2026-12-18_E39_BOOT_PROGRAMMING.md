@@ -1,0 +1,20 @@
+# CamaroDiag 2.1.2 — 18 décembre 2026 — programme de démarrage et DID C0
+
+## Reprise
+WORKLOG_2026-12-18_E39_MEMORY_PHYSICAL.md, commit da8c69d986006c040796a2a1c614d47480a0dea0. Les sept lectures physiques candidates GM 23/63 sont implémentées ; aucune réponse physique n'a encore été validée. Ne pas répéter la cartographie déjà établie.
+
+## Preuves nouvelles, référence E39 OS 12648907
+- Archive originale fournie par l'utilisateur : dix BIN de 3 MiB. L'image de référence utilisée pour le désassemblage a pour SHA-256 ea44da6299bd981df99e0664f6f72c0a3245c740c0b6f66d9c1373d0e915f854. Les dix ont le même OS et la même région de démarrage/code inférieur [0,0x1C000), SHA-256 3d4e85145a4eb8c90c47c92fa9bb6894127233fabae0350987e0aebe7b9a50c6. La référence du programme de démarrage est 12632286, distincte de 12648907.
+- DID local GM 1A C0 : table applicative à 0x242B2C, gestionnaire 0x22B1A0, réponse de quatre octets. L'appel 0x22B1B4 mène au relais 0xE8014 ; celui-ci prend l'adresse de fonction à 0x1AFA8, qui vaut 0x121D8. Dans le programme de démarrage, le dispatch 0x11718/1171C mène à 0x11840, qui appelle directement 0x121D8. Cette fonction renvoie 0x10005 et les quatre octets y représentent le numéro de pièce de démarrage en big endian. Les deux chemins produisent donc la même référence C0 dans cette image. C0 n'est ni l'OS, ni une preuve de mode de démarrage actif, ni une empreinte complète.
+- Dispatch distinct à 0x11B5C : service 34 vers 0x11C20 et 0x11478 ; service 36 vers 0x11C40. Machine d'état commune 0x10C48. Acquittements GM sur un octet (74/76) ; ne pas les interpréter comme réponse UDS à compteur de blocs. Dans l'OS applicatif, 34 prépare une transition, 36 peut renvoyer NRC 22.
+- Réception de données à 0x10570/10578 et branche calculée 0x105D0/105D4. Appels indirects à partir de 0x40008000 et 0x40008004, notamment 0x113C4 vers 0x12D44. Une autre voie transfère via 0x123E0. La destination réelle de ces callbacks n'est pas résolue ; ni l'écriture flash directe ni le contenu de l'utilitaire SPS/DPS ne sont démontrés.
+- 66 mots témoins vérifiés par lecture big endian de l'image fournie. L'inspecteur natif exige simultanément les deux empreintes et les témoins, pas seulement la référence de pièce ou une signature courte.
+
+## Développement
+- Android : E39BootProgrammingTrace et GmlanTraceReview, comparaison de paires capturées (bus, direction, temps, route ECM physique de référence, ambiguïtés). Décodage strict de C0 et analyse passive des enveloppes 34/36 avec recoupements numériques des sept fenêtres FlexFuel, distinction entre recoupement et couverture complète ; aucun acquittement ne prouve la persistance. Écran bilingue, masquage du corps de transfert dans cette vue.
+- Linux et Windows : comparaison offline des mêmes enveloppes, décodage C0 et statut de correspondance de référence, longueur et recoupements ; les exports d'inspection 36 n'exposent pas le corps de transfert. L'absence de contexte physique dans ces comparateurs interdit toute inférence de causalité. Aucun élargissement de la politique de transmission.
+- L'écran des candidats FlexFuel distingue le programme de démarrage de l'OS et l'utilitaire toujours manquant. Cas synthétiques ajoutés aux suites de release (C0, largeur erronée, référence différente, acquittement, recoupement, débordement, ambiguïté). Pas de compilation ni suite lancée sur la branche.
+- Aucune nouvelle branche, aucun changement de workflow/Firebase, aucun BIN ou payload OEM déchiffré ni clé ajouté à Git. Les sources originales temporaires sont retirées du workspace après analyse ; les originaux utilisateur en bibliothèque sont conservés.
+
+## Limites et suite
+Le DID C0 est prouvé statiquement sur la référence et décodable en analyse de traces, pas encore acquis par le parcours physique automatisé. Raccorder cette lecture d'identité à la qualification physique ; rechercher la capture SPS/DPS et l'utilitaire approprié pour résoudre les callbacks, puis démontrer le mapping, l'intégrité et une relecture après persistance. Aucun service d'écriture n'est activé par ce lot.

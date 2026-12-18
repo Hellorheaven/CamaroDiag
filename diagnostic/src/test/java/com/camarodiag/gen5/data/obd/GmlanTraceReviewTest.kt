@@ -423,6 +423,71 @@ class GmlanTraceReviewTest {
         assertNull(E39CalibrationReadTrace.responseField(listOf(0x63,0,4,0x83,0x28,256)))
     }
 
+    @Test fun bootProgrammingEnvelopesDescribeNumericOverlapWithoutInferringPersistence() {
+        val tx=CanTraceDirection.TX
+        val rx=CanTraceDirection.RX
+        val q=msg(tx,0x7E0,"1",0x36,0,0,4,0x83,0x28,0xAA,0xBB)
+        val r=msg(rx,0x7E8,"1",0x76).copy(timestampSeconds=0.2)
+        val pending=msg(rx,0x7E8,"1",0x7F,0x36,0x78).copy(timestampSeconds=0.1)
+        val capture=report(q,pending,r)
+        assertEquals(listOf(Kind.BOOT_36_REFERENCE_TRANSFER,Kind.NEGATIVE_REPLY,Kind.BOOT_76_REFERENCE_REPLY),
+            GmlanTraceReview.inspect(capture).map{it.kind})
+        val review=GmlanTraceReview.compareSelected(capture,0,2)
+        assertEquals(GmlanTraceReview.PairStatus.POSITIVE_SHAPE,review.status)
+        assertNull(review.identifier)
+        val transfer=requireNotNull(review.e39BootProgramming)
+        assertEquals(2,transfer.dataBytes)
+        assertEquals(E39BootProgrammingTrace.NumericDestination.CALIBRATION_FILE_POSITION,transfer.numericDestination)
+        assertEquals(listOf(201,20220),transfer.overlappingEditorNumbers)
+        assertEquals(transfer.overlappingEditorNumbers,transfer.fullyCoveredEditorNumbers)
+        assertFalse(transfer.bootIdentityVerified)
+        assertFalse(transfer.physicalDestinationVerified)
+        assertFalse(transfer.persistenceVerified)
+        assertFalse(transfer.parameterSemanticsVerified)
+        assertFalse(transfer.permitsWriting)
+        assertFalse(review.permitsTransmission)
+        val partial=E39BootProgrammingTrace.observe(listOf(0x36,0,0,4,0x83,0x1D,0,0),listOf(0x76))
+        assertEquals(setOf(3145,3146),partial?.overlappingEditorNumbers?.toSet())
+        assertTrue(requireNotNull(partial).fullyCoveredEditorNumbers.isEmpty())
+        assertEquals(GmlanTraceReview.PairStatus.PENDING,GmlanTraceReview.compareSelected(capture,0,1).status)
+        for(bad in listOf(
+            r.copy(payload=listOf(0x76,1)),
+            r.copy(payload=listOf(0x74))
+        )) assertEquals(GmlanTraceReview.PairStatus.MISMATCH,GmlanTraceReview.compareSelected(report(q,bad),0,1).status)
+        assertEquals(GmlanTraceReview.PairStatus.UNSUPPORTED,
+            GmlanTraceReview.compareSelected(report(q,r.copy(canId=0x7E9)),0,1).status)
+        assertEquals(GmlanTraceReview.PairStatus.CONTEXT_MISSING,
+            GmlanTraceReview.compareSelected(report(q,r.copy(busChannel="2")),0,1).status)
+        assertNull(E39BootProgrammingTrace.observe(listOf(0x36,0,255,255,255,255,0,0),listOf(0x76)))
+        assertNull(E39BootProgrammingTrace.observe(listOf(0x36,0,0,0,0,0),listOf(0x76)))
+        val request34=msg(tx,0x7E0,"1",0x34,0,0,0,0)
+        val reply74=r.copy(payload=listOf(0x74))
+        val download=GmlanTraceReview.compareSelected(report(request34,reply74),0,1)
+        assertEquals(E39BootProgrammingTrace.Stage.DOWNLOAD_REQUEST,download.e39BootProgramming?.stage)
+        assertEquals(listOf(Kind.BOOT_34_REFERENCE_REQUEST,Kind.BOOT_74_REFERENCE_REPLY),
+            GmlanTraceReview.inspect(report(request34,reply74)).map{it.kind})
+        assertNull(download.e39BootProgramming?.dataBytes)
+    }
+
+    @Test fun bootPartC0IsDistinctFromOsAndDoesNotProveBootMode() {
+        val q=msg(CanTraceDirection.TX,0x7E0,"1",0x1A,0xC0)
+        val r=msg(CanTraceDirection.RX,0x7E8,"1",0x5A,0xC0,0,0xC0,0xC0,0xDE).copy(timestampSeconds=0.1)
+        val pair=GmlanTraceReview.compareSelected(report(q,r),0,1)
+        assertEquals(GmlanTraceReview.PairStatus.POSITIVE_SHAPE,pair.status)
+        assertEquals(0xC0,pair.identifier)
+        val part=requireNotNull(pair.e39BootPart)
+        assertEquals(12632286L,part.partNumber)
+        assertTrue(part.matchesReference)
+        assertFalse(part.bootStateVerified)
+        assertFalse(part.permitsWriting)
+        assertFalse(requireNotNull(GmlanTraceReview.compareSelected(
+            report(q,r.copy(payload=r.payload.dropLast(1)+0xDF)),0,1).e39BootPart).matchesReference)
+        assertEquals(GmlanTraceReview.PairStatus.MISMATCH,GmlanTraceReview.compareSelected(
+            report(q,r.copy(payload=r.payload.dropLast(1))),0,1).status)
+        assertEquals(GmlanTraceReview.PairStatus.UNSUPPORTED,GmlanTraceReview.compareSelected(
+            report(q,r.copy(canId=0x7E9)),0,1).status)
+    }
+
     @Test fun malformedByteValuesNeverBecomeGmEnvelopes() {
         assertTrue(GmlanTraceReview.inspect(report(
             msg(CanTraceDirection.TX, 0x241, "1", 0xAE, 256),

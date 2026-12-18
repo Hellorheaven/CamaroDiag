@@ -79,6 +79,10 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
         GmlanTraceReview.Kind.NORMAL_60_ACK -> R.string.gm_trace_60
         GmlanTraceReview.Kind.MEMORY_23_REFERENCE_REQUEST -> R.string.gm_trace_e39_memory_23
         GmlanTraceReview.Kind.MEMORY_63_REFERENCE_REPLY -> R.string.gm_trace_e39_memory_63
+        GmlanTraceReview.Kind.BOOT_34_REFERENCE_REQUEST -> R.string.gm_trace_e39_boot_34
+        GmlanTraceReview.Kind.BOOT_74_REFERENCE_REPLY -> R.string.gm_trace_e39_boot_74
+        GmlanTraceReview.Kind.BOOT_36_REFERENCE_TRANSFER -> R.string.gm_trace_e39_boot_36
+        GmlanTraceReview.Kind.BOOT_76_REFERENCE_REPLY -> R.string.gm_trace_e39_boot_76
         GmlanTraceReview.Kind.NEGATIVE_REPLY -> R.string.gm_trace_negative
         GmlanTraceReview.Kind.HISTORY_BUFFER_CANDIDATE -> R.string.gm_trace_history
     }
@@ -159,6 +163,31 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
                         hex(read.field.address,8),read.unsignedRaw.toString()),color=TextMuted,fontSize=11.sp)
                     Text(stringResource(R.string.gm_trace_e39_memory_warning),color=TextMuted,fontSize=11.sp)
                 }
+                evidence.e39BootPart?.let { part ->
+                    Text(stringResource(R.string.gm_trace_e39_boot_part,part.partNumber.toString()),color=TextMuted,fontSize=11.sp)
+                    Text(stringResource(if(part.matchesReference)R.string.gm_trace_e39_boot_part_match
+                        else R.string.gm_trace_e39_boot_part_other),color=TextMuted,fontSize=11.sp)
+                }
+                evidence.e39BootProgramming?.let { boot ->
+                    val fr=LocalConfiguration.current.locales[0].language=="fr"
+                    Text(stringResource(R.string.gm_trace_e39_boot_warning),color=TextMuted,fontSize=11.sp)
+                    boot.dataBytes?.let { n ->
+                        Text(stringResource(R.string.gm_trace_e39_boot_length,n),color=TextMuted,fontSize=11.sp)
+                        val destination=when(boot.numericDestination) {
+                            com.camarodiag.gen5.data.obd.E39BootProgrammingTrace.NumericDestination.BOOT_BUFFER_BASE ->
+                                if(fr) "Base du tampon de démarrage (référence numérique)" else "Boot buffer base (numeric reference)"
+                            com.camarodiag.gen5.data.obd.E39BootProgrammingTrace.NumericDestination.CALIBRATION_FILE_POSITION ->
+                                if(fr) "Position numérique dans une région du BIN" else "Numeric position in a BIN region"
+                            else -> if(fr) "Autre destination numérique" else "Other numeric destination"
+                        }
+                        Text(destination,color=TextMuted,fontSize=11.sp)
+                        if(boot.overlappingEditorNumbers.isNotEmpty())
+                            Text(stringResource(R.string.gm_trace_e39_boot_overlap,
+                                boot.overlappingEditorNumbers.joinToString(", "),
+                                boot.fullyCoveredEditorNumbers.joinToString(", ").ifEmpty { "—" }),
+                                color=TextMuted,fontSize=11.sp)
+                    }
+                }
                 evidence.e39Reference?.let { reference ->
                     val french=LocalConfiguration.current.locales[0].language=="fr"
                     fun tr(fr:String,en:String)=if(french)fr else en
@@ -189,7 +218,9 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
         if (filtered.isEmpty()) Text(stringResource(R.string.gm_trace_empty), color = TextMuted)
         filtered.drop(page * 30).take(30).forEach { (index, item) ->
             val m = item.message
-            val raw = m.payload.take(32).joinToString(" ") { hex(it, 2) } +
+            val raw = if(item.kind==GmlanTraceReview.Kind.BOOT_36_REFERENCE_TRANSFER)
+                stringResource(R.string.gm_trace_e39_boot_payload_hidden,m.payload.size)
+            else m.payload.take(32).joinToString(" ") { hex(it, 2) } +
                 if (m.payload.size > 32) " …" else ""
             Text("${m.direction.name} • ${endpointLabel(item.endpoint)} • " +
                 stringResource(kindLabel(item.kind)), color = TextPrimary, fontSize = 12.sp)
@@ -199,14 +230,16 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
             Text(raw, color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
             val messageIndex=messageIndices[m]
             val requestCandidate=(item.kind==GmlanTraceReview.Kind.READ_1A_REQUEST &&
-                m.payload==listOf(0x1A,0x3B)) || item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_22_REQUEST,
+                (m.payload==listOf(0x1A,0x3B)||m.payload==listOf(0x1A,0xC0))) || item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_22_REQUEST,
                 GmlanTraceReview.Kind.PARAMETER_3B_REQUEST,GmlanTraceReview.Kind.PARAMETER_2E_REQUEST,
                 GmlanTraceReview.Kind.MEMORY_23_REFERENCE_REQUEST,
+                GmlanTraceReview.Kind.BOOT_34_REFERENCE_REQUEST,GmlanTraceReview.Kind.BOOT_36_REFERENCE_TRANSFER,
                 GmlanTraceReview.Kind.CONTROL_AE_REQUEST,GmlanTraceReview.Kind.NORMAL_20_REQUEST)
             val replyCandidate=(item.kind==GmlanTraceReview.Kind.READ_5A_REPLY &&
-                m.payload.getOrNull(1)==0x3B) || item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_62_REPLY,
+                m.payload.getOrNull(1) in setOf(0x3B,0xC0)) || item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_62_REPLY,
                 GmlanTraceReview.Kind.PARAMETER_7B_ACK,GmlanTraceReview.Kind.PARAMETER_6E_ACK,
                 GmlanTraceReview.Kind.MEMORY_63_REFERENCE_REPLY,
+                GmlanTraceReview.Kind.BOOT_74_REFERENCE_REPLY,GmlanTraceReview.Kind.BOOT_76_REFERENCE_REPLY,
                 GmlanTraceReview.Kind.CONTROL_EE_REPLY_CANDIDATE,GmlanTraceReview.Kind.NORMAL_60_ACK,
                 GmlanTraceReview.Kind.NEGATIVE_REPLY)
             if(messageIndex!=null&&(requestCandidate||replyCandidate)){

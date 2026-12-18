@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gm_trace_e39_boot_34">34 · GM download request candidate</string>
+    <string name="gm_trace_e39_boot_74">74 · GM one-byte download acknowledgement</string>
+    <string name="gm_trace_e39_boot_36">36 · GM transfer candidate</string>
+    <string name="gm_trace_e39_boot_76">76 · GM one-byte transfer acknowledgement</string>
+    <string name="gm_trace_e39_boot_warning">Shape matches the reference boot program. Its identity, physical destination and persistent write are not verified; no programming permitted.</string>
+    <string name="gm_trace_e39_boot_length">Transfer body: %1$d bytes (observed length)</string>
+    <string name="gm_trace_e39_boot_overlap">Numeric overlap with BIN editor parameters: %1$s. Fully covered: %2$s. Not a verified ECU address.</string>
+    <string name="gm_trace_e39_boot_payload_hidden">Transfer payload hidden · %1$d bytes</string>
+    <string name="gm_trace_e39_boot_part">1A C0 · Boot software part: %1$s</string>
+    <string name="gm_trace_e39_boot_part_match">Matches the reference part only; active boot mode and firmware fingerprint are not verified.</string>
+    <string name="gm_trace_e39_boot_part_other">Different boot part; reference boot layout is not established.</string>
+</resources>

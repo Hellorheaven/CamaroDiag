@@ -73,6 +73,11 @@ internal fun E39FlexFuelCandidateInventoryPanel(
                 "OS 12648907 OEM protocol, checksums and recovery remain unqualified; ECU writing disabled."
             ), fontSize=11.sp)
         }
+        val boot=E39FlexFuelCandidateInventory.bootProgrammingEvidence
+        Text(tr(
+            "Programme de démarrage ${boot.bootPartNumber} : identifié dans les ${boot.matchingOriginalImages} BIN, distinct de l’OS moteur. Services 34/36 présents dans ce programme. Analyse des acquittements capturés disponible ; utilitaire de programmation spécifique encore non identifié.",
+            "Boot program ${boot.bootPartNumber}: identified in all ${boot.matchingOriginalImages} BINs, separate from the engine OS. Services 34/36 are present in this program. Captured acknowledgement analysis is available; the specific programming utility is not identified."
+        ),fontSize=11.sp)
         Text(tr("Autres références d'outils de calibration (B0178/B0184 : pas des services OBD) : ",
                 "Other tuning-tool references (B0178/B0184 are not OBD services): ")+
             E39FlexFuelCandidateInventory.tuningParameterLabels.joinToString(", "),

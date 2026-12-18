@@ -127,6 +127,18 @@ internal object E39FlexFuelCandidateInventory {
     )
     val gmlanWriteEvidence = GmlanWriteServiceEvidence()
 
+    /** Independent boot/lower-code fingerprint matched in the ten original
+     * experiment files, separately from the OS region. Offline evidence only. */
+    data class BootProgrammingEvidence(
+        val bootPartNumber: Long = 12632286L,
+        val matchingOriginalImages: Int = 10,
+        val bootHandlersObserved: Set<Int> = setOf(0x34,0x36),
+        val separateRuntimeCallbacks: Boolean = true,
+        val targetUtilityResolved: Boolean = false,
+        val ecuProgrammingVerified: Boolean = false
+    )
+    val bootProgrammingEvidence=BootProgrammingEvidence()
+
     /**
      * Research-only mapping of seven already-identified BIN file windows to
      * the two named *file* calibration regions examined for OS 12648907.

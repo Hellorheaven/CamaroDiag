@@ -217,7 +217,28 @@ static void memory23FiltersAreNotEcuPermission() {
     assert(!memory_read_evidence(data,Entry{0x23,0x2411d8,0}));
 }
 
+static void bootProgrammingWitnessesRemainStaticAndExact() {
+    using namespace cd::e39_diagnostic_dispatch;
+    std::vector<unsigned char> data(image_size);
+    assert(!boot_witnesses_match(data));
+    for(auto w:boot_witnesses)
+        for(unsigned i=0;i<4;++i)data[w.offset+i]=
+            static_cast<unsigned char>(w.instruction>>(24-8*i));
+    assert(boot_witnesses_match(data)); // structural witness only, no fingerprint
+    assert(!boot_witnesses_match(Image(data).first(boot_region_end)));
+    for(auto w:boot_witnesses) {
+        data[w.offset+3]^=1;
+        assert(!boot_witnesses_match(data));
+        data[w.offset+3]^=1;
+    }
+    const BootProgrammingEvidence evidence;
+    assert(evidence.runtime_callback_dependency&&evidence.separate_forwarding_path);
+    assert(!evidence.exact_capture_verified&&!evidence.targeted_calibration_write_verified&&
+        !evidence.permits_programming);
+}
+
 int main() {
+    bootProgrammingWitnessesRemainStaticAndExact();
     memory23FiltersAreNotEcuPermission();
     ramChecksumGroupsDoNotAuthorizeWrites();
     localReadHistoryAndAlias();

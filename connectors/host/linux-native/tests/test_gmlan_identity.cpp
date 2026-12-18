@@ -157,6 +157,27 @@ void failure_tests(){
 }
 int main(){
     using cd::gmlan_envelope::decode;
+    using cd::gmlan_envelope::compare;
+    assert(decode("tx","3400000000")->kind=="BOOT_34_REFERENCE_REQUEST");
+    assert(decode("rx","74")->kind=="BOOT_74_REFERENCE_REPLY");
+    const auto part=compare("1AC0","5AC000C0C0DE");
+    assert(part&&part->status=="POSITIVE_SHAPE"&&part->boot_part==12632286u);
+    assert(compare("1AC0","5AC000C0C0")->status=="MISMATCH");
+    assert(compare("1AC0","5AC000C0C0DF")->boot_part==12632287u);
+    assert(cd::gmlan_envelope::comparison_json(*part).find("\"boot_state_verified\":false")!=std::string::npos);
+    const auto transfer=compare("360000048328AABB","76");
+    assert(transfer&&transfer->status=="POSITIVE_SHAPE"&&transfer->boot);
+    assert(transfer->boot->data_bytes==2&&transfer->boot->numeric_destination=="CALIBRATION_FILE_POSITION");
+    assert((transfer->boot->overlapping==std::vector<int>{201,20220}));
+    assert(transfer->boot->fully_covered==transfer->boot->overlapping);
+    assert(compare("360000048328AA","7601")->status=="MISMATCH");
+    assert(compare("360000048328AA","7F3678")->status=="PENDING");
+    assert(compare("3600FFFFFFFFAABB","76")->status=="UNSUPPORTED");
+    assert(compare("3400000000","74")->status=="POSITIVE_SHAPE");
+    const auto preview=decode("tx","360000048328AABB");
+    assert(preview&&cd::gmlan_envelope::json(*preview).find("AABB")==std::string::npos);
+    assert(cd::gmlan_envelope::json(*preview).find("\"payload_redacted\":true")!=std::string::npos);
+    assert(cd::gmlan_envelope::comparison_json(*transfer).find("\"permits_writing\":false")!=std::string::npos);
     assert(decode("tx","1201")->kind=="FAILURE_INDEX_REQUEST");
     assert(decode("tx","120200030000")->kind=="FAILURE_RECORD_REQUEST");
     assert(decode("rx","520100")->kind=="FAILURE_INDEX_REPLY_CANDIDATE");
