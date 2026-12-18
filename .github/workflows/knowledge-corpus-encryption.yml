@@ -1,11 +1,6 @@
 name: Encrypt complete Knowledge corpus
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/knowledge-corpus-encryption.yml'
-      - 'knowledge/network/migrate-corpus-snapshot.cjs'
 permissions:
   contents: read
 concurrency:

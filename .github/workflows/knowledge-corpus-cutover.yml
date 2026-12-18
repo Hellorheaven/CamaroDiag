@@ -1,10 +1,6 @@
 name: Activate encrypted Knowledge corpus
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/knowledge-corpus-cutover.yml'
 permissions:
   contents: read
 concurrency:

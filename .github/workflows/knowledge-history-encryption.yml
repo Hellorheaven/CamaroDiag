@@ -1,10 +1,6 @@
 name: Encrypt and detach plaintext Knowledge history
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/knowledge-history-encryption.yml'
 permissions:
   contents: read
 concurrency:
