@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -16,7 +17,16 @@ inline constexpr std::uint32_t services=0x246f0c, writes=0x242c7c;
 inline constexpr std::size_t service_count=27, write_count=28, budget=100000;
 using Image=std::span<const unsigned char>;
 struct Entry { unsigned id; std::uint32_t handler; unsigned width; };
-struct Walk { std::size_t visited{}, indirect{}, resolved_indirect{}, outside{}, candidate_refs{}; bool truncated{}; };
+enum class RefKind { address, load, store };
+enum class RefRegion { calibration_offset_candidate, known_runtime_record };
+struct Ref { std::uint32_t instruction, address; RefKind kind; RefRegion region; };
+inline constexpr std::size_t reference_detail_limit=128;
+struct Walk {
+    std::size_t visited{}, indirect{}, resolved_indirect{}, outside{}, candidate_refs{},
+                runtime_record_refs{}, detail_omitted{};
+    bool truncated{};
+    std::vector<Ref> references;
+};
 inline std::uint32_t be32(Image b,std::size_t p) {
     return (std::uint32_t(b[p])<<24)|(std::uint32_t(b[p+1])<<16)|
            (std::uint32_t(b[p+2])<<8)|b[p+3];
@@ -45,19 +55,48 @@ inline bool parse(Image b,std::size_t base,std::size_t count,std::size_t stride,
     }
     return true;
 }
-inline bool candidate_ref(Image b,std::uint32_t p) {
-    if(!code(p)||!code(p+4)) return false;
+// A numerical match does not establish a file-to-memory mapping. Recognize
+// adjacent immediate-address pairs only; this is not data-flow emulation.
+inline std::optional<Ref> address_ref(Image b,std::uint32_t p) {
+    if(b.size()!=image_size||!code(p)||!code(p+4)) return std::nullopt;
     const auto w=be32(b,p),v=be32(b,p+4);
     const auto reg=(w>>21)&31,op=v>>26;
-    if((w>>26)!=15||((w>>16)&31)!=0||reg==0||((v>>16)&31)!=reg||
-       !(op==14||(op>=32&&op<=47))) return false;
-    const auto address=((w&0xffffu)<<16)+static_cast<std::uint32_t>(signed_bits(v,16));
+    if((w>>26)!=15||((w>>16)&31)!=0||reg==0) return std::nullopt;
+    const std::uint32_t high=(w&0xffffu)<<16;
+    std::uint32_t address{};
+    RefKind kind=RefKind::address;
+    if(op==24) { // ori rA,rS,UIMM: unlike D-form, rS is the source.
+        if(((v>>21)&31)!=reg) return std::nullopt;
+        address=high|(v&0xffffu);
+    } else {
+        if(((v>>16)&31)!=reg||!(op==14||(op>=32&&op<=47))) return std::nullopt;
+        address=high+static_cast<std::uint32_t>(signed_bits(v,16));
+        if(op>=32) kind=((op>=36&&op<=39)||(op>=44&&op<=45)||op==47)
+            ?RefKind::store:RefKind::load;
+    }
     constexpr std::array<std::pair<std::uint32_t,unsigned>,7> fields{{
         {0x48328,1},{0x48329,1},{0x29b3e,1},{0x4831e,2},{0x4831c,2},{0x48310,4},{0x48314,4}
     }};
-    return std::any_of(fields.begin(),fields.end(),[address](auto f){
+    if(std::any_of(fields.begin(),fields.end(),[address](auto f){
         return address>=f.first&&address<f.first+f.second;
-    });
+    })) return Ref{p,address,kind,RefRegion::calibration_offset_candidate};
+    // Independently documented 0x7C runtime records and additive checksum.
+    // These addresses are not calibration-file offsets or evidence of persistence.
+    if((address>=0x400010c4u&&address<=0x4000116bu)||
+       (address>=0x4000147eu&&address<=0x4000147fu))
+        return Ref{p,address,kind,RefRegion::known_runtime_record};
+    return std::nullopt;
+}
+inline bool candidate_ref(Image b,std::uint32_t p) {
+    const auto ref=address_ref(b,p);
+    return ref&&ref->region==RefRegion::calibration_offset_candidate;
+}
+inline constexpr std::string_view ref_kind(RefKind kind) {
+    switch(kind){
+        case RefKind::load: return "load";
+        case RefKind::store: return "store";
+        default: return "address-construction";
+    }
 }
 // OS 12648907: bounded switch in 3B DID 0x7C. Independently
 // disassembled from the original 3 MiB image. The unsigned index is
@@ -94,7 +133,12 @@ inline Walk walk(Image b,std::uint32_t root) {
         auto& mark=seen[(p-os_start)/4];
         if(mark)continue;
         mark=1;++out.visited;
-        if(candidate_ref(b,p))++out.candidate_refs;
+        if(const auto ref=address_ref(b,p)){
+            if(ref->region==RefRegion::calibration_offset_candidate)++out.candidate_refs;
+            else ++out.runtime_record_refs;
+            if(out.references.size()<reference_detail_limit)out.references.push_back(*ref);
+            else ++out.detail_omitted;
+        }
         const auto w=be32(b,p),op=w>>26;
         if(op==18){
             const auto displacement=static_cast<std::uint32_t>(signed_bits(w&0x03fffffcu,26));
@@ -149,7 +193,16 @@ inline int cli(int argc,char** argv){
                  <<" width="<<e.width<<" direct instructions="<<r.visited
                  <<" candidate references="<<r.candidate_refs<<" indirect="<<r.indirect
                  <<" resolved indirect="<<r.resolved_indirect
-                 <<" outside="<<r.outside<<" truncated="<<r.truncated<<"\n";
+                 <<" outside="<<r.outside<<" truncated="<<r.truncated
+                 <<" runtime record references="<<r.runtime_record_refs
+                 <<" reference details omitted="<<r.detail_omitted<<"\n";
+        for(const auto& ref:r.references)
+            std::cout<<"  reference instruction file offset 0x"<<std::hex<<ref.instruction
+                     <<" numeric address 0x"<<ref.address<<std::dec
+                     <<" kind="<<ref_kind(ref.kind)
+                     <<" region="<<(ref.region==RefRegion::calibration_offset_candidate
+                         ?"unmapped-calibration-offset-candidate":"known-runtime-record")
+                     <<"\n";
     }
     std::cout<<"No live ECU access or programming permission; direct-flow absence is not proof of no indirect path.\n";
     return 0;

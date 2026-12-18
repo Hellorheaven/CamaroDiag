@@ -1,8 +1,36 @@
 #include "flexfuel_cross_os.hpp"
+#include "e39_diagnostic_dispatch.hpp"
 #include <cassert>
 #include <vector>
 
+static void diagnosticAddressPairsRemainUnmapped() {
+    using namespace cd::e39_diagnostic_dispatch;
+    std::vector<unsigned char> data(image_size);
+    const auto put=[&](std::size_t p,std::uint32_t w){
+        for(unsigned i=0;i<4;++i)data[p+i]=static_cast<unsigned char>(w>>(24-8*i));
+    };
+    constexpr std::uint32_t p=0x80000;
+    put(p,0x3c600005u); // lis r3,5
+    put(p+4,0x88638328u); // lbz r3,-31960(r3) -> numeric 0x48328
+    auto r=address_ref(data,p);
+    assert(r&&r->address==0x48328u&&r->kind==RefKind::load);
+    assert(r->region==RefRegion::calibration_offset_candidate);
+    put(p,0x3c604000u); // lis r3,0x4000
+    put(p+4,0x986310c4u); // stb r3,0x10c4(r3)
+    r=address_ref(data,p);
+    assert(r&&r->address==0x400010c4u&&r->kind==RefKind::store);
+    assert(r->region==RefRegion::known_runtime_record&&!candidate_ref(data,p));
+    put(p,0x3c600004u);
+    put(p+4,0x60648328u); // ori r4,r3,0x8328
+    r=address_ref(data,p);
+    assert(r&&r->address==0x48328u&&r->kind==RefKind::address);
+    put(p+4,0x60a38328u); // ori r3,r5,0x8328: source differs
+    assert(!address_ref(data,p));
+    assert(!address_ref(Image(data).first(16),p));
+}
+
 int main() {
+    diagnosticAddressPairsRemainUnmapped();
     using namespace cd::flexfuel_cross_os;
     std::vector<unsigned char> a(size), b(size);
     const auto put=[](auto& data,int offset,std::string_view text){
