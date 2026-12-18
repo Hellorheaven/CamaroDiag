@@ -1,0 +1,61 @@
+name: Encrypt complete Knowledge corpus
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/knowledge-corpus-encryption.yml'
+      - 'knowledge/network/migrate-corpus-snapshot.cjs'
+permissions:
+  contents: read
+concurrency:
+  group: knowledge-corpus-encryption
+  cancel-in-progress: false
+jobs:
+  encrypt:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Encrypt and verify all tracked corpus blobs
+        env:
+          KNOWLEDGE_QUEUE_KEY: ${{ secrets.KNOWLEDGE_QUEUE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          git clone --no-checkout --depth 1 --branch main https://github.com/Hellorheaven/CamaroDiag-Knowledge.git "$RUNNER_TEMP/corpus-source"
+          mkdir "$RUNNER_TEMP/corpus-encrypted"
+          node knowledge/network/migrate-corpus-snapshot.cjs build "$RUNNER_TEMP/corpus-source" "$RUNNER_TEMP/corpus-encrypted"
+          node knowledge/network/migrate-corpus-snapshot.cjs verify "$RUNNER_TEMP/corpus-source" "$RUNNER_TEMP/corpus-encrypted"
+          tar -cf "$RUNNER_TEMP/corpus-snapshot.tar" -C "$RUNNER_TEMP/corpus-encrypted" .
+          test "$(stat -c%s "$RUNNER_TEMP/corpus-snapshot.tar")" -lt 2147483648
+      - name: Publish only authenticated ciphertext and verify remote bytes
+        env:
+          GH_TOKEN: ${{ secrets.KNOWLEDGE_REPO_TOKEN }}
+          KNOWLEDGE_QUEUE_KEY: ${{ secrets.KNOWLEDGE_QUEUE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          repo=Hellorheaven/CamaroDiag-Knowledge
+          tag="encrypted-corpus-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          snapshot=$(git -C "$RUNNER_TEMP/corpus-source" rev-parse HEAD)
+          gh release create "$tag" --repo "$repo" --target "$snapshot" --draft --title 'Encrypted corpus snapshot' --notes 'Authenticated migration backup; not the production corpus.' "$RUNNER_TEMP/corpus-snapshot.tar"
+          mkdir "$RUNNER_TEMP/corpus-download" "$RUNNER_TEMP/corpus-verified"
+          gh release download "$tag" --repo "$repo" --pattern corpus-snapshot.tar --dir "$RUNNER_TEMP/corpus-download"
+          cmp "$RUNNER_TEMP/corpus-snapshot.tar" "$RUNNER_TEMP/corpus-download/corpus-snapshot.tar"
+          tar -xf "$RUNNER_TEMP/corpus-download/corpus-snapshot.tar" -C "$RUNNER_TEMP/corpus-verified"
+          node knowledge/network/migrate-corpus-snapshot.cjs verify "$RUNNER_TEMP/corpus-source" "$RUNNER_TEMP/corpus-verified"
+          gh release edit "$tag" --repo "$repo" --draft=false --prerelease --latest=false
+      - name: Remove temporary migration data
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/corpus-source" "$RUNNER_TEMP/corpus-encrypted" "$RUNNER_TEMP/corpus-download" "$RUNNER_TEMP/corpus-verified" "$RUNNER_TEMP/corpus-snapshot.tar"
