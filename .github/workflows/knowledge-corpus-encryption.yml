@@ -40,10 +40,20 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          [[ "$BATCH" =~ ^intake-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]
+          [[ "$BATCH" =~ ^intake-[0-9a-f]{64}$ ]]
           mkdir "$RUNNER_TEMP/intake"
           cd "$RUNNER_TEMP/intake"
           mkdir current private.git proof.git next downloaded
+          gh release view "$BATCH" --repo "$REPO" --json tagName,isDraft,assets > draft.json
+          node <<'JS'
+          const d=require('./draft.json');
+          if(d.tagName!==process.env.BATCH||d.isDraft!==true||d.assets.length!==1||
+             d.assets[0].name!=='batch.enc'||!Number.isSafeInteger(d.assets[0].size)||
+             d.assets[0].size<77||d.assets[0].size>134217804)throw Error('draft');
+          JS
+          gh release download "$BATCH" --repo "$REPO" --pattern batch.enc
+          test "$(stat -c%s batch.enc)" -le 134217804
+          test "intake-$(sha256sum batch.enc | cut -d' ' -f1)" = "$BATCH"
           gh api "repos/$REPO/contents/CORPUS.json?ref=main" > meta.json
           node <<'JS'
           const fs=require('node:fs'),m=require('./meta.json');
@@ -67,8 +77,6 @@ jobs:
           tar -tvf "$file" | awk '!/^-/ && !/^d.* \.\/$/ {exit 1}'
           tar --no-same-owner --no-same-permissions -xf "$file" -C current
           rm "$file"
-          gh release download "$BATCH" --repo "$REPO" --pattern batch.enc
-          test "$(stat -c%s batch.enc)" -le 134217804
       - name: Authenticate, merge, encrypt and restore for comparison
         if: inputs.batch != ''
         env:
@@ -79,6 +87,7 @@ jobs:
           umask 077
           cd "$RUNNER_TEMP/intake"
           node "$GITHUB_WORKSPACE/knowledge/network/corpus-intake.cjs" merge
+          rm -rf -- private.git proof.git
           if test -f ready; then
             tar -cf corpus-snapshot.tar -C next .
             test "$(stat -c%s corpus-snapshot.tar)" -lt 2147483648

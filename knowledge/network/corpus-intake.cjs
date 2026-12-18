@@ -107,13 +107,16 @@ function merge(dir,batch) {
   git(['update-ref','HEAD',commit]);
   return additions.length;
 }
-function send(dir,pub) {
+const batchTag = bytes => 'intake-'+crypto.createHash('sha256').update(bytes).digest('hex');
+function send(dir,pub,gh=args=>execFileSync('gh',args,{stdio:['ignore','inherit','inherit']})) {
   const b=Buffer.from(pub,'base64');
   if(b.length!==44||b.toString('base64')!==pub)throw Error('recipient');
-  const encrypted=seal(pack(dir),decode(b));
-  const tag='intake-'+crypto.randomUUID();
+  const receiver=decode(b);
+  const raw=pack(dir);
+  let encrypted;
+  try {encrypted=seal(raw,receiver);} finally {raw.fill(0);}
+  const tag=batchTag(encrypted);
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'cdi-'));
-  const gh=args=>execFileSync('gh',args,{stdio:['ignore','inherit','inherit']});
   try {
     const file=path.join(temp,'batch.enc');
     fs.writeFileSync(file,encrypted,{flag:'wx',mode:0o600});
@@ -130,10 +133,15 @@ function main() {
   try {
     if(mode==='public')return console.log(encode(crypto.createPublicKey(recipient(master))).toString('base64'));
     if(mode!=='merge')throw Error('usage');
-    const before=restore('current','private.git',master);
-    const batch=open(fs.readFileSync('batch.enc'),master);
+    const bytes=fs.readFileSync('batch.enc');
+    if(batchTag(bytes)!==process.env.BATCH)throw Error('batch_mismatch');
+    const batch=open(bytes,master);
+    let before;
     let added;
-    try {added=merge('private.git',batch);} finally {batch.fill(0);}
+    try {
+      before=restore('current','private.git',master);
+      added=merge('private.git',batch);
+    } finally {batch.fill(0);}
     if(!added){console.log('No new paths');return;}
     const result=build('private.git','next',master);
     if(result.count!==before.count+added)throw Error('count');
@@ -149,4 +157,4 @@ if(require.main===module)try{main();}catch(e){
   console.error(e.message==='conflicting_path'?'Existing path has different content. Rename the incoming file.':'Intake failed. Check credentials, archive, recipient key and input.');
   process.exitCode=1;
 }
-module.exports={open,seal,recipient,merge,pack};
+module.exports={open,seal,recipient,merge,pack,send,batchTag};

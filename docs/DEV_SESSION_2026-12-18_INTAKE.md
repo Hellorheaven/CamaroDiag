@@ -23,3 +23,23 @@ Attendre la fin avant le lot suivant. En cas d’interruption après transfert, 
 - knowledge-corpus-encryption.yml utilise exclusivement workflow_dispatch. Le jeton KNOWLEDGE_REPO_TOKEN doit permettre la mise à jour de CORPUS.json sur main. Le fichier est mis à jour avec son SHA précédent après comparaison de l’archive téléchargée. Un échec de mise à jour peut laisser une release chiffrée non référencée.
 - corpus-intake.test.cjs validé localement sur données synthétiques avec restauration octet par octet, nom Unicode, fichier vide, mauvaise clé, altération, répétition et conflit. Simulation locale des commandes du workflow réussie avec GitHub simulé.
 - Aucun lot réel traité pendant ce développement. Au premier import, vérifier les droits, le bilan des fichiers et la nouvelle référence publiée. Aucun changement des tests automatiques de release.
+
+## Suite du 18 décembre — protection du clone et du transfert
+
+Le commit 73aaab3 a introduit l’import chiffré. Le tag d’un nouvel envoi contient désormais le SHA-256 du lot chiffré. Un ancien brouillon nommé avec un UUID doit être renvoyé depuis les originaux. Le workflow vérifie le brouillon, son unique pièce jointe et son empreinte avant de charger le corpus. Le processus de fusion vérifie de nouveau le lot avant toute restauration. Les deux dépôts temporaires sont retirés avant la publication. Le tag identifie les octets transmis, les droits GitHub déterminent qui peut lancer une fusion.
+
+Pour réserver un clone local de Knowledge à la lecture, exécuter depuis CamaroDiag avec Git installé et adapter le chemin du clone.
+
+```powershell
+node knowledge/network/protect-knowledge.cjs install "D:\CamaroDiag-Knowledge"
+```
+
+Le programme vérifie origin et refuse de remplacer les hooks existants. Il bloque les commits ordinaires, commits automatiques de fusion et envois Git vers tout dépôt depuis ce clone. Les lectures, mises à jour par avance rapide et imports chiffrés via GitHub CLI restent possibles. Pour retirer uniquement ces protections, utiliser la même commande avec remove à la place de install.
+
+Cette protection locale facultative ne couvre ni les autres clones, ni les appels API, ni les dépôts par navigateur, ni les clients ignorant les hooks. Elle ne nettoie pas l’historique local. Ne jamais déposer directement un lot via l’interface publique.
+
+### Preuves
+
+- Trois tests locaux réussis sur données fictives. corpus-intake.test.cjs vérifie aussi le contenu réellement transmis au client GitHub simulé, le refus d’une substitution de lot valide et le nettoyage à l’échec du transfert. protect-knowledge.test.cjs vérifie le refus d’un commit après ajout forcé et le blocage d’un push dont seul un commit intermédiaire contient le binaire.
+- Exécution locale des scripts de knowledge-corpus-encryption.yml avec GitHub simulé, un fichier avant import et deux après restauration. Les tests hors ligne sont intégrés dans pr-unit-tests.yml appelé pour la validation groupée. Aucun nouveau déclencheur.
+- Aucun clone de l’utilisateur configuré à distance. Le premier transfert vers GitHub avec les droits réels reste à valider.

@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),a=require('node:assert/strict'),c=require('node:crypto'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {execFileSync:run}=require('node:child_process');
-const {open,seal,recipient,pack,merge}=require('./corpus-intake.cjs');
+const {open,seal,recipient,pack,merge,send,batchTag}=require('./corpus-intake.cjs');
 const {build}=require('./migrate-corpus-snapshot.cjs');
 const {restore}=require('./restore-corpus-snapshot.cjs');
 test('authenticated encrypted intake, restoration, replay and collisions',()=>{
@@ -23,7 +23,11 @@ test('authenticated encrypted intake, restoration, replay and collisions',()=>{
   a.throws(()=>open(blob,c.randomBytes(32)));
   const corrupt=Buffer.from(blob);corrupt[70]^=1;a.throws(()=>open(corrupt,key));
   fs.writeFileSync(p('batch.enc'),blob);
-  run(process.execPath,[path.join(__dirname,'corpus-intake.cjs'),'merge'],{cwd:tmp,env:{...process.env,KNOWLEDGE_QUEUE_KEY:key.toString('base64')}});
+  const mergeBatch=tag=>run(process.execPath,[path.join(__dirname,'corpus-intake.cjs'),'merge'],{cwd:tmp,stdio:'pipe',env:{...process.env,BATCH:tag,KNOWLEDGE_QUEUE_KEY:key.toString('base64')}});
+  a.throws(()=>mergeBatch(batchTag(seal(raw,c.createPublicKey(recipient(key))))));
+  a.deepEqual(fs.readdirSync(p('private.git')),[]);
+  a.ok(!fs.existsSync(p('ready')));
+  mergeBatch(batchTag(blob));
   a.equal(fs.readFileSync(p('ready'),'utf8'),'verified');
   a.equal(merge(p('private.git'),raw),0);
   fs.writeFileSync(p('in/é.bin'),'different');
@@ -36,4 +40,42 @@ test('authenticated encrypted intake, restoration, replay and collisions',()=>{
    else a.deepEqual(data,original);
   }
  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+});
+
+test('only ciphertext is staged and dispatch binds the exact uploaded bytes', t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cdi-send-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const name='private-firmware-name.bin', data=c.randomBytes(2048);
+ fs.writeFileSync(path.join(dir,name),data);
+ const key=c.randomBytes(32);
+ const pub=c.createPublicKey(recipient(key)).export({type:'spki',format:'der'}).toString('base64');
+ let tag,staged,calls=0;
+ send(dir,pub,args=>{
+   a.ok(!args.join(' ').includes(dir));
+   a.ok(!args.join(' ').includes(name));
+   if(++calls===1){
+     a.deepEqual(args.slice(0,2),['release','create']);
+     a.ok(args.includes('--draft'));
+     staged=args.at(-1);
+     a.equal(path.basename(staged),'batch.enc');
+     const bytes=fs.readFileSync(staged);
+     a.ok(!bytes.includes(name)&&!bytes.includes(data));
+     a.deepEqual(open(bytes,key),pack(dir));
+     tag='intake-'+c.createHash('sha256').update(bytes).digest('hex');
+     a.equal(args[2],tag);
+   }else{
+     a.deepEqual(args,['workflow','run','knowledge-corpus-encryption.yml','--repo','Hellorheaven/CamaroDiag','--ref','main','-f','batch='+tag]);
+   }
+ });
+ a.equal(calls,2);
+ a.ok(!fs.existsSync(staged));
+ let attempts=0;
+ a.throws(()=>send(dir,pub,args=>{
+   attempts++;
+   staged=args.at(-1);
+   throw Error('upload interrupted');
+ }),/upload interrupted/);
+ a.equal(attempts,1);
+ a.ok(!fs.existsSync(staged));
+ a.deepEqual(fs.readFileSync(path.join(dir,name)),data);
 });
