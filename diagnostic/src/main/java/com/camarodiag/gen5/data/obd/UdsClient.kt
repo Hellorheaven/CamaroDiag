@@ -291,6 +291,18 @@ class UdsClient private constructor(
         return boundedMileageReply(response)
     }
 
+    internal val supportsE39CalibrationRead get() = channel.supportsE39CalibrationRead
+
+    /** Only the identity-scoped FlexFuel qualification uses this legacy
+     * request. It is not generic UDS ReadMemoryByAddressAndLength. */
+    internal suspend fun observeE39CalibrationRead(field: E39CalibrationReadTrace.Field,
+        expectedVin: String, attemptTimeoutMs: Long): ByteArray {
+        require(activeSession==0x01 && supportsE39CalibrationRead && attemptTimeoutMs in 1..timeoutMs)
+        require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+        val request=E39CalibrationReadTrace.requestPayload(field)
+        return boundedMileageReply(channel.observeE39CalibrationRead(request,expectedVin,attemptTimeoutMs))
+    }
+
     /** Strictly response-bearing identity and diagnostic-history reads. */
     suspend fun observeMileageContext(payload:ByteArray,attemptTimeoutMs:Long):ByteArray {
         val request=payload.copyOf()

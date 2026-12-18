@@ -32,8 +32,8 @@ internal sealed partial class BridgeDesktopForm
         var buttons=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};
         buttons.Controls.Add(analyze);buttons.Controls.Add(stop);
         var physicalNotice=new Label{AutoSize=true,Dock=DockStyle.Fill,Text=T(
-            "ECM physique 7E0 / 7E8, profil 33 : OS 12648907. 20A3 renvoie un octet selon le BIN. 4D04 est une piste VAT absente de la table. Sélectionnez le pilote J2534 dans Connexion Android et arrêtez le pont ainsi que la console.",
-            "Physical ECM 7E0 / 7E8, profile 33: OS 12648907. The BIN lists one byte for 20A3. VAT candidate 4D04 is absent from the table. Select the J2534 driver in Android connection and stop the bridge and console.")};
+            "ECM physique 7E0 / 7E8, profil 33 : OS 12648907. 20A3 renvoie un octet selon le BIN. 4D04 est une piste VAT absente de la table. Sept fenêtres mémoire GM 23/63 sont aussi observées, sans écriture. Sélectionnez le pilote J2534 dans Connexion Android et arrêtez le pont ainsi que la console.",
+            "Physical ECM 7E0 / 7E8, profile 33: OS 12648907. The BIN lists one byte for 20A3. VAT candidate 4D04 is absent from the table. Seven GM 23/63 memory windows are also observed, without writing. Select the J2534 driver in Android connection and stop the bridge and console.")};
         var vin=new TextBox{CharacterCasing=CharacterCasing.Upper,MaxLength=17,Width=200,
             PlaceholderText=T("VIN attendu (17 caractères)","Expected VIN (17 characters)")};
         var read=Button(T("Lire les candidats ECU","Read ECU candidates"));
@@ -84,8 +84,8 @@ internal sealed partial class BridgeDesktopForm
             if(LocalBusy()||!ValidVin()||busy||bridgeTask is {IsCompleted:false}||consoleDevice!=null||
                 doIpConsoleDiscoveryCancellation!=null||adapter.SelectedItem is not AdapterChoice choice)
             {status.Text=T("Arrêtez les autres opérations et sélectionnez un pilote.","Stop other operations and select a driver.");return;}
-            if(MessageBox.Show(this,T("Véhicule immobile, contact et alimentation stables ? Lecture seule, deux candidats documentaires, aucun résultat ne vaut autorisation d’écriture.",
-                "Stationary vehicle, stable ignition and power? Read-only documentary candidates; no result authorizes writing."),
+            if(MessageBox.Show(this,T("Véhicule immobile, contact et alimentation stables ? Lecture seule, deux candidats VAT et sept fenêtres mémoire, aucun résultat ne vaut autorisation d’écriture.",
+                "Stationary vehicle, stable ignition and power? Read-only: two VAT candidates and seven memory windows; no result authorizes writing."),
                 T("Confirmer la lecture","Confirm read"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             if(busy||bridgeTask is {IsCompleted:false}||consoleDevice!=null||
                 doIpConsoleDiscoveryCancellation!=null||!ValidVin()||adapter.SelectedItem is not AdapterChoice current||current!=choice)return;

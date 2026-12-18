@@ -66,6 +66,39 @@ void flexfuel_tests(){
         }
     }
 }
+void calibration_tests(){
+    for(const auto& field:calibration_windows){
+        auto q=calibration_request(field);
+        assert(allowed_e39_calibration_read(q));
+        auto wrong=q;wrong[6]=0;assert(!allowed_e39_calibration_read(wrong));
+        wrong=q;wrong[0]=0x3b;assert(!allowed_e39_calibration_read(wrong));
+        Data r{0x63,q[1],q[2],q[3],q[4]};r.insert(r.end(),field.width,0xff);
+        assert(matches_e39_memory_reply(q,r));r[4]^=1;assert(!matches_e39_memory_reply(q,r));
+    }
+    for(unsigned mode=0;mode<4;++mode){
+        unsigned memory_calls=0;
+        const auto result=read_flexfuel_candidates(vin,[&](Bytes q,Data& r){
+            if(allowed_identity(q)){
+                if(q[1]==0x90)r=vin_reply();
+                else {const unsigned os=mode==3?12648908u:12648907u;
+                    r={0x5a,q[1],std::uint8_t(os>>24),std::uint8_t(os>>16),std::uint8_t(os>>8),std::uint8_t(os)};}
+            }else if(allowed_flexfuel_candidate(q))r={0x7f,0x22,0x31};
+            else {
+                assert(allowed_e39_calibration_read(q));
+                const auto expected=calibration_request(calibration_windows[memory_calls++]);
+                for(std::size_t i=0;i<7;++i)assert(q[i]==expected[i]);
+                if(mode==1)r={0x7f,0x23,0x78};
+                else {r={0x63,q[1],q[2],q[3],q[4]};r.insert(r.end(),q[6],0xff);
+                    if(mode==2)r[4]^=1;}
+            }
+            return 0;
+        },[]{return true;},true);
+        assert(result.memory_transport_available);
+        assert(result.completed==(mode==0));
+        assert(memory_calls==(mode==0?7u:mode==3?0u:1u));
+        if(mode==0)assert(result.memory_observations.back().unsigned_raw==0xffffffffu);
+    }
+}
 void failure_tests(){
     const RecordId id{0,3,0,0};
     assert(allowed_failure_query(Data{0x12,1}));
@@ -207,6 +240,7 @@ int main(){
     assert(!cd::gds_history::decode(firstBuffer+"00","per-slot","be"));
     failure_tests();
     flexfuel_tests();
+    calibration_tests();
     assert(allowed_identity(Data{0x1a,0x90}));
     for(const auto& bad:{Data{4},Data{0x1a,0x91},Data{0x1a,0xc1,0},Data{0x27,1}})
         assert(!allowed_identity(bad));

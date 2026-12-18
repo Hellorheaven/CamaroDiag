@@ -42,9 +42,16 @@ internal class ElmUdsPayloadTransport(
         return exchangeInternal(payload, timeoutMs, observation = true)
     }
 
+    override val supportsE39CalibrationRead = requestCanId==0x7E0 && responseCanId==0x7E8 && protocolNumber==33
+    override suspend fun observeE39CalibrationRead(payload: ByteArray, expectedVin: String, timeoutMs: Long): ByteArray {
+        require(supportsE39CalibrationRead && E39CalibrationReadTrace.matchesRequest(payload))
+        return exchangeInternal(payload, timeoutMs, observation = true)
+    }
+
     private suspend fun exchangeInternal(payload: ByteArray, timeoutMs: Long, observation: Boolean): ByteArray = mutex.withLock {
         require(payload.size in 2..7 && ((payload[0].toInt() and 255) in setOf(0x19, 0x22) ||
-            isMileageContextRead(payload) || isGmlanIdentityRead(payload))) {
+            isMileageContextRead(payload) || isGmlanIdentityRead(payload) ||
+            (observation && supportsE39CalibrationRead && E39CalibrationReadTrace.matchesRequest(payload)))) {
             "ELM UDS supports single-frame diagnostic read requests only."
         }
         val deadline = if (observation) DiagnosticReadDeadline(timeoutMs) else null

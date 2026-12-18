@@ -344,7 +344,7 @@ internal sealed partial class J2534Device : IDisposable
 
     // The future isolated bench caller uses a separate reply dialect.
     // The public network exchange above always remains read-only.
-    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false, bool qualifiedReply = false, Func<bool>? qualifiedBeforeSend = null, Action? qualifiedOnSend = null)
+    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false, bool qualifiedReply = false, Func<bool>? qualifiedBeforeSend = null, Action? qualifiedOnSend = null, bool e39CalibrationObservation = false)
     {
         EnsureOpen();
         var deadline = Stopwatch.GetTimestamp() + (long)(Math.Clamp(timeoutMs, 100, 10000) / 1000.0 * Stopwatch.Frequency);
@@ -380,7 +380,7 @@ internal sealed partial class J2534Device : IDisposable
             var message = received[0];
             var response = DecodeReceivedPayload(message.ProtocolId, message.RxStatus,
                 message.DataSize, message.ExtraDataIndex, message.Data,
-                _protocolId, _responseCanId, payload, nativeBenchReply, observation, qualifiedReply);
+                _protocolId, _responseCanId, payload, nativeBenchReply, observation, qualifiedReply,e39CalibrationObservation);
             if (response is null) continue;
             if (qualifiedReply && Stopwatch.GetTimestamp() >= deadline)
                 throw ClassifyExchangeDeadline(_responseCanId,timeoutMs,pendingResponses);
@@ -407,7 +407,7 @@ internal sealed partial class J2534Device : IDisposable
     // This validates the standard J2534-1 receive framing, not ECU flash support.
     internal static byte[]? DecodeReceivedPayload(uint protocol, uint rxStatus,
         uint dataSize, uint extraDataIndex, byte[] data,
-        uint expectedProtocol, int responseId, byte[] request, bool nativeBenchReply = false, bool observation = false, bool qualifiedReply = false)
+        uint expectedProtocol, int responseId, byte[] request, bool nativeBenchReply = false, bool observation = false, bool qualifiedReply = false, bool e39CalibrationObservation = false)
     {
         if (request.Length == 0 || protocol != expectedProtocol ||
             (rxStatus & (NonPayloadRxStatus | Iso15765ExtendedAddress)) != 0 ||
@@ -422,7 +422,8 @@ internal sealed partial class J2534Device : IDisposable
         if (qualifiedReply)
             return QualifiedReplyMatches(request,response) ? response.ToArray() : null;
         if (observation)
-            return !nativeBenchReply && IsMileageObservationRequest(request) ? response.ToArray() : null;
+            return !nativeBenchReply && (IsMileageObservationRequest(request) ||
+                (e39CalibrationObservation && NativeE39CalibrationRead.Allows(request))) ? response.ToArray() : null;
         if (response[0] == 0x7F)
             return response.Length == 3 && response[1] == request[0] ? response.ToArray() : null;
         if (nativeBenchReply) return NativeE39BenchReply.Matches(request, response)
@@ -495,6 +496,31 @@ internal sealed partial class J2534Device : IDisposable
             cancel.ThrowIfCancellationRequested();
             return Exchange(NativeGmlanIdentification.BuildRequest(did), 1500);
         }, physicalRead: true);
+    }
+
+    internal bool IsE39CalibrationReadRoute =>
+        _requestCanId==0x7E0 && _responseCanId==0x7E8 && _protocolNumber==33 && !_can29Bit;
+
+    // Server-side identity check as well as Android's independent before/after
+    // passes. No session/security transition, generic memory reader or retry.
+    internal byte[] ObserveE39CalibrationRead(byte[] request,string expectedVin,int timeoutMs,
+        CancellationToken cancel=default)
+    {
+        EnsureOpen();
+        if (!IsE39CalibrationReadRoute || !NativeE39CalibrationRead.Allows(request) ||
+            !System.Text.RegularExpressions.Regex.IsMatch(expectedVin,@"\A[A-HJ-NPR-Z0-9]{17}\z",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+            throw new UnauthorizedAccessException("Invalid E39 calibration read scope.");
+        if(timeoutMs is <100 or >10000) throw new ArgumentOutOfRangeException(nameof(timeoutMs));
+        var deadline=Stopwatch.GetTimestamp()+(long)(timeoutMs/1000.0*Stopwatch.Frequency);
+        var identity=ReadFreshGmlanIdentityForFlexFuel(cancel);
+        if(!identity.PhysicalRead || identity.Vin!=expectedVin ||
+            identity.OperatingSystemId!=NativeFlexFuelVatProbe.ReferenceOs)
+            throw new UnauthorizedAccessException("E39 calibration read identity mismatch.");
+        cancel.ThrowIfCancellationRequested();
+        var remaining=(int)Math.Clamp((deadline-Stopwatch.GetTimestamp())*1000.0/Stopwatch.Frequency,0,timeoutMs);
+        if(remaining<100) throw new TimeoutException("E39 calibration read budget exhausted.");
+        return ExchangeCore(request,remaining,nativeBenchReply:false,observation:true,e39CalibrationObservation:true);
     }
 
     internal byte[] ObserveFlexFuelVatCandidate(byte[] request)

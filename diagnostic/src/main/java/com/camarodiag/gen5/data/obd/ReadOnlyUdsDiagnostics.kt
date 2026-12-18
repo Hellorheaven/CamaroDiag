@@ -32,6 +32,11 @@ interface UdsPayloadTransport {
     /** Read-only evidence path: transports may return a complete but invalid application PDU
      * for the diagnostic caller to classify. Never bypass physical responder or framing checks. */
     suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray = exchange(payload, timeoutMs)
+    // Explicit, independently negotiated legacy GM 23 route. Do not fall
+    // back to generic UDS ALFI or the existing mileage observer.
+    val supportsE39CalibrationRead: Boolean get() = false
+    suspend fun observeE39CalibrationRead(payload: ByteArray, expectedVin: String, timeoutMs: Long): ByteArray =
+        throw UnsupportedOperationException("Legacy GM calibration read is unavailable on this transport.")
     suspend fun sendOnly(payload: ByteArray, timeoutMs: Long)
 }
 
@@ -47,6 +52,11 @@ class IsoTpUdsPayloadTransport(
         channel.exchange(payload, timeoutMs)
     override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
         require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
+        return channel.observeRead(payload, timeoutMs)
+    }
+    override val supportsE39CalibrationRead = !extendedCanId && requestCanId==0x7E0 && responseCanId==0x7E8
+    override suspend fun observeE39CalibrationRead(payload: ByteArray, expectedVin: String, timeoutMs: Long): ByteArray {
+        require(supportsE39CalibrationRead && E39CalibrationReadTrace.matchesRequest(payload))
         return channel.observeRead(payload, timeoutMs)
     }
     override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) =

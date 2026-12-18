@@ -75,12 +75,12 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             if (onReadVatCandidates != null) {
                 OutlinedButton(onClick = onReadVatCandidates,
                     enabled = canPin && vatReadAvailable, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (frenchGmlan) "Vérifier deux candidats VAT sur l’ECM (lecture seule)"
-                        else "Check two VAT candidates on ECM (read only)")
+                    Text(if (frenchGmlan) "Vérifier les candidats FlexFuel sur l’ECM (lecture seule)"
+                        else "Check FlexFuel candidates on ECM (read only)")
                 }
                 Text(if (frenchGmlan)
-                    "Sur le BIN de référence 12648907, le service 22 renvoie un octet pour 20A3. La table ne contient pas 4D04, qui reste une piste VAT. Ces lectures ne prouvent aucune activation."
-                    else "In the 12648907 reference BIN, service 22 returns one byte for 20A3. The table does not list 4D04, which remains a VAT candidate. Neither reading proves activation.",
+                    "Sur le BIN de référence 12648907, le service 22 renvoie un octet pour 20A3. La table ne contient pas 4D04, qui reste une piste VAT. Le parcours inclut sept fenêtres de lecture mémoire GM si le transport les prend en charge. Ces lectures ne prouvent aucune activation."
+                    else "In the 12648907 reference BIN, service 22 returns one byte for 20A3. The table does not list 4D04, which remains a VAT candidate. The pass includes seven GM memory windows when supported by the transport. No reading proves activation.",
                     fontSize=11.sp,color=TextMuted)
                 if (state.flexFuelVatReadFailed) Text(if (frenchGmlan) "Lecture non confirmée ou interrompue."
                     else "Read unconfirmed or interrupted.",color=WarnRed)
@@ -106,6 +106,31 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         }
                         val detail = observation.bytesHex ?: observation.negativeCode?.let { "NRC %02X".format(it) } ?: "—"
                         Text("0x%04X — %s : %s".format(observation.did,status,detail),fontSize=12.sp)
+                    }
+                    if(!report.memoryTransportAvailable) Text(if(frenchGmlan)
+                        "Lecture mémoire GM 23 indisponible sur ce transport ; aucun essai effectué."
+                        else "GM memory read 23 unavailable on this transport; no attempt made.",
+                        fontSize=11.sp,color=TextMuted)
+                    else {
+                        Text(if(frenchGmlan) "Sept fenêtres de calibration GM 23/63"
+                            else "Seven GM 23/63 calibration windows", fontWeight=FontWeight.Bold,fontSize=12.sp)
+                        report.memoryObservations.forEach { row ->
+                            val detail=when(row.status) {
+                                com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE ->
+                                    (if(frenchGmlan) "brut " else "raw ")+row.unsignedRaw.toString()
+                                com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.NEGATIVE ->
+                                    "NRC %02X".format(row.negativeCode)
+                                com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.PENDING ->
+                                    if(frenchGmlan) "en attente" else "pending"
+                                com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.MALFORMED ->
+                                    if(frenchGmlan) "invalide" else "invalid"
+                            }
+                            Text("ECM "+row.field.editorNumber+" · "+detail,fontSize=12.sp)
+                        }
+                        Text(if(frenchGmlan)
+                            "Valeurs brutes et échos d’adresse uniquement : paramètres et unités à confirmer. Aucune écriture."
+                            else "Raw values and address echoes only: parameters and units unconfirmed. No writing.",
+                            fontSize=11.sp,color=TextMuted)
                     }
                 }
             }

@@ -46,6 +46,9 @@ class J2534BridgeTransport(
     @Volatile private var standardObdClearEnabled = false
     @Volatile private var rawUdsConsoleAvailable = false
     @Volatile private var mileageObservationAvailable = false
+    @Volatile private var e39CalibrationReadAvailable = false
+    override val supportsE39CalibrationRead: Boolean
+        get() = isConnected && e39CalibrationReadAvailable
 
     /** Explicit raw ECU requests on the paired J2534 ISO-TP channel. */
     val isRawUdsConsoleAvailable: Boolean
@@ -137,6 +140,8 @@ class J2534BridgeTransport(
                 connectedResponseCanId = responseLabel
                 rawUdsConsoleAvailable = response.opt("rawUdsConsoleAvailable") == true
                 mileageObservationAvailable = response.opt("mileageObservationAvailable") == true
+                e39CalibrationReadAvailable = !can29Bit && requestCanId==0x7E0 && responseCanId==0x7E8 &&
+                    protocolNumber==33 && response.opt("e39CalibrationReadAvailable")==true
                 val memoryAllowed = response.opt("scopedPhysicalMemoryRead") == true
                 approvedMemoryReadScope = if (memoryAllowed) runCatching {
                     // Older or malformed PC bridges may not supply physical
@@ -589,6 +594,32 @@ class J2534BridgeTransport(
         }
     }
 
+    override suspend fun observeE39CalibrationRead(payload:ByteArray,expectedVin:String,timeoutMs:Long):ByteArray =
+        withContext(Dispatchers.IO) {
+            require(E39CalibrationReadTrace.matchesRequest(payload))
+            require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+            val deadline=DiagnosticReadDeadline(timeoutMs)
+            mutex.withLock {
+                ensureOpen()
+                check(supportsE39CalibrationRead) { "E39 calibration observation not negotiated." }
+                val remaining=deadline.remainingMs()
+                if(remaining<100L) throw java.util.concurrent.TimeoutException("Insufficient E39 observation budget.")
+                try {
+                    val response=request(JSONObject()
+                        .put("op","observeE39CalibrationRead")
+                        .put("token",tlsPairing.token)
+                        .put("payloadHex",payload.toHex())
+                        .put("expectedVin",expectedVin)
+                        .put("timeoutMs",remaining.coerceAtMost(10_000L).toInt()),
+                        remaining.coerceAtMost(10_000L).toInt(),deadline)
+                    J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
+                } catch(e:Exception) {
+                    closeInternal()
+                    throw e
+                }
+            }
+        }
+
     override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) = withContext(Dispatchers.IO) {
         mutex.withLock {
             ensureOpen()
@@ -752,6 +783,7 @@ class J2534BridgeTransport(
         standardObdClearEnabled = false
         rawUdsConsoleAvailable = false
         mileageObservationAvailable = false
+        e39CalibrationReadAvailable = false
     }
 
     private fun ByteArray.toHex(): String =

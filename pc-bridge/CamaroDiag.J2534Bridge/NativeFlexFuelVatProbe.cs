@@ -18,9 +18,10 @@ internal static class NativeFlexFuelVatProbe
     }
     internal sealed record IdentitySnapshot(string vin, uint osid, byte did);
     internal sealed record Report(bool completed, string? stopReason, Observation[] observations,
-        IdentitySnapshot? before, IdentitySnapshot? after)
+        IdentitySnapshot? before, IdentitySnapshot? after, NativeE39CalibrationRead.Observation[]? memoryObservations = null)
     {
         public string schema => "camarodiag-flexfuel-vat-physical-read-v1";
+        public bool memoryTransportAvailable => memoryObservations is not null;
         public bool readOnly => true;
         public bool parameterSemanticsVerified => false;
         public bool permitsWriting => false;
@@ -33,13 +34,14 @@ internal static class NativeFlexFuelVatProbe
         ((request[1] == 0x20 && request[2] == 0xA3) || (request[1] == 0x4D && request[2] == 0x04));
 
     internal static Report Acquire(string expectedVin, Func<NativeGmlanIdentification.Identity> identity,
-        Func<byte[],byte[]> exchange)
+        Func<byte[],byte[]> exchange, Func<byte[],byte[]>? memoryExchange = null)
     {
         if (!Regex.IsMatch(expectedVin, "^[A-HJ-NPR-Z0-9]{17}$", RegexOptions.CultureInvariant))
             throw new ArgumentException("Expected VIN must be exact.");
         var rows = new List<Observation>();
+        var memory = memoryExchange is null ? null : new List<NativeE39CalibrationRead.Observation>();
         IdentitySnapshot? before = null, after = null;
-        Report Stop(string reason) => new(false, reason, rows.ToArray(),before,after);
+        Report Stop(string reason) => new(false, reason, rows.ToArray(),before,after,memory?.ToArray());
         IdentitySnapshot Snapshot(NativeGmlanIdentification.Identity i) =>
             new(i.Vin,i.OperatingSystemId,i.OsDid);
         IdentitySnapshot ReadStable()
@@ -74,16 +76,28 @@ internal static class NativeFlexFuelVatProbe
                 status == "MALFORMED" ? null : Convert.ToHexString(response)));
             if (status is not ("POSITIVE" or "NEGATIVE")) return Stop(status);
         }
+        if(memoryExchange is not null && memory is not null)
+            foreach(var field in NativeE39CalibrationRead.Fields)
+            {
+                NativeE39CalibrationRead.Observation row;
+                try { row=NativeE39CalibrationRead.Classify(field,memoryExchange(NativeE39CalibrationRead.Request(field))); }
+                catch(TimeoutException) { row=new(field,"TIMEOUT"); }
+                catch(IOException) { row=new(field,"TRANSPORT_ERROR"); }
+                catch(UnauthorizedAccessException) { row=new(field,"IDENTITY_OR_SCOPE_CHANGED"); }
+                memory.Add(row);
+                if(row.status is not ("POSITIVE" or "NEGATIVE")) return Stop(row.status);
+            }
         try { after=ReadStable(); }
         catch(InvalidDataException e) { return Stop(e.Message=="VIN_MISMATCH"?"VIN_MISMATCH":"IDENTITY_INVALID"); }
         catch(TimeoutException) { return Stop("TIMEOUT"); }
         catch(IOException) { return Stop("IDENTITY_UNAVAILABLE"); }
         if (before != after) return Stop("IDENTITY_CHANGED");
-        return new(true,null,rows.ToArray(),before,after);
+        return new(true,null,rows.ToArray(),before,after,memory?.ToArray());
     }
 
     internal static void SelfTest()
     {
+        SelfTestMemory();
         const string vin = "1G1FA1RXXR0123456";
         if (!Allows([0x22,0x20,0xA3]) || !Allows([0x22,0x4D,0x04]) ||
             Allows([0x2E,0x20,0xA3,1]) || Allows([0x22,0x20,0xA4]))
@@ -111,6 +125,29 @@ internal static class NativeFlexFuelVatProbe
         }
     }
 
+    internal static void SelfTestMemory()
+    {
+        const string vin="1G1FA1RXXR0123456";
+        for(int mode=0;mode<4;mode++)
+        {
+            int calls=0;
+            var result=Acquire(vin,()=>new NativeGmlanIdentification.Identity(vin,
+                mode==3?ReferenceOs+1:ReferenceOs,0xC1,true,"synthetic"),q=>[0x7F,0x22,0x31],q=>{
+                var field=NativeE39CalibrationRead.Fields[calls++];
+                if(!NativeE39CalibrationRead.Allows(q)||!q.SequenceEqual(NativeE39CalibrationRead.Request(field)))
+                    throw new InvalidOperationException("Wrong E39 memory request.");
+                if(mode==1)return [0x7F,0x23,0x78];
+                var echo=q.Skip(1).Take(4).ToArray();
+                if(mode==2)echo[3]^=1;
+                return new byte[]{0x63}.Concat(echo).Concat(Enumerable.Repeat((byte)255,field.width)).ToArray();
+            });
+            if(!result.memoryTransportAvailable || result.completed!=(mode==0) ||
+                calls!=(mode==0?7:mode==3?0:1) || result.permitsWriting || result.parameterSemanticsVerified ||
+                (mode==0 && result.memoryObservations!.Last().unsignedRaw!=uint.MaxValue))
+                throw new InvalidOperationException("E39 memory qualification fixture failed.");
+        }
+    }
+
     internal static Report ReadPhysical(J2534Adapter adapter,string expectedVin,CancellationToken cancel=default)
     {
         cancel.ThrowIfCancellationRequested();
@@ -127,7 +164,7 @@ internal static class NativeFlexFuelVatProbe
             },request=>{
                 cancel.ThrowIfCancellationRequested();
                 return device.ObserveFlexFuelVatCandidate(request);
-            });
+            },request=>device.ObserveE39CalibrationRead(request,expectedVin,5000,cancel));
         }
         finally { device.CloseChecked(); }
         cancel.ThrowIfCancellationRequested();
@@ -160,7 +197,7 @@ internal static class NativeFlexFuelVatProbe
             if (Console.IsInputRedirected) throw new UnauthorizedAccessException("Interactive local operator approval required.");
             var adapters=J2534Registry.Discover();
             if (options.AdapterIndex>=adapters.Count) throw new ArgumentException("Selected adapter not installed.");
-            Console.Error.Write("Stationary vehicle, selected physical ECM channel and read-only candidates? Type yes: ");
+            Console.Error.Write("Stationary vehicle, selected physical ECM channel, read-only VAT and E39 reference windows? Type yes: ");
             if (Console.ReadLine()!="yes") return 2;
             var report=ReadPhysical(adapters[options.AdapterIndex],vin);
             Console.WriteLine(JsonSerializer.Serialize(report,new JsonSerializerOptions {

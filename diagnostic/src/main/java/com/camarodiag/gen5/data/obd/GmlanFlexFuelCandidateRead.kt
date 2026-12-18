@@ -1,8 +1,8 @@
 package com.camarodiag.gen5.data.obd
 
 /**
- * Explicit, bounded physical qualification of TWO documentary VAT read
- * candidates. A positive 0x62 echo establishes only support for that request
+ * Explicit, bounded physical qualification of two documentary VAT read
+ * candidates and, on an admitted transport, seven legacy GM memory windows. A positive 0x62 echo establishes only support for that request
  * on the observed endpoint; it does not identify a calibration field, prove
  * the label, or authorize a write. No automatic sweep or fallback service.
  */
@@ -16,8 +16,12 @@ object GmlanFlexFuelCandidateRead {
     enum class Status { POSITIVE, NEGATIVE, MALFORMED, PENDING }
     data class Observation(val did: Int, val status: Status,
         val bytesHex: String? = null, val negativeCode: Int? = null)
+    data class MemoryObservation(val field: E39CalibrationReadTrace.Field, val status: Status,
+        val unsignedRaw: Long? = null, val negativeCode: Int? = null)
     data class Report(val vin: String, val osid: Long, val observations: List<Observation>,
-        val finalIdentityMatched: Boolean, val stoppedOnUnresolvedResponse: Boolean) {
+        val finalIdentityMatched: Boolean, val stoppedOnUnresolvedResponse: Boolean,
+        val memoryTransportAvailable: Boolean = false,
+        val memoryObservations: List<MemoryObservation> = emptyList()) {
         val parameterSemanticsVerified get() = false
         val permitsWriting get() = false
     }
@@ -52,10 +56,27 @@ object GmlanFlexFuelCandidateRead {
         return Observation(did,Status.MALFORMED)
     }
 
+    private fun classifyMemory(field:E39CalibrationReadTrace.Field, reply:ByteArray):MemoryObservation {
+        if (reply.size==3 && reply[0]==0x7F.toByte() && reply[1]==0x23.toByte()) {
+            val nrc=reply[2].toInt() and 255
+            if (nrc!=0) return MemoryObservation(field,if(nrc==0x78) Status.PENDING else Status.NEGATIVE,
+                negativeCode=nrc)
+        }
+        val projection=E39CalibrationReadTrace.compare(
+            E39CalibrationReadTrace.requestPayload(field).map{it.toInt() and 255},
+            reply.map{it.toInt() and 255})
+        return if(projection==null) MemoryObservation(field,Status.MALFORMED)
+        else MemoryObservation(field,Status.POSITIVE,unsignedRaw=projection.unsignedRaw)
+    }
+
     suspend fun acquire(client:UdsClient, expectedVin:String, requireCurrent:()->Unit):Report {
         val before=GmlanReadOnlyIdentity.readStable(client,expectedVin,requireCurrent)
         require(before.osid==REFERENCE_OS) { "This candidate read is scoped to OS 12648907." }
         val observations=ArrayList<Observation>(2)
+        val memoryAvailable=client.supportsE39CalibrationRead
+        val memory=ArrayList<MemoryObservation>(7)
+        fun report(matched:Boolean,stopped:Boolean)=Report(before.vin,before.osid,
+            observations.toList(),matched,stopped,memoryAvailable,memory.toList())
         for(did in readDids.sorted()) {
             requireCurrent()
             val reply=client.observeDataByIdentifier(did,5_000)
@@ -65,11 +86,24 @@ object GmlanFlexFuelCandidateRead {
             // Do not start another exchange while a pending/invalid PDU
             // could still belong to the preceding request.
             if(result.status==Status.PENDING || result.status==Status.MALFORMED)
-                return Report(before.vin,before.osid,observations.toList(),false,true)
+                return report(false,true)
+        }
+        // Same reserved physical ECM session and same explicit operator action.
+        // Old transports never receive a trial request or generic 23 fallback.
+        if(memoryAvailable) for(field in E39CalibrationReadTrace.referenceFields()) {
+            requireCurrent()
+            val reply=client.observeE39CalibrationRead(field,before.vin,5_000)
+            val result=try {
+                requireCurrent()
+                classifyMemory(field,reply)
+            } finally { reply.fill(0) }
+            memory.add(result)
+            if(result.status==Status.PENDING || result.status==Status.MALFORMED)
+                return report(false,true)
         }
         val after=GmlanReadOnlyIdentity.readStable(client,expectedVin,requireCurrent)
         requireCurrent()
         require(after==before) { "ECU identity changed during candidate reads." }
-        return Report(before.vin,before.osid,observations.toList(),true,false)
+        return report(true,false)
     }
 }

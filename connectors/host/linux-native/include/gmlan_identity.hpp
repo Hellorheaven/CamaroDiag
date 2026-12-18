@@ -68,11 +68,43 @@ struct FailureResult {
 };
 FailureResult read_failure_records(std::string_view expected_vin,const Exchange&,const Current&);
 
-/* Two documentary read candidates only. Their semantics and write IDs are unknown. */
+/* Documentary VAT candidates; their semantics and write IDs are unknown. */
 inline bool allowed_flexfuel_candidate(Bytes q) noexcept {
     return q.size()==3&&q[0]==0x22&&
         ((q[1]==0x20&&q[2]==0xa3)||(q[1]==0x4d&&q[2]==0x04));
 }
+/* Legacy GM 23/63 reference windows only; not generic UDS ALFI. */
+struct CalibrationWindow { int editor_number; std::uint32_t address; std::uint8_t width; };
+inline constexpr std::array<CalibrationWindow,7> calibration_windows={{
+    {201,0x48328,1},{20220,0x48329,1},{330,0x29B3E,1},
+    {3145,0x4831E,2},{3146,0x4831C,2},{3147,0x48310,4},{3148,0x48314,4}
+}};
+inline std::array<std::uint8_t,7> calibration_request(const CalibrationWindow& w) noexcept {
+    return {0x23,std::uint8_t(w.address>>24),std::uint8_t(w.address>>16),
+        std::uint8_t(w.address>>8),std::uint8_t(w.address),0,w.width};
+}
+inline bool allowed_e39_calibration_read(Bytes q) noexcept {
+    if(q.size()!=7)return false;
+    for(const auto& w:calibration_windows){
+        const auto candidate=calibration_request(w);
+        bool match=true;
+        for(std::size_t i=0;i<7;++i)if(q[i]!=candidate[i]){match=false;break;}
+        if(match)return true;
+    }
+    return false;
+}
+inline bool matches_e39_memory_reply(Bytes q,Bytes r) noexcept {
+    if(!allowed_e39_calibration_read(q)||r.size()!=5u+q[6]||r[0]!=0x63)return false;
+    for(std::size_t i=1;i<5;++i)if(q[i]!=r[i])return false;
+    return true;
+}
+struct CalibrationObservation {
+    CalibrationWindow field{};
+    std::string status;
+    std::uint32_t unsigned_raw{};
+    std::uint8_t negative_code{};
+    int transport_result{};
+};
 struct FlexFuelObservation {
     Data request,response;
     std::string status;
@@ -83,7 +115,9 @@ struct FlexFuelResult {
     std::string stop_reason;
     Result before,after;
     std::vector<FlexFuelObservation> observations;
+    bool memory_transport_available{};
+    std::vector<CalibrationObservation> memory_observations;
 };
-FlexFuelResult read_flexfuel_candidates(std::string_view expected_vin,const Exchange&,const Current&);
+FlexFuelResult read_flexfuel_candidates(std::string_view expected_vin,const Exchange&,const Current&,bool include_memory=false);
 int cli(int argc,char** argv);
 }

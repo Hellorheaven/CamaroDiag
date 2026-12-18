@@ -1,7 +1,7 @@
 package com.camarodiag.gen5.data.obd
 
 /**
- * Passive reference matching against E39 12648907's GM service 23 handler.
+ * Reference matching against E39 12648907's GM service 23 handler.
  * Legacy envelope: SID, four address bytes, two length bytes; the 63
  * response echoes all four address bytes, then the requested data.
  * This is not ISO 14229 ALFI, a DID, proof of ECU memory mapping, or
@@ -21,6 +21,18 @@ object E39CalibrationReadTrace {
         Field(3146, 0x4831C, 2), Field(3147, 0x48310, 4),
         Field(3148, 0x48314, 4)
     )
+    // The acquisition path may select these seven immutable descriptors only.
+    // Keep the address/width list shared with the passive trace comparator.
+    internal fun referenceFields(): List<Field> = fields.toList()
+    internal fun requestPayload(field: Field): ByteArray {
+        require(field in fields)
+        return byteArrayOf(0x23, (field.address ushr 24).toByte(),
+            (field.address ushr 16).toByte(), (field.address ushr 8).toByte(),
+            field.address.toByte(), 0, field.width.toByte())
+    }
+    fun matchesRequest(payload: ByteArray): Boolean =
+        request(payload.map { it.toInt() and 255 }) != null
+
     private fun valid(bytes: List<Int>) = bytes.all { it in 0..255 }
     private fun address(bytes: List<Int>) = bytes.subList(1,5).fold(0L) { v,b -> (v shl 8) or b.toLong() }
 

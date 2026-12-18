@@ -111,6 +111,18 @@ std::string flexfuel_report(const FlexFuelResult& r,const char* iface,unsigned t
                 row.request==Data{0x22,0x4d,0x04}?"NOT_LISTED_IN_STATIC_12648907_TABLE":"UNKNOWN")
            <<",\"transport_result\":"<<row.transport_result<<'}';
     }
+    out<<"],\"memory_transport_available\":"<<(r.memory_transport_available?"true":"false")
+       <<",\"memory_observations\":[";
+    for(std::size_t i=0;i<r.memory_observations.size();++i){
+        const auto& row=r.memory_observations[i];if(i)out<<',';
+        out<<"{\"field\":{\"editor_number\":"<<row.field.editor_number
+           <<",\"address\":"<<row.field.address<<",\"width\":"<<unsigned(row.field.width)
+           <<"},\"status\":"<<json::quote(row.status)<<",\"unsigned_raw\":";
+        if(row.status=="POSITIVE")out<<row.unsigned_raw;else out<<"null";
+        out<<",\"negative_code\":";
+        if(row.negative_code)out<<unsigned(row.negative_code);else out<<"null";
+        out<<",\"transport_result\":"<<row.transport_result<<'}';
+    }
     out<<"]}\n";return out.str();
 }
 }
@@ -177,7 +189,7 @@ int cli(int argc,char** argv){
                 rc=j1979_isotp_exchange_gmlan_identity(&link.value,q.data(),q.size(),response.data(),&size,2500);
             else if(failure_records&&allowed_failure_query(q))
                 rc=j1979_isotp_exchange_gmlan_failure(&link.value,q.data(),q.size(),response.data(),&size,2500);
-            else if(flexfuel_candidates&&allowed_flexfuel_candidate(q))
+            else if(flexfuel_candidates&&(allowed_flexfuel_candidate(q)||allowed_e39_calibration_read(q)))
                 rc=j1979_isotp_exchange_flexfuel_candidate(&link.value,q.data(),q.size(),response.data(),&size,2500);
             if(!rc)data.assign(response.begin(),response.begin()+static_cast<std::ptrdiff_t>(size));
             return rc;
@@ -192,7 +204,7 @@ int cli(int argc,char** argv){
         std::string encoded;bool completed=false;
         if(flexfuel_candidates){
             FlexFuelResult r{};r.stop_reason="TRANSPORT_UNAVAILABLE";
-            if(opened)r=read_flexfuel_candidates(vin,acquire,current);
+            if(opened)r=read_flexfuel_candidates(vin,acquire,current,true);
             close_checked(r);encoded=flexfuel_report(r,iface,tx,rx);completed=r.completed;
         }else if(failure_records){
             FailureResult r{};r.stop_reason="TRANSPORT_UNAVAILABLE";
