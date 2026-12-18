@@ -1,0 +1,94 @@
+name: One-time Actions history cleanup 2026-12-18
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/maintenance-actions-20261218.yml']
+permissions:
+  actions: write
+jobs:
+  cleanup:
+    if: github.repository == 'Hellorheaven/CamaroDiag' && github.event.before == '278b8761582b3742b7444900d671ad188a42b52b'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Inventory completed runs before the cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "$RUNNER_TEMP/cleanup.mjs" <<'JS'
+          import fs from 'node:fs';
+          import {setTimeout as sleep} from 'node:timers/promises';
+          const base='https://api.github.com/repos/Hellorheaven/CamaroDiag/actions/runs';
+          const self=Number(process.env.GITHUB_RUN_ID);
+          const file=process.env.RUNNER_TEMP+'/targets.json';
+          let resume=0;
+          async function request(suffix,method='GET'){
+            for(let retry=0;retry<10;retry++){
+              if(resume>Date.now()) {
+                console.log('API pause until '+new Date(resume).toISOString());
+                await sleep(resume-Date.now());
+              }
+              let res;
+              try {
+                res=await fetch(base+suffix,{method,headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(30000)});
+              }catch{await sleep(5000);continue}
+              const remaining=res.headers.get('x-ratelimit-remaining');
+              if(remaining!==null && Number(remaining)<40)resume=Number(res.headers.get('x-ratelimit-reset'))*1000+5000;
+              if(res.status===204 || (method==='DELETE' && res.status===404))return res.status;
+              if(res.ok && method==='GET')return res.json();
+              if(res.status===429||res.status===403||res.status>=500){
+                const detail=await res.text();
+                if(res.status===403 && !/rate limit|abuse detection/i.test(detail)&&!res.headers.has('retry-after'))throw Error('Actions API permission denied');
+                resume=Math.max(resume,Date.now()+1000*Math.max(Number(res.headers.get('retry-after')||0),Math.min(600,60*2**retry)));
+                continue;
+              }
+              throw Error('Actions API HTTP '+res.status);
+            }
+            throw Error('Retry limit reached');
+          }
+          async function inventory(cutoff){
+            const ids=new Set();
+            for(let page=1;;page++){
+              const data=await request('?per_page=100&page='+page);
+              for(const run of data.workflow_runs){
+                if(run.repository.id!==1458554739)throw Error('Wrong repository');
+                if(run.status==='completed' && Number.isSafeInteger(run.id) && run.id<self && Date.parse(run.updated_at)<cutoff && Date.parse(run.created_at)<cutoff)ids.add(run.id);
+              }
+              if(data.workflow_runs.length<100)break;
+            }
+            return [...ids].sort((a,b)=>b-a);
+          }
+          if(process.argv[2]==='inventory'){
+            const cutoff=Date.parse((await request('/'+self)).created_at);
+            if(!Number.isFinite(cutoff))throw Error('Invalid cutoff');
+            const ids=await inventory(cutoff);
+            fs.writeFileSync(file,JSON.stringify({ids,cutoff}),{flag:'wx'});
+            console.log('Completed historical runs selected: '+ids.length);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Selected '+ids.length+' completed runs before '+new Date(cutoff).toISOString()+'\n');
+          }else if(process.argv[2]==='delete'){
+            const {ids,cutoff}=JSON.parse(fs.readFileSync(file));
+            let deleted=0,absent=0,skipped=0;
+            for(const id of ids){
+              if(!Number.isSafeInteger(id)||id>=self)throw Error('Invalid target');
+              try{
+                const status=await request('/'+id,'DELETE');
+                if(status===204)deleted++;else absent++;
+              }catch(e){
+                if(!/HTTP (409|422)$/.test(e.message))throw e;
+                skipped++;
+              }
+              if((deleted+absent+skipped)%100===0)console.log('Deleted '+deleted+' of '+ids.length);
+              await sleep(1100);
+            }
+            const left=(await inventory(cutoff)).length;
+            const result=JSON.stringify({selected:ids.length,deleted,absent,skipped,left});
+            console.log(result);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,result+'\n');
+            if(left||skipped)process.exitCode=1;
+          }
+          JS
+          node "$RUNNER_TEMP/cleanup.mjs" inventory
+      - name: Remove selected completed runs and verify remaining history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node "$RUNNER_TEMP/cleanup.mjs" delete
