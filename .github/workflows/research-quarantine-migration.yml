@@ -1,14 +1,6 @@
 name: Encrypt historical research quarantine
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/research-quarantine-migration.yml'
-      - 'knowledge/network/migrate-research-quarantine.cjs'
-      - 'knowledge/network/migrate-research-quarantine.test.cjs'
-      - 'knowledge/network/queue-envelope-codec.cjs'
-      - 'knowledge/network/github-asset-store.cjs'
 permissions:
   contents: read
 concurrency:

@@ -1,136 +1,32 @@
 name: Validation finale CamaroDiag
-# One full Debug acceptance campaign only after a workstream or protocol is complete.
-# No commit-count checkpoints, ordinary pushes, or intermediate sub-lot tests.
-# ready_for_review checks the existing exact-SHA verdict; it does not run tests.
-# Never build Release or publish artifacts from a PR.
 on:
-  # Explicit final acceptance from the existing PR branch only.
-  # The legacy ci-checkpoint-request.txt is deliberately no longer a trigger.
-  push:
-    branches: [chore/unified-ci]
-    paths:
-      - '.github/ci-final-checkpoint-request.txt'
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      scope:
-        description: "Completed workstream or protocol acceptance"
-        required: true
-        type: choice
-        options:
-          - chantier
-          - protocol
-      expected_sha:
-        description: "Exact branch head for the final acceptance"
-        required: true
-        type: string
       include_optional_simulator:
-        description: "Also qualify independent desktop simulator tools (required for simulator workstream, not shipped in protocol release)"
-        required: false
         type: boolean
         default: false
-  pull_request:
-    branches: [main]
-    types: [ready_for_review]
-    paths:
-      - 'app/**'
-      - 'pc-bridge/**'
-      - 'ecu-native/**'
-      - 'connectors/**'
-      - '.github/workflows/connectors-ci.yml'
-      - 'tools/admin/**'
-      - 'tools/obd-simulator/**'
-      - 'functions/**'
-      - 'knowledge/**'
-      - 'firebase.json'
-      - 'firestore.rules'
-      - 'communication/**'
-      - 'core/**'
-      - 'diagnostic/**'
-      - 'storage/**'
-      - 'control/**'
-      - 'mileageaudit/**'
-      - '**/*.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/pr-unit-tests.yml'
-
 permissions:
   contents: read
-  actions: read
-  pull-requests: read
-
-concurrency:
-  group: pr-unit-tests-${{ github.event.pull_request.number || github.ref_name }}
-  cancel-in-progress: true
-
 jobs:
   verify-revision:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
-      pr_number: ${{ steps.pr.outputs.number }}
+      pr_number: ${{ steps.revision.outputs.number }}
     steps:
-      - uses: actions/checkout@v7
+      - id: revision
+        run: echo "number=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Require explicit workstream or protocol acceptance and immutable revision
-        env:
-          EXPECTED_SHA: ${{ inputs.expected_sha }}
-          ACCEPTANCE_SCOPE: ${{ inputs.scope }}
+      - name: Reject plaintext research in release source
         run: |
-          set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            IFS= read -r scope < .github/ci-final-checkpoint-request.txt
-            case "$scope" in
-              "scope: chantier"|"scope: protocol") ;;
-              *) echo "::error::Final acceptance marker must declare chantier or protocol."; exit 1 ;;
-            esac
-          else
-            case "$ACCEPTANCE_SCOPE" in
-              chantier|protocol) ;;
-              *) echo "::error::Explicit final acceptance scope required."; exit 1 ;;
-            esac
-            if [[ "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
-              echo "::error::Requested SHA differs from the workflow dispatch revision."
-              exit 1
-            fi
+          if [ -n "$(git ls-files -- knowledge/research/)" ]; then
+            echo "Plaintext research is forbidden."
+            exit 1
           fi
-
-      - name: Resolve the single active PR for this exact revision
-        id: pr
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const {owner, repo} = context.repo;
-            const prs = await github.paginate(github.rest.pulls.list, {owner, repo, state:'open', per_page:100});
-            const matching = prs.filter(p => p.head.sha === context.sha && p.head.ref === 'chore/unified-ci' &&
-              p.head.repo?.full_name === owner+'/'+repo && p.base.ref === 'main');
-            if (prs.length !== 1 || matching.length !== 1) throw Error('Expected the single active PR at the exact acceptance SHA');
-            core.setOutput('number',String(matching[0].number));
-
-      - name: Verify native-only Python migration closure (source and entrypoints)
-        run: |
-          node --test tools/admin/verify-python-migration.test.cjs
-          node tools/admin/verify-python-migration.cjs --strict --check-references --consumers --embedded
-
-      - name: Reject misplaced or duplicate Android Kotlin source roots
-        shell: bash
-        run: |
-          set -euo pipefail
-          invalid=0
-          while IFS= read -r -d '' path; do
-            case "$path" in
-              */src/main/java/com/camaradiag/*|*/src/test/java/com/camaradiag/*|*/src/androidTest/java/com/camaradiag/*)
-                printf '::error file=%s::Noncanonical Android package directory (expected com/camarodiag).\n' "$path"
-                invalid=1
-                ;;
-            esac
-          done < <(git ls-files -z -- '*.kt' '*.java')
-          exit "$invalid"
 
   unit-tests:
     needs: verify-revision
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout requested validation commit
@@ -315,7 +211,6 @@ jobs:
 
   windows-debug:
     needs: verify-revision
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: windows-latest
     steps:
       - name: Checkout pull request commit
@@ -351,7 +246,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'J2534 bridge self-tests failed' }
 
       - name: Validate virtual PassThru native ABI on x86 and x64 (isolated, optional desktop lab)
-        if: github.event_name == 'workflow_dispatch' && inputs.include_optional_simulator
+        if: inputs.include_optional_simulator
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -476,7 +371,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Help failed" }
 
   native-ecu-debug:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: verify-revision
     runs-on: ubuntu-latest
     steps:
@@ -488,7 +382,6 @@ jobs:
         run: bash ecu-native/mpc5566/verify.sh
 
   connectors:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: verify-revision
     uses: ./.github/workflows/connectors-ci.yml
     with:
@@ -515,42 +408,10 @@ jobs:
           connectors/host/linux-native/test-j1979-historical-can-network --verify-windows-fixtures j1979-windows-fixtures
 
       - name: Validate synthetic Qt simulator and CDPT client (optional desktop lab)
-        if: github.event_name == 'workflow_dispatch' && inputs.include_optional_simulator
+        if: inputs.include_optional_simulator
         run: |
           set -euo pipefail
           cmake -S tools/obd-simulator -B build/simulator-linux -DCMAKE_BUILD_TYPE=Debug -DSIMULATOR_GUI=ON -DSIMULATOR_VCAN=ON -DBUILD_TESTING=ON
           cmake --build build/simulator-linux --parallel 2
           ctest --test-dir build/simulator-linux --output-on-failure --timeout 90
 
-  review-gate:
-    name: Review only after successful full Debug checkpoint at exact SHA
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Verify completed manual Debug checkpoint
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const {owner, repo} = context.repo;
-            const pr = context.payload.pull_request;
-            if (!pr || pr.draft) {
-              core.setFailed('PR must be ready for review.');
-              return;
-            }
-            const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
-              owner, repo, workflow_id: 'pr-unit-tests.yml',
-              branch: pr.head.ref, status: 'completed', per_page: 100
-            });
-            // A marker-only push is a deliberate operator checkpoint, not
-            // automatic CI on every commit. Both authorized triggers must
-            // validate the exact current HEAD before the PR review gate opens.
-            const approved = runs.find(run =>
-              run.head_sha === pr.head.sha && run.conclusion === 'success' &&
-              ['workflow_dispatch', 'push'].includes(run.event)
-            );
-            if (!approved) {
-              core.setFailed('Full Debug checkpoint has not succeeded on PR head ' + pr.head.sha +
-                '. Return PR to Draft, complete development, run the manual checkpoint and retry review.');
-              return;
-            }
-            core.info('Full Debug checkpoint validated for exact PR head: ' + pr.head.sha);

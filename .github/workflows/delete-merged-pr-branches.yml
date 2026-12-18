@@ -1,10 +1,6 @@
 name: Single PR and branch policy
 # Branch deletion occurs only after a successful main Release build (release-apk.yml).
 on:
-  push:
-    branches: [chore/unified-ci]
-    paths:
-      - '.github/actions-history-cleanup-request.txt'
   workflow_dispatch:
     inputs:
       mode:
@@ -55,7 +51,7 @@ jobs:
 
   cleanup-actions-history:
     name: Nettoyage des anciens résultats GitHub Actions
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'cleanup-history')
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'cleanup-history'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     concurrency:
