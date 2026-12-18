@@ -20,12 +20,36 @@ struct Entry { unsigned id; std::uint32_t handler; unsigned width; };
 enum class RefKind { address, load, store };
 enum class RefRegion { calibration_offset_candidate, known_runtime_record };
 struct Ref { std::uint32_t instruction, address; RefKind kind; RefRegion region; };
-inline constexpr std::size_t reference_detail_limit=128;
+inline constexpr std::size_t reference_detail_limit=128, witness_limit=256;
+// These are disassembled store sites, not asserted function entry points.
+inline constexpr std::array<std::uint32_t,3> record_store_sites{{
+    0xc6458u,0xc64dcu,0xc657cu
+}};
+enum class EdgeKind { root, fallthrough, branch, call, possible_return, verified_switch };
+struct Edge { std::uint32_t from, to; EdgeKind kind; };
+struct Witness {
+    std::uint32_t site{};
+    bool reachable{}, prefix_omitted{};
+    std::vector<Edge> edges;
+};
+inline constexpr std::string_view edge_kind(EdgeKind kind) {
+    switch(kind) {
+        case EdgeKind::fallthrough: return "fallthrough";
+        case EdgeKind::branch: return "branch";
+        case EdgeKind::call: return "direct-call";
+        case EdgeKind::possible_return: return "possible-return";
+        case EdgeKind::verified_switch: return "verified-switch";
+        default: return "root";
+    }
+}
 struct Walk {
     std::size_t visited{}, indirect{}, resolved_indirect{}, outside{}, candidate_refs{},
                 runtime_record_refs{}, detail_omitted{};
     bool truncated{};
     std::vector<Ref> references;
+    std::array<Witness,record_store_sites.size()> store_witnesses;
+    std::vector<std::uint32_t> unresolved_sites;
+    std::size_t unresolved_details_omitted{};
 };
 inline std::uint32_t be32(Image b,std::size_t p) {
     return (std::uint32_t(b[p])<<24)|(std::uint32_t(b[p+1])<<16)|
@@ -41,7 +65,7 @@ inline std::int32_t signed_bits(std::uint32_t n,unsigned bits) {
 }
 inline bool parse(Image b,std::size_t base,std::size_t count,std::size_t stride,
                   std::vector<Entry>& out) {
-    if(b.size()!=image_size||base>b.size()||count>(b.size()-base)/stride) return false;
+    if(b.size()!=image_size||(stride!=8&&stride!=12)||base>b.size()||count>(b.size()-base)/stride) return false;
     out.clear();
     for(std::size_t n=0;n<count;++n){
         const auto p=base+n*stride;
@@ -125,14 +149,44 @@ inline bool resolve_7c_switch(Image b,std::uint32_t p,std::vector<std::uint32_t>
 // pointers require separate proof. No instruction or ECU operation is executed.
 inline Walk walk(Image b,std::uint32_t root) {
     Walk out;
-    std::vector<unsigned char> seen((image_size-os_start)/4);
+    for(std::size_t i=0;i<record_store_sites.size();++i)
+        out.store_witnesses[i].site=record_store_sites[i];
+    if(b.size()!=image_size||!code(root)) {++out.outside;return out;}
+    // Store one predecessor per discovered instruction, not all paths.
+    // A witness is a static path in this over-approximated graph, never
+    // a claim that input/session predicates permit execution or persistence.
+    const auto index=[](std::uint32_t p){return (p-os_start)/4;};
+    std::vector<std::int32_t> predecessor((image_size-os_start)/4,-1);
+    std::vector<EdgeKind> incoming(predecessor.size(),EdgeKind::root);
     std::vector<std::uint32_t> todo{root};
-    while(!todo.empty()&&out.visited<budget){
-        const auto p=todo.back();todo.pop_back();
-        if(!code(p)){++out.outside;continue;}
-        auto& mark=seen[(p-os_start)/4];
-        if(mark)continue;
-        mark=1;++out.visited;
+    predecessor[index(root)]=static_cast<std::int32_t>(root);
+    std::size_t next=0;
+    const auto enqueue=[&](std::uint32_t from,std::uint32_t to,EdgeKind kind){
+        if(!code(to)){++out.outside;return;}
+        auto& parent=predecessor[index(to)];
+        if(parent!=-1)return;
+        parent=static_cast<std::int32_t>(from);
+        incoming[index(to)]=kind;
+        todo.push_back(to);
+    };
+    const auto unresolved=[&](std::uint32_t p){
+        ++out.indirect;
+        if(out.unresolved_sites.size()<reference_detail_limit)out.unresolved_sites.push_back(p);
+        else ++out.unresolved_details_omitted;
+    };
+    while(next<todo.size()&&out.visited<budget){
+        const auto p=todo[next++];++out.visited;
+        for(auto& witness:out.store_witnesses)if(p==witness.site){
+            witness.reachable=true;
+            auto cursor=p;
+            while(cursor!=root&&witness.edges.size()<witness_limit){
+                const auto parent=static_cast<std::uint32_t>(predecessor[index(cursor)]);
+                witness.edges.push_back({parent,cursor,incoming[index(cursor)]});
+                cursor=parent;
+            }
+            witness.prefix_omitted=cursor!=root;
+            std::reverse(witness.edges.begin(),witness.edges.end());
+        }
         if(const auto ref=address_ref(b,p)){
             if(ref->region==RefRegion::calibration_offset_candidate)++out.candidate_refs;
             else ++out.runtime_record_refs;
@@ -140,27 +194,31 @@ inline Walk walk(Image b,std::uint32_t root) {
             else ++out.detail_omitted;
         }
         const auto w=be32(b,p),op=w>>26;
+        const bool linked=(w&1u)!=0;
+        const bool conditional=((w>>21)&20u)!=20u;
         if(op==18){
-            const auto displacement=static_cast<std::uint32_t>(signed_bits(w&0x03fffffcu,26));
-            todo.push_back((w&2u)?displacement:p+displacement);
-            if(w&1u)todo.push_back(p+4);
+            const auto d=static_cast<std::uint32_t>(signed_bits(w&0x03fffffcu,26));
+            enqueue(p,(w&2u)?d:p+d,linked?EdgeKind::call:EdgeKind::branch);
+            if(linked)enqueue(p,p+4,EdgeKind::possible_return);
         }else if(op==16){
-            const auto displacement=static_cast<std::uint32_t>(signed_bits(w&0xfffcu,16));
-            todo.push_back((w&2u)?displacement:p+displacement);
-            if(((w>>21)&20u)!=20u||(w&1u))todo.push_back(p+4);
+            const auto d=static_cast<std::uint32_t>(signed_bits(w&0xfffcu,16));
+            enqueue(p,(w&2u)?d:p+d,linked?EdgeKind::call:EdgeKind::branch);
+            if(conditional||linked)enqueue(p,p+4,linked?EdgeKind::possible_return:EdgeKind::fallthrough);
         }else if(op==19&&(((w>>1)&1023u)==16u||((w>>1)&1023u)==528u)){
             const auto xo=(w>>1)&1023u;
-            // bclr without link is ordinarily a return; do not treat it as
-            // resolved if conditional or linked. CTR targets are unresolved.
-            if(xo==528u&&resolve_7c_switch(b,p,todo))++out.resolved_indirect;
-            else if(xo==528u||(w&1u))++out.indirect;
-            if(((w>>21)&20u)!=20u||(w&1u))todo.push_back(p+4);
+            std::vector<std::uint32_t> targets;
+            if(xo==528u&&resolve_7c_switch(b,p,targets)){
+                ++out.resolved_indirect;
+                for(auto target:targets)enqueue(p,target,EdgeKind::verified_switch);
+            }else if(xo==528u||linked||conditional)unresolved(p);
+            // Unconditional, unlinked bclr is the conventional return.
+            if(conditional||linked)enqueue(p,p+4,linked?EdgeKind::possible_return:EdgeKind::fallthrough);
         }else if(op==19&&(((w>>1)&1023u)==50u||((w>>1)&1023u)==18u||
                           ((w>>1)&1023u)==51u)){
             // Exception returns have no ordinary fallthrough.
-        }else todo.push_back(p+4);
+        }else enqueue(p,p+4,EdgeKind::fallthrough);
     }
-    out.truncated=!todo.empty();
+    out.truncated=next<todo.size();
     return out;
 }
 inline int cli(int argc,char** argv){
@@ -203,7 +261,20 @@ inline int cli(int argc,char** argv){
                      <<" region="<<(ref.region==RefRegion::calibration_offset_candidate
                          ?"unmapped-calibration-offset-candidate":"known-runtime-record")
                      <<"\n";
+        for(const auto& witness:r.store_witnesses){
+            std::cout<<"  documented record store 0x"<<std::hex<<witness.site<<std::dec
+                     <<" graph-reachable="<<witness.reachable
+                     <<" witness-prefix-omitted="<<witness.prefix_omitted<<"\n";
+            for(const auto& edge:witness.edges)
+                std::cout<<"    0x"<<std::hex<<edge.from<<" -> 0x"<<edge.to<<std::dec
+                         <<" "<<edge_kind(edge.kind)<<"\n";
+        }
+        for(auto p:r.unresolved_sites)
+            std::cout<<"  unresolved computed branch file offset 0x"<<std::hex<<p<<std::dec<<"\n";
+        if(r.unresolved_details_omitted)
+            std::cout<<"  omitted computed-branch details="<<r.unresolved_details_omitted<<"\n";
     }
+    std::cout<<"Graph witnesses are static candidates; no persistence or execution established.\n";
     std::cout<<"No live ECU access or programming permission; direct-flow absence is not proof of no indirect path.\n";
     return 0;
 }

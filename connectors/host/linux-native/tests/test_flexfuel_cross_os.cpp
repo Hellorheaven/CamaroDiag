@@ -29,8 +29,39 @@ static void diagnosticAddressPairsRemainUnmapped() {
     assert(!address_ref(Image(data).first(16),p));
 }
 
+static void diagnosticStoreWitnessesAreStaticAndBounded() {
+    using namespace cd::e39_diagnostic_dispatch;
+    std::vector<unsigned char> data(image_size);
+    const auto put=[&](std::uint32_t p,std::uint32_t w){
+        for(unsigned i=0;i<4;++i)data[p+i]=static_cast<unsigned char>(w>>(24-8*i));
+    };
+    constexpr std::uint32_t root=0x80000, site=record_store_sites[0];
+    // bl site; a conditional bclr has an unresolved target plus fallthrough.
+    put(root,0x48000001u|((site-root)&0x03fffffcu));
+    put(root+4,0x4c820020u);
+    put(root+8,0x4e800020u);
+    put(site,0x4e800020u);
+    const auto r=walk(data,root);
+    assert(!r.truncated&&r.visited==4&&r.indirect==1);
+    assert(r.unresolved_sites.size()==1&&r.unresolved_sites[0]==root+4);
+    const auto& w=r.store_witnesses[0];
+    assert(w.reachable&&!w.prefix_omitted&&w.edges.size()==1);
+    assert(w.edges[0].from==root&&w.edges[0].to==site&&w.edges[0].kind==EdgeKind::call);
+    assert(!r.store_witnesses[1].reachable&&!r.store_witnesses[2].reachable);
+    assert(walk(Image(data).first(16),root).visited==0);
+    std::vector<Entry> entries;
+    assert(!parse(data,0,1,0,entries));
+    // A long linear path keeps only the suffix of its witness.
+    for(std::uint32_t p=site-4*300;p<site;p+=4)put(p,0x60000000u);
+    const auto longer=walk(data,site-4*300);
+    assert(longer.store_witnesses[0].reachable);
+    assert(longer.store_witnesses[0].prefix_omitted);
+    assert(longer.store_witnesses[0].edges.size()==witness_limit);
+}
+
 int main() {
     diagnosticAddressPairsRemainUnmapped();
+    diagnosticStoreWitnessesAreStaticAndBounded();
     using namespace cd::flexfuel_cross_os;
     std::vector<unsigned char> a(size), b(size);
     const auto put=[](auto& data,int offset,std::string_view text){
