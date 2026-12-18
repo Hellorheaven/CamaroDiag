@@ -41,6 +41,13 @@ internal object E39FlexFuelCandidateInventory {
         CandidateField("transition-volume", "Volume de transition candidat", "Candidate transition volume", 0x48314, 4)
     )
 
+    // Reference BIN only, see WORKLOG_2026-12-18_E39_READ_TABLE.md.
+    // Count exact-width numerical loads, never physical diagnostic reads.
+    val referenceLoadCounts = mapOf(
+        0x48328 to 8, 0x48329 to 9, 0x29B3E to 2, 0x4831E to 2,
+        0x4831C to 1, 0x48310 to 1, 0x48314 to 1
+    )
+
     /** Label references reported in the earlier external-tuning research;
      * a label is not an ECU DID or a proven link to any candidate field. */
     val tuningParameterLabels = listOf("B0178", "B0184", "B0185", "B0186")

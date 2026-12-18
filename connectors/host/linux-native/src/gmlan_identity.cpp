@@ -77,7 +77,8 @@ FlexFuelResult read_flexfuel_candidates(std::string_view expected,const Exchange
         else if(row.transport_result){row.response.clear();row.status=row.transport_result==1?"TIMEOUT":"TRANSPORT_ERROR";}
         else if(row.response.size()==3&&row.response[0]==0x7f&&row.response[1]==0x22&&row.response[2]!=0)
             row.status=row.response[2]==0x78?"PENDING":"NEGATIVE";
-        else if(row.response.size()>=4&&row.response.size()<=67&&row.response[0]==0x62&&row.response[1]==q[1]&&row.response[2]==q[2])
+        else if(row.response.size()>=4&&row.response.size()<=67&&
+                (q[1]!=0x20||row.response.size()==4)&&row.response[0]==0x62&&row.response[1]==q[1]&&row.response[2]==q[2])
             row.status="POSITIVE";
         else {row.response.clear();row.status="MALFORMED";}
         out.observations.push_back(std::move(row));

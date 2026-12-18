@@ -106,6 +106,9 @@ std::string flexfuel_report(const FlexFuelResult& r,const char* iface,unsigned t
         const auto& row=r.observations[i];if(i)out<<',';
         out<<"{\"request_hex\":"<<json::quote(hex(row.request))<<",\"status\":"<<json::quote(row.status)
            <<",\"response_hex\":"<<(row.response.empty()?"null":json::quote(hex(row.response)))
+           <<",\"reference_table_evidence\":"<<json::quote(
+                row.request==Data{0x22,0x20,0xa3}?"STATIC_12648907_ONE_BYTE":
+                row.request==Data{0x22,0x4d,0x04}?"NOT_LISTED_IN_STATIC_12648907_TABLE":"UNKNOWN")
            <<",\"transport_result\":"<<row.transport_result<<'}';
     }
     out<<"]}\n";return out.str();

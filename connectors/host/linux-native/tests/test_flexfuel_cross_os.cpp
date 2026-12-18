@@ -95,7 +95,44 @@ static void diagnosticStoreWitnessesAreStaticAndBounded() {
     assert(longer.store_witnesses[0].edges.size()==witness_limit);
 }
 
+static void staticReadRowsAndSharedBranches() {
+    using namespace cd::e39_diagnostic_dispatch;
+    std::vector<unsigned char> data(image_size);
+    const auto put=[&](std::size_t p,std::uint32_t w){
+        for(unsigned j=0;j<4;++j)data[p+j]=static_cast<unsigned char>(w>>(24-8*j));
+    };
+    constexpr std::uint32_t root=0x80000;
+    for(std::size_t i=0;i<read_count;++i){
+        data[read_ids+2*i]=static_cast<unsigned char>(i>>8);
+        data[read_ids+2*i+1]=static_cast<unsigned char>(i);
+        put(read_functions+4*i,root);
+        data[read_widths+i]=1;
+    }
+    std::vector<Entry> rows;
+    assert(parse_static_reads(data,rows)&&rows.size()==964);
+    assert(rows.front().id==0&&rows.back().id==963&&rows.back().width==1);
+    data[read_widths+1]=0;
+    assert(!parse_static_reads(data,rows)&&rows.empty());
+    data[read_widths+1]=1;
+    data[read_ids+3]=0;
+    assert(!parse_static_reads(data,rows));
+    data[read_ids+3]=1;
+    put(read_functions,root+1);
+    assert(!parse_static_reads(data,rows));
+    assert(!parse_static_reads(Image(data).first(16),rows));
+    put(root,0x4e800421u);   // bctrl
+    put(root+4,0x4c820020u); // conditional bclr
+    put(root+8,0x4e800020u);
+    Coverage c;
+    walk(data,root,&c);
+    walk(data,root+4,&c);
+    assert(c.instructions==3&&c.roots_with_indirect==2);
+    assert(c.ctr_calls==1&&c.conditional_lr==1&&c.other_indirect==0);
+    assert(c.visited(root+8)&&!c.visited(root+12)&&!c.visited(0));
+}
+
 int main() {
+    staticReadRowsAndSharedBranches();
     diagnosticAddressPairsRemainUnmapped();
     diagnosticStoreWitnessesAreStaticAndBounded();
     using namespace cd::flexfuel_cross_os;

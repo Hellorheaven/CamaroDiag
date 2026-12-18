@@ -32,7 +32,7 @@ void flexfuel_tests(){
     assert(allowed_flexfuel_candidate(Data{0x22,0x4d,4}));
     for(const auto& q:{Data{0x22,0x20,0xa4},Data{0x22,0x20,0xa3,0},Data{0x2e,0x20,0xa3,1},Data{0x3b,0x20,1}})
         assert(!allowed_flexfuel_candidate(q));
-    for(unsigned mode=0;mode<6;++mode){
+    for(unsigned mode=0;mode<7;++mode){
         unsigned calls=0,candidate_calls=0;
         const auto result=read_flexfuel_candidates(vin,[&](Bytes q,Data& r){
             ++calls;
@@ -52,6 +52,7 @@ void flexfuel_tests(){
                 if(mode==2)r={0x7f,0x22,0x78};
                 if(mode==3)r={0x62,0x20,0xa4,90};
                 if(mode==5)return 1;
+                if(mode==6)r.push_back(0);
             }else r={0x7f,0x22,0x31};
             return 0;
         },[]{return true;});
@@ -59,7 +60,7 @@ void flexfuel_tests(){
             assert(result.completed&&candidate_calls==2&&calls==10);
             assert(result.observations[0].status=="POSITIVE"&&result.observations[1].status=="NEGATIVE");
         }else{
-            constexpr std::string_view reasons[]{"","OTHER_OS","PENDING","MALFORMED","VIN_MISMATCH","TIMEOUT"};
+            constexpr std::string_view reasons[]{"","OTHER_OS","PENDING","MALFORMED","VIN_MISMATCH","TIMEOUT","MALFORMED"};
             assert(!result.completed&&result.stop_reason==reasons[mode]);
             assert(candidate_calls==(mode==1?0u:mode==4?2u:1u));
         }

@@ -9,6 +9,10 @@ package com.camarodiag.gen5.data.obd
 object GmlanFlexFuelCandidateRead {
     const val REFERENCE_OS = 12648907L
     val readDids: Set<Int> get() = setOf(0x20A3, 0x4D04)
+    // The fingerprinted reference BIN has a single-byte 20A3 handler.
+    // 4D04 is absent from that static table. Preserve its explicit VAT
+    // observation separately, without assigning a source width or unit.
+    private const val TABLE_DID = 0x20A3
     enum class Status { POSITIVE, NEGATIVE, MALFORMED, PENDING }
     data class Observation(val did: Int, val status: Status,
         val bytesHex: String? = null, val negativeCode: Int? = null)
@@ -18,6 +22,23 @@ object GmlanFlexFuelCandidateRead {
         val permitsWriting get() = false
     }
 
+    /**
+     * File-based hypothesis for the reference image only. The handler
+     * compresses a runtime halfword to min(255, floor(raw * 256 / 2040)).
+     * Invert to the entire interval, including saturation. Never present
+     * it as the default-frequency setting or as a physical measurement.
+     */
+    fun referenceSourceRange(report: Report): IntRange? {
+        if (report.osid != REFERENCE_OS || !report.finalIdentityMatched ||
+            report.stoppedOnUnresolvedResponse) return null
+        val row = report.observations.singleOrNull { it.did == TABLE_DID } ?: return null
+        if (row.status != Status.POSITIVE || row.negativeCode != null) return null
+        val hex = row.bytesHex?.takeIf { it.matches(Regex("[0-9A-Fa-f]{2}")) } ?: return null
+        val code = hex.toInt(16)
+        fun first(n: Int) = (n * 2040 + 255) / 256
+        return first(code)..(if (code == 255) 65535 else first(code + 1) - 1)
+    }
+
     private fun classify(did: Int, reply: ByteArray): Observation {
         val sid=reply.firstOrNull()?.toInt()?.and(255)
         if (sid==0x7F && reply.size==3 && reply[1]==0x22.toByte()) {
@@ -25,7 +46,7 @@ object GmlanFlexFuelCandidateRead {
             if (nrc==0x78) return Observation(did,Status.PENDING,negativeCode=nrc)
             if (nrc!=0) return Observation(did,Status.NEGATIVE,negativeCode=nrc)
         }
-        if (sid==0x62 && reply.size in 4..67 &&
+        if (sid==0x62 && reply.size in 4..67 && (did != TABLE_DID || reply.size == 4) &&
             (reply[1].toInt() and 255)==did ushr 8 && (reply[2].toInt() and 255)==(did and 255)) {
             return Observation(did,Status.POSITIVE,
                 reply.copyOfRange(3,reply.size).joinToString("") { "%02X".format(java.util.Locale.ROOT,it.toInt() and 255) })

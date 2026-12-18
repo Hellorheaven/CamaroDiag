@@ -79,8 +79,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         else "Check two VAT candidates on ECM (read only)")
                 }
                 Text(if (frenchGmlan)
-                    "Essai explicite des deux identifiants documentaires 20A3 et 4D04 par service 22 sur OS 12648907. Aucun DID d’écriture ni activation prouvée."
-                    else "Explicit service 22 read attempt for documentary identifiers 20A3 and 4D04 on OS 12648907. No verified write DID or activation.",
+                    "Sur le BIN de référence 12648907, le service 22 renvoie un octet pour 20A3. La table ne contient pas 4D04, qui reste une piste VAT. Ces lectures ne prouvent aucune activation."
+                    else "In the 12648907 reference BIN, service 22 returns one byte for 20A3. The table does not list 4D04, which remains a VAT candidate. Neither reading proves activation.",
                     fontSize=11.sp,color=TextMuted)
                 if (state.flexFuelVatReadFailed) Text(if (frenchGmlan) "Lecture non confirmée ou interrompue."
                     else "Read unconfirmed or interrupted.",color=WarnRed)
@@ -90,6 +90,13 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     } else {
                         if (frenchGmlan) "Identité finale non confirmée ; résultat partiel." else "Final identity unconfirmed; partial result."
                     },fontSize=12.sp,color=if(report.finalIdentityMatched) TextMuted else WarnRed)
+                    com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.referenceSourceRange(report)?.let { range ->
+                        Text(if (frenchGmlan)
+                            "20A3 · Valeur brute interne compatible avec le BIN de référence entre ${range.first} et ${range.last}. Unité non confirmée. La fréquence par défaut reste inconnue par OBD."
+                        else
+                            "20A3 · Possible internal raw value in the reference BIN from ${range.first} to ${range.last}. Unit unconfirmed. Default frequency remains unknown over OBD.",
+                            fontSize=11.sp, color=TextMuted)
+                    }
                     report.observations.forEach { observation ->
                         val status = when(observation.status) {
                             com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE -> if(frenchGmlan) "Réponse positive" else "Positive reply"

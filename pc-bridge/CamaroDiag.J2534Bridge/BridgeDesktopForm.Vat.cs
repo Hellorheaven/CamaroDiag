@@ -32,8 +32,8 @@ internal sealed partial class BridgeDesktopForm
         var buttons=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};
         buttons.Controls.Add(analyze);buttons.Controls.Add(stop);
         var physicalNotice=new Label{AutoSize=true,Dock=DockStyle.Fill,Text=T(
-            "ECM physique 7E0 / 7E8, profil 33 : lecture des candidats 20A3 et 4D04, OS 12648907 uniquement. Sélectionnez le pilote J2534 dans Connexion Android et arrêtez le pont ainsi que la console.",
-            "Physical ECM 7E0 / 7E8, profile 33: read candidates 20A3 and 4D04, OS 12648907 only. Select the J2534 driver in Android connection and stop the bridge and console.")};
+            "ECM physique 7E0 / 7E8, profil 33 : OS 12648907. 20A3 renvoie un octet selon le BIN. 4D04 est une piste VAT absente de la table. Sélectionnez le pilote J2534 dans Connexion Android et arrêtez le pont ainsi que la console.",
+            "Physical ECM 7E0 / 7E8, profile 33: OS 12648907. The BIN lists one byte for 20A3. VAT candidate 4D04 is absent from the table. Select the J2534 driver in Android connection and stop the bridge and console.")};
         var vin=new TextBox{CharacterCasing=CharacterCasing.Upper,MaxLength=17,Width=200,
             PlaceholderText=T("VIN attendu (17 caractères)","Expected VIN (17 characters)")};
         var read=Button(T("Lire les candidats ECU","Read ECU candidates"));

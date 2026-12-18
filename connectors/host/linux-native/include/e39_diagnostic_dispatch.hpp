@@ -80,6 +80,29 @@ inline bool parse(Image b,std::size_t base,std::size_t count,std::size_t stride,
     }
     return true;
 }
+// OS 12648907 service 22 static lookup only. Dynamic FE00..FE3F and
+// FF00..FF3F take separate paths before the binary search. Its inclusive
+// final index 0x3c3 gives 964 rows in three parallel arrays.
+inline constexpr std::size_t read_ids=0x242e38, read_functions=0x2435c0,
+                             read_widths=0x2444d0, read_count=0x3c4;
+static_assert(read_ids+2*read_count==read_functions);
+static_assert(read_functions+4*read_count==read_widths);
+inline bool parse_static_reads(Image b,std::vector<Entry>& out) {
+    out.clear();
+    if(b.size()!=image_size)return false;
+    std::vector<Entry> rows;
+    rows.reserve(read_count);
+    for(std::size_t i=0;i<read_count;++i){
+        const unsigned id=(unsigned(b[read_ids+2*i])<<8)|b[read_ids+2*i+1];
+        const auto handler=be32(b,read_functions+4*i);
+        const unsigned width=b[read_widths+i];
+        if(!code(handler)||(!rows.empty()&&id<=rows.back().id)||width==0||width>64||
+           (id>=0xfe00&&id<=0xfe3f)||(id>=0xff00&&id<=0xff3f))return false;
+        rows.push_back({id,handler,width});
+    }
+    out.swap(rows);
+    return true;
+}
 // Follow only values derived from one lis. Later lis instructions are
 // independent origins. Stop at unknown instructions and all control flow.
 struct Field { std::uint32_t start, size; };
@@ -196,7 +219,30 @@ inline bool resolve_7c_switch(Image b,std::uint32_t p,std::vector<std::uint32_t>
 // Bounded control-flow approximation, not an instruction emulator.
 // Indirect CTR/LR branches, computed addresses, aliases and stores through
 // pointers require separate proof. No instruction or ECU operation is executed.
-inline Walk walk(Image b,std::uint32_t root) {
+struct Coverage {
+    // One bit per kind per instruction, regardless of shared subroutines.
+    std::vector<unsigned char> flags=std::vector<unsigned char>((image_size-os_start)/4);
+    std::size_t instructions{}, ctr_calls{}, conditional_lr{}, other_indirect{},
+                roots_with_indirect{}, truncated_roots{}, outside_roots{};
+    void visit(std::uint32_t p) {
+        auto& f=flags[(p-os_start)/4];
+        if(!(f&1u))++instructions;
+        f|=1u;
+    }
+    void unresolved(std::uint32_t p,std::uint32_t word) {
+        auto& f=flags[(p-os_start)/4];
+        if(f&2u)return;
+        f|=2u;
+        const auto xo=(word>>1)&1023u;
+        if(xo==528&&(word&1u))++ctr_calls;
+        else if(xo==16&&!(word&1u))++conditional_lr;
+        else ++other_indirect;
+    }
+    bool visited(std::uint32_t p)const {
+        return code(p)&&(flags[(p-os_start)/4]&1u);
+    }
+};
+inline Walk walk(Image b,std::uint32_t root,Coverage* coverage=nullptr) {
     Walk out;
     for(std::size_t i=0;i<record_store_sites.size();++i)
         out.store_witnesses[i].site=record_store_sites[i];
@@ -220,11 +266,13 @@ inline Walk walk(Image b,std::uint32_t root) {
     };
     const auto unresolved=[&](std::uint32_t p){
         ++out.indirect;
+        if(coverage)coverage->unresolved(p,be32(b,p));
         if(out.unresolved_sites.size()<reference_detail_limit)out.unresolved_sites.push_back(p);
         else ++out.unresolved_details_omitted;
     };
     while(next<todo.size()&&out.visited<budget){
         const auto p=todo[next++];++out.visited;
+        if(coverage)coverage->visit(p);
         for(auto& witness:out.store_witnesses)if(p==witness.site){
             witness.reachable=true;
             auto cursor=p;
@@ -275,6 +323,11 @@ inline Walk walk(Image b,std::uint32_t root) {
         }else enqueue(p,p+4,EdgeKind::fallthrough);
     }
     out.truncated=next<todo.size();
+    if(coverage){
+        if(out.indirect)++coverage->roots_with_indirect;
+        if(out.truncated)++coverage->truncated_roots;
+        if(out.outside)++coverage->outside_roots;
+    }
     return out;
 }
 // Aligned literal words in the OS region, independent of graph reachability.
@@ -326,6 +379,26 @@ inline void report_calibration_accesses(Image b) {
                  <<" overlapping stores="<<c.stores<<" constructions="<<c.constructions<<"\n";
     }
 }
+inline void report_coverage(Image b,std::string_view label,const Coverage& coverage) {
+    // Join on the actual load site, not a nearby address construction.
+    // Membership in the union does not prove execution with that register value.
+    std::size_t all=0,visited=0;
+    for(std::uint32_t p=os_start;p<image_size;p+=4){
+        trace_calibration(b,p,[&](const Access& x){
+            if(x.kind!=RefKind::load)return;
+            ++all;
+            if(coverage.visited(x.instruction))++visited;
+        });
+    }
+    std::cout<<label<<" distinct instructions="<<coverage.instructions
+             <<" numeric load sites visited="<<visited<<"/"<<all
+             <<" roots with unresolved branches="<<coverage.roots_with_indirect
+             <<" distinct unresolved CTR calls="<<coverage.ctr_calls
+             <<" conditional LR branches="<<coverage.conditional_lr
+             <<" other unresolved="<<coverage.other_indirect
+             <<" truncated roots="<<coverage.truncated_roots
+             <<" roots leaving OS="<<coverage.outside_roots<<"\n";
+}
 inline int cli(int argc,char** argv){
     if(argc!=3||std::string_view(argv[1])!=command){
         std::cerr<<"Usage: camarodiag-native "<<command<<" ORIGINAL_BIN\n";return 10;
@@ -339,7 +412,7 @@ inline int cli(int argc,char** argv){
     if(!evidenceio::sha256(b.subspan(os_start),digest)||std::string_view(digest)!=os_sha){
         std::cerr<<"No verified dispatch layout for this OS image.\n";return 10;
     }
-    std::vector<Entry> sid,did;
+    std::vector<Entry> sid,did,reads;
     if(!parse(b,services,service_count,8,sid)||!parse(b,writes,write_count,12,did)){
         std::cerr<<"Dispatch layout mismatch.\n";return 10;
     }
@@ -347,13 +420,33 @@ inline int cli(int argc,char** argv){
     if(s3b==sid.end()||s3b->handler!=0x241814){
         std::cerr<<"Expected GMLAN handler not found.\n";return 10;
     }
+    const auto s22=std::find_if(sid.begin(),sid.end(),[](auto e){return e.id==0x22;});
+    if(s22==sid.end()||s22->handler!=0x240f24||!parse_static_reads(b,reads)){
+        std::cerr<<"Static 22 lookup layout mismatch.\n";return 10;
+    }
     std::cout<<"OFFLINE E39 OS 12648907; SID entries="<<sid.size()
              <<"; 3B DID entries="<<did.size()<<"\n";
     report_literal_candidates(b);
     report_calibration_accesses(b);
     for(auto e:sid)std::cout<<"SID 0x"<<std::hex<<e.id<<" handler file offset 0x"<<e.handler<<std::dec<<"\n";
+    Coverage read_coverage,write_coverage;
+    std::cout<<"Static service 22 rows="<<reads.size()<<" (dynamic paths excluded)\n";
+    for(unsigned id:{0x20a3u,0x4d04u}){
+        const auto row=std::find_if(reads.begin(),reads.end(),[id](auto e){return e.id==id;});
+        std::cout<<"22 DID 0x"<<std::hex<<id<<std::dec;
+        if(row==reads.end())std::cout<<" absent from static table\n";
+        else std::cout<<" handler file offset 0x"<<std::hex<<row->handler<<std::dec
+                      <<" response data bytes="<<row->width<<"\n";
+    }
+    for(const auto& entry:reads){
+        const auto r=walk(b,entry.handler,&read_coverage);
+        if(r.traced_loads||r.traced_stores)
+            std::cout<<"  22 DID 0x"<<std::hex<<entry.id<<std::dec
+                     <<" candidate load/store traces="<<r.traced_loads<<"/"<<r.traced_stores<<"\n";
+    }
+    report_coverage(b,"22 static",read_coverage);
     for(auto e:did){
-        const auto r=walk(b,e.handler);
+        const auto r=walk(b,e.handler,&write_coverage);
         std::cout<<"3B DID 0x"<<std::hex<<e.id<<" handler file offset 0x"<<e.handler<<std::dec
                  <<" width="<<e.width<<" direct instructions="<<r.visited
                  <<" candidate references="<<r.candidate_refs<<" indirect="<<r.indirect
@@ -383,6 +476,7 @@ inline int cli(int argc,char** argv){
         if(r.unresolved_details_omitted)
             std::cout<<"  omitted computed-branch details="<<r.unresolved_details_omitted<<"\n";
     }
+    report_coverage(b,"3B",write_coverage);
     std::cout<<"Graph witnesses are static candidates; no persistence or execution established.\n";
     std::cout<<"No live ECU access or programming permission; direct-flow absence is not proof of no indirect path.\n";
     return 0;

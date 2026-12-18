@@ -8,6 +8,9 @@ class E39FlexFuelCandidateInventoryTest {
     @Test fun sevenAlreadyObservedFieldsSpanExactlyFifteenDistinctFilePositions() {
         val fields=E39FlexFuelCandidateInventory.fields
         assertEquals(7,fields.size)
+        val counts=E39FlexFuelCandidateInventory.referenceLoadCounts
+        assertEquals(fields.map { it.fileStart }.toSet(),counts.keys)
+        assertEquals(24,counts.values.sum())
         assertEquals(7,fields.map{it.key}.distinct().size)
         val positions=fields.flatMap{it.bytePositions}
         assertEquals(15,positions.size)
@@ -60,8 +63,11 @@ class E39FlexFuelCandidateInventoryTest {
             assertTrue(xml.contains("name=\"flexfuel_candidate_os_differs\""))
             assertTrue(xml.contains("name=\"flexfuel_candidate_offsets_not_acts\""))
         }
-        val host=File("src/main/java/com/camarodiag/gen5/knowledge/FlexFuelKnowledgePanel.kt")
+        val host=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt")
             .readText()
-        assertTrue(host.contains("E39FlexFuelCandidateInventoryPanel(vehicle.modelYear"))
+        assertTrue(host.contains("E39FlexFuelCandidateInventoryPanel("))
+        assertTrue(host.contains("observedOsId = state.gmlanIdentity"))
+        assertTrue(host.contains("physicalMatch && !state.gmlanIdentityFailed && it.vin == selected"))
+        assertTrue(source.contains("referenceLoadCounts.getValue(field.fileStart)"))
     }
 }

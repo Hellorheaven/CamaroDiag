@@ -96,10 +96,13 @@ internal fun E39FlexFuelCandidateInventoryPanel(
             for(pair in E39FlexFuelCandidateInventory.experimentalHptBinPairs) {
                 val field = E39FlexFuelCandidateInventory.fields.single { it.key == pair.candidateKey }
                 val start="0x"+field.fileStart.toString(16).uppercase(java.util.Locale.ROOT)
+                val loads=E39FlexFuelCandidateInventory.referenceLoadCounts.getValue(field.fileStart)
                 val range=if(field.length>1) " (+${field.length-1} ${tr("octet(s)","byte(s)")})" else ""
                 Text(
                     "ECM ${pair.editorNumber} — ${if(french)field.titleFr else field.titleEn}: " +
-                        "$start$range | ${pair.oldValueReported} → ${pair.newValueReported}",
+                        "$start$range | ${pair.oldValueReported} → ${pair.newValueReported}\n" +
+                        tr("Lectures candidates dans le BIN de référence · $loads",
+                            "Candidate load sites in the reference BIN · $loads"),
                     fontSize=11.sp
                 )
             }
@@ -107,15 +110,10 @@ internal fun E39FlexFuelCandidateInventoryPanel(
                 "Ces correspondances BIN sont expérimentales. Les numéros ECM ne sont pas des DID ; aucune écriture OBD FlexFuel qualifiée.",
                 "These BIN matches are experimental. ECM editor IDs are not DIDs; no qualified FlexFuel OBD write."
             ), fontSize=11.sp)
-            for(field in E39FlexFuelCandidateInventory.fields) {
-                val label=if(french)field.titleFr else field.titleEn
-                val range=field.bytePositions
-                val start="0x"+range.first().toString(16).uppercase(java.util.Locale.ROOT)
-                val end=if(range.size>1)"..0x"+
-                    range.last().toString(16).uppercase(java.util.Locale.ROOT) else ""
-                Text("$label : $start$end",
-                    fontSize=11.sp)
-            }
+            Text(tr(
+                "BIN de référence 12648907 · Les 24 lectures repérées dans le programme restent hors des chemins directs étudiés pour les 964 entrées de lecture et les 28 entrées d’écriture. Des appels indirects restent à vérifier.",
+                "Reference BIN 12648907 · The 24 load sites fall outside the direct paths examined for 964 read entries and 28 write entries. Indirect calls remain unresolved."
+            ), fontSize=11.sp)
             Text(stringResource(R.string.flexfuel_candidate_offsets_not_acts),
                 fontSize=11.sp)
         }

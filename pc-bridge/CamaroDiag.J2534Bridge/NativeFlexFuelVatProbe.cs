@@ -8,7 +8,14 @@ internal static class NativeFlexFuelVatProbe
 {
     internal const string Command = "--probe-flexfuel-vat";
     internal const uint ReferenceOs = 12648907;
-    internal sealed record Observation(string requestHex, string status, string? responseHex, int transportResult=0);
+    internal sealed record Observation(string requestHex, string status, string? responseHex, int transportResult=0)
+    {
+        public string referenceTableEvidence => requestHex switch {
+            "2220A3" => "STATIC_12648907_ONE_BYTE",
+            "224D04" => "NOT_LISTED_IN_STATIC_12648907_TABLE",
+            _ => "UNKNOWN"
+        };
+    }
     internal sealed record IdentitySnapshot(string vin, uint osid, byte did);
     internal sealed record Report(bool completed, string? stopReason, Observation[] observations,
         IdentitySnapshot? before, IdentitySnapshot? after)
@@ -60,7 +67,8 @@ internal static class NativeFlexFuelVatProbe
             }
             var status = response.Length == 3 && response[0] == 0x7F && response[1] == 0x22 && response[2] != 0
                 ? (response[2] == 0x78 ? "PENDING" : "NEGATIVE")
-                : response.Length is >=4 and <=67 && response[0] == 0x62 &&
+                : response.Length is >=4 and <=67 && (request[1]!=0x20 || response.Length==4) &&
+                    response[0] == 0x62 &&
                     response[1] == request[1] && response[2] == request[2] ? "POSITIVE" : "MALFORMED";
             rows.Add(new(Convert.ToHexString(request),status,
                 status == "MALFORMED" ? null : Convert.ToHexString(response)));
@@ -80,7 +88,7 @@ internal static class NativeFlexFuelVatProbe
         if (!Allows([0x22,0x20,0xA3]) || !Allows([0x22,0x4D,0x04]) ||
             Allows([0x2E,0x20,0xA3,1]) || Allows([0x22,0x20,0xA4]))
             throw new InvalidOperationException("FlexFuel candidate request scope fixture failed.");
-        for (int mode=0;mode<5;mode++)
+        for (int mode=0;mode<6;mode++)
         {
             int identities=0, reads=0;
             var result=Acquire(vin,() => {
@@ -93,11 +101,12 @@ internal static class NativeFlexFuelVatProbe
                 ++reads;
                 return reads==2 ? [0x7F,0x22,0x31] :
                     mode==2 ? [0x7F,0x22,0x78] :
+                    mode==5 ? [0x62,0x20,0xA3,90,0] :
                     mode==3 ? [0x62,0x20,0xA4,90] : [0x62,0x20,0xA3,90];
             });
-            string? expected=mode switch {0=>null,1=>"OTHER_OS",2=>"PENDING",3=>"MALFORMED",_=>"VIN_MISMATCH"};
+            string? expected=mode switch {0=>null,1=>"OTHER_OS",2=>"PENDING",3 or 5=>"MALFORMED",_=>"VIN_MISMATCH"};
             if (result.completed!=(mode==0) || result.stopReason!=expected ||
-                reads!=(mode==1?0:mode is 2 or 3?1:2) || result.permitsWriting || result.parameterSemanticsVerified)
+                reads!=(mode==1?0:mode is 2 or 3 or 5?1:2) || result.permitsWriting || result.parameterSemanticsVerified)
                 throw new InvalidOperationException("FlexFuel candidate read fixture failed.");
         }
     }
