@@ -1,0 +1,68 @@
+name: Encrypted legacy help migration
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: legacy-help-migration
+  cancel-in-progress: false
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 14742923
+          packages: "platform-tools platforms;android-35 platforms;android-36 build-tools;36.0.0"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Validate import and extract static help without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -m 700 "$RUNNER_TEMP/legacy-help" "$RUNNER_TEMP/legacy-help-intake"
+          export KNOWLEDGE_INTAKE_DIR="$RUNNER_TEMP/legacy-help-intake"
+          export CAMARODIAG_LEGACY_HELP_OUTPUT="$RUNNER_TEMP/legacy-help/legacy-help.json"
+          export CAMARODIAG_LEGACY_HELP_REVISION="$GITHUB_SHA"
+          node --test knowledge/network/legacy-help-import.test.cjs knowledge/network/application-help-import.test.cjs knowledge/network/archive-legacy-help.test.cjs knowledge/network/restore-legacy-help.test.cjs
+          gradle wrapper --gradle-version 8.11.1
+          ./gradlew :app:testDebugUnitTest --tests 'com.camarodiag.gen5.knowledge.LegacyHelpExportTest'
+          test -s "$CAMARODIAG_LEGACY_HELP_OUTPUT"
+          node knowledge/network/legacy-help-import.cjs "$CAMARODIAG_LEGACY_HELP_OUTPUT" "$RUNNER_TEMP/legacy-help/legacy-help-review.json"
+          node knowledge/network/application-help-import.cjs "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$RUNNER_TEMP/legacy-help/application-help-review.json"
+      - name: Transfer and recover encrypted candidate archive
+        env:
+          KNOWLEDGE_REPO_TOKEN: ${{ secrets.KNOWLEDGE_REPO_TOKEN }}
+          KNOWLEDGE_QUEUE_KEY: ${{ secrets.KNOWLEDGE_QUEUE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          node knowledge/network/archive-legacy-help.cjs "$RUNNER_TEMP/legacy-help" "$GITHUB_SHA" > "$RUNNER_TEMP/legacy-help-receipt.json"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/legacy-help-receipt.json");if(r.status!=="encrypted_archive_verified")process.exit(1);console.log("Encrypted candidate archive recovered and verified")'
+      - name: Retain opaque encrypted archive receipt only
+        uses: actions/upload-artifact@v7
+        with:
+          name: legacy-help-encrypted-receipt-${{ github.sha }}
+          path: ${{ runner.temp }}/legacy-help-receipt.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Remove private intermediate files
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/legacy-help" "$RUNNER_TEMP/legacy-help-intake"

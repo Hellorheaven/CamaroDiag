@@ -1,3 +1,19 @@
+## 15/12/2026 — reprise après index de navigation VAT et définitions BCM/IPC/ECM
+
+Relire [journal FlexFuel/GDS2/corpus](WORKLOG_2026-12-15_FLEXFUEL_GDS2_CORPUS.md). Sources originales accessibles durant la dernière session, analyses directes Knowledge `01de5007` (odomètre par module), `72406f17` (dispersion BIN OS 12654753), `61bde327` (index navigation). Application `55e03282`, `cbe37556`, `e8af5cab` sur PR #139. Poursuivre les références d'états et la liaison exacte véhicule/module/paramètre ; 257 références E39/E39A Global atteignent Navigation ECU ID, ce n'est pas une identification sur VIN. Ne pas répéter les comptages validés ; pas de test/build avant recette groupée, aucun changement Firebase, nouvelle branche, merge ou publication. Portage natif Windows/Linux restant ; tickets physiques #137/#138/#60/#52 ouverts.
+
+## 15/12/2026 — reprise après répertoire et jointure de définitions VAT (19:55)
+
+Relire [le journal FlexFuel/GDS2/corpus](WORKLOG_2026-12-15_FLEXFUEL_GDS2_CORPUS.md). Les cinq ZIP ont été directement analysés. Rapports Knowledge `94930419` (parents), `243f58de` (répertoire), `226e733c` (jointure des définitions). Application `c960f030`, `e0996e79`, `83d64329` sur PR #139. Ne pas répéter les comptages ; poursuivre la liaison type 17297 aux conditions de variante, identification ECU et preuves de service, recherche BCM/IPC et FlexFuel, corpus firmware. Les candidats 34B2 et 20A3 ne sont pas des DIDs validés : aucune interrogation automatique, écriture ou activation autorisée par la recherche. Portage Windows/Linux non réalisé, pas de test/build ni Firebase, pas de nouvelle branche, merge ou publication.
+
+## 15/12/2026 — reprise prioritaire après analyse des cinq VATBIN originaux
+
+Relire [le journal de travail](WORKLOG_2026-12-15_GDS2_GMLAN.md) et les deux rapports Knowledge pending `99297c68b4ae89474e0a710514ae9c7c6796fdb0` (graphe) et `04d06cfdf6d782c18b33f123336ce185068897df` (catalogue). Les cinq ZIP ont été directement disponibles et analysés lors de cette session ; vérifier leur disponibilité au début de la suivante, ne pas répéter les comptages validés sans raison. Derniers changements applicatifs : `7cf6c355`, `f0403ef4`, `a2eaf2f3`. Reprendre le rattachement des listes aux variantes et aux définitions de lecture, la qualification FlexFuel E39/E39A, et les correctifs matériels #137/#138/#60/#52. Catalogue non encore intégré, portage natif du graphe restant à faire. PR #139 seule, aucun changement Firebase ni fusion ni publication. Recette groupée non exécutée, corpus signé intact.
+
+## 15/12/2026 — reprise GDS2/OpenDash, CAN brut et corpus 2012
+
+Relire en premier [le journal de cette session](WORKLOG_2026-12-15_GDS2_GMLAN.md), puis les preuves Knowledge référencées. Développement poursuivi sur la PR #139 `chore/unified-ci` ; pas de nouvelle branche, aucun changement Firebase, aucune fusion, aucun test de release exécuté. Les preuves GDS2 et les méthodes OpenDash/SH705x restent de la recherche : pas de service de streaming Camaro déclaré qualifié et pas de firmware récupéré par GDS2. Les correctifs et les tests préparés doivent être qualifiés lors de la recette groupée. Conserver les restrictions déjà établies.
+
 ## 09/12/2026 — gel des développements et validation groupée J1979 2.1.0
 
 Sur demande du propriétaire de terminer sans élargir continuellement le chantier, arrêter les corrections exploratoires du rejeu et les extensions sans rapport avec un critère bloquant. Le code candidat des dix modes est figé au SHA 37140c434de32bbab498eb70fc74fb8ffd2d6da4. Déclencher le workflow existant PR unit tests via son marqueur dédié sur le commit de qualification (aucune modification du code d'exécution dans ce commit).

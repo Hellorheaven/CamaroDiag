@@ -25,7 +25,21 @@ internal class CanConsoleEventJournalStore(private val directory: File) {
     private var failed = false
     private var disposed = false
     private var generation = 0L
+    // Unlike the export revision, this token changes only when the
+    // journal is discarded. Old transport callbacks cannot append to a
+    // new account/vehicle journal after reset.
+    private var sessionGeneration = 0L
     private var committedSizeBytes = 0L
+
+    @Synchronized
+    fun sessionToken():Long = sessionGeneration
+
+    @Synchronized
+    fun appendForSession(token:Long,events:List<CanConsoleHistoryEntry>):Boolean {
+        if(disposed||token!=sessionGeneration)return false
+        append(events)
+        return true
+    }
 
     @Synchronized
     fun append(events: List<CanConsoleHistoryEntry>) {
@@ -67,51 +81,70 @@ internal class CanConsoleEventJournalStore(private val directory: File) {
         }
     }
 
-    @Synchronized
+    // Capture only metadata under the journal lock. Hashing a long capture
+    // must not hold up append(), reset(), stop or cheap UI capability checks.
     fun snapshot(): Snapshot? {
-        if (failed || disposed) return null
-        val target = writer ?: return null
-        try {
-            target.flush()
-        } catch (error: Exception) {
-            failed = true
-            return null
+        val candidate = synchronized(this) {
+            if (failed || disposed) return null
+            val target = writer ?: return null
+            try {
+                target.flush()
+            } catch (_: Exception) {
+                failed = true
+                return null
+            }
+            val file = archive ?: return null
+            val metadata = Snapshot(file, generation, target.eventCount, committedSizeBytes, "")
+            if (!matchesLocked(metadata)) return null
+            metadata
         }
-        val file = archive?.takeIf { it.isFile } ?: run {
-            failed = true
-            return null
-        }
-        if (committedSizeBytes <= 0L || file.length() != committedSizeBytes) {
-            failed = true
-            return null
-        }
-        return try {
-            Snapshot(file, generation, target.eventCount, committedSizeBytes, sha256(file))
-        } catch (_: Exception) {
-            failed = true
-            null
+        val digest = digestOrInvalidate(candidate) ?: return null
+        return synchronized(this) {
+            if (matchesLocked(candidate)) candidate.copy(sha256 = digest) else null
         }
     }
 
-    /** The export checks exact bytes, not only file size and event count.
-     * A same-size external mutation invalidates the journal permanently.
-     */
-    @Synchronized
-    fun isCurrent(snapshot: Snapshot): Boolean {
+    /** Must be called under the lock. A stale snapshot is not a failure of
+     * the replacement session; corruption within the current revision is. */
+    private fun matchesLocked(snapshot: Snapshot): Boolean {
         if (failed || disposed || archive != snapshot.file ||
             generation != snapshot.generation ||
-            writer?.eventCount != snapshot.eventCount ||
-            !snapshot.file.isFile || snapshot.sizeBytes <= 0L ||
+            writer?.eventCount != snapshot.eventCount
+        ) return false
+        if (!snapshot.file.isFile || snapshot.sizeBytes <= 0L ||
             snapshot.sizeBytes != committedSizeBytes ||
             snapshot.file.length() != snapshot.sizeBytes
-        ) return false
-        return try {
-            val valid = sha256(snapshot.file) == snapshot.sha256
-            if (!valid) failed = true
-            valid
-        } catch (_: Exception) {
+        ) {
             failed = true
-            false
+            return false
+        }
+        return true
+    }
+
+    private fun digestOrInvalidate(snapshot: Snapshot): String? =
+        try {
+            sha256(snapshot.file)
+        } catch (_: Exception) {
+            synchronized(this) {
+                // A concurrent reset or append may have invalidated this
+                // revision while IO was running. Never poison its successor.
+                if (matchesLocked(snapshot)) failed = true
+            }
+            null
+        }
+
+    /** Check the exact bytes without retaining the journal lock during IO.
+     * A concurrent append/reset makes this export stale, not current. */
+    fun isCurrent(snapshot: Snapshot): Boolean {
+        synchronized(this) {
+            if (!matchesLocked(snapshot)) return false
+        }
+        val digest = digestOrInvalidate(snapshot) ?: return false
+        return synchronized(this) {
+            if (!matchesLocked(snapshot)) false
+            else (digest == snapshot.sha256).also { valid ->
+                if (!valid) failed = true
+            }
         }
     }
 
@@ -173,6 +206,7 @@ internal class CanConsoleEventJournalStore(private val directory: File) {
             committedSizeBytes = 0L
             failed = false
             generation++
+            sessionGeneration++
             old?.delete()
         }
     }

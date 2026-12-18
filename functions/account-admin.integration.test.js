@@ -8,11 +8,12 @@ const policy = require("./account-policy");
 
 // Execute the real callable handlers with bounded, in-memory Firebase SDK
 // doubles. No credentials, real accounts, network, or Firestore writes.
-function fixture({autoGrant = true} = {}) {
+function fixture({autoGrant = true, failRead = false} = {}) {
   const users = new Map();
   const licenses = new Map();
   const revoked = [];
   const writes = [];
+  const reads = [];
   const now = Math.floor(Date.now()/1000);
   const user = (uid, claims = {}) => ({ uid, email: uid+"@example.invalid",
     emailVerified: true, disabled: false, providerData: [{providerId:"password"}],
@@ -49,7 +50,11 @@ function fixture({autoGrant = true} = {}) {
   const sdk = {
     collection(name) {
       assert.equal(name,"licenses");
-      return {doc(uid) {return {uid,async set(data, options) {
+      return {doc(uid) {return {uid,async get() {
+        reads.push(uid);
+        if (failRead) throw Object.assign(new Error("unavailable"), {code:"unavailable"});
+        return {exists:licenses.has(uid),data:()=>structuredClone(licenses.get(uid))};
+      },async set(data, options) {
         assert.equal(options.merge,true);
         writes.push({action:"set",uid});
         licenses.set(uid,{...(licenses.get(uid)||{}),...structuredClone(data)});
@@ -98,7 +103,7 @@ function fixture({autoGrant = true} = {}) {
   const exports=load("account-admin.js");
   const request=(uid,data={})=>({auth:{uid,token:{auth_time:now}},data});
   const update=(actor,uid,action,value)=>exports.adminUpdateAccount(request(actor,{uid,action,value}));
-  return {users,licenses,revoked,writes,exports,license,request,update};
+  return {users,licenses,revoked,writes,reads,exports,license,request,update};
 }
 
 test("actual callable handlers return the same role flags for both aliases", async()=>{
@@ -217,4 +222,22 @@ test("promotion switch, identity mismatch and invalid sessions cannot grant a li
   f.users.get("standard").emailVerified=false;
   await assert.rejects(f.license.getMyLicenseStatus(f.request("standard")),{code:"failed-precondition"});
   assert.deepEqual(f.writes,[]);
+});
+
+
+test("explicit Firestore diagnostic is read-only, scoped to the real admin, and reports failure", async()=>{
+  for (const failRead of [false,true]) {
+    const f=fixture({failRead});
+    const normal=await f.exports.adminListAccounts(f.request("admin"));
+    assert.equal(Object.hasOwn(normal,"firestoreReadVerified"),false);
+    assert.deepEqual(f.reads,[]);
+    const page=await f.exports.adminListAccounts(f.request("admin",{verifyFirestore:true}));
+    assert.equal(page.firestoreReadVerified,!failRead);
+    assert.deepEqual(f.reads,["admin"]);
+    assert.equal(f.licenses.has("admin"),false);
+    assert.deepEqual(f.writes,[]);
+    await assert.rejects(f.exports.adminListAccounts(f.request("standard",{verifyFirestore:true})),{code:"permission-denied"});
+    await assert.rejects(f.exports.adminListAccounts(f.request("admin",{verifyFirestore:"true"})),{code:"invalid-argument"});
+    assert.deepEqual(f.reads,["admin"]);
+  }
 });

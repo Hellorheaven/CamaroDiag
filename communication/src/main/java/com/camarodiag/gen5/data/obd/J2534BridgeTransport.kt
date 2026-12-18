@@ -212,26 +212,35 @@ class J2534BridgeTransport(
         return scope.constrain(request)
     }
 
-    suspend fun readCalibrationIdentification(): ObdEcuIdentification = withContext(Dispatchers.IO) {
+    suspend fun readCalibrationIdentification(requireCurrent: () -> Unit = {}): ObdEcuIdentification = withContext(Dispatchers.IO) {
         mutex.withLock {
+            requireCurrent()
             ensureOpen()
             check(isStandardObdPhysicalReadEnabled)
             val scope=J2534PhysicalReadScope(checkNotNull(socket),checkNotNull(connectedResponseCanId))
             val data = request(JSONObject().put("op", "identify").put("token", tlsPairing.token), 15_000)
                 .getJSONObject("identity")
             requireStandardScope(scope)
-            J2534BridgeProtocol.decodeIdentity(data,scope.responder).also { requireStandardScope(scope) }
+            requireCurrent()
+            J2534BridgeProtocol.decodeIdentity(data,scope.responder).also {
+                requireStandardScope(scope)
+                requireCurrent()
+            }
         }
     }
 
-    suspend fun readGmlanIdentification(): GmlanIdentityEvidence = withContext(Dispatchers.IO) {
+    suspend fun readGmlanIdentification(requireCurrent: () -> Unit = {}): GmlanIdentityEvidence = withContext(Dispatchers.IO) {
         mutex.withLock {
+            requireCurrent()
             ensureOpen()
             val expected = checkNotNull(connectedResponseCanId)
+            val scope = J2534PhysicalReadScope(checkNotNull(socket), expected)
             val response = request(
                 JSONObject().put("op", "identifyGmlan").put("token", tlsPairing.token),
                 15_000
             )
+            requireCurrent()
+            scope.requireCurrent(socket, connectedResponseCanId, isConnected)
             if (response.opt("identityAvailable") == false) {
                 check(response.opt("readOnly") == true &&
                     response.opt("flashQualified") == false &&
@@ -259,7 +268,7 @@ class J2534BridgeTransport(
                 physicalRead = data.opt("PhysicalRead") == true,
                 readOnly = response.opt("readOnly") == true,
                 flashQualified = response.opt("flashQualified") != false
-            )
+            ).also { scope.requireCurrent(socket, connectedResponseCanId, isConnected); requireCurrent() }
         }
     }
 
@@ -284,11 +293,74 @@ class J2534BridgeTransport(
         )
     }
 
-    suspend fun readStandardObdVin(): String? {
+    internal suspend fun discoverOdometerSupport(requireCurrent:()->Unit):J2534StandardObd.OdometerSupport =
+        discoverPartialStandardObdSupport(requireCurrent)
+
+    /** Preserve earlier validated pages for independent diagnostic surveys. */
+    internal suspend fun discoverPartialStandardObdSupport(requireCurrent:()->Unit,
+        lastPage:Int=0xE0):J2534StandardObd.OdometerSupport{
+        requireCurrent()
         val scope=standardScope()
-        val reply = exchangeScoped(byteArrayOf(9, 2), 3500){requireStandardScope(scope)}
-        requireStandardScope(scope)
+        val current={requireCurrent();requireStandardScope(scope)}
+        return J2534StandardObd.discoverPartialSupport(lastPage,current){base->
+            exchangeScoped(byteArrayOf(1,base.toByte()),2500,current)
+        }
+    }
+
+    suspend fun readStandardObdVin(requireCurrent: () -> Unit = {}): String? {
+        requireCurrent()
+        val scope=standardScope()
+        val current = { requireCurrent(); requireStandardScope(scope) }
+        val reply = exchangeScoped(byteArrayOf(9, 2), 3500, current)
+        current()
         return J2534StandardObd.vinData(reply)
+    }
+
+    /** Preserve a real ECU refusal for an advertised fuel PID without
+     * aborting the remaining independent read-only measurements. */
+    suspend fun readFuelSurveyPid(pid: Int, requireCurrent: () -> Unit): String {
+        require(pid in Lfx2012FuelReadOnly.PIDS || pid == Lfx2012FuelReadOnly.FUEL_TYPE || pid in LfxFuelOperatingContext.PIDS)
+        requireCurrent()
+        val scope = standardScope()
+        val current = { requireCurrent(); requireStandardScope(scope) }
+        val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800, current)
+        current()
+        if (!(reply.size == 3 && reply[0] == 0x7F.toByte() && reply[1] == 1.toByte() &&
+                (reply[2].toInt() and 0xFF) !in setOf(0, 0x78))) {
+            J2534StandardObd.pidData(pid, reply)
+        }
+        return reply.toHex()
+    }
+
+    /** Read one advertised odometer PID on the pinned physical channel.
+     * A terminal NRC is evidence, not a transport failure or a numeric value. */
+    suspend fun readOdometerPidEvidence(pid: Int, requireCurrent: () -> Unit): String {
+        val observation = observeOdometerPidEvidence(pid, requireCurrent)
+        require(observation.accepted) { "Invalid odometer PID response." }
+        return observation.rawHex
+    }
+
+    internal data class OdometerPidReply(val rawHex: String, val accepted: Boolean)
+
+    /** Keep a malformed assembled reply as local evidence without decoding it
+     * or discarding independent PID observations. The physical exchange and
+     * session guards remain outside the validation catch: a transport failure
+     * or scope change still aborts the survey. */
+    internal suspend fun observeOdometerPidEvidence(pid: Int, requireCurrent: () -> Unit): OdometerPidReply {
+        require(pid == 0xA6 || pid == 0xD3)
+        requireCurrent()
+        val scope = standardScope()
+        val current = { requireCurrent(); requireStandardScope(scope) }
+        val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800, current)
+        current()
+        val accepted = try {
+            J2534StandardObd.validateOdometerPidEvidence(pid, reply)
+            true
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+        current()
+        return OdometerPidReply(reply.toHex(), accepted)
     }
 
     suspend fun readStandardObdPid(pid: Int): String {

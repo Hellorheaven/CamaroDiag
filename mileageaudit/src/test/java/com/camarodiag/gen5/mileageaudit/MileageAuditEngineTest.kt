@@ -16,6 +16,42 @@ class MileageAuditEngineTest {
         id, id, id, "test response", km, confidence, "test", "test", profileEvidenceReference
     )
 
+    @Test fun standardOdometerIdentityRequiresMatchingValidVin() {
+        val vin = "WF0TK3SS7PMA00001"
+        val other = "WF0TK3SS7PMA00002"
+        val matched = MileageAuditEngine.StandardVinStatus.MATCHED
+        assertEquals(matched, MileageAuditEngine.standardVinStatus(vin, vin))
+        assertEquals(matched, MileageAuditEngine.standardVinStatus("  " + vin.lowercase() + "  ", vin))
+        assertEquals(MileageAuditEngine.StandardVinStatus.SELECTION_MISSING,
+            MileageAuditEngine.standardVinStatus("", vin))
+        assertEquals(MileageAuditEngine.StandardVinStatus.SELECTION_MISSING,
+            MileageAuditEngine.standardVinStatus("INVALID", "INVALID"))
+        assertEquals(MileageAuditEngine.StandardVinStatus.ECU_UNVERIFIED,
+            MileageAuditEngine.standardVinStatus(vin, null))
+        assertEquals(MileageAuditEngine.StandardVinStatus.ECU_UNVERIFIED,
+            MileageAuditEngine.standardVinStatus(vin, vin.dropLast(1) + "I"))
+        assertEquals(MileageAuditEngine.StandardVinStatus.MISMATCH,
+            MileageAuditEngine.standardVinStatus(vin, other))
+    }
+
+    @Test fun selectedVehicleProjectionCannotDisplayForeignMileageOrDiscrepancy() {
+        val selected = "WF0TK3SS7PMA00001"
+        val other = "WF0TK3SS7PMA00002"
+        val captured = MileageAuditEngine.evaluate(other, listOf(
+            reading("BCM", 100000.0, ConfidenceLevel.HIGH, "verified"),
+            reading("IPC", 120000.0, ConfidenceLevel.HIGH, "verified")
+        ))
+        assertTrue(captured.hasDiscrepancy)
+        val projected = MileageAuditEngine.forSelectedVehicle(selected, captured)
+        assertFalse(projected.hasDiscrepancy)
+        assertEquals(0.0, projected.maxDeltaKm, 0.0)
+        assertTrue(projected.readings.all { it.usableKmValue == null })
+        assertEquals(captured.readings.map { it.kmValue }, projected.readings.map { it.kmValue })
+        assertEquals(captured.timestamp, projected.timestamp)
+        assertEquals(captured, MileageAuditEngine.forSelectedVehicle(other, captured))
+        assertTrue(MileageAuditEngine.forSelectedVehicle("", captured).readings.all { it.usableKmValue == null })
+    }
+
     @Test fun actualMileageAuditDistinguishesDisconnectedSimulationAndPhysicalChannels() {
         for (standard in listOf(false, true)) {
             for (bridge in listOf(false, true)) {
@@ -348,6 +384,40 @@ class MileageAuditEngineTest {
             inventory(row,conflict).single { it.route==bcm }.evidence)
     }
 
+    @Test fun latestRouteAttemptDoesNotReplaceHistoricalWireEvidence() {
+        val p=plan(0x1234)
+        val old=MileageAuditEngine.Exploration(p,1,listOf(
+            MileageAuditEngine.classifyAttempt(0x1234,1,1,data(0x62,0x12,0x34,0,1,0))),false,null)
+        val timeout=MileageAuditEngine.Exploration(p,2,emptyList(),false,"CONTEXT_TIMEOUT")
+        val recent=MileageAuditEngine.summarizeRouteAttempt(timeout)
+        val inventory=MileageAuditEngine.routeInventory(p.vin,listOf(old),emptyMap(),mapOf(bcm to recent))
+        val entry=inventory.single { it.route==bcm }
+        assertEquals(MileageAuditEngine.RouteEvidence.RESPONSE_OBSERVED,entry.evidence)
+        assertEquals(1L,entry.captureStartedAtMs)
+        assertEquals(2L,entry.lastAttempt?.startedAtMs)
+        assertEquals(MileageAuditEngine.RouteAttemptOutcome.TIMEOUT,entry.lastAttempt?.outcome)
+        val other=inventory.single { it.route==ipc }
+        assertNull(other.lastAttempt)
+        val foreign=recent.copy(vin="1G1FA1RXXR0123456")
+        assertEquals(1L,MileageAuditEngine.routeInventory(p.vin,listOf(old),emptyMap(),
+            mapOf(bcm to foreign)).single { it.route==bcm }.lastAttempt?.startedAtMs)
+        val running=MileageAuditEngine.summarizeRouteAttempt(timeout.copy(stopReason=null),running=true)
+        assertEquals(MileageAuditEngine.RouteAttemptOutcome.IN_PROGRESS,running.outcome)
+        val export=MileageAuditEngine.routeInventoryJson(p.vin,3,inventory)
+        assertTrue(export.contains("\"last_attempt_outcome\":\"TIMEOUT\""))
+        assertTrue(export.contains("\"evidence_timestamp_ms\":1"))
+    }
+
+    @Test fun routeRejectionCountsOnlyCorroboratedRequestedDids() {
+        val p=plan(0x1234,0x1235)
+        val nrc=MileageAuditEngine.classifyAttempt(0x1234,1,1,data(0x7F,0x22,0x31))
+        val falseNrc=nrc.copy(did=0x1235,rawHex="7F2211")
+        val summary=MileageAuditEngine.summarizeRouteAttempt(
+            MileageAuditEngine.Exploration(p,1,listOf(nrc,nrc.copy(attempt=2),falseNrc),false,"CANCELLED"))
+        assertEquals(1,summary.unsupportedDids)
+        assertEquals(MileageAuditEngine.RouteAttemptOutcome.CANCELLED,summary.outcome)
+    }
+
     @Test fun inventoryPreservesMeasurementWhenLaterProbeOnlyReadsVinAndExportsAllRoutes() {
         val p=plan(0x1234)
         val attempt=MileageAuditEngine.classifyAttempt(0x1234,1,1,data(0x62,0x12,0x34,0,1,0))
@@ -526,6 +596,12 @@ class MileageAuditEngineTest {
         val counter=MileageAuditEngine.classifyAttempt(0x1234,1,0L,data(0x62,0x12,0x34,0,1,0))
         assertEquals(7,MileageAuditEngine.candidateConversions(counter).size)
         assertEquals(4.0,MileageAuditEngine.candidateConversions(counter)[MileageAuditEngine.CandidateScale.KM_DIV_64]!!,0.001)
+        for (invalid in listOf(counter.copy(rawHex=null),
+            counter.copy(rawHex="621235000100"),counter.copy(unsignedBe=1L),
+            counter.copy(byteLength=4),counter.copy(attempt=3),
+            counter.copy(wireEvidence=com.camarodiag.gen5.domain.model.DiagnosticWireEvidence.capture("ELM","BUFFER FULL")))) {
+            assertTrue(MileageAuditEngine.candidateConversions(invalid).isEmpty())
+        }
     }
 
     @Test fun exportRetainsMultiEcuPassesAndExplicitIdentityConflict(){
@@ -579,6 +655,20 @@ class MileageAuditEngineTest {
             assertEquals(reason.name,report.stopReason)
             assertEquals(reason,report.attempts.single().status)
             assertFalse(report.linkResponseObserved)
+        }
+    }
+
+    @Test fun usableMileageEligibilityRejectsUnverifiedNonFiniteAndNegativeValues() {
+        val valid=reading("ECM_A6",100000.0,ConfidenceLevel.MODERATE)
+        assertEquals(100000.0,requireNotNull(valid.usableKmValue),0.0)
+        assertEquals(0.0,requireNotNull(valid.copy(kmValue=0.0).usableKmValue),0.0)
+        for (invalid in listOf(valid.copy(confidence=ConfidenceLevel.UNAVAILABLE),
+            valid.copy(kmValue=null),valid.copy(kmValue=Double.NaN),
+            valid.copy(kmValue=Double.POSITIVE_INFINITY),valid.copy(kmValue=-1.0))) {
+            assertNull(invalid.usableKmValue)
+            val report=MileageAuditEngine.evaluate("",listOf(invalid))
+            assertTrue(report.summaryEn.contains("No reliable total-odometer"))
+            assertEquals(listOf(invalid),report.readings)
         }
     }
 

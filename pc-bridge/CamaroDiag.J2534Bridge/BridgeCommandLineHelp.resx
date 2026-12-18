@@ -9,6 +9,13 @@ Run without arguments to open the graphical interface.
 
 Usage:
   CamaroDiag.J2534Bridge.exe --help
+  CamaroDiag.J2534Bridge.exe --knowledge-compare REFERENCE CANDIDATE (local files only)
+  CamaroDiag.J2534Bridge.exe --knowledge-key-status
+  CamaroDiag.J2534Bridge.exe --knowledge-head
+  CamaroDiag.J2534Bridge.exe --knowledge-inspect
+  CamaroDiag.J2534Bridge.exe --knowledge-sync
+  CamaroDiag.J2534Bridge.exe --knowledge-status
+  CamaroDiag.J2534Bridge.exe --knowledge-query DTC|FLEXFUEL|PID:01:52 [--vehicle MAKE MODEL YEAR ENGINE] [--en]
   CamaroDiag.J2534Bridge.exe --list-ports
   CamaroDiag.J2534Bridge.exe --self-test
   CamaroDiag.J2534Bridge.exe --probe-drivers
@@ -29,6 +36,12 @@ Usage:
   CamaroDiag.J2534Bridge.exe scan-can --adapter-index 0 --protocol 33 --tx 7E0 --rx 7E8 --confirm-physical-channel --output can-scan.json
   CamaroDiag.J2534Bridge.exe --compare-j1979-dpf-reports 7E0 7E8 DOCUMENTED_VIN first.json second.json comparison.json
   CamaroDiag.J2534Bridge.exe --assess-j1979-gm-dpf WORKSHEET.json (offline JSON assessment to stdout)
+  CamaroDiag.J2534Bridge.exe --inspect-gmlan-envelope tx|rx DATA_HEX
+  Inspect one assembled application payload offline; response framing is provisional, no pairing or ECU access.
+  CamaroDiag.J2534Bridge.exe --inspect-flexfuel-cross-os FIRST_BIN SECOND_BIN
+  Local cross-OS structural anchors only; no ECU write or verified parameter definition.
+  CamaroDiag.J2534Bridge.exe --inspect-gds-calibration-history per-slot|global be|le DATA_HEX [SECOND_DATA_HEX]
+  Offline candidate preview of exactly 92 data bytes; no ECU request or verified layout.
   CamaroDiag.J2534Bridge.exe --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM
   Conditional SCR history review, uppercase 15-byte PID 88 application PDUs, same ECU and ordered captures assumed. No adapter access; context is not authenticated.
   Offline replay of Windows/Linux CAN JSON scans or pinned Android assembled CAN PDUs. Independent VIN and CAN IDs required. Android request ID is inferred; CAN bitrate is not physically verified. No adapter access.

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gds_history_title">Calibration history — offline preview</string>
+    <string name="gds_history_warning">Experimental interpretation of an already captured 92-byte data buffer. Select the layout and byte order explicitly. No ECU request, authenticity decision, or flash permission. All ten slots are shown, even if empty or invalid. Do not paste a full CAN frame.</string>
+    <string name="gds_history_payload">Data buffer (hexadecimal)</string>
+    <string name="gds_history_layout">Candidate layout</string>
+    <string name="gds_history_per_slot">Counter in each slot</string>
+    <string name="gds_history_global_count">Global event count</string>
+    <string name="gds_history_order">Byte order</string>
+    <string name="gds_history_decode">Preview locally</string>
+    <string name="gds_history_invalid">Exactly 92 hexadecimal bytes required; spaces and line breaks are allowed.</string>
+    <string name="gds_history_header">Raw header: %1$s</string>
+    <string name="gds_history_events">Candidate event count: %1$d</string>
+    <string name="gds_history_slot">Slot %1$d — CAL %2$s — CVN %3$s</string>
+    <string name="gds_history_raw">Raw: %1$s — trailing byte %2$d</string>
+    <string name="gds_history_counter">Candidate slot counter: %1$d</string>
+    <string name="gds_history_repeated_title">Repeated raw CAL references (not proof of a valid history or installed calibration)</string>
+    <string name="gds_history_repeated_row">CAL %1$s — slots %2$s — raw CVNs %3$s</string>
+    <string name="gds_history_repeated_different">Different raw CVNs; do not merge these entries or infer a firmware revision.</string>
+    <string name="gds_history_compare_warning">Optional second captured 92-byte body: compare the ten positions under the same manually selected layout and byte order. A changed slot does not prove a reflash, software age or an installed calibration. No transmission, upload or automatic alignment.</string>
+    <string name="gds_history_compare_payload">Second history buffer (hexadecimal)</string>
+    <string name="gds_history_compare_button">Compare both local buffers</string>
+    <string name="gds_history_compare_changed">changed</string>
+    <string name="gds_history_compare_unchanged">unchanged</string>
+    <string name="gds_history_compare_result">Header: %1$s. Changed slot positions — CAL: %2$s; CVN: %3$s; trailing byte: %4$s. — means no change observed.</string>
+    <string name="gds_history_compare_reordered">All ten raw slot records match disregarding position, but at least one slot moved. This does not establish a reflash or chronology.</string>
+    <string name="gds_history_fingerprint">Local buffer SHA-256: %1$s (fingerprint, not ECU authentication)</string>
+    <string name="gds_history_compare_fingerprints">Compared local buffer SHA-256 — first: %1$s ; second: %2$s (content identities only)</string>
+    <string name="gds_ai_warning">Optional on-device AI ranks documentary checks only. It cannot verify reprogramming, calibration compatibility or ECU identity. No buffers or CAL/CVN values are sent to the model.</string>
+    <string name="gds_ai_check">Check availability of on-device model</string>
+    <string name="gds_ai_available">Local model available; analysis requires a separate click.</string>
+    <string name="gds_ai_not_checked">Local model has not been checked.</string>
+    <string name="gds_ai_unavailable">Local model unavailable or review failed; offline comparison remains available.</string>
+    <string name="gds_ai_review">Prioritize documentary checks locally</string>
+    <string name="gds_ai_documentation">Review source documentation and applicability.</string>
+    <string name="gds_ai_missing">Verify missing measurements and ECU identity independently.</string>
+    <string name="gds_ai_conditions">Compare acquisition conditions before drawing conclusions.</string>
+    <string name="gds_history_shared_title">CAL numbers present in both candidate buffers (slot order ignored; not firmware identity)</string>
+    <string name="gds_history_shared_row">CAL %1$s — first slots %2$s; second slots %3$s</string>
+    <string name="gds_history_shared_cvn_changed">Raw CVN multisets differ. Keep both; no OEM CVN conversion or firmware chronology has been verified.</string>
+</resources>

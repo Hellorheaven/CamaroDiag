@@ -11,6 +11,101 @@ import org.junit.Test
 class FunctionalTestSuiteTest {
     private val modules = CamaroUdsProtocol.buildTopology(VehicleProfile(), AdapterCapabilities())
 
+    @Test fun flexFuelRecipeSeparatesIndividualSignalCoverageWithoutAdditionalReads() {
+        val vin = "2G1FA1E3XC0000001"
+        val pids = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.PIDS
+        val reported = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Availability.REPORTED
+        val missing = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE
+        val sample = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Snapshot(
+            com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Source.ELM, 1L,
+            pids.map { pid ->
+                if (pid == 0x52) com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Reading(pid, reported, 0.0, 0)
+                else com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Reading(pid, missing)
+            }, vin, "7E8",
+            com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.FuelTypeReading(reported, 255))
+        val checks = FunctionalTestPlanner.flexFuelSignalChecks(sample, vin)
+        assertEquals(4, checks.size)
+        assertEquals(setOf("release:flex-ethanol"), checks.filter { it.outcome == FunctionalTestOutcome.PASSED }.map { it.key }.toSet())
+        assertTrue(FunctionalTestPlanner.flexFuelSignalChecks(sample, "2G1FA1E3XC0000002")
+            .all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
+        val complete = sample.copy(readings = pids.map { pid ->
+            com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Reading(pid, reported, 0.0, if (pid == 0x52) 0 else 128)
+        }, fuelType = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.FuelTypeReading(reported, 1),
+            operatingContext = com.camarodiag.gen5.data.obd.LfxFuelOperatingContext.PIDS.map { pid ->
+                com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.ContextReading(pid, reported, 0)
+            })
+        assertTrue(FunctionalTestPlanner.flexFuelSignalChecks(complete, vin)
+            .all { it.outcome == FunctionalTestOutcome.PASSED })
+        assertTrue(FunctionalTestPlanner.releaseReadChecks().filter { it.key in checks.map { row -> row.key } }
+            .all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
+    }
+
+    @Test fun releaseHardwareChecksUseExistingCampaignAndDefaultToNotTested() {
+        val rows = FunctionalTestPlanner.releaseReadChecks()
+        assertEquals(24, rows.size)
+        assertTrue(rows.any { it.key == "release:flex-targeted-parameter" })
+        assertTrue(rows.any { it.key == "release:hvac-controls" })
+        assertEquals(rows.size, rows.map { it.key }.distinct().size)
+        assertTrue(rows.all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
+        val vm = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val campaign = vm.substringAfter("fun runFunctionalTests(")
+            .substringBefore("/** Pilotage and owner recipes")
+        assertTrue(campaign.contains("FunctionalTestPlanner.releaseReadChecks()"))
+        assertTrue(campaign.contains("FunctionalTestPlanner.releaseReadChecks() + FunctionalTestPlanner.j1979Checks()"))
+        assertFalse(campaign.contains("state.checks + FunctionalTestPlanner.j1979Checks()"))
+        assertTrue(campaign.contains("protocol == null && connected && current()"))
+        assertTrue(campaign.contains("readJ2534OdometerObservation(::guardScan)"))
+        assertTrue(campaign.contains("readStandardOdometerObservation(::guardScan)"))
+        assertTrue(campaign.contains("readPhysicalFuelSurvey(expected, ::guardScan)"))
+        assertTrue(campaign.contains("readGmlanIdentification(::guardScan)"))
+        assertTrue(campaign.contains("readLfx2012CalibrationIdentity(expected,::guardScan)"))
+        assertTrue(campaign.contains("captureOperatingSystem("))
+        assertTrue(campaign.contains("flexFuelArchiveStore.audit(token.scope)"))
+        assertTrue(campaign.contains("flexFuelArchiveStore.auditExperimentalLayouts(token.scope)"))
+        assertTrue(rows.any { it.key=="release:flex-layout" })
+        assertTrue(campaign.contains("checkRead(\"release:backup-integrity\""))
+        assertTrue(campaign.contains("PhysicalRecoveryFolder.inspect(app.contentResolver,source,app.cacheDir,identity,::sourceCurrent)"))
+        assertTrue(campaign.contains("fresh.verified && prior.verified && fresh==prior"))
+        assertFalse(campaign.contains("mark(\"release:recovery\",FunctionalTestOutcome.PASSED"))
+        assertTrue(rows.any { it.key=="release:recovery" && it.outcome==FunctionalTestOutcome.NOT_TESTED })
+        assertTrue(campaign.contains("mileageRouteAvailability(MileageAuditEngine.Route.BCM)"))
+        assertTrue(campaign.contains("report.vinRechecked"))
+        assertTrue(campaign.contains("obdManager.negotiatedMonitorCanProfile()"))
+        assertTrue(campaign.contains("AutoCanProbePolicy.detect(candidates,"))
+        assertTrue(campaign.contains("probeAutoCanCandidate(candidate,::guardProbe)"))
+        assertTrue(vm.contains("captureCanMonitor(4_000L,candidate.extended,candidate.bitrate,"))
+        assertTrue(campaign.contains("restoredVinMatch"))
+        assertTrue(campaign.contains("KnowledgeFunctionalAudit.run("))
+        assertTrue(rows.any { it.key=="release:ia-draft" })
+        assertTrue(rows.any { it.key=="release:ia-ranking" })
+        val app = java.io.File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        assertTrue(app.contains("onRunAll = { viewModel.runFunctionalTests() }"))
+        assertFalse(app.contains("ReleasePhysicalTestPanel"))
+    }
+
+    @Test fun releaseExportIsBoundToExactReportAndChecksStagedBytes() {
+        val vm=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val export=vm.substringAfter("fun currentExport() =").substringBefore("private var functionalCatalogueJob")
+        assertTrue(export.contains("confirmFunctionalTestOwner(accountUid)"))
+        assertTrue(export.contains("_functionalTestState.value === snapshot"))
+        assertTrue(export.contains("beforePublish = { check(currentExport()) }"))
+        assertTrue(export.contains("PhysicalRecoveryEvidenceJson.requireExactJson(input,bytes)"))
+        assertTrue(export.contains("if (currentExport())"))
+        val report=vm.substringAfter("fun exportFunctionalTests(").substringBefore("fun currentExport() =")
+        assertTrue(report.contains(".put(\"notTestedChecks\""))
+        assertTrue(report.contains(".put(\"totalChecks\""))
+    }
+
+    @Test fun transportLossStopsReleasePhysicalReadsButNotLocalStorageFailures() {
+        val vm=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val campaign=vm.substringAfter("fun runFunctionalTests(").substringBefore("/** Pilotage and owner recipes")
+        assertTrue(campaign.contains("if(!offline && protocol!=FunctionalProtocol.DOIP"))
+        assertTrue(campaign.contains("ObdTransportFailurePolicy.isConnectionLoss(failure)"))
+        assertTrue(campaign.contains("Physical transport lost; partial evidence retained"))
+        assertTrue(campaign.contains("CAN restoration failed; partial evidence retained"))
+        assertTrue(campaign.contains("error = _functionalTestState.value.error ?:"))
+    }
+
     @Test fun localOwnerChecksRunWithoutAnyPhysicalTransport() {
         val access = com.camarodiag.gen5.auth.AccountAccessSnapshot.fromGate("owner",
             com.camarodiag.gen5.auth.LicenseLevel.OWNER,

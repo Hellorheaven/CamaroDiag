@@ -10,8 +10,17 @@
     <AssemblyVersion>1.6.6.0</AssemblyVersion>
     <FileVersion>1.6.6.0</FileVersion>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(KnowledgeBuildKeyFile)' != ''">
+    <DefineConstants>$(DefineConstants);KNOWLEDGE_BUILD_KEY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(KnowledgeBuildKeyFile)' != ''">
+    <Compile Include="$(KnowledgeBuildKeyFile)" Link="KnowledgeBuildKey.g.cs" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
+    <None Update="Knowledge-LICENSES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Compile Include="../../connectors/host/windows-discovery/FirmwareUsbSerial.cs" Link="Connectors/FirmwareUsbSerial.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32FirmwareIntegrity.cs" Link="Connectors/Esp32FirmwareIntegrity.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32FirstInstallFiles.cs" Link="Connectors/Esp32FirstInstallFiles.cs" />

@@ -1,0 +1,231 @@
+package com.camarodiag.gen5.data.obd
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Synthetic wire definitions only; never install in a vehicle profile. */
+class FlexFuelObdParameterTransactionTest {
+    private val vin = "2G1FA1E3XC0000001"
+    private val identity = UdsEcuIdentity("E39", "HW-TEST", "12648907", "CAL-TEST", "AB12", vin)
+    private fun bytes(vararg values: Int) = values.map { it.toByte() }.toByteArray()
+
+    private fun policy(legacy: Map<Int, Int> = mapOf(0xA1 to 1),
+        uds: Set<Int> = emptySet()) = UdsAccessPolicy.verified(
+        vehicleVin = vin, identity = identity, expectedVin = vin,
+        expectedCalId = "CAL-TEST", expectedCvn = "AB12",
+        expectedControllerFamily = "E39", expectedHardwarePartNumber = "HW-TEST",
+        expectedOperatingSystemId = "12648907", readDids = setOf(0x1234),
+        writeDids = uds, allowedSessions = setOf(1), routineControlPermissions = emptyMap(),
+        readableMemoryRegions = emptyList(), writableMemoryRegions = emptyList(),
+        maxTransferBytes = 0, requireSecurityAccess = false,
+        evidenceReference = "Synthetic fixture only", gmlanWriteLengths = legacy
+    )
+
+    private fun definition() = FlexFuelObdParameterTransaction.Definition(
+        201, identity, 0x1234, 0xA1, FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
+        1, listOf(bytes(0), bytes(1)), "Synthetic fixture only"
+    )
+
+    private fun udsDefinition() = FlexFuelObdParameterTransaction.Definition(
+        201, identity, 0x1234, 0x1234, FlexFuelObdParameterTransaction.WriteService.UDS_TWO_BYTES,
+        1, listOf(bytes(0), bytes(1)), "Synthetic fixture only"
+    )
+
+    private inner class Wire : UdsPayloadTransport {
+        val requests = mutableListOf<List<Int>>()
+        var value = 0
+        var returnWrongAck = false
+        var onWrite: () -> Unit = {}
+        var onRead: () -> Unit = {}
+        override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
+            val pdu = payload.map { it.toInt() and 0xFF }
+            requests.add(pdu)
+            return when {
+                pdu == listOf(0x22, 0x12, 0x34) -> { onRead(); bytes(0x62, 0x12, 0x34, value) }
+                pdu == listOf(0x3B, 0xA1, 1) -> {
+                    value = 1
+                    onWrite()
+                    bytes(0x7B, if (returnWrongAck) 0xA2 else 0xA1)
+                }
+                pdu == listOf(0x2E, 0x12, 0x34, 1) -> {
+                    value = 1
+                    onWrite()
+                    bytes(0x6E, 0x12, if (returnWrongAck) 0x35 else 0x34)
+                }
+                else -> error("Unexpected synthetic request")
+            }
+        }
+        override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) =
+            error("No unconfirmed writes allowed")
+    }
+
+    private inner class Session(val wire: Wire = Wire()) : FlexFuelObdParameterTransaction.PhysicalSession {
+        override var client = UdsClient(wire, policy(uds=setOf(0x1234)))
+        var onBackup: () -> Unit = {}
+        var attached = true
+        var owner = true
+        var persist = true
+        var identityNow = identity
+        var identityFailure = false
+        var backup: ByteArray? = null
+        var locked = false
+        override suspend fun <T> exclusive(block: suspend () -> T): T {
+            check(!locked)
+            locked = true
+            return try { block() } finally { locked = false }
+        }
+        override fun samePhysicalConnection() = attached
+        override fun authorizedOwnerAndStationary() = owner
+        override suspend fun readIdentity(): UdsEcuIdentity? {
+            check(locked)
+            if (identityFailure) error("Synthetic identity failure")
+            return identityNow
+        }
+        override suspend fun persistOriginal(definition: FlexFuelObdParameterTransaction.Definition,
+            bytes: ByteArray): Boolean {
+            check(locked)
+            if (persist) backup = bytes.copyOf()
+            onBackup()
+            return persist
+        }
+    }
+
+    @Test fun targetedGmlanWriteRequiresBackupAndReadbackAndNeverFlashes() = runBlocking {
+        val session = Session()
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REQUESTED_VALUE_OBSERVED, result.outcome)
+        assertTrue(result.parameterReadbackVerified)
+        assertFalse(result.physicalFlexFuelActivationVerified)
+        assertArrayEquals(bytes(0), session.backup)
+        assertEquals(listOf(listOf(0x22,0x12,0x34), listOf(0x22,0x12,0x34),
+            listOf(0x3B,0xA1,1), listOf(0x22,0x12,0x34)), session.wire.requests)
+        assertTrue(FlexFuelObdParameterTransaction.qualifiedEditorNumbers.isEmpty())
+    }
+
+    @Test fun deniedAdmissionAndRevocationDuringBackupNeverSendEitherWriteDialect() = runBlocking {
+        for (d in listOf(definition(), udsDefinition())) {
+            val denied = Session().apply { owner = false }
+            val refused = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), true, denied)
+            assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, refused.outcome)
+            assertFalse(refused.writeAttempted)
+            assertNull(denied.backup)
+            assertTrue(denied.wire.requests.isEmpty())
+            assertEquals(0, denied.wire.value)
+            val revoked = Session()
+            revoked.onBackup = { revoked.owner = false }
+            val stopped = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), true, revoked)
+            assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, stopped.outcome)
+            assertTrue(stopped.originalBackupPersisted)
+            assertFalse(stopped.writeAttempted)
+            assertEquals(listOf(listOf(0x22,0x12,0x34)),revoked.wire.requests)
+            assertEquals(0, revoked.wire.value)
+        }
+    }
+
+    @Test fun finalReadRevocationAndIdentityFailureAreRefusedWithoutMutation() = runBlocking {
+        for (d in listOf(definition(), udsDefinition())) {
+            val stopped = Session()
+            stopped.wire.onRead = { if(stopped.wire.requests.size == 2) stopped.owner = false }
+            val result = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), true, stopped)
+            assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+            assertTrue(result.originalBackupPersisted)
+            assertFalse(result.writeAttempted)
+            assertEquals(2,stopped.wire.requests.size)
+            assertEquals(0,stopped.wire.value)
+            val unavailable=Session().apply { identityFailure=true }
+            val refused=FlexFuelObdParameterTransaction.execute(d,bytes(0),bytes(1),true,unavailable)
+            assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED,refused.outcome)
+            assertTrue(unavailable.wire.requests.isEmpty())
+            assertNull(unavailable.backup)
+        }
+    }
+
+    @Test fun staleOriginalOrFailedBackupNeverSendsWrite() = runBlocking {
+        val stale = Session()
+        val changed = FlexFuelObdParameterTransaction.execute(definition(), bytes(1), bytes(0), true, stale)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.ORIGINAL_CHANGED, changed.outcome)
+        assertEquals(1, stale.wire.requests.size)
+        val failed = Session().apply { persist = false }
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, failed)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.BACKUP_FAILED, result.outcome)
+        assertEquals(1, failed.wire.requests.size)
+    }
+
+    @Test fun wrongAckOrLostSessionIsNeverReportedAsSuccessOrRetried() = runBlocking {
+        val wrong = Session().apply { wire.returnWrongAck = true }
+        val unconfirmed = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, wrong)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.WRITE_UNCONFIRMED, unconfirmed.outcome)
+        assertFalse(unconfirmed.parameterReadbackVerified)
+        assertEquals(1, wrong.wire.requests.count { it.first() == 0x3B })
+        val lost = Session()
+        lost.wire.onWrite = { lost.attached = false }
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, lost)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.READBACK_UNCONFIRMED, result.outcome)
+        assertEquals(3, lost.wire.requests.size)
+    }
+
+    @Test fun replacingTheClientDuringBackupRefusesTheWrite() = runBlocking {
+        val session = Session()
+        val replacement = Wire()
+        session.onBackup = { session.client = UdsClient(replacement, policy()) }
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+        assertTrue(result.originalBackupPersisted)
+        assertFalse(result.writeAttempted)
+        assertEquals(1, session.wire.requests.size)
+        assertTrue(replacement.requests.isEmpty())
+    }
+
+    @Test fun exactWritePduCannotBeWidenedToAnotherParameterOrValue() {
+        val d=definition()
+        assertTrue(d.matchesWritePdu(bytes(0x3B,0xA1,1),bytes(1)))
+        assertFalse(d.matchesWritePdu(bytes(0x3B,0xA2,1),bytes(1)))
+        assertFalse(d.matchesWritePdu(bytes(0x3B,0xA1,2),bytes(2)))
+        assertFalse(d.matchesWritePdu(bytes(0x3B,0xA1,0),bytes(1)))
+        assertFalse(d.matchesWritePdu(bytes(0x2E,0,0xA1,1),bytes(1)))
+        assertNull(d.physicalRoute)
+        assertThrows(IllegalArgumentException::class.java) {
+            FlexFuelObdParameterTransaction.DefaultSessionPhysicalRoute(setOf(0x1234),false) { identity }
+        }
+        val dids=mutableSetOf(0x1234)
+        val route=FlexFuelObdParameterTransaction.DefaultSessionPhysicalRoute(dids,true) { identity }
+        dids.add(0x1235)
+        assertEquals(setOf(0x1234),route.identityReadDids)
+    }
+
+    @Test fun udsWriteAckMustEchoOnlyTheExactTwoByteIdentifier() = runBlocking {
+        var reply=bytes(0x6E,0x12,0x34)
+        var requests=0
+        val transport=object:UdsPayloadTransport {
+            override suspend fun exchange(payload:ByteArray,timeoutMs:Long):ByteArray {
+                assertArrayEquals(bytes(0x2E,0x12,0x34,1),payload)
+                requests++
+                return reply
+            }
+            override suspend fun sendOnly(payload:ByteArray,timeoutMs:Long)=error("No unconfirmed writes")
+        }
+        val client=UdsClient(transport,policy(legacy=emptyMap(),uds=setOf(0x1234)))
+        client.writeDataByIdentifier(0x1234,bytes(1))
+        reply=bytes(0x6E,0x12,0x34,1)
+        assertTrue(runCatching { client.writeDataByIdentifier(0x1234,bytes(1)) }.isFailure)
+        reply=bytes(0x6E,0x12,0x35)
+        assertTrue(runCatching { client.writeDataByIdentifier(0x1234,bytes(1)) }.isFailure)
+        assertEquals(3,requests)
+    }
+
+    @Test fun legacyAndUdsPermissionsAreSeparateAndFrozen() = runBlocking {
+        val wire = Wire()
+        val onlyUds = UdsClient(wire, policy(legacy = emptyMap(), uds = setOf(0xA1)))
+        assertTrue(runCatching { onlyUds.writeGmlanDataByIdentifier(0xA1, bytes(1)) }.isFailure)
+        val onlyGm = UdsClient(wire, policy())
+        assertTrue(runCatching { onlyGm.writeDataByIdentifier(0xA1, bytes(1)) }.isFailure)
+        assertTrue(runCatching { onlyGm.writeGmlanDataByIdentifier(0xA1, bytes(1,2)) }.isFailure)
+        val mutable = mutableMapOf(0xA1 to 1)
+        val frozen = policy(legacy = mutable)
+        mutable[0xA2] = 1
+        assertEquals(mapOf(0xA1 to 1), frozen.gmlanWriteLengths)
+        assertTrue(runCatching { UdsClient(wire, frozen).writeGmlanDataByIdentifier(0xA2, bytes(1)) }.isFailure)
+        assertTrue(wire.requests.isEmpty())
+    }
+}

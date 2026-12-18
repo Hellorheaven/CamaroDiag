@@ -29,3 +29,17 @@ test("Build distribution remains on official GitHub endpoints",()=>{
   assert.match(read(android+"DebugDownloadsScreen.kt"),/OwnerFunctionalTestPolicy/);
   assert.match(read(".github/workflows/pr-unit-tests.yml"),/actions\/upload-artifact/);
 });
+
+test("Firebase exports only existing account and license functions; Knowledge keys are build-only",()=>{
+  const index=read("functions/index.js");
+  assert.deepEqual([...index.matchAll(/exports\.(\w+)\s*=/g)].map(x=>x[1]).sort(),
+    ["adminGetAccount","adminListAccounts","adminUpdateAccount","checkConnectorFirstInstallOwner","getMyLicenseStatus"].sort());
+  for(const name of fs.readdirSync(path.join(root,"functions")).filter(x=>x.endsWith(".js")))
+    assert.doesNotMatch(read("functions/"+name),/getKnowledgeHead|getKnowledgeReleaseKey|KNOWLEDGE_ENCRYPTION_KEY/,name);
+  const dir="app/src/main/java/com/camarodiag/gen5/knowledge/";
+  assert.equal(fs.existsSync(path.join(root,dir+"FirebaseKnowledgeReleaseAccess.kt")),false);
+  const access=read(dir+"IndependentKnowledgeReleaseAccess.kt");
+  assert.match(access,/api\.github\.com/);
+  assert.match(access,/BuildKnowledgeKey\.open/);
+  assert.doesNotMatch(access,/FirebaseFunctions|getHttpsCallable|FirebaseFirestore/);
+});

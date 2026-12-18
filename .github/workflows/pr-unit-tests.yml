@@ -61,6 +61,10 @@ jobs:
         run: |
           for f in functions/*.js; do node --check "$f"; done
           node --test functions/*.test.js tools/admin/enroll-functional-test-owner.test.mjs tools/admin/github-distribution-boundary.test.cjs
+      - name: Verify Knowledge Network and desktop tools (offline)
+        run: |
+          for f in knowledge/network/*.cjs; do node --check "$f"; done
+          node --test knowledge/network/*.test.cjs
       - name: Run unit tests
         id: unit_tests
         # Continue diagnostics after a failed unit test so lint/build errors are
@@ -396,7 +400,7 @@ jobs:
           name: j1979-windows-synthetic-network
           path: j1979-windows-fixtures
       - name: Install native test dependencies
-        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev libzstd-dev pkg-config
       - name: Replay real Windows serialization on Linux
         run: |
           set -euo pipefail

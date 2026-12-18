@@ -1,5 +1,10 @@
+import java.net.URI
 import java.util.Properties
 import java.util.Base64
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.spec.SecretKeySpec
+import javax.crypto.spec.GCMParameterSpec
 import com.android.build.gradle.internal.api.BaseVariantOutputImpl
 
 plugins {
@@ -20,6 +25,44 @@ val appVersionCodeBase = appVersionProperties.getProperty("VERSION_CODE_BASE")?.
 val releasePatch = providers.gradleProperty("releasePatch").orElse("0").get().toIntOrNull()
     ?: error("releasePatch must be a non-negative integer")
 require(releasePatch >= 0) { "releasePatch must be non-negative" }
+
+// Optional trusted service origin. Never accept a runtime/model-selected URL
+// for a bearer-authenticated request. Empty means feature disabled.
+val communityOrigin = providers.gradleProperty("communityOrigin").orElse("").get()
+if (communityOrigin.isNotBlank()) {
+    val origin = URI(communityOrigin)
+    require(origin.scheme == "https" && !origin.host.isNullOrBlank() && origin.userInfo == null &&
+        origin.rawQuery == null && origin.rawFragment == null && origin.rawPath in listOf("", "/") &&
+        origin.port in listOf(-1, 443) && communityOrigin.matches(Regex("https://[A-Za-z0-9.-]+(?::443)?/?"))) {
+        "communityOrigin must be a reviewed HTTPS origin"
+    }
+}
+
+
+// The content key is supplied only by the release build environment.
+// This is obfuscation of a distributable key, not an unextractable secret.
+val knowledgeKeyId = System.getenv("KNOWLEDGE_CONTENT_KEY_ID").orEmpty()
+val knowledgeKeyText = System.getenv("KNOWLEDGE_ENCRYPTION_KEY").orEmpty()
+val knowledgeEnvelope = if (knowledgeKeyText.isEmpty() && knowledgeKeyId.isEmpty()) {
+    "" to ""
+} else {
+    require(knowledgeKeyId.matches(Regex("[a-f0-9]{32}")) &&
+        knowledgeKeyText.matches(Regex("[A-Za-z0-9+/]{43}="))) { "Invalid Knowledge build configuration" }
+    val raw = Base64.getDecoder().decode(knowledgeKeyText)
+    val wrapping = ByteArray(32)
+    val nonce = ByteArray(12)
+    try {
+        require(raw.size == 32 && Base64.getEncoder().encodeToString(raw) == knowledgeKeyText)
+        SecureRandom().apply { nextBytes(wrapping); nextBytes(nonce) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,
+            SecretKeySpec(wrapping, "AES"),
+            GCMParameterSpec(128, nonce))
+        cipher.updateAAD(knowledgeKeyId.toByteArray(Charsets.UTF_8))
+        Base64.getEncoder().encodeToString(wrapping) to
+            Base64.getEncoder().encodeToString(nonce + cipher.doFinal(raw))
+    } finally { raw.fill(0); wrapping.fill(0); nonce.fill(0) }
+}
 
 // The generated artwork is stored as base64 so the repository remains text-only;
 // Gradle materializes the original WebP into the Android resource tree at build time.
@@ -49,6 +92,10 @@ android {
         targetSdk = 36
         versionCode = appVersionCodeBase + releasePatch
         versionName = "$appVersionPrefix.$releasePatch"
+        buildConfigField("String", "COMMUNITY_ORIGIN", "\"$communityOrigin\"")
+        buildConfigField("String", "KNOWLEDGE_KEY_ID", "\"$knowledgeKeyId\"")
+        buildConfigField("String", "KNOWLEDGE_KEY_WRAP", "\"${knowledgeEnvelope.first}\"")
+        buildConfigField("String", "KNOWLEDGE_KEY_ENVELOPE", "\"${knowledgeEnvelope.second}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -143,6 +190,10 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-functions")
+    // Knowledge packages: bounded zstd + pinned Ed25519 on all supported Android API levels.
+    implementation("com.github.luben:zstd-jni:1.5.7-10@aar")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    testImplementation("com.github.luben:zstd-jni:1.5.7-10")
     implementation("com.google.firebase:firebase-appcheck")
     debugImplementation("com.google.firebase:firebase-appcheck-debug")
     releaseImplementation("com.google.firebase:firebase-appcheck-playintegrity")
@@ -154,6 +205,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Optional on-device inference, no Firebase model or cloud fallback.
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.2")
     
     // Material Components remains compatible with the project Android Gradle Plugin baseline.

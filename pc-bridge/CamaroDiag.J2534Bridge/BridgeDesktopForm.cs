@@ -83,10 +83,13 @@ internal sealed partial class BridgeDesktopForm : Form
         tabs.TabPages.Add(BuildConnectionTab());
         tabs.TabPages.Add(BuildConnectorTab());
         tabs.TabPages.Add(BuildEcuTab());
+        tabs.TabPages.Add(BuildGdsHistoryTab());
+        tabs.TabPages.Add(BuildVatTab());
         tabs.TabPages.Add(BuildConsoleTab());
         tabs.TabPages.Add(BuildMemoryTab());
         tabs.TabPages.Add(BuildRecoveryTab());
         tabs.TabPages.Add(BuildDiagnosticsTab());
+        tabs.TabPages.Add(BuildKnowledgeTab());
         tabs.TabPages.Add(BuildFunctionalTestsTab());
         tabs.TabPages.Add(BuildUpdatesTab());
         tabs.TabPages.Add(BuildHelpTab());
@@ -100,8 +103,10 @@ internal sealed partial class BridgeDesktopForm : Form
         copyAll.Enabled = copyCode.Enabled = copyIp.Enabled = copyPort.Enabled = false;
         pairingCode.UseSystemPasswordChar = true;
         RefreshDetected();
-        FormClosing += (_, _) =>
+        FormClosing += (_, e) =>
         {
+            if(vatPhysicalCancellation!=null){vatPhysicalCancellation.Cancel();e.Cancel=true;return;}
+            vatInspectionCancellation?.Cancel();
             bridgeCancellation?.Cancel();
             functionalCancellation?.Cancel();
             doIpConsoleDiscoveryCancellation?.Cancel();

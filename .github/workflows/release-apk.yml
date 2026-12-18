@@ -136,6 +136,8 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           RELEASE_PATCH: ${{ steps.version.outputs.patch }}
+          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
+          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
         run: |
           set -euo pipefail
           gradle wrapper --gradle-version 8.11.1
@@ -204,6 +206,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Generate native Linux Knowledge key envelope (build only)
+        env:
+          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
+          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
+        run: node knowledge/network/generate-native-content-key.cjs linux "$RUNNER_TEMP/cd-native-key/knowledge_build_key.generated.hpp"
       - name: Enable ARM userspace emulation
         if: matrix.architecture == 'armhf'
         uses: docker/setup-qemu-action@v3
@@ -216,7 +226,7 @@ jobs:
           ARG BASE_IMAGE
           FROM ${BASE_IMAGE}
           RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-              build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev qt6-base-dev \
+              build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev libzstd-dev qt6-base-dev \
               dpkg-dev binutils ca-certificates ccache && rm -rf /var/lib/apt/lists/*
           EOF
       - name: Restore Linux compiler cache
@@ -251,16 +261,20 @@ jobs:
             -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=512M \
             -v "$RUNNER_TEMP/cd-ccache:/ccache" \
             -v "$GITHUB_WORKSPACE:/source:ro" \
+            -v "$RUNNER_TEMP/cd-native-key:/native-key:ro" \
             -v "$RUNNER_TEMP/cd-linux-release:/artifacts" camarodiag-ci-deps:local sh -ec '
               test "$(dpkg --print-architecture)" = "$TARGET_ARCH"
               mkdir -p /tmp/work
               cp -a /source/connectors /tmp/work/
               cd /tmp/work/connectors/host/linux-native
+              mkdir -p build
+              cp /native-key/knowledge_build_key.generated.hpp build/
               jobs=$(nproc)
               if [ "$jobs" -gt 4 ]; then jobs=4; fi
               ccache --zero-stats
               make -j"$jobs" CC="ccache gcc" CXX="ccache g++" all gui
               ./camarodiag-native --help
+              ./camarodiag-native --knowledge-key-status
               QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --self-test-ui
               make CC="ccache gcc" CXX="ccache g++" deb-gui
               ccache --show-stats
@@ -269,6 +283,10 @@ jobs:
                 test "$(dpkg-deb -f "$package" Version)" = "$CAMARODIAG_PACKAGE_VERSION"
                 dpkg-deb -I "$package"
                 dpkg-deb -c "$package"
+                case "$(dpkg-deb -f "$package" Depends)" in
+                  *libzstd1*) ;;
+                  *) echo "Missing native Knowledge dependency libzstd1" >&2; exit 1 ;;
+                esac
                 case "$(dpkg-deb -f "$package" Depends)" in
                   *python*|*pyserial*) echo "Unexpected Python runtime dependency"; exit 1 ;;
                 esac
@@ -279,6 +297,8 @@ jobs:
               test -x /tmp/installed/usr/bin/camarodiag-native
               test -x /tmp/installed/usr/bin/camarodiag-j1979-desktop
               test -f /tmp/installed/usr/share/applications/camarodiag-j1979.desktop
+              test ! -e /tmp/installed/usr/bin/camarodiag-knowledge
+              test ! -d /tmp/installed/usr/share/camarodiag/knowledge
               /tmp/installed/usr/bin/camarodiag-native --help
               QT_QPA_PLATFORM=offscreen /tmp/installed/usr/bin/camarodiag-j1979-desktop --self-test-ui
               test "$(find out -maxdepth 1 -name "*.deb" | wc -l)" -eq 1
@@ -414,6 +434,17 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Generate native Windows Knowledge key envelope (build only)
+        env:
+          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
+          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
+        shell: pwsh
+        run: |
+          node knowledge/network/generate-native-content-key.cjs windows (Join-Path $env:RUNNER_TEMP "KnowledgeBuildKey.g.cs")
+          if ($LASTEXITCODE -ne 0) { throw "Native Knowledge envelope generation failed" }
       - name: Ensure Inno Setup is available
         shell: pwsh
         run: |
@@ -451,8 +482,12 @@ jobs:
             $output = Join-Path $PWD "publish\$($variant.Name)"
             New-Item -ItemType Directory -Force -Path $output | Out-Null
 
-            dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Release --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=$env:VERSION_NAME" "-p:AssemblyVersion=$($env:VERSION_NAME).0" "-p:FileVersion=$($env:VERSION_NAME).0"
+            dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Release --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=$env:VERSION_NAME" "-p:AssemblyVersion=$($env:VERSION_NAME).0" "-p:FileVersion=$($env:VERSION_NAME).0" "-p:KnowledgeBuildKeyFile=$(Join-Path $env:RUNNER_TEMP 'KnowledgeBuildKey.g.cs')"
             if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($variant.Name)" }
+            if (Test-Path (Join-Path $output "knowledge")) { throw "Unexpected external Knowledge runtime in installer" }
+            foreach ($library in @("BouncyCastle.Cryptography.dll", "ZstdSharp.dll", "Knowledge-LICENSES.txt")) {
+              if (-not (Test-Path (Join-Path $output $library))) { throw "Missing bundled Knowledge dependency or notice: $library" }
+            }
             $publishedExe = Join-Path $output 'CamaroDiag.J2534Bridge.exe'
             & $publishedExe --self-test
             if ($LASTEXITCODE -ne 0) { throw "Published $($variant.Arch) bridge self-tests failed" }

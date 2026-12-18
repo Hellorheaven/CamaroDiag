@@ -1,4 +1,6 @@
 #include "gmlan_identity.hpp"
+#include "gmlan_envelope_preview.hpp"
+#include "gds_calibration_history_preview.hpp"
 #include <cassert>
 using namespace cd::gmlan;
 namespace {
@@ -24,6 +26,44 @@ struct Fake {
 };
 Result run(Fake& f,std::string_view expected=vin){
     return read_stable(expected,[&](Bytes q,Data& r){return f.exchange(q,r);},[&]{return f.active;});
+}
+void flexfuel_tests(){
+    assert(allowed_flexfuel_candidate(Data{0x22,0x20,0xa3}));
+    assert(allowed_flexfuel_candidate(Data{0x22,0x4d,4}));
+    for(const auto& q:{Data{0x22,0x20,0xa4},Data{0x22,0x20,0xa3,0},Data{0x2e,0x20,0xa3,1},Data{0x3b,0x20,1}})
+        assert(!allowed_flexfuel_candidate(q));
+    for(unsigned mode=0;mode<6;++mode){
+        unsigned calls=0,candidate_calls=0;
+        const auto result=read_flexfuel_candidates(vin,[&](Bytes q,Data& r){
+            ++calls;
+            if(allowed_identity(q)){
+                if(q[1]==0x90){
+                    r=vin_reply();if(mode==4&&calls>6)r.back()='7';
+                }else{
+                    const unsigned os=mode==1?12648908u:12648907u;
+                    r={0x5a,q[1],static_cast<std::uint8_t>(os>>24),static_cast<std::uint8_t>(os>>16),
+                        static_cast<std::uint8_t>(os>>8),static_cast<std::uint8_t>(os)};
+                }
+                return 0;
+            }
+            assert(allowed_flexfuel_candidate(q));++candidate_calls;
+            if(q[1]==0x20){
+                r={0x62,0x20,0xa3,90};
+                if(mode==2)r={0x7f,0x22,0x78};
+                if(mode==3)r={0x62,0x20,0xa4,90};
+                if(mode==5)return 1;
+            }else r={0x7f,0x22,0x31};
+            return 0;
+        },[]{return true;});
+        if(mode==0){
+            assert(result.completed&&candidate_calls==2&&calls==10);
+            assert(result.observations[0].status=="POSITIVE"&&result.observations[1].status=="NEGATIVE");
+        }else{
+            constexpr std::string_view reasons[]{"","OTHER_OS","PENDING","MALFORMED","VIN_MISMATCH","TIMEOUT"};
+            assert(!result.completed&&result.stop_reason==reasons[mode]);
+            assert(candidate_calls==(mode==1?0u:mode==4?2u:1u));
+        }
+    }
 }
 void failure_tests(){
     const RecordId id{0,3,0,0};
@@ -82,7 +122,90 @@ void failure_tests(){
 }
 }
 int main(){
+    using cd::gmlan_envelope::decode;
+    assert(decode("tx","1201")->kind=="FAILURE_INDEX_REQUEST");
+    assert(decode("tx","120200030000")->kind=="FAILURE_RECORD_REQUEST");
+    assert(decode("rx","520100")->kind=="FAILURE_INDEX_REPLY_CANDIDATE");
+    assert(decode("rx","52020004000001")->kind=="FAILURE_RECORD_REPLY_CANDIDATE");
+    assert(decode("rx","7F1231")->kind=="NEGATIVE_REPLY");
+    for(const auto* raw:{"520102","52010001","5202000300","7F1200","1201"})
+        assert(decode("rx",raw)->kind=="UNCLASSIFIED");
+    assert(decode("tx","120100")->kind=="UNCLASSIFIED");
+    assert(decode("tx","2C 03")->kind=="DYNAMIC_2C_REQUEST");
+    assert(decode("tx","2c01F20003")->kind=="DYNAMIC_2C_REQUEST");
+    assert(decode("rx","6c03")->kind=="DYNAMIC_6C_REPLY_CANDIDATE");
+    assert(decode("rx","6C01F200")->kind=="DYNAMIC_6C_REPLY_CANDIDATE");
+    assert(decode("rx","7F2C78")->kind=="NEGATIVE_REPLY");
+    assert(decode("rx","7F2C00")->kind=="UNCLASSIFIED");
+    assert(decode("tx","2C")->kind=="UNCLASSIFIED");
+    assert(decode("rx","6C")->kind=="UNCLASSIFIED");
+    assert(decode("rx","2C03")->kind=="UNCLASSIFIED");
+    assert(!decode("unknown","2C03"));
+    assert(decode("rx","5A29"+std::string(184,'A'))->history_body.has_value());
+    // Offline calibration-history dual-buffer parity with Android/Windows.
+    const std::string firstBuffer="0355" "01020304FEDCBA9807"+std::string(160,'0')+"09";
+    const auto first=cd::gds_history::decode(firstBuffer,"per-slot","be");
+    assert(first.has_value());
+    auto secondBuffer=firstBuffer;
+    secondBuffer[1]='4'; // header
+    secondBuffer[5]='2'; // slot 1 CAL
+    secondBuffer[12]='A'; // slot 1 CVN
+    secondBuffer[39]='5'; // slot 2 trailing byte
+    const auto second=cd::gds_history::decode(secondBuffer,"per-slot","be");
+    assert(second.has_value());
+    const auto difference=cd::gds_history::compare(*first,*second);
+    assert(difference.has_value()&&difference->header_changed);
+    assert(difference->calibration_changed[0]&&difference->cvn_changed[0]&&difference->tail_changed[1]);
+    assert(!difference->calibration_changed[1]&&!difference->cvn_changed[1]&&
+           !difference->tail_changed[0]&&!difference->identical_raw_layout);
+    assert(cd::gds_history::comparison_json(*difference).find("\"permits_programming\":false")!=std::string::npos);
+    assert(cd::gds_history::compare(*first,*first)->identical_raw_layout);
+    // Raw record provenance must agree with the decoded fields and digest.
+    auto forged=*first;
+    forged.slots[0].calibration=42;
+    assert(!cd::gds_history::is_canonical(forged));
+    assert(!cd::gds_history::compare(*first,forged));
+    assert(cd::gds_history::json(forged)=="{}");
+    forged=*first;
+    forged.payload_sha256=std::string(64,'0');
+    assert(!cd::gds_history::compare(*first,forged));
+    forged=*first;
+    forged.slots[0].counter=99;
+    assert(!cd::gds_history::compare(*first,forged));
+    forged=*first;
+    forged.events=1;
+    assert(!cd::gds_history::compare(*first,forged));
+    assert(cd::gds_history::is_canonical(*first));
+    auto reorderedBuffer=firstBuffer;
+    reorderedBuffer.replace(4,18,firstBuffer.substr(22,18));
+    reorderedBuffer.replace(22,18,firstBuffer.substr(4,18));
+    const auto reordered=cd::gds_history::decode(reorderedBuffer,"per-slot","be");
+    assert(reordered.has_value());
+    const auto moved=cd::gds_history::compare(*first,*reordered);
+    assert(moved.has_value()&&moved->same_slot_records_regardless_of_order&&
+           moved->reordered_records_only&&!moved->identical_raw_layout);
+    assert(cd::gds_history::comparison_json(*moved).find(
+        "\"reordered_records_only\":true")!=std::string::npos);
+    assert(moved->shared_cal_reference_count==1u &&
+           moved->shared_cal_raw_cvn_mismatch_count==0u);
+    // Raw 32-bit CVN changes are signalled without treating the candidate
+    // CAL association as installed ECU identity or a firmware revision.
+    auto differingCvnBuffer=reorderedBuffer;
+    differingCvnBuffer.replace(30,8,"F0DCBA98");
+    const auto differing=cd::gds_history::decode(differingCvnBuffer,"per-slot","be");
+    assert(differing.has_value());
+    const auto shared=cd::gds_history::compare(*first,*differing);
+    assert(shared.has_value() && shared->shared_cal_reference_count==1u &&
+           shared->shared_cal_raw_cvn_mismatch_count==1u);
+    assert(cd::gds_history::comparison_json(*shared).find(
+        "\"shared_cal_raw_cvn_mismatch_count\":1")!=std::string::npos);
+    const auto wrongLayout=cd::gds_history::decode(firstBuffer,"global","be");
+    const auto wrongOrder=cd::gds_history::decode(firstBuffer,"per-slot","le");
+    assert(!cd::gds_history::compare(*first,*wrongLayout));
+    assert(!cd::gds_history::compare(*first,*wrongOrder));
+    assert(!cd::gds_history::decode(firstBuffer+"00","per-slot","be"));
     failure_tests();
+    flexfuel_tests();
     assert(allowed_identity(Data{0x1a,0x90}));
     for(const auto& bad:{Data{4},Data{0x1a,0x91},Data{0x1a,0xc1,0},Data{0x27,1}})
         assert(!allowed_identity(bad));

@@ -42,6 +42,10 @@ import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdScanReport
 import com.camarodiag.gen5.data.obd.ObdMode08Definition
+import com.camarodiag.gen5.knowledge.KnowledgeScanComparison
+import com.camarodiag.gen5.knowledge.KnowledgeComparisonReview
+import com.camarodiag.gen5.knowledge.KnowledgeRepairReviewPanel
+import com.camarodiag.gen5.knowledge.KnowledgeMonitorComparisonPanel
 import com.camarodiag.gen5.data.obd.ObdValue
 import com.camarodiag.gen5.domain.model.CamaroDtcCatalog
 import com.camarodiag.gen5.domain.model.DtcCatalogRegistry
@@ -69,8 +73,42 @@ fun ObdScanScreen(
     onRunScan: () -> Unit,
     onExport: ((ObdScanReport) -> Unit)? = null,
     nativeUsbPanel: (@Composable () -> Unit)? = null,
-    onStopNativeScan: (() -> Unit)? = null
+    onStopNativeScan: (() -> Unit)? = null,
+    onStopStandardScan: (() -> Unit)? = null,
+    knowledgeAssistant: (@Composable (ObdScanReport) -> Unit)? = null,
+    knowledgeModelAllowed:Boolean=false,
+    knowledgeContribution:(@Composable (List<String>,String,()->Unit)->Unit)?=null,
+    dtcAssistant:(@Composable (ObdDtc,Boolean)->Unit)?=null,
+    pidAssistant:(@Composable (Int)->Unit)?=null,
+    referenceReport:ObdScanReport?=null,
+    onReferenceChange:((ObdScanReport?)->Unit)?=null,
+    comparisonAllowed:Boolean=true
 ) {
+    val frenchComparison=LocalConfiguration.current.locales[0].language=="fr"
+    var localReference by remember(accountUid,savedVehicleId,vehicle,comparisonAllowed) {
+        mutableStateOf<ObdScanReport?>(null,referentialEqualityPolicy())
+    }
+    val diagnosticReference=if(!comparisonAllowed)null else
+        if(onReferenceChange!=null)referenceReport else localReference
+    fun retainReference(value:ObdScanReport?){
+        if(!comparisonAllowed&&value!=null)return
+        if(onReferenceChange!=null)onReferenceChange(value)else localReference=value
+    }
+    val comparisonEligible=remember(report,vehicle.vin,comparisonAllowed){
+        comparisonAllowed&&report?.let{KnowledgeScanComparison.eligible(it,vehicle.vin)}==true
+    }
+    val diagnosticComparison=remember(diagnosticReference,report,vehicle.vin){
+        val before=diagnosticReference
+        if(before!=null&&report!=null)KnowledgeScanComparison.compare(before,report,vehicle.vin)else null
+    }
+    var contributionDraft by remember(accountUid,savedVehicleId,vehicle.vin,diagnosticReference,report){
+        mutableStateOf<KnowledgeScanComparison.ContributionDraft?>(null)
+    }
+    if(!isScanning&&knowledgeContribution!=null)contributionDraft?.let{draft->
+        androidx.compose.runtime.key(draft){
+            knowledgeContribution(draft.codes,draft.observation.localized(frenchComparison)){contributionDraft=null}
+        }
+    }
     val unavailable = stringResource(R.string.obd_not_available)
     val nativeSnapshot=report?.nativeUsbEvidence!=null
     val nativeValues=remember(report?.nativeUsbEvidence) {
@@ -239,6 +277,10 @@ fun ObdScanScreen(
                     Button(onClick=onStopNativeScan,modifier=Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.functional_native_usb_scan_stop))
                     }
+                } else if (isScanning && onStopStandardScan != null) {
+                    OutlinedButton(onClick = onStopStandardScan, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.can_sniffer_stop))
+                    }
                 }
                 if (!isConnected && nativeUsbPanel==null && !nativeSnapshot) Text(
                     stringResource(R.string.obd_connect_adapter_notice),
@@ -405,7 +447,7 @@ fun ObdScanScreen(
                 items(report.liveData.filter { !selectionApplied || it.pid in chosenPids }, key = {
                     "${it.responder.orEmpty()}:${it.pid}:${it.name}:${it.unit}"
                 }) { value ->
-                    ObdValueCard(value)
+                    ObdValueCard(value,pidAssistant)
                 }
             }
 
@@ -446,6 +488,63 @@ fun ObdScanScreen(
             item {
                 SectionTitle(stringResource(R.string.obd_dtc_title))
             }
+            if (knowledgeAssistant != null && !isScanning) {
+                item { knowledgeAssistant(report) }
+                if(comparisonAllowed)item {
+                    Card {
+                        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                            fun tr(fr:String,en:String)=if(frenchComparison)fr else en
+                            Text(tr("Comparaison de diagnostics","Diagnostic comparison"),fontWeight=FontWeight.Bold)
+                            Text(tr("Conservez le scan de référence, puis effectuez un nouveau scan. Comparaison locale, non enregistrée.",
+                                "Retain a reference scan, then run a new scan. Local, unsaved comparison."),fontSize=12.sp)
+                            Button(enabled=comparisonEligible,onClick={retainReference(report)}){
+                                Text(tr("Retenir comme référence","Retain as reference"))
+                            }
+                            if(diagnosticReference!=null){
+                                TextButton(onClick={retainReference(null)}){Text(tr("Oublier la référence","Discard reference"))}
+                                val comparison=diagnosticComparison
+                                if(diagnosticReference===report)Text(tr("Référence retenue. Effectuez un autre scan.","Reference retained. Run another scan."))
+                                else if(comparison==null)Text(tr("Comparaison indisponible : identité ou transport non concordant, ou données incomplètes.",
+                                    "Comparison unavailable: identity or transport mismatch, or incomplete data."),fontSize=12.sp)
+                                else{
+                                    for(change in comparison.changes){
+                                        Text("OBD %02X · %s".format(java.util.Locale.ROOT,change.key.mode,change.key.responder),fontWeight=FontWeight.SemiBold)
+                                        Text(tr("Persistants : ","Persistent: ")+change.persistent.sorted().joinToString().ifEmpty{"—"},fontSize=12.sp)
+                                        Text(tr("Nouvellement observés : ","Newly observed: ")+change.newlyObserved.sorted().joinToString().ifEmpty{"—"},fontSize=12.sp)
+                                        Text(tr("Non retrouvés : ","No longer observed: ")+change.noLongerObserved.sorted().joinToString().ifEmpty{"—"},fontSize=12.sp)
+                                    }
+                                    for(k in comparison.unavailable)Text(tr("Comparaison non disponible : ","Comparison unavailable: ")+
+                                        "OBD %02X · %s".format(java.util.Locale.ROOT,k.mode,k.responder),fontSize=12.sp)
+                                    if(comparison.measurements.isNotEmpty()){
+                                        Text(tr("Écarts des PID actuels","Current PID differences"),fontWeight=FontWeight.SemiBold)
+                                        val locale=if(frenchComparison)java.util.Locale.FRANCE else java.util.Locale.ROOT
+                                        for(m in comparison.measurements){
+                                            Text(m.responder+" · "+m.label.localized(frenchComparison)+" : "+
+                                                String.format(locale,"%.3f → %.3f %s (%+.3f)",m.reference,m.current,m.unit,m.delta),fontSize=12.sp)
+                                        }
+                                        Text(tr("Les mesures ne sont pas nécessairement prises dans les mêmes conditions. Une différence n’indique pas une amélioration.",
+                                            "Measurements may have been taken under different conditions. A difference does not indicate improvement."),fontSize=11.sp)
+                                    }
+                                    KnowledgeRepairReviewPanel(comparison.repairReview,frenchComparison)
+                                    KnowledgeMonitorComparisonPanel(comparison.monitorChanges,frenchComparison)
+                                    if(knowledgeContribution!=null){
+                                        for(draft in KnowledgeScanComparison.contributionDrafts(comparison)){
+                                            TextButton(onClick={contributionDraft=draft}){
+                                                Text(tr("Préparer une contribution : ","Prepare a contribution: ")+draft.codes.joinToString())
+                                            }
+                                        }
+                                    }
+                                    if(knowledgeModelAllowed&&accountUid!=null)androidx.compose.runtime.key(diagnosticReference,report,vehicle.vin,accountUid){
+                                        KnowledgeComparisonReview(comparison,accountUid,frenchComparison)
+                                    }
+                                    Text(tr("Un code non retrouvé ne prouve pas une réparation. Les conditions de mesure et la chronologie ne sont pas établies.",
+                                        "A code no longer observed does not prove a repair. Measurement conditions and chronology are not established."),fontSize=11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             val allCodes = report.confirmedDtcs + report.pendingDtcs + report.permanentDtcs
             val unknownDtcModes = report.unverifiedDtcModes
             if (unknownDtcModes.isNotEmpty()) {
@@ -482,15 +581,12 @@ fun ObdScanScreen(
                     item { Text(stringResource(R.string.obd_no_dtcs), color = OkGreen) }
                 }
             } else {
-                val matchesVehicle = !nativeSnapshot && ObdDtcGuidancePolicy.hasMatchedEcm(
-                    selectedVin = vehicle.vin,
-                    reportedVin = report.vin,
-                    responderAddresses = report.respondingEcuAddresses,
-                    simulation = isSimulated
-                )
+                val physicalGuidanceAllowed = !nativeSnapshot && !isSimulated
                 items(allCodes.distinctBy { it.code to it.status }, key = { "${it.code}-${it.status}" }) { dtc ->
-                    DtcResultCard(dtc, vehicle, matchesVehicle &&
-                        ObdDtcGuidancePolicy.hasEcmDtcEvidence(dtc,report.dtcModeReads))
+                    androidx.compose.runtime.key(report,vehicle,accountUid){
+                        DtcResultCard(dtc, vehicle, physicalGuidanceAllowed &&
+                            ObdDtcGuidancePolicy.hasVerifiedEcmDtc(vehicle.vin,report,dtc),dtcAssistant)
+                    }
                 }
             }
 
@@ -771,38 +867,42 @@ private fun InfoLine(label: String, value: String) {
 private fun localizedObdPidName(value: ObdValue): String = localizedObdPidName(value.pid)
 
 @Composable
-private fun localizedObdPidName(pid: Int): String = when (pid) {
-    0x03 -> stringResource(R.string.live_pid_fuel_system_status)
-    0x04 -> stringResource(R.string.live_pid_load)
-    0x05 -> stringResource(R.string.live_pid_ect)
-    0x06 -> stringResource(R.string.live_pid_stft)
-    0x07 -> stringResource(R.string.live_pid_ltft)
-    0x0B -> stringResource(R.string.live_pid_map)
-    0x0C -> stringResource(R.string.live_pid_rpm)
-    0x0D -> stringResource(R.string.live_pid_speed)
-    0x0F -> stringResource(R.string.live_pid_iat)
-    0x10 -> stringResource(R.string.live_pid_maf)
-    0x11 -> stringResource(R.string.live_pid_throttle)
-    0x1C -> stringResource(R.string.obd_pid_standard)
-    0x1F -> stringResource(R.string.obd_pid_runtime)
-    0x21 -> stringResource(R.string.obd_pid_mil_distance)
-    0x30 -> stringResource(R.string.obd_pid_warmups)
-    0x31 -> stringResource(R.string.obd_pid_clear_distance)
-    0x42 -> stringResource(R.string.live_pid_bat)
-    0x43 -> stringResource(R.string.live_pid_abs_load)
-    0x44 -> stringResource(R.string.live_pid_eq_ratio)
-    0x46 -> stringResource(R.string.live_pid_ambient)
-    0x49 -> stringResource(R.string.live_pid_app_d)
-    0x4A -> stringResource(R.string.live_pid_app_e)
-    0xA6 -> stringResource(R.string.obd_pid_odometer)
-    0x5B -> stringResource(R.string.live_pid_hybrid_bat_life)
-    0x52 -> stringResource(R.string.live_pid_ethanol)
-    else -> stringResource(R.string.obd_pid_generic, pid)
+private fun localizedObdPidName(pid: Int): String =
+    obdPidLabelResource(pid)?.let{stringResource(it)}?:stringResource(R.string.obd_pid_generic,pid)
+
+private fun obdPidLabelResource(pid:Int):Int? = when(pid){
+    0x03 -> R.string.live_pid_fuel_system_status
+    0x04 -> R.string.live_pid_load
+    0x05 -> R.string.live_pid_ect
+    0x06 -> R.string.live_pid_stft
+    0x07 -> R.string.live_pid_ltft
+    0x0B -> R.string.live_pid_map
+    0x0C -> R.string.live_pid_rpm
+    0x0D -> R.string.live_pid_speed
+    0x0F -> R.string.live_pid_iat
+    0x10 -> R.string.live_pid_maf
+    0x11 -> R.string.live_pid_throttle
+    0x1C -> R.string.obd_pid_standard
+    0x1F -> R.string.obd_pid_runtime
+    0x21 -> R.string.obd_pid_mil_distance
+    0x30 -> R.string.obd_pid_warmups
+    0x31 -> R.string.obd_pid_clear_distance
+    0x42 -> R.string.live_pid_bat
+    0x43 -> R.string.live_pid_abs_load
+    0x44 -> R.string.live_pid_eq_ratio
+    0x46 -> R.string.live_pid_ambient
+    0x49 -> R.string.live_pid_app_d
+    0x4A -> R.string.live_pid_app_e
+    0xA6 -> R.string.obd_pid_odometer
+    0x5B -> R.string.live_pid_hybrid_bat_life
+    0x52 -> R.string.live_pid_ethanol
+    else -> null
 }
 
 @Composable
-private fun ObdValueCard(value: ObdValue) {
+private fun ObdValueCard(value: ObdValue,pidAssistant:(@Composable (Int)->Unit)?=null) {
     Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+        Column {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(stringResource(R.string.obd_pid_generic, value.pid), color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 11.sp)
@@ -824,6 +924,9 @@ private fun ObdValueCard(value: ObdValue) {
                 color = if (value.temperatureAtEncodingLimit || value.fuelTrimAtEncodingLimit) CamaroAmber else TextPrimary,
                 fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
         }
+        // Only a known label is passed; no measured values, VIN or capture.
+        obdPidLabelResource(value.pid)?.let{pidAssistant?.invoke(it)}
+        }
     }
 }
 
@@ -831,7 +934,8 @@ private fun ObdValueCard(value: ObdValue) {
 private fun DtcResultCard(
     dtc: ObdDtc,
     vehicle: VehicleProfile,
-    vehicleEcuIdentityConfirmed: Boolean
+    vehicleEcuIdentityConfirmed: Boolean,
+    dtcAssistant:(@Composable (ObdDtc,Boolean)->Unit)?=null
 ) {
     val isFrench = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
     val normalizedCode = dtc.code.substringBefore('-')
@@ -852,6 +956,12 @@ private fun DtcResultCard(
                 Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (generic != null) Text(if (isFrench) generic.second else generic.first)
+                    dtcAssistant?.invoke(dtc,vehicleEcuIdentityConfirmed)
+                    var showLegacy by remember(dtc,vehicle,vehicleEcuIdentityConfirmed){mutableStateOf(false)}
+                    if(dtcAssistant!=null) OutlinedButton(onClick={showLegacy=!showLegacy}){
+                        Text(if(isFrench) "Références détaillées embarquées" else "Embedded detailed references")
+                    }
+                    if(showLegacy||dtcAssistant==null){
                     if (specific == null && monitor == null && generic == null) {
                         Text(stringResource(R.string.obd_dtc_help_unavailable))
                     }
@@ -886,6 +996,7 @@ private fun DtcResultCard(
                             if (isFrench) monitor.failureCriteriaFr else monitor.failureCriteriaEn))
                         Text(stringResource(R.string.dtc_gm_monitor_source, gmSource, monitor.sourcePage),
                             color = TextMuted, fontSize = 11.sp)
+                    }
                     }
                 }
             },

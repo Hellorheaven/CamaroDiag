@@ -253,6 +253,14 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
                         }
                     }
                     Text(stringResource(R.string.owner_simulator_link_note))
+                    Text(stringResource(R.string.owner_simulator_lab_admission_note))
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                        Text(stringResource(R.string.owner_simulator_lab_admission),Modifier.weight(1f).padding(top=12.dp))
+                        Switch(checked=p.labAdmission,onCheckedChange={
+                            if(!viewModel.updateOwnerSimulatorParameters(p.copy(labAdmission=it)))
+                                message=R.string.owner_simulator_lab_admission_failed
+                        },enabled=editable)
+                    }
                     Text(stringResource(R.string.owner_simulator_rpm,p.rpm))
                     Slider(value=p.rpm.toFloat(),onValueChange={
                         viewModel.updateOwnerSimulatorParameters(p.copy(rpm=(it.toInt()/50)*50))

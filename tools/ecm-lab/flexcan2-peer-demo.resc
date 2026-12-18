@@ -1,0 +1,38 @@
+// Manual paired-controller demonstration, no BIN, CPU execution or host CAN.
+// Run from tools/ecm-lab in a separate paused Renode machine.
+mach create "MPC5566-FlexCAN2-peer-lab"
+machine LoadPlatformDescription @mpc5566-flexcan2-init.repl
+sysbus.canA ConnectLaboratoryPeer sysbus.canB
+// A: one TX buffer, self-reception disabled. B: one RX buffer.
+sysbus.canA WriteDoubleWord 0 0x50020000
+sysbus.canB WriteDoubleWord 0 0x50000000
+sysbus.canA WriteDoubleWord 0x80 0x08000000
+sysbus.canA WriteDoubleWord 0x84 0x048C0000
+sysbus.canA WriteDoubleWord 0x88 0x11220000
+sysbus.canB WriteDoubleWord 0x84 0x048C0000
+sysbus.canB WriteDoubleWord 0x80 0x04000000
+sysbus.canA WriteDoubleWord 0x28 1
+sysbus.canB WriteDoubleWord 0x28 1
+sysbus.canA WriteDoubleWord 0 0x40020000
+sysbus.canA WriteDoubleWord 0x80 0x0C020000
+// Expected: NO_ACK_MODEL_PENDING; TX flag 0; pending True.
+sysbus.canA StepLaboratoryBus
+sysbus.canA PendingLow
+sysbus.canA HasPendingTransmission
+// Allow the second node to receive. Expected ACK_AND_RX_BUFFER.
+sysbus.canB WriteDoubleWord 0 0x40000000
+sysbus.canA StepLaboratoryBus
+// Expected both flags 1, TX CODE 8 and RX CODE 2 with DLC 2.
+sysbus.canA PendingLow
+sysbus.canB PendingLow
+sysbus.canA ReadDoubleWord 0x80
+sysbus.canB ReadDoubleWord 0x80
+sysbus.canB ReadDoubleWord 0x84
+sysbus.canB ReadDoubleWord 0x88
+sysbus.canB ReadDoubleWord 8
+// Explicit W1C. Both pending flags must become 0.
+sysbus.canA WriteDoubleWord 0x30 1
+sysbus.canB WriteDoubleWord 0x30 1
+sysbus.canA PendingLow
+sysbus.canB PendingLow
+// Leave the machine paused. No firmware or real vehicle qualification.

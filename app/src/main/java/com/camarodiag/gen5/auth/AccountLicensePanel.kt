@@ -82,6 +82,20 @@ internal fun parseAdminAccount(raw: Any?): AdminAccountRow? {
         (m["providers"] as? List<*>)?.contains("password") == true)
 }
 
+internal data class AdminAccountPage(val rows:List<AdminAccountRow>,val nextPageToken:String?)
+internal fun parseAdminAccountPage(raw:Any?,seenTokens:Set<String>):AdminAccountPage?{
+    val envelope=raw as? Map<*,*>?:return null
+    val entries=envelope["accounts"] as? List<*>?:return null
+    if(entries.size>25||!envelope.containsKey("nextPageToken"))return null
+    val rows=entries.map{parseAdminAccount(it)?:return null}
+    if(rows.map{it.uid}.distinct().size!=rows.size)return null
+    val value=envelope["nextPageToken"]
+    val cursor=if(value==null)null else (value as? String)?.takeIf{
+        it.isNotBlank()&&it.length<=4096&&it !in seenTokens&&rows.isNotEmpty()
+    }?:return null
+    return AdminAccountPage(rows,cursor)
+}
+
 private data class AdminChange(val row: AdminAccountRow, val action: String, val value: Boolean?)
 
 @Suppress("UNUSED_PARAMETER")
@@ -92,9 +106,10 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
     val actor = actorUser?.uid
     var rows by remember(actorUser) { mutableStateOf<List<AdminAccountRow>>(emptyList()) }
     var next by remember(actorUser) { mutableStateOf<String?>(null) }
+    var seenTokens by remember(actorUser){mutableStateOf<Set<String>>(emptySet())}
     var busy by remember(actorUser) { mutableStateOf(false) }
     var error by remember(actorUser) { mutableStateOf<String?>(null) }
-    fun failure(exception: Throwable?): String {
+    fun failure(exception: Throwable?,endpoint:String?=null): String {
         val code = (exception as? FirebaseFunctionsException)?.code
         return when (code) {
             FirebaseFunctionsException.Code.PERMISSION_DENIED ->
@@ -109,9 +124,12 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
             FirebaseFunctionsException.Code.UNAVAILABLE, FirebaseFunctionsException.Code.DEADLINE_EXCEEDED ->
                 if (french) "Serveur indisponible : vérifiez Internet. Ce n'est pas un refus de droits OBD."
                 else "Server unavailable: check Internet access. This is not an OBD permission denial."
-            FirebaseFunctionsException.Code.NOT_FOUND, FirebaseFunctionsException.Code.UNIMPLEMENTED ->
-                if (french) "Service d'administration indisponible sur le serveur."
-                else "Account administration service unavailable on the server."
+            FirebaseFunctionsException.Code.NOT_FOUND, FirebaseFunctionsException.Code.UNIMPLEMENTED -> {
+                val project=com.google.firebase.FirebaseApp.getInstance().options.projectId.orEmpty()
+                val target=listOfNotNull(project.takeIf{it.isNotBlank()},"europe-west1",endpoint).joinToString(" / ")
+                if (french) "Service d'administration introuvable ($code). Vérifiez son déploiement : $target."
+                else "Account administration service not found ($code). Check its deployment: $target."
+            }
             null -> if (exception is com.google.firebase.FirebaseNetworkException)
                 (if (french) "Internet indisponible. Les droits locaux restent distincts."
                 else "Internet unavailable. Local permissions are separate.")
@@ -132,25 +150,20 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
         val token = if (reset) null else next ?: return
         busy = true
         error = null
-        if (reset) { rows = emptyList(); next = null; selected = null }
+        if (reset) { rows = emptyList(); next = null; selected = null; seenTokens=emptySet() }
         val payload = if (token == null) emptyMap<String, String>() else mapOf("pageToken" to token)
         functions.getHttpsCallable("adminListAccounts")
             .withTimeout(20L, java.util.concurrent.TimeUnit.SECONDS).call(payload).addOnCompleteListener { task ->
             if (!current()) return@addOnCompleteListener
             busy = false
-            val data = if (task.isSuccessful) task.result?.data as? Map<*, *> else null
-            val raw = data?.get("accounts") as? List<*>
-            val page = raw?.mapNotNull(::parseAdminAccount)
-            if (raw == null || page == null || page.size != raw.size) {
-                error = failure(task.exception); return@addOnCompleteListener
+            val consumed=seenTokens+listOfNotNull(token)
+            val page=if(task.isSuccessful)parseAdminAccountPage(task.result?.data,consumed)else null
+            if(page==null){
+                error=failure(task.exception,"adminListAccounts");return@addOnCompleteListener
             }
-            val cursor = data?.get("nextPageToken") as? String
-            if (page.map { it.uid }.distinct().size != page.size ||
-                (cursor != null && (cursor.isBlank() || cursor == token))) {
-                error = failure(null); return@addOnCompleteListener
-            }
-            rows = (rows + page).associateBy { it.uid }.values.toList()
-            next = cursor
+            seenTokens=consumed
+            rows=(rows+page.rows).associateBy{it.uid}.values.toList()
+            next=page.nextPageToken
         }
     }
     fun editable(row: AdminAccountRow) = row.uid != actor
@@ -167,7 +180,7 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
             val envelope = if (task.isSuccessful) task.result?.data as? Map<*, *> else null
             if (change.action == "delete") {
                 if (envelope?.get("deletedUid") != change.row.uid) {
-                    error = failure(task.exception); return@addOnCompleteListener
+                    error = failure(task.exception,"adminUpdateAccount"); return@addOnCompleteListener
                 }
                 rows = rows.filterNot { it.uid == change.row.uid }
                 if (selected?.uid == change.row.uid) selected = null
@@ -175,7 +188,7 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
             }
             val result = parseAdminAccount(envelope?.get("account"))
             if (result == null || result.uid != change.row.uid) {
-                error = failure(task.exception); return@addOnCompleteListener
+                error = failure(task.exception,"adminUpdateAccount"); return@addOnCompleteListener
             }
             rows = rows.map { if (it.uid == result.uid) result else it }
             if (selected?.uid == result.uid) selected = result

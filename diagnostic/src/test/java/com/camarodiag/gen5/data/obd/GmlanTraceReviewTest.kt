@@ -1,0 +1,354 @@
+package com.camarodiag.gen5.data.obd
+
+import com.camarodiag.gen5.data.obd.GmlanTraceReview.Kind
+import org.junit.Assert.*
+import org.junit.Test
+
+class GmlanTraceReviewTest {
+    private fun report(vararg messages: UdsTraceMessage) =
+        CanTraceAnalysisReport("synthetic", emptyList(), messages.toList(), emptyList(), emptyList(), emptyList(), 0)
+    private fun msg(direction: CanTraceDirection, id: Int, bus: String?, vararg bytes: Int) =
+        UdsTraceMessage(0.0, id, direction, bytes.toList(), false, bus)
+
+    @Test fun failureRecordEnvelopesKeepDirectionAndBoundedShapeWithoutPairing() {
+        val t = CanTraceDirection.TX
+        val r = CanTraceDirection.RX
+        val rows = GmlanTraceReview.inspect(report(
+            msg(t, 0x241, "1", 0x12, 1),
+            msg(r, 0x641, "2", 0x52, 1, 0),
+            msg(t, 0x241, "1", 0x12, 2, 0, 3, 0, 0),
+            msg(r, 0x641, "1", 0x52, 2, 0, 4, 0, 0, 1),
+            msg(r, 0x641, "1", 0x7F, 0x12, 0x31),
+            msg(t, 0x241, "1", 0x12, 1, 0),
+            msg(t, 0x241, "1", 0x12, 2, 0, 3, 0),
+            msg(r, 0x641, "1", 0x52, 1, 2),
+            msg(r, 0x641, "1", 0x52, 1, 0, 1),
+            msg(r, 0x641, "1", 0x52, 2, 0, 3, 0),
+            msg(r, 0x641, "1", 0x7F, 0x12, 0),
+            msg(r, 0x641, "1", 0x12, 1),
+            msg(CanTraceDirection.UNKNOWN, 0x641, "1", 0x52, 1, 0)
+        ))
+        assertEquals(listOf(Kind.FAILURE_INDEX_REQUEST, Kind.FAILURE_INDEX_REPLY_CANDIDATE,
+            Kind.FAILURE_RECORD_REQUEST, Kind.FAILURE_RECORD_REPLY_CANDIDATE, Kind.NEGATIVE_REPLY),
+            rows.map { it.kind })
+        assertEquals("2", rows[1].endpoint.bus)
+        assertEquals(listOf(0x52, 2, 0, 4, 0, 0, 1), rows[3].message.payload)
+        assertTrue(rows.all { it.historyBody() == null })
+    }
+
+    @Test fun preservesRawA9AndCandidateReplyWithoutPairingOrBusInference() {
+        val result = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x241, "1", 0xA9, 0x81, 0x12),
+            msg(CanTraceDirection.RX, 0x641, "2", 0xE9, 0x12, 0x34),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x7F, 0xA9, 0x78),
+            msg(CanTraceDirection.UNKNOWN, 0x641, "1", 0xE9, 0xFF),
+            msg(CanTraceDirection.RX, 0x641, "1", 0xA9, 0x81),
+            msg(CanTraceDirection.TX, 0x241, "1", 0xE9, 0x81)
+        ))
+        assertEquals(listOf(Kind.DTC_REQUEST, Kind.DTC_REPLY_CANDIDATE, Kind.NEGATIVE_REPLY),
+            result.map { it.kind })
+        assertEquals(listOf("1", "2", "1"), result.map { it.endpoint.bus })
+        assertEquals(listOf(0xE9, 0x12, 0x34), result[1].message.payload)
+        assertTrue(result.all { it.historyBody() == null })
+    }
+
+    @Test fun requiresExactCandidateEnvelopeForHistoryBodyAndKeepsAllBytes() {
+        val body = IntArray(92) { it }
+        val payload = intArrayOf(0x5A, 0x29) + body
+        val result = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x7E0, "1", 0x1A, 0x29),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *payload),
+            msg(CanTraceDirection.RX, 0x7E8, "2", *payload.copyOf(93)),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *(payload + 0)),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *(intArrayOf(0x5A,0x90) + body))
+        ))
+        assertEquals(Kind.READ_1A_REQUEST, result[0].kind)
+        assertEquals(Kind.HISTORY_BUFFER_CANDIDATE, result[1].kind)
+        assertArrayEquals(body.map(Int::toByte).toByteArray(), result[1].historyBody())
+        assertTrue(result.drop(2).all { it.kind == Kind.READ_5A_REPLY && it.historyBody() == null })
+        assertEquals(94, result[1].message.payload.size)
+    }
+
+    @Test fun onlyOffersOneOtherHistoryFromTheSameObservedEndpoint() {
+        val first = intArrayOf(0x5A, 0x29) + IntArray(92) { it }
+        val second = intArrayOf(0x5A, 0x29) + IntArray(92) { 255 - it }
+        val selected = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.RX, 0x7E8, "1", *first),
+            msg(CanTraceDirection.RX, 0x7E8, "2", *second),
+            msg(CanTraceDirection.RX, 0x7E9, "1", *second),
+            msg(CanTraceDirection.TX, 0x7E8, "1", 0x1A, 0x29),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *second)
+        ))
+        assertEquals(5, selected.size)
+        // A forged detached endpoint must not turn a different bus or
+        // responder into a same-endpoint comparison candidate.
+        val otherBus=selected[1].copy(endpoint=selected[0].endpoint)
+        val otherResponder=selected[2].copy(endpoint=selected[0].endpoint)
+        for (forged in listOf(otherBus,otherResponder)) {
+            assertNull(forged.historyBody())
+            assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(listOf(selected[0],forged),0))
+            assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(listOf(forged,selected[0]),0))
+        }
+        assertArrayEquals(second.drop(2).map(Int::toByte).toByteArray(),
+            GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 0))
+        assertArrayEquals(first.drop(2).map(Int::toByte).toByteArray(),
+            GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 4))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 1))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 2))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 3))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, -1))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(selected, 999))
+
+        val ambiguous = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.RX, 0x7E8, "1", *first),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *second),
+            msg(CanTraceDirection.RX, 0x7E8, "1", *first)
+        ))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(ambiguous, 0))
+        // Same CAN ID but unknown width must not match an 11-bit endpoint.
+        val unknownWidth = selected[4].copy(endpoint = selected[4].endpoint.copy(extended = null))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(
+            listOf(selected[0], unknownWidth), 0))
+        val unknownBus = selected[0].copy(endpoint = selected[0].endpoint.copy(bus = null))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(
+            listOf(unknownBus, unknownBus.copy(message = selected[4].message)), 0))
+        val unknownSourceWidth = selected[0].copy(
+            endpoint = selected[0].endpoint.copy(extended = null))
+        assertNull(GmlanTraceReview.uniqueOtherHistoryFromSameEndpoint(
+            listOf(unknownSourceWidth, unknownSourceWidth.copy(message = selected[4].message)), 0))
+    }
+
+    @Test fun retainsAeAndCandidateEeAsUnpairedRawMessages() {
+        val result = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x241, "1", 0xAE, 0x01, 0x23),
+            msg(CanTraceDirection.RX, 0x641, "2", 0xEE, 0x01, 0x45),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x7F, 0xAE, 0x22),
+            msg(CanTraceDirection.UNKNOWN, 0x641, "1", 0xEE, 0x01),
+            msg(CanTraceDirection.RX, 0x641, "1", 0xAE, 0x01),
+            msg(CanTraceDirection.TX, 0x241, "1", 0xAE)
+        ))
+        assertEquals(listOf(Kind.CONTROL_AE_REQUEST, Kind.CONTROL_EE_REPLY_CANDIDATE, Kind.NEGATIVE_REPLY),
+            result.map { it.kind })
+        assertEquals(listOf("1", "2", "1"), result.map { it.endpoint.bus })
+    }
+
+    @Test fun findsA9InExistingAscImporterWithoutGenericUdsExchange() {
+        val trace = listOf(
+            "0.000 1 241 Tx d 8 03 A9 81 12 00 00 00 00",
+            "0.001 1 641 Rx d 8 03 E9 12 34 00 00 00 00"
+        ).joinToString("\n")
+        val result = GmlanTraceReview.inspect(CanTraceAnalyzer.analyze(trace, "gm.asc"))
+        assertEquals(listOf(Kind.DTC_REQUEST, Kind.DTC_REPLY_CANDIDATE), result.map { it.kind })
+    }
+
+    @Test fun dynamicDefinitionEnvelopesRemainUnpairedAndNeverActivateStreaming() {
+        val envelopes = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x241, "1", 0x2C, 0x01, 0xF2, 0x00, 0x03),
+            msg(CanTraceDirection.RX, 0x641, "2", 0x6C, 0x01, 0xF2, 0x00),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x7F, 0x2C, 0x78),
+            msg(CanTraceDirection.TX, 0x241, "1", 0x2C, 0x01),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x6C, 0x01),
+            msg(CanTraceDirection.UNKNOWN, 0x641, "1", 0x6C, 0x01, 0xF2, 0x00),
+            msg(CanTraceDirection.RX, 0x5E8, "1", 0xAA, 0x04)
+        ))
+        // The inventory retains short, potentially truncated envelopes as raw
+        // observations. It never interprets these as successful operations.
+        assertEquals(listOf(Kind.DYNAMIC_2C_REQUEST, Kind.DYNAMIC_6C_REPLY_CANDIDATE,
+            Kind.NEGATIVE_REPLY, Kind.DYNAMIC_2C_REQUEST,
+            Kind.DYNAMIC_6C_REPLY_CANDIDATE), envelopes.map { it.kind })
+        assertEquals(listOf("1", "2", "1", "1", "1"), envelopes.map { it.endpoint.bus })
+        assertTrue(envelopes.all { it.historyBody() == null })
+    }
+
+    @Test fun shortDynamicDefinitionAndResponseAreKeptWithoutDidGuessing() {
+        val envelopes = GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x241, "1", 0x2C, 0x03),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x6C, 0x03),
+            msg(CanTraceDirection.TX, 0x241, "1", 0x2C),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x6C),
+            msg(CanTraceDirection.RX, 0x641, "1", 0x6C, 0x03, 0xF2, 0x00)
+        ))
+        assertEquals(listOf(Kind.DYNAMIC_2C_REQUEST,
+            Kind.DYNAMIC_6C_REPLY_CANDIDATE, Kind.DYNAMIC_6C_REPLY_CANDIDATE),
+            envelopes.map { it.kind })
+        assertTrue(envelopes.all { it.historyBody() == null })
+    }
+
+    @Test fun dynamicDefinitionServiceNameIsConsistentAcrossRequestReplyAndNegativeResponse() {
+        val request = msg(CanTraceDirection.TX, 0x241, "1",
+            0x2C, 0x01, 0xF2, 0x00, 0x03)
+        val reply = msg(CanTraceDirection.RX, 0x641, "1",
+            0x6C, 0x01, 0xF2, 0x00)
+        val negative = msg(CanTraceDirection.RX, 0x641, "1",
+            0x7F, 0x2C, 0x31)
+        assertEquals(0x2C, request.service)
+        assertEquals(0x2C, reply.service)
+        assertEquals(0x2C, negative.service)
+        assertTrue(listOf(request, reply, negative).all {
+            it.serviceName == "DynamicallyDefineDataIdentifier"
+        })
+    }
+
+    @Test fun rawInventoryIncludesNonIsoTpAndSeparatesBusWidthAndDirection() {
+        fun frame(n: Int, t: Double?, bus: String?, extended: Boolean?,
+                  direction: CanTraceDirection, vararg bytes: Int) =
+            CanTraceFrame(n, t, 0x5E8, direction, bytes.toList(), extended, bus)
+        val frames = listOf(
+            frame(1, 0.000, "1", false, CanTraceDirection.RX, 0xFF, 1),
+            frame(2, 0.010, "1", false, CanTraceDirection.RX, 0xFE, 1, 2),
+            frame(3, 0.030, "1", false, CanTraceDirection.RX, 0xFD, 1),
+            frame(4, 0.031, "2", false, CanTraceDirection.RX, 0xFF),
+            frame(5, 0.032, "1", true, CanTraceDirection.RX, 0xFF),
+            frame(6, 0.033, "1", false, CanTraceDirection.TX, 0xFF),
+            frame(7, null, null, null, CanTraceDirection.UNKNOWN, 0xFF))
+        val stats = GmlanTraceReview.rawEndpointInventory(report().copy(frames = frames))
+        assertEquals(5, stats.size)
+        val raw = stats.first()
+        assertEquals(3, raw.frameCount)
+        assertEquals(listOf(2, 3), raw.dataLengths)
+        assertEquals(3, raw.timestampedFrameCount)
+        assertEquals(15.0, requireNotNull(raw.meanIntervalMs), 1e-8)
+        assertEquals(10.0, requireNotNull(raw.minIntervalMs), 1e-8)
+        assertEquals(20.0, requireNotNull(raw.maxIntervalMs), 1e-8)
+        assertTrue(stats.drop(1).all { it.meanIntervalMs == null })
+        assertEquals(CanTraceDirection.UNKNOWN, stats.last().direction)
+        assertNull(stats.last().endpoint.extended)
+    }
+
+    @Test fun rawPciPrefixInventoryIsConservativeAndDoesNotAssumeStreaming() {
+        val frames = listOf(
+            CanTraceFrame(1, 0.0, 0x5E8, CanTraceDirection.RX, listOf(0xAA, 0x04), false, "1"),
+            CanTraceFrame(2, 0.1, 0x5E8, CanTraceDirection.RX, listOf(0xFF, 0x00), false, "1"),
+            CanTraceFrame(3, 0.2, 0x5E8, CanTraceDirection.RX, listOf(0x10, 0x0A), false, "1"),
+            CanTraceFrame(4, 0.3, 0x5E8, CanTraceDirection.RX, listOf(0x30, 0x00), false, "1"),
+            CanTraceFrame(5, 0.4, 0x5E8, CanTraceDirection.RX, emptyList(), false, "1"),
+            CanTraceFrame(6, 0.5, 0x5E8, CanTraceDirection.RX, listOf(-1), false, "1"),
+            CanTraceFrame(7, 0.6, 0x5E8, CanTraceDirection.TX, listOf(0xAA), false, "1")
+        )
+        val inventory = GmlanTraceReview.rawEndpointInventory(report().copy(frames = frames))
+        assertEquals(2, inventory.size)
+        assertEquals(6, inventory.first().frameCount)
+        assertEquals(2, inventory.first().outsideIsoTpPciPrefixCount)
+        assertEquals(1, inventory.last().outsideIsoTpPciPrefixCount)
+        assertEquals(CanTraceDirection.TX, inventory.last().direction)
+    }
+
+    @Test fun rawTimingDoesNotGuessMissingOrNonMonotonicTimestamps() {
+        fun summarize(vararg times: Double?) = GmlanTraceReview.rawEndpointInventory(
+            report().copy(frames = times.mapIndexed { i, t ->
+                CanTraceFrame(i + 1, t, 0x123, CanTraceDirection.RX, listOf(0xFF), false, "1")
+            })).single()
+        for (invalid in listOf(summarize(0.0, null, 0.2), summarize(1.0, 0.5),
+            summarize(0.0, Double.NaN), summarize(-Double.MAX_VALUE, Double.MAX_VALUE),
+            summarize(0.1))) {
+            assertNull(invalid.meanIntervalMs)
+            assertNull(invalid.minIntervalMs)
+            assertNull(invalid.maxIntervalMs)
+        }
+        val duplicate = summarize(0.1, 0.1)
+        assertEquals(0.0, requireNotNull(duplicate.meanIntervalMs), 0.0)
+        assertEquals(2, duplicate.timestampedFrameCount)
+        assertEquals(2, summarize(0.0, null, 0.2).timestampedFrameCount)
+    }
+
+    @Test fun rawPayloadVariabilitySeparatesLengthsAndNeverInfersParameterNames() {
+        fun frame(n: Int, vararg bytes: Int) =
+            CanTraceFrame(n, n * 0.01, 0x5E8, CanTraceDirection.RX,
+                bytes.toList(), false, "1")
+        val group = GmlanTraceReview.rawEndpointInventory(report().copy(frames = listOf(
+            frame(1, 0x10, 0x20, 0x30),
+            frame(2, 0x10, 0x21, 0x30),
+            frame(3, 0x11, 0x20, 0x30),
+            frame(4, 0xFF, 0xEE),
+            frame(5, 0xFF, 0xEE),
+            frame(6, 0xFF, 0xEF)
+        ))).single().variabilityByLength
+        assertEquals(listOf(2, 3), group.map { it.dataLength })
+        assertEquals(listOf(3, 3), group.map { it.frameCount })
+        assertEquals(listOf(1), group[0].changedByteOffsets)
+        assertEquals(listOf(0, 1), group[1].changedByteOffsets)
+        assertEquals(mapOf(1 to 0x01), group[0].changedBitMasksByOffset)
+        assertEquals(mapOf(0 to 0x01, 1 to 0x01), group[1].changedBitMasksByOffset)
+        // Adjacent valid observations of the same DLC: FF EE -> FF EE -> FF EF
+        assertEquals(mapOf(1 to 1), group[0].byteTransitionCountsByOffset)
+        // 10 20 30 -> 10 21 30 -> 11 20 30
+        assertEquals(mapOf(0 to 1, 1 to 2), group[1].byteTransitionCountsByOffset)
+    }
+
+    @Test fun rawBitMaskIsUnionOfObservedChangesWithoutRetainingValues() {
+        val frames = listOf(0x00, 0x80, 0x01, 0x80, 0x81).mapIndexed { i, value ->
+            CanTraceFrame(i + 1, i / 10.0, 0x123, CanTraceDirection.RX,
+                listOf(value, 0x42), false, "1")
+        }
+        val value = GmlanTraceReview.rawEndpointInventory(report().copy(frames = frames))
+            .single().variabilityByLength.single()
+        assertEquals(5, value.frameCount)
+        assertEquals(listOf(0), value.changedByteOffsets)
+        assertEquals(mapOf(0 to 0x81), value.changedBitMasksByOffset)
+        assertEquals(mapOf(0 to 4), value.byteTransitionCountsByOffset)
+    }
+
+    @Test fun rawPayloadVariabilitySkipsInvalidCanFdLengthsAndInvalidBytes() {
+        val frames = listOf(
+            CanTraceFrame(1, null, 0x241, CanTraceDirection.RX,
+                List(65) { 0xAA }, false, "1"),
+            CanTraceFrame(2, null, 0x241, CanTraceDirection.RX,
+                listOf(0x10, -1), false, "1"),
+            CanTraceFrame(3, null, 0x241, CanTraceDirection.RX,
+                listOf(0x10, 0xFF), false, "1")
+        )
+        val summary = GmlanTraceReview.rawEndpointInventory(report().copy(frames = frames)).single()
+        assertEquals(3, summary.frameCount)
+        assertEquals(listOf(2, 65), summary.dataLengths)
+        assertEquals(listOf(2), summary.variabilityByLength.map { it.dataLength })
+        assertEquals(1, summary.variabilityByLength.single().frameCount)
+        assertTrue(summary.variabilityByLength.single().changedByteOffsets.isEmpty())
+        assertTrue(summary.variabilityByLength.single().byteTransitionCountsByOffset.isEmpty())
+    }
+
+    @Test fun comparesSelectedParameterAndControlMessagesWithoutAuthorizingTransmission() {
+        val tx=CanTraceDirection.TX
+        val rx=CanTraceDirection.RX
+        val request=msg(tx,0x241,"1",0x3B,0xA1,1)
+        val pending=msg(rx,0x641,"1",0x7F,0x3B,0x78).copy(timestampSeconds=0.1)
+        val reply=msg(rx,0x641,"1",0x7B,0xA1).copy(timestampSeconds=0.2)
+        val capture=report(request,pending,reply)
+        val exact=GmlanTraceReview.compareSelected(capture,0,2)
+        assertEquals(GmlanTraceReview.PairStatus.POSITIVE_SHAPE,exact.status)
+        assertEquals(0xA1,exact.identifier)
+        assertFalse(exact.permitsTransmission)
+        assertFalse(exact.causalityVerified)
+        assertFalse(exact.vehicleApplicabilityVerified)
+        assertEquals(GmlanTraceReview.PairStatus.PENDING,GmlanTraceReview.compareSelected(capture,0,1).status)
+        for (invalid in listOf(
+            report(request,reply.copy(busChannel="2")),
+            report(request,reply.copy(extendedId=null)),
+            report(request,reply.copy(timestampSeconds=0.0)),
+            report(request,reply.copy(canId=0x241)),
+            report(request,request.copy(timestampSeconds=0.1),reply),
+            report(request,pending.copy(canId=0x241),reply),
+            report(request,reply).copy(incompleteIsoTpMessages=1)
+        )) {
+            assertEquals(GmlanTraceReview.PairStatus.CONTEXT_MISSING,
+                GmlanTraceReview.compareSelected(invalid,0,invalid.messages.lastIndex).status)
+        }
+        assertEquals(GmlanTraceReview.PairStatus.MISMATCH,GmlanTraceReview.compareSelected(
+            report(request,reply.copy(payload=listOf(0x7B,0xA1,1))),0,1).status)
+        assertEquals(GmlanTraceReview.PairStatus.NEGATIVE,GmlanTraceReview.compareSelected(
+            report(request,reply.copy(payload=listOf(0x7F,0x3B,0x31))),0,1).status)
+        assertEquals(listOf(Kind.PARAMETER_3B_REQUEST,Kind.NEGATIVE_REPLY,Kind.PARAMETER_7B_ACK),
+            GmlanTraceReview.inspect(capture).map { it.kind })
+        val reads=report(msg(tx,0x241,"1",0x22,0x12,0x34),
+            reply.copy(payload=listOf(0x62,0x12,0x34,1)))
+        assertEquals(GmlanTraceReview.PairStatus.POSITIVE_SHAPE,GmlanTraceReview.compareSelected(reads,0,1).status)
+        assertEquals(listOf(Kind.PARAMETER_22_REQUEST,Kind.PARAMETER_62_REPLY),
+            GmlanTraceReview.inspect(reads).map { it.kind })
+    }
+
+    @Test fun malformedByteValuesNeverBecomeGmEnvelopes() {
+        assertTrue(GmlanTraceReview.inspect(report(
+            msg(CanTraceDirection.TX, 0x241, "1", 0xAE, 256),
+            msg(CanTraceDirection.RX, 0x641, "1", 0xE9, -1)
+        )).isEmpty())
+    }
+}

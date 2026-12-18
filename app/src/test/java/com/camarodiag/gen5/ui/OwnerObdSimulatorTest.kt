@@ -29,6 +29,28 @@ class OwnerObdSimulatorTest {
         assertEquals("?\r>",e.exchange("A".repeat(513)))
     }
 
+    @Test fun nativeLabFixtureReadsDoNotAuthorizeWrites(){
+        val e=OwnerElmFixture(false)
+        e.exchange("ATE0");e.exchange("ATS0")
+        assertEquals("NO DATA\r>",e.exchange("221234"))
+        e.exchange("ATSH7E0")
+        assertEquals("62123400\r>",e.exchange("221234"))
+        assertEquals("62123500\r>",e.exchange("221235"))
+        assertEquals("62123601\r>",e.exchange("221236"))
+        val denied=OwnerSimParameters(labAdmission=false)
+        assertEquals("62123600\r>",e.exchange("221236",denied))
+        assertEquals("62123500\r>",e.exchange("221235",denied))
+        for(cmd in listOf("3BA101","2E123401","AE6301"))
+            assertEquals("NO DATA\r>",e.exchange(cmd,denied))
+        assertEquals("62123400\r>",e.exchange("221234",denied))
+        assertEquals("62123500\r>",e.exchange("221235",denied))
+        assertEquals("62123601\r>",e.exchange("221236"))
+        assertTrue(denied.evidence().contains("LAB_ADMISSION=false"))
+        for(cmd in listOf("3BA101","2E123401","AE6301","AE00","20","2220A3","224D04"))
+            assertEquals("NO DATA\r>",e.exchange(cmd))
+        assertEquals("62123400\r>",e.exchange("221234"))
+    }
+
     @Test fun liveValuesAndTwoFictionalResponders(){
         val e=OwnerElmFixture(false)
         e.exchange("ATE0");e.exchange("ATS0");e.exchange("ATH1")
@@ -557,6 +579,47 @@ class OwnerObdSimulatorTest {
         assertEquals(4,summary.unhandledResponses)
     }
 
+    @Test fun liveSyntheticAdmissionChangesAreCapturedAndNeverEnableMutation(){
+        val sim=OwnerObdSimulator(0)
+        try{
+            assertTrue(sim.start(false){true})
+            await{sim.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            val id=sim.state.value.captureId
+            Socket("127.0.0.1",sim.state.value.port).use{socket->
+                socket.soTimeout=2000
+                fun request(command:String):String{
+                    socket.getOutputStream().write((command+"\r").toByteArray())
+                    val out=StringBuilder()
+                    while(!out.endsWith(">")){
+                        val b=socket.getInputStream().read();assertTrue(b>=0);out.append(b.toChar())
+                    }
+                    return out.toString()
+                }
+                request("ATE0");request("ATS0");request("ATSH7E0")
+                assertEquals("62123601\r>",request("221236"))
+                assertFalse(sim.updateParameters(OwnerSimParameters(labAdmission=false)){false})
+                assertTrue(sim.state.value.parameters.labAdmission)
+                assertTrue(sim.updateParameters(OwnerSimParameters(labAdmission=false)){true})
+                assertEquals("62123600\r>",request("221236"))
+                assertEquals("NO DATA\r>",request("3BA101"))
+                assertEquals("NO DATA\r>",request("2E123401"))
+                assertEquals("NO DATA\r>",request("AE6301"))
+                assertEquals("62123400\r>",request("221234"))
+                assertEquals("62123500\r>",request("221235"))
+                assertTrue(sim.updateParameters(OwnerSimParameters()){true})
+                assertEquals("62123601\r>",request("221236"))
+                assertEquals(id,sim.state.value.captureId)
+            }
+            sim.stop()
+            val capture=requireNotNull(sim.exportText{true})
+            val changes=capture.lineSequence().filter{it.contains("\tFIXTURE_CHANGE\t")}
+                .map{it.substringAfterLast('\t').chunked(2).map{b->b.toInt(16).toChar()}.joinToString("")}.toList()
+            assertEquals(2,changes.size)
+            assertTrue(changes[0].endsWith(";LAB_ADMISSION=false"))
+            assertTrue(changes[1].endsWith(";LAB_ADMISSION=true"))
+        }finally{sim.stop(clear=true)}
+    }
+
     @Test fun liveFaultSelectionIsRecordedWithoutRestartingListener(){
         val sim=OwnerObdSimulator(0)
         try{
@@ -777,4 +840,45 @@ class OwnerObdSimulatorTest {
         }
     }
 
+
+    @Test fun lostTransportDuringReplyDelayClosesClientBeforeSending(){
+        val simulator=OwnerObdSimulator(0)
+        val available=AtomicBoolean(true)
+        val accepted=AtomicBoolean(false)
+        val received=java.io.ByteArrayOutputStream()
+        val configured=CountDownLatch(1)
+        val transport=object:OwnerSimTransport{
+            override val mode=OwnerSimTransportMode.BLUETOOTH
+            override val address="SPP"
+            override fun available()=available.get()
+            override fun open(port:Int)=object:OwnerSimListener{
+                override val port=0
+                override fun close(){}
+                override fun accept():OwnerSimClient?{
+                    if(!accepted.compareAndSet(false,true)){Thread.sleep(10);return null}
+                    // Give the test time to configure the existing reply delay.
+                    check(configured.await(3,TimeUnit.SECONDS))
+                    return object:OwnerSimClient{
+                        override val input=java.io.ByteArrayInputStream("ATI\r".toByteArray())
+                        override val output:java.io.OutputStream=received
+                        override fun close(){}
+                    }
+                }
+            }
+        }
+        try{
+            assertTrue(simulator.prepare(false,{true},transport))
+            assertTrue(simulator.startPrepared(false){true})
+            await{simulator.state.value.status==OwnerObdSimulator.Status.LISTENING}
+            assertTrue(simulator.updateParameters(OwnerSimParameters(delayMs=1000)){true})
+            configured.countDown()
+            await{simulator.state.value.rows.any{it.contains("\tTX_DELAY_MS\t")}}
+            available.set(false)
+            await{simulator.state.value.status==OwnerObdSimulator.Status.ERROR}
+            assertEquals(0,received.size())
+            val report=requireNotNull(simulator.exportText{true})
+            assertTrue(report.contains("\tTX_INTENT\t"))
+            assertFalse(report.contains("\tTX_STREAM_WRITTEN\t"))
+        }finally{simulator.stop(clear=true)}
+    }
 }

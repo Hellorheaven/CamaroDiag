@@ -21,6 +21,7 @@ android {
 dependencies {
     api(project(":core"))
     implementation(project(":diagnostic"))
+    implementation(project(":control"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.github.mik3y:usb-serial-for-android:3.8.1")
     testImplementation("junit:junit:4.13.2")

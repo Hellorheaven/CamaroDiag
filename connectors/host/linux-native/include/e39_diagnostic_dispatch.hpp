@@ -1,0 +1,390 @@
+#pragma once
+#include "native_evidence_io.hpp"
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <iostream>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
+
+namespace cd::e39_diagnostic_dispatch {
+inline constexpr std::string_view command="--inspect-e39-diagnostic-dispatch";
+inline constexpr std::size_t image_size=0x300000, os_start=0x80000;
+inline constexpr std::string_view os_sha="95922425e2ccea5f4ea5e0fc5abb6950d661952fc4564df60a12d4bcbbc4e543";
+inline constexpr std::uint32_t services=0x246f0c, writes=0x242c7c;
+inline constexpr std::size_t service_count=27, write_count=28, budget=100000;
+using Image=std::span<const unsigned char>;
+struct Entry { unsigned id; std::uint32_t handler; unsigned width; };
+enum class RefKind { address, load, store };
+enum class RefRegion { calibration_offset_candidate, known_runtime_record };
+struct Ref { std::uint32_t instruction, address; RefKind kind; RefRegion region; };
+inline constexpr std::size_t reference_detail_limit=128, witness_limit=256;
+// These are disassembled store sites, not asserted function entry points.
+inline constexpr std::array<std::uint32_t,3> record_store_sites{{
+    0xc6458u,0xc64dcu,0xc657cu
+}};
+enum class EdgeKind { root, fallthrough, branch, call, possible_return, verified_switch };
+struct Edge { std::uint32_t from, to; EdgeKind kind; };
+struct Witness {
+    std::uint32_t site{};
+    bool reachable{}, prefix_omitted{};
+    std::vector<Edge> edges;
+};
+inline constexpr std::string_view edge_kind(EdgeKind kind) {
+    switch(kind) {
+        case EdgeKind::fallthrough: return "fallthrough";
+        case EdgeKind::branch: return "branch";
+        case EdgeKind::call: return "direct-call";
+        case EdgeKind::possible_return: return "possible-return";
+        case EdgeKind::verified_switch: return "verified-switch";
+        default: return "root";
+    }
+}
+struct Walk {
+    std::size_t visited{}, indirect{}, resolved_indirect{}, outside{}, candidate_refs{},
+                runtime_record_refs{}, detail_omitted{};
+    std::size_t traced_loads{}, traced_stores{}, traced_addresses{};
+    bool truncated{};
+    std::vector<Ref> references;
+    std::array<Witness,record_store_sites.size()> store_witnesses;
+    std::vector<std::uint32_t> unresolved_sites;
+    std::size_t unresolved_details_omitted{};
+};
+inline std::uint32_t be32(Image b,std::size_t p) {
+    return (std::uint32_t(b[p])<<24)|(std::uint32_t(b[p+1])<<16)|
+           (std::uint32_t(b[p+2])<<8)|b[p+3];
+}
+inline bool code(std::uint32_t p) { return p>=os_start&&p<=image_size-4&&p%4==0; }
+inline std::int32_t signed_bits(std::uint32_t n,unsigned bits) {
+    const auto mask=(std::uint32_t{1}<<bits)-1;
+    n&=mask;
+    return (n&(std::uint32_t{1}<<(bits-1)))?
+        static_cast<std::int32_t>(n)-static_cast<std::int32_t>(mask+1):
+        static_cast<std::int32_t>(n);
+}
+inline bool parse(Image b,std::size_t base,std::size_t count,std::size_t stride,
+                  std::vector<Entry>& out) {
+    if(b.size()!=image_size||(stride!=8&&stride!=12)||base>b.size()||count>(b.size()-base)/stride) return false;
+    out.clear();
+    for(std::size_t n=0;n<count;++n){
+        const auto p=base+n*stride;
+        const unsigned id=b[p];
+        const auto handler=be32(b,p+4);
+        const unsigned width=stride==12?(unsigned(b[p+8])<<8)|b[p+9]:0;
+        if(!code(handler)||(!out.empty()&&id<=out.back().id)||
+           b[p+1]||b[p+2]||b[p+3]||
+           (stride==12&&(width==0||width>64||b[p+10]||b[p+11]))) return false;
+        out.push_back({id,handler,width});
+    }
+    return true;
+}
+// Follow only values derived from one lis. Later lis instructions are
+// independent origins. Stop at unknown instructions and all control flow.
+struct Field { std::uint32_t start, size; };
+inline constexpr std::array<Field,7> calibration_fields{{
+    {0x48328,1},{0x48329,1},{0x29b3e,1},{0x4831e,2},{0x4831c,2},{0x48310,4},{0x48314,4}
+}};
+struct Access {
+    std::uint32_t origin, instruction, address, width;
+    RefKind kind;
+};
+inline bool touches(const Access& x,Field f) {
+    // An address construction is a point, never a transfer.
+    return x.address<f.start+f.size &&
+           std::uint64_t(x.address)+std::max(1u,x.width)>f.start;
+}
+template<class Emit>
+inline void trace_calibration(Image b,std::uint32_t p,Emit emit) {
+    if(b.size()!=image_size||!code(p))return;
+    const auto w=be32(b,p);
+    if((w>>26)!=15||((w>>16)&31)!=0||((w>>21)&31)==0)return;
+    std::array<std::optional<std::uint32_t>,32> reg{};
+    reg[(w>>21)&31]=(w&0xffffu)<<16;
+    for(auto q=p+4;q<=p+48&&code(q);q+=4){
+        const auto v=be32(b,q),op=v>>26,t=(v>>21)&31,a=(v>>16)&31;
+        std::optional<std::uint32_t> value;
+        std::uint32_t width=0;
+        auto kind=RefKind::address;
+        if(op==24){
+            if(reg[t])value=*reg[t]|(v&0xffffu);
+            reg[a]=value;
+        }else if(op==14||(op>=32&&op<=45)){
+            if(a&&reg[a])value=*reg[a]+static_cast<std::uint32_t>(signed_bits(v,16));
+            if(op==14)reg[t]=value;
+            else{
+                const bool store=(op>=36&&op<=39)||op>=44;
+                const bool update=(op&1u)!=0;
+                if(update&&(!a||(!store&&a==t)))break;
+                width=op>=40?2u:((op&2u)?1u:4u);
+                kind=store?RefKind::store:RefKind::load;
+                if(!store)reg[t].reset();
+                if(update)reg[a]=value;
+            }
+        }else if(op==7||op==8||op==12||op==13||op==15)reg[t].reset();
+        else if(op==20||op==21||op==23||(op>=25&&op<=29))reg[a].reset();
+        else if(op!=10&&op!=11)break;
+        if(!value)continue;
+        const Access x{p,q,*value,width,kind};
+        if(std::any_of(calibration_fields.begin(),calibration_fields.end(),
+                       [&](Field f){return touches(x,f);}))emit(x);
+    }
+}
+// A numerical match does not establish a file-to-memory mapping. Recognize
+// adjacent immediate-address pairs only; this is not data-flow emulation.
+inline std::optional<Ref> address_ref(Image b,std::uint32_t p) {
+    if(b.size()!=image_size||!code(p)||!code(p+4)) return std::nullopt;
+    const auto w=be32(b,p),v=be32(b,p+4);
+    const auto reg=(w>>21)&31,op=v>>26;
+    if((w>>26)!=15||((w>>16)&31)!=0||reg==0) return std::nullopt;
+    const std::uint32_t high=(w&0xffffu)<<16;
+    std::uint32_t address{};
+    RefKind kind=RefKind::address;
+    if(op==24) { // ori rA,rS,UIMM: unlike D-form, rS is the source.
+        if(((v>>21)&31)!=reg) return std::nullopt;
+        address=high|(v&0xffffu);
+    } else {
+        if(((v>>16)&31)!=reg||!(op==14||(op>=32&&op<=47))) return std::nullopt;
+        address=high+static_cast<std::uint32_t>(signed_bits(v,16));
+        if(op>=32) kind=((op>=36&&op<=39)||(op>=44&&op<=45)||op==47)
+            ?RefKind::store:RefKind::load;
+    }
+    if(std::any_of(calibration_fields.begin(),calibration_fields.end(),[address](Field f){
+        return address>=f.start&&address<f.start+f.size;
+    })) return Ref{p,address,kind,RefRegion::calibration_offset_candidate};
+    // Independently documented 0x7C runtime records and additive checksum.
+    // These addresses are not calibration-file offsets or evidence of persistence.
+    if((address>=0x400010c4u&&address<=0x4000116bu)||
+       (address>=0x4000147eu&&address<=0x4000147fu))
+        return Ref{p,address,kind,RefRegion::known_runtime_record};
+    return std::nullopt;
+}
+inline bool candidate_ref(Image b,std::uint32_t p) {
+    const auto ref=address_ref(b,p);
+    return ref&&ref->region==RefRegion::calibration_offset_candidate;
+}
+inline constexpr std::string_view ref_kind(RefKind kind) {
+    switch(kind){
+        case RefKind::load: return "load";
+        case RefKind::store: return "store";
+        default: return "address-construction";
+    }
+}
+// OS 12648907: bounded switch in 3B DID 0x7C. Independently
+// disassembled from the original 3 MiB image. The unsigned index is
+// checked against 6 before the table is loaded. Match the complete
+// dispatch sequence and every target; never guess a computed branch.
+// These cases select a field encoding, not seven FlexFuel parameters.
+inline bool resolve_7c_switch(Image b,std::uint32_t p,std::vector<std::uint32_t>& todo){
+    if(p!=0x1f0ff0||b.size()!=image_size) return false;
+    constexpr std::array<std::uint32_t,7> insns{{
+        0x280b0006,0x556b103a,0x3d8b001f,0x418100a0,
+        0x816c0ff4,0x7d6903a6,0x4e800420
+    }};
+    constexpr std::array<std::uint32_t,7> targets{{
+        0x1f1010,0x1f1014,0x1f101c,0x1f1044,0x1f106c,0x1f1074,0x1f107c
+    }};
+    if(be32(b,0x1f0fd0)!=0x897d0003) return false;
+    for(std::size_t i=0;i<insns.size();++i)
+        if(be32(b,0x1f0fd8+i*4)!=insns[i]) return false;
+    for(std::size_t i=0;i<targets.size();++i)
+        if(be32(b,0x1f0ff4+i*4)!=targets[i]||!code(targets[i])) return false;
+    todo.insert(todo.end(),targets.begin(),targets.end());
+    return true;
+}
+// Bounded control-flow approximation, not an instruction emulator.
+// Indirect CTR/LR branches, computed addresses, aliases and stores through
+// pointers require separate proof. No instruction or ECU operation is executed.
+inline Walk walk(Image b,std::uint32_t root) {
+    Walk out;
+    for(std::size_t i=0;i<record_store_sites.size();++i)
+        out.store_witnesses[i].site=record_store_sites[i];
+    if(b.size()!=image_size||!code(root)) {++out.outside;return out;}
+    // Store one predecessor per discovered instruction, not all paths.
+    // A witness is a static path in this over-approximated graph, never
+    // a claim that input/session predicates permit execution or persistence.
+    const auto index=[](std::uint32_t p){return (p-os_start)/4;};
+    std::vector<std::int32_t> predecessor((image_size-os_start)/4,-1);
+    std::vector<EdgeKind> incoming(predecessor.size(),EdgeKind::root);
+    std::vector<std::uint32_t> todo{root};
+    predecessor[index(root)]=static_cast<std::int32_t>(root);
+    std::size_t next=0;
+    const auto enqueue=[&](std::uint32_t from,std::uint32_t to,EdgeKind kind){
+        if(!code(to)){++out.outside;return;}
+        auto& parent=predecessor[index(to)];
+        if(parent!=-1)return;
+        parent=static_cast<std::int32_t>(from);
+        incoming[index(to)]=kind;
+        todo.push_back(to);
+    };
+    const auto unresolved=[&](std::uint32_t p){
+        ++out.indirect;
+        if(out.unresolved_sites.size()<reference_detail_limit)out.unresolved_sites.push_back(p);
+        else ++out.unresolved_details_omitted;
+    };
+    while(next<todo.size()&&out.visited<budget){
+        const auto p=todo[next++];++out.visited;
+        for(auto& witness:out.store_witnesses)if(p==witness.site){
+            witness.reachable=true;
+            auto cursor=p;
+            while(cursor!=root&&witness.edges.size()<witness_limit){
+                const auto parent=static_cast<std::uint32_t>(predecessor[index(cursor)]);
+                witness.edges.push_back({parent,cursor,incoming[index(cursor)]});
+                cursor=parent;
+            }
+            witness.prefix_omitted=cursor!=root;
+            std::reverse(witness.edges.begin(),witness.edges.end());
+        }
+        // Separate census including adjacent pairs. Do not add these to
+        // candidate_refs. Only the lis origin must be in the visited set.
+        trace_calibration(b,p,[&](const Access& x){
+            if(x.kind==RefKind::load)++out.traced_loads;
+            else if(x.kind==RefKind::store)++out.traced_stores;
+            else ++out.traced_addresses;
+        });
+        if(const auto ref=address_ref(b,p)){
+            if(ref->region==RefRegion::calibration_offset_candidate)++out.candidate_refs;
+            else ++out.runtime_record_refs;
+            if(out.references.size()<reference_detail_limit)out.references.push_back(*ref);
+            else ++out.detail_omitted;
+        }
+        const auto w=be32(b,p),op=w>>26;
+        const bool linked=(w&1u)!=0;
+        const bool conditional=((w>>21)&20u)!=20u;
+        if(op==18){
+            const auto d=static_cast<std::uint32_t>(signed_bits(w&0x03fffffcu,26));
+            enqueue(p,(w&2u)?d:p+d,linked?EdgeKind::call:EdgeKind::branch);
+            if(linked)enqueue(p,p+4,EdgeKind::possible_return);
+        }else if(op==16){
+            const auto d=static_cast<std::uint32_t>(signed_bits(w&0xfffcu,16));
+            enqueue(p,(w&2u)?d:p+d,linked?EdgeKind::call:EdgeKind::branch);
+            if(conditional||linked)enqueue(p,p+4,linked?EdgeKind::possible_return:EdgeKind::fallthrough);
+        }else if(op==19&&(((w>>1)&1023u)==16u||((w>>1)&1023u)==528u)){
+            const auto xo=(w>>1)&1023u;
+            std::vector<std::uint32_t> targets;
+            if(xo==528u&&resolve_7c_switch(b,p,targets)){
+                ++out.resolved_indirect;
+                for(auto target:targets)enqueue(p,target,EdgeKind::verified_switch);
+            }else if(xo==528u||linked||conditional)unresolved(p);
+            // Unconditional, unlinked bclr is the conventional return.
+            if(conditional||linked)enqueue(p,p+4,linked?EdgeKind::possible_return:EdgeKind::fallthrough);
+        }else if(op==19&&(((w>>1)&1023u)==50u||((w>>1)&1023u)==18u||
+                          ((w>>1)&1023u)==51u)){
+            // Exception returns have no ordinary fallthrough.
+        }else enqueue(p,p+4,EdgeKind::fallthrough);
+    }
+    out.truncated=next<todo.size();
+    return out;
+}
+// Aligned literal words in the OS region, independent of graph reachability.
+// A numerical hit may be data or an instruction; never infer a pointer.
+inline void report_literal_candidates(Image b) {
+    constexpr std::array<std::uint32_t,8> targets{{
+        0x48310,0x48314,0x4831c,0x4831e,0x48328,0x48329,0x29b3e,0x400010c4
+    }};
+    std::array<std::size_t,targets.size()> counts{};
+    for(std::size_t p=os_start;p+4<=b.size();p+=4){
+        const auto v=be32(b,p);
+        for(std::size_t i=0;i<targets.size();++i)if(v==targets[i]){
+            if(counts[i]<reference_detail_limit)
+                std::cout<<"  literal candidate 0x"<<std::hex<<v
+                         <<" at file offset 0x"<<p<<std::dec<<"\n";
+            ++counts[i];
+        }
+    }
+    for(std::size_t i=0;i<targets.size();++i)
+        std::cout<<"Aligned OS literal 0x"<<std::hex<<targets[i]<<std::dec
+                 <<" count="<<counts[i]<<"\n";
+}
+inline void report_calibration_accesses(Image b) {
+    struct Counts { std::size_t exact{}, partial{}, stores{}, constructions{}; };
+    std::array<Counts,calibration_fields.size()> counts{};
+    std::size_t sites=0;
+    for(std::uint32_t p=os_start;p<image_size;p+=4){
+        trace_calibration(b,p,[&](const Access& x){
+            if(++sites<=reference_detail_limit)
+                std::cout<<"  OS candidate lis=0x"<<std::hex<<p<<" use=0x"<<x.instruction
+                         <<" numeric=0x"<<x.address<<std::dec<<" bytes="<<x.width
+                         <<" kind="<<ref_kind(x.kind)<<"\n";
+            for(std::size_t i=0;i<counts.size();++i){
+                const auto f=calibration_fields[i];
+                if(!touches(x,f))continue;
+                auto& c=counts[i];
+                if(x.kind==RefKind::address)++c.constructions;
+                else if(x.kind==RefKind::store)++c.stores;
+                else if(x.address==f.start&&x.width==f.size)++c.exact;
+                else ++c.partial;
+            }
+        });
+    }
+    std::cout<<"OS numeric candidates (12 instructions after lis, independent of DID paths)="<<sites<<"\n";
+    for(std::size_t i=0;i<counts.size();++i){
+        const auto& c=counts[i];
+        std::cout<<"  field offset 0x"<<std::hex<<calibration_fields[i].start<<std::dec
+                 <<" exact-width loads="<<c.exact<<" other overlapping loads="<<c.partial
+                 <<" overlapping stores="<<c.stores<<" constructions="<<c.constructions<<"\n";
+    }
+}
+inline int cli(int argc,char** argv){
+    if(argc!=3||std::string_view(argv[1])!=command){
+        std::cerr<<"Usage: camarodiag-native "<<command<<" ORIGINAL_BIN\n";return 10;
+    }
+    evidenceio::Snapshot source;
+    if(!evidenceio::read_snapshot(argv[2],image_size,source)||source.length!=image_size){
+        std::cerr<<"Expected an exact full 3 MiB BIN.\n";return 10;
+    }
+    const Image b(source.bytes.get(),source.length);
+    char digest[65]{};
+    if(!evidenceio::sha256(b.subspan(os_start),digest)||std::string_view(digest)!=os_sha){
+        std::cerr<<"No verified dispatch layout for this OS image.\n";return 10;
+    }
+    std::vector<Entry> sid,did;
+    if(!parse(b,services,service_count,8,sid)||!parse(b,writes,write_count,12,did)){
+        std::cerr<<"Dispatch layout mismatch.\n";return 10;
+    }
+    const auto s3b=std::find_if(sid.begin(),sid.end(),[](auto e){return e.id==0x3b;});
+    if(s3b==sid.end()||s3b->handler!=0x241814){
+        std::cerr<<"Expected GMLAN handler not found.\n";return 10;
+    }
+    std::cout<<"OFFLINE E39 OS 12648907; SID entries="<<sid.size()
+             <<"; 3B DID entries="<<did.size()<<"\n";
+    report_literal_candidates(b);
+    report_calibration_accesses(b);
+    for(auto e:sid)std::cout<<"SID 0x"<<std::hex<<e.id<<" handler file offset 0x"<<e.handler<<std::dec<<"\n";
+    for(auto e:did){
+        const auto r=walk(b,e.handler);
+        std::cout<<"3B DID 0x"<<std::hex<<e.id<<" handler file offset 0x"<<e.handler<<std::dec
+                 <<" width="<<e.width<<" direct instructions="<<r.visited
+                 <<" candidate references="<<r.candidate_refs<<" indirect="<<r.indirect
+                 <<" resolved indirect="<<r.resolved_indirect
+                 <<" outside="<<r.outside<<" truncated="<<r.truncated
+                 <<" visited lis traces (loads/stores/addresses)="<<r.traced_loads
+                 <<"/"<<r.traced_stores<<"/"<<r.traced_addresses
+                 <<" runtime record references="<<r.runtime_record_refs
+                 <<" reference details omitted="<<r.detail_omitted<<"\n";
+        for(const auto& ref:r.references)
+            std::cout<<"  reference instruction file offset 0x"<<std::hex<<ref.instruction
+                     <<" numeric address 0x"<<ref.address<<std::dec
+                     <<" kind="<<ref_kind(ref.kind)
+                     <<" region="<<(ref.region==RefRegion::calibration_offset_candidate
+                         ?"unmapped-calibration-offset-candidate":"known-runtime-record")
+                     <<"\n";
+        for(const auto& witness:r.store_witnesses){
+            std::cout<<"  documented record store 0x"<<std::hex<<witness.site<<std::dec
+                     <<" graph-reachable="<<witness.reachable
+                     <<" witness-prefix-omitted="<<witness.prefix_omitted<<"\n";
+            for(const auto& edge:witness.edges)
+                std::cout<<"    0x"<<std::hex<<edge.from<<" -> 0x"<<edge.to<<std::dec
+                         <<" "<<edge_kind(edge.kind)<<"\n";
+        }
+        for(auto p:r.unresolved_sites)
+            std::cout<<"  unresolved computed branch file offset 0x"<<std::hex<<p<<std::dec<<"\n";
+        if(r.unresolved_details_omitted)
+            std::cout<<"  omitted computed-branch details="<<r.unresolved_details_omitted<<"\n";
+    }
+    std::cout<<"Graph witnesses are static candidates; no persistence or execution established.\n";
+    std::cout<<"No live ECU access or programming permission; direct-flow absence is not proof of no indirect path.\n";
+    return 0;
+}
+} // namespace cd::e39_diagnostic_dispatch

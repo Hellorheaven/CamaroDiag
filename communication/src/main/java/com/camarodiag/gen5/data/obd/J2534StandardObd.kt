@@ -107,6 +107,49 @@ internal object J2534StandardObd {
         return supported.toSet()
     }
 
+    data class OdometerSupport(val supported:Set<Int>,val firstUnresolvedPid:Int?){
+        val inventoryComplete get()=firstUnresolvedPid==null
+    }
+
+    /** Keep earlier, validated support pages when a later continuation is
+     * rejected or malformed. Never infer support from the failed page.
+     * Transport failures and scope changes are deliberately not caught. */
+    suspend fun discoverOdometerSupport(requireCurrent:()->Unit,
+        exchange:suspend(Int)->ByteArray):OdometerSupport =
+        discoverPartialSupport(0xE0,requireCurrent,exchange)
+
+    /** Stop at the last page relevant to the requested survey. A deliberately
+     * unvisited continuation remains unresolved, not evidence of absence. */
+    suspend fun discoverPartialSupport(lastPage:Int,requireCurrent:()->Unit,
+        exchange:suspend(Int)->ByteArray):OdometerSupport{
+        require(lastPage in 0..0xE0 && lastPage%32==0)
+        val supported=linkedSetOf<Int>()
+        for(base in 0..lastPage step 32){
+            requireCurrent()
+            val response=exchange(base)
+            requireCurrent()
+            val page=try{supportPage(base,response)}catch(_:IllegalArgumentException){
+                return OdometerSupport(supported.toSet(),base)
+            }
+            supported.addAll(page.first)
+            if(!page.second)return OdometerSupport(supported.toSet(),null)
+            if(base==lastPage)return OdometerSupport(supported.toSet(),base+32)
+        }
+        error("PID continuation outside one-byte range")
+    }
+
+    /**
+     * Preserve an exact terminal ECU refusal as raw odometer evidence.
+     * A pending or malformed acknowledgement is not a completed observation.
+     * This does not relax validation for ordinary telemetry.
+     */
+    fun validateOdometerPidEvidence(pid: Int, reply: ByteArray) {
+        require(pid == 0xA6 || pid == 0xD3) { "Not an odometer observation PID." }
+        if (reply.size == 3 && reply.u(0) == 0x7F && reply.u(1) == 0x01 &&
+            reply.u(2) !in setOf(0, 0x78)) return
+        pidData(pid, reply)
+    }
+
     /** Bit 31 announces another support bitmap, not a sensor PID. */
     fun supportPage(base: Int, reply: ByteArray): Pair<Set<Int>, Boolean> {
         require(base in 0..0xE0 && base % 32 == 0)

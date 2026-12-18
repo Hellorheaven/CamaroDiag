@@ -10,12 +10,13 @@ internal static class NativeE39CalibrationRepairCli
 
     internal static int Run(string[] args)
     {
-        if (args.Length != 4 ||
+        if (args.Length is not (4 or 5) ||
+            (args.Length == 5 && args[4] != "--include-os") ||
             !args[0].Equals(Command, StringComparison.OrdinalIgnoreCase))
         {
             Console.Error.WriteLine(
                 "Usage: CamaroDiag.J2534Bridge.exe --repair-e39-cal-checksums " +
-                "<original-3MiB.bin> <modified-3MiB.bin> <NEW-output.bin>");
+                "<original-3MiB.bin> <modified-3MiB.bin> <NEW-output.bin> [--include-os]");
             return 10;
         }
 
@@ -38,7 +39,8 @@ internal static class NativeE39CalibrationRepairCli
                 throw new InvalidDataException("Both input files must be exactly 0x300000 bytes.");
 
             var result = NativeE39CalibrationRepair.Repair(
-                File.ReadAllBytes(original), File.ReadAllBytes(modified));
+                File.ReadAllBytes(original), File.ReadAllBytes(modified),
+                includeOperatingSystem: args.Length == 5);
 
             // CreateNew prevents silently overwriting an earlier ECU backup,
             // previous output or another project's file.
@@ -58,9 +60,10 @@ internal static class NativeE39CalibrationRepairCli
                     NativeE39ImageInspector.Verdict.Valid)
                 throw new InvalidDataException("Output checksum or disk readback mismatch.");
 
-            Console.WriteLine("E39/E39A calibration checksum repair: SUCCESS (OFFLINE ONLY)");
+            Console.WriteLine("E39/E39A checksum repair: SUCCESS (OFFLINE ONLY)");
+            Console.WriteLine(args.Length == 5 ? "Mode: OS and calibration (same OS ID)" : "Mode: calibration only");
             Console.WriteLine($"OS ID: {result.OperatingSystemId}");
-            Console.WriteLine($"Changed calibration bytes in input: {result.EditedBytesChanged}");
+            Console.WriteLine($"Changed image bytes in input: {result.EditedBytesChanged}");
             Console.WriteLine($"SUM/CVN fields updated: {result.ChecksumFieldsUpdated}");
             foreach (var segment in result.ChangedSegments)
                 Console.WriteLine($"  {segment.Name}: {segment.BytesChanged} edited bytes");
@@ -74,7 +77,7 @@ internal static class NativeE39CalibrationRepairCli
             return 0;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-            InvalidDataException or ArgumentException or NotSupportedException)
+            InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
             // Remove only a file this attempt actually created. Never delete
             // an existing target, even when CreateNew reports an I/O error.

@@ -1,0 +1,77 @@
+package com.camarodiag.gen5.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.camarodiag.gen5.R
+import com.camarodiag.gen5.data.obd.FlexFuelObdParameterPlan
+import com.camarodiag.gen5.data.obd.FlexFuelObdParameterTransaction
+import com.camarodiag.gen5.ui.theme.CamaroAmber
+import com.camarodiag.gen5.ui.theme.TextMuted
+import java.util.Locale
+
+/**
+ * No ECU write is offered here. Physical OBD access is the intended route
+ * for future qualified individual FlexFuel parameters, not a BIN/flash upload.
+ * A named controller in a scan is a candidate identity, never write consent.
+ */
+@Composable
+internal fun FlexFuelObdParameterStatusPanel(
+    state: CalibrationWorkspaceState,
+    selectedVin: String
+) {
+    val vin = selectedVin.trim().uppercase(Locale.ROOT)
+    val physicallyCorroborated = !state.ecuIdentityFromSimulation &&
+        state.ecuVinResponse == vin && state.vinComparison?.matches == true
+    val current = state.fuelIdentityCurrent?.takeIf { it.vin == vin }
+    val observedFamily = current?.ecuName?.trim()?.uppercase(Locale.ROOT)
+        ?.takeIf { it == "E39" || it == "E39A" }
+    val osId = state.gmlanIdentity?.takeIf { physicallyCorroborated && !state.gmlanIdentityFailed && it.vin == vin }?.operatingSystemId
+
+    // There is currently no verified GM targeted FlexFuel service for this
+    // ECU/OS. Never infer one from GDS2 labels, HPT names or firmware offsets.
+    val status = FlexFuelObdParameterPlan.assess(
+        FlexFuelObdParameterPlan.Evidence(
+            modelYear = 2012,
+            engineRpo = "LFX",
+            ecuFamily = observedFamily,
+            operatingSystemId = osId,
+            vinCorroborated = physicallyCorroborated,
+            // The requested route is a single parameter, never silently
+            // substituted with a vendor's calibration-area programming method.
+            service = FlexFuelObdParameterPlan.ServiceFamily.UNKNOWN
+        )
+    )
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.flexfuel_obd_parameters_title),
+            color = CamaroAmber, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.flexfuel_obd_parameters_route),
+            color = TextMuted, fontSize = 12.sp)
+        Text(stringResource(when (status) {
+            FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY ->
+                R.string.flexfuel_obd_parameters_identity
+            FlexFuelObdParameterPlan.Status.MISSING_SERVICE_DEFINITION ->
+                R.string.flexfuel_obd_parameters_service
+            FlexFuelObdParameterPlan.Status.MISSING_CALIBRATION_PROGRAMMING_PROFILE ->
+                R.string.flexfuel_obd_parameters_calibration_programming_profile
+            FlexFuelObdParameterPlan.Status.MISSING_READBACK_DEFINITION ->
+                R.string.flexfuel_obd_parameters_readback
+            FlexFuelObdParameterPlan.Status.MISSING_BACKUP_AND_RECOVERY ->
+                R.string.flexfuel_obd_parameters_backup
+            FlexFuelObdParameterPlan.Status.READY_FOR_QUALIFIED_REVIEW ->
+                R.string.flexfuel_obd_parameters_review
+        }), color = CamaroAmber, fontSize = 12.sp)
+        Text(stringResource(R.string.flexfuel_targeted_transaction_status,
+            FlexFuelObdParameterTransaction.qualifiedEditorNumbers.size, 7),
+            color = TextMuted, fontSize = 12.sp)
+        Text(stringResource(R.string.flexfuel_obd_parameters_disabled),
+            color = TextMuted, fontSize = 11.sp)
+    }
+}

@@ -35,3 +35,19 @@ Un changement de véhicule ou de connexion, ou une nouvelle série de relevés n
 Une valeur éthanol, même plausible, ne prouve pas l'installation d'un capteur physique, l'activation logicielle FlexFuel, la compatibilité E85, ni la présence d'une cartographie adéquate. Les corrections STFT/LTFT ne mesurent pas la teneur en éthanol. Les références de calculateur ou de pièces ne qualifient pas non plus le firmware réellement installé.
 
 **Aucune activation E85, aucune écriture ECU, aucune modification des cartographies ni restauration ne sont effectuées par ce parcours.** Une vérification sur véhicule équipé reste nécessaire avant d'affirmer une compatibilité matérielle.
+
+## Tests fonctionnels de release
+
+Le bouton habituel de lancement de la campagne effectue un seul relevé carburant physique lorsque le véhicule et la connexion sont compatibles. Le rapport distingue le relevé global, la réponse éthanol (PID 52), le type de carburant reconnu (PID 51), les quatre corrections STFT/LTFT et les quatre paramètres de contexte moteur (état du système carburant, charge, température du liquide de refroidissement, régime). Chaque résultat non obtenu reste NOT_TESTED ; une réponse à un PID ne valide pas les autres. Une valeur de 0 % réellement reçue est une mesure valide, mais ne confirme ni la présence du capteur ni l’activation FlexFuel. Aucun nouvel essai physique n’est requis avant la release.
+
+## Objectif de développement v2.1.2 : modification ciblée via le diagnostic OBD
+
+**Décision explicite du propriétaire (16 décembre 2026) :** CamaroDiag doit proposer, pour une Camaro 2012 LFX E39/E39A compatible, l'activation/désactivation FlexFuel et les paramètres associés **directement via la prise de diagnostic OBD** ; ne pas demander d'éditer un BIN puis de réinjecter le firmware entier. Les fonctions de comparaison BIN sont une **source de recherche et de vérification** et non le parcours utilisateur d'activation.
+
+Le chemin à développer est : identifier VIN/ECU/OS/CAL ID/CVN et interface → lire les paramètres constructeur réellement exposés → conserver leurs valeurs originales avec preuve de provenance → présenter les différences ciblées → recueillir le consentement spécifique → envoyer **seulement la transaction constructeur validée** pour le ou les paramètres sélectionnés → relire et comparer avant/après → expliquer le résultat, y compris si la modification n'a pas persisté.
+
+**Point de protocole :** « via OBD » désigne la liaison par connecteur et l'interface compatible (J2534, VCX Nano sur transport pris en charge, etc.), pas obligatoirement les services OBD-II réglementaires Mode 01/09. Selon l'ECU et sa calibration, le changement ciblé peut nécessiter un service UDS/GM propriétaire, une procédure de codage ou une écriture de segment de calibration. **Ne pas présumer que UDS 0x2E est disponible**, et ne jamais déguiser un flash de secteur ou de firmware en « simple changement de paramètre ».
+
+Le moteur standard `UdsClient` sait déjà modéliser des écritures de DID sous profil qualifié ; ce fait ne prouve **aucun DID FlexFuel E39**. La classe `FlexFuelObdParameterPlan` centralise uniquement les conditions de preuve manquantes et laisse l'écriture désactivée. Les sept fenêtres candidates du BIN OS 12648907, les références B0178/B0184 et les noms Fuel Composition vus dans GDS2/VAT ne sont pas, seuls, des identifiants de service constructeur. À compléter : procédure constructeur exacte par OS et profil, tailles et échelles, préconditions électriques et moteur, stratégie de relecture et restauration des valeurs d'origine réellement écrites.
+
+**Critère de livraison :** l'utilisateur ne doit pas voir une activation E85 déclarée réussie tant qu'une modification ciblée n'a pas été confirmée par lecture après écriture sur une configuration physiquement qualifiée. Pas de flashage complet substitué en silence, et aucune écriture à partir des seuls offsets BIN.

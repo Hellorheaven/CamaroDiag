@@ -1,0 +1,161 @@
+package com.camarodiag.gen5.ui
+
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Test
+
+class FlexFuelSnapshotWiringTest {
+    @Test fun flexFuelIdentificationSequencesCurrentMode09AndGmlanWithoutReusingOldOs() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val flow = model.substringAfter("fun readFlexFuelIdentification()")
+            .substringBefore("fun readCalibrationIdentification()")
+        assertTrue(flow.indexOf("readCalibrationIdentification()") < flow.indexOf("job.join()"))
+        val fallback = flow.substringAfter("// Preserve the generic identification path")
+            .substringBefore("val account = accountSessionGeneration")
+        assertTrue(fallback.contains("!obdManager.isPhysicalFuelSurveyAvailable()"))
+        assertTrue(fallback.contains("!obdManager.isJ2534BridgeConnected()"))
+        assertTrue(fallback.contains("readCalibrationIdentification()"))
+        assertFalse(fallback.contains("readGmlanIdentification()"))
+        assertTrue(fallback.contains("return"))
+        assertTrue(flow.indexOf("job.join()") < flow.indexOf("readGmlanIdentification()"))
+        for (guard in listOf("request != calibrationIdentityGeneration", "connection != connectionAttemptGeneration",
+            "isCurrentAccountGeneration(account)", "selected != _vehicle.value", "job.isCancelled",
+            "state.ecuVinResponse != expectedVin", "state.vinComparison?.matches != true",
+            "obdManager.isJ2534BridgeConnected()", "hasMatchingPhysicalCamaro()"))
+            assertTrue(guard, flow.contains(guard))
+        val fresh = model.substringAfter("fun readCalibrationIdentification()")
+            .substringBefore("fun pinFlexFuelIdentityBaseline()")
+        assertTrue(fresh.contains("fuelOsIdentityCurrent = null"))
+        assertFalse(fresh.contains("fuelOsIdentityBaseline = null"))
+        val screen = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        assertTrue(screen.contains("if (!fuelBusy) viewModel.readFlexFuelIdentification()"))
+    }
+
+    @Test fun identityBaselineActionsRequirePhysicalMatchingTarget() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        for ((start, end) in listOf(
+            "fun pinFlexFuelIdentityBaseline()" to "fun clearFlexFuelIdentityBaseline()",
+            "fun pinFlexFuelOperatingSystemBaseline()" to "fun clearFlexFuelOperatingSystemBaseline()"
+        )) {
+            assertTrue(model.contains(start))
+            assertTrue(model.contains(end))
+            val action = model.substringAfter(start).substringBefore(end)
+            assertTrue(action.contains("requirePremiumLicense()"))
+            assertTrue(action.contains("state.ecuIdentityFromSimulation"))
+            assertTrue(action.contains("!hasMatchingPhysicalCamaro()"))
+            assertTrue(action.contains("state.vinComparison?.matches != true"))
+            assertTrue(action.contains("state.isFuelSnapshotReading"))
+            assertTrue(action.contains("state.isJ2534MemoryCapturing"))
+            assertTrue(action.contains(if (start.contains("OperatingSystem")) 
+                "!obdManager.isJ2534BridgeConnected()" else "!obdManager.isPhysicalFuelSurveyAvailable()"))
+            assertTrue(action.contains("obdManager.isSimulationActive"))
+            assertTrue(action.contains("obdManager.isDemoMode"))
+            assertTrue(action.contains("Lfx2012FuelReadOnly.isTargetProfile("))
+            assertTrue(action.contains("selected.vin.trim().uppercase(java.util.Locale.ROOT)"))
+            assertTrue(action.indexOf("isTargetProfile(") < action.indexOf("_calibrationWorkspace.update"))
+        }
+    }
+
+    @Test fun identityAuditScopesBothBaselinesAndCurrentCapturesToSelectedVin() {
+        val panel = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        for (capture in listOf("fuelIdentityCurrent", "fuelIdentityBaseline")) {
+            assertTrue(panel.contains("state.$capture?.takeIf { it.vin == selected }"))
+        }
+        for (capture in listOf("fuelOsIdentityCurrent", "fuelOsIdentityBaseline")) {
+            assertTrue(panel.contains("state.$capture?.takeIf { it.identity.vin == selected }"))
+        }
+        assertTrue(panel.contains("val canPin = physicalMatch && !acquisitionBusy"))
+        assertTrue(panel.contains("enabled = canPin && current != baseline"))
+        assertTrue(panel.contains("enabled = canPin && state.isJ2534BridgeConnected && it != osBaseline"))
+    }
+
+    @Test fun cancellationRetainsOnlyThePreviousScopedObservationAndNotAFailedNewRead() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val acquisition = model.substringAfter("fun readLfx2012FuelSnapshot()")
+            .substringBefore("fun stopLfx2012FuelSnapshot()")
+        assertTrue(acquisition.contains("it.verifiedVin == expectedVin && it.verifiedResponder != null"))
+        val cancelled = acquisition.substringAfter("catch (cancelled: CancellationException)")
+            .substringBefore("catch (error: Exception)")
+        assertTrue(cancelled.contains("if (current())"))
+        assertTrue(cancelled.contains("fuelReadOnlySnapshot = previousSnapshot"))
+        assertTrue(cancelled.contains("R.string.flexfuel_lfx2012_cancelled"))
+        val failed = acquisition.substringAfter("catch (error: Exception)")
+        assertTrue(failed.contains("fuelReadOnlySnapshot = null"))
+        assertFalse(failed.contains("fuelReadOnlySnapshot = previousSnapshot"))
+        assertTrue(model.substringAfter("private fun invalidateFuelHistoryForConnectionChange()")
+            .substringBefore("private fun clearVehicleEvidence(").contains("fuelReadOnlySnapshot = null"))
+        val screen = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+            .substringAfter("internal fun Lfx2012FlexFuelCard(")
+        assertTrue(screen.contains("R.string.flexfuel_lfx2012_retained_sample"))
+        assertTrue(screen.contains("fuelSnapshot.observedAtUtcMillis"))
+    }
+
+    @Test fun allDisplayedFuelEvidenceUsesTheSameVehicleAndResponderScope() {
+        val card = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+            .substringAfter("internal fun Lfx2012FlexFuelCard(")
+            .substringBefore("private fun LfxFuelEndpointComparison(")
+        val scope = card.substringAfter("val history = state.fuelHistorySummary?.takeIf")
+            .substringBefore("val ethanolHistory")
+        for (guard in listOf("profileMatches", "it.session.vin == vehicle.vin",
+            "sample.verifiedVin == history.session.vin", "sample.verifiedResponder == history.session.responder",
+            "sample.observedAtUtcMillis == history.endedAtUtcMillis", "sample.source == history.session.source",
+            "isConnected && fuelSurveyAvailable", "!state.isFuelSnapshotReading", "state.fuelSnapshotError.isBlank()")) {
+            assertTrue(guard, scope.contains(guard))
+        }
+        assertTrue(card.contains("val ethanolHistory = history?.readings"))
+        assertTrue(card.contains("history?.readings"))
+        assertTrue(card.contains("history?.pairedEvidence"))
+        assertTrue(card.contains("if (history != null && history.count > 0)"))
+        assertTrue(card.contains("ethanolHistory.currentSnapshotPercent == null || freshSample == null"))
+        assertTrue(card.contains("FlexFuelEvidencePanel(evidence, current = freshSample != null)"))
+        assertTrue(card.contains("R.string.flexfuel_paired_not_current"))
+    }
+
+    @Test fun existingReleaseFuelSurveyIncludesOperatingContextAndEthanolCoverage(){
+        val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val check=source.substringAfter("checkRead(\"release:flex-fuel\"").substringBefore("checkRead(\"release:bcm\"")
+        org.junit.Assert.assertTrue(check.contains("sample.operatingContext.joinToString"))
+        org.junit.Assert.assertTrue(check.contains("survey.firstUnresolvedPid"))
+        org.junit.Assert.assertTrue(check.contains("requestedInventoryComplete="))
+        org.junit.Assert.assertTrue(check.contains("requestedSupportPages=00/20/40"))
+        org.junit.Assert.assertTrue(check.contains("evidence.ethanolEvidence"))
+        org.junit.Assert.assertTrue(check.contains("activationVerified=false"))
+    }
+
+    @Test fun j2534FuelSurveyRetainsPartialInventoryAndFinalVinCheck() {
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val path = manager.substringAfter("suspend fun readPhysicalFuelSurvey(")
+            .substringBefore("return withScopedObdCommandSession(::guard)")
+        assertTrue(path.contains("bridge.discoverPartialStandardObdSupport(::guard,lastPage=0x40)"))
+        assertTrue(path.contains("firstUnresolvedPid = support.firstUnresolvedPid?.plus(1)"))
+        assertTrue(path.contains("if (pid in supported)"))
+        assertTrue(path.contains("stableOdometerVin(before, after) == expectedVin"))
+        assertFalse(path.contains("bridge.discoverStandardObdPids("))
+    }
+
+    @Test fun preProgrammingAuditUsesOnlyAttributedPrimaryIdentity(){
+        val screen=File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+            .substringAfter("internal fun Lfx2012FlexFuelCard(")
+            .substringBefore("private fun LfxFuelEndpointComparison(")
+        assertTrue(screen.contains("val primaryCapture=state.fuelIdentityCurrent?.takeIf"))
+        assertTrue(screen.contains("it.vin==expectedVin"))
+        assertTrue(screen.contains("!state.ecuIdentityFromSimulation"))
+        assertTrue(screen.contains("Lfx2012ProgrammingAudit.reviewPrimaryIdentity(primaryCapture,expectedVin)"))
+        assertFalse(screen.contains("communicationConfirmed = state.respondingEcuAddresses.isNotEmpty()"))
+        assertFalse(screen.contains("capturedAtUtcMillis = 0L"))
+    }
+
+    @Test fun connectionRevisionClearsBothAttributedAndAggregatedCurrentIdentityBeforeReconnect(){
+        val model=File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val transition=model.substringAfter("private fun nextConnectionGeneration(): Long")
+            .substringBefore("private var bluetoothDiscoveryJob")
+        for (field in listOf("fuelIdentityCurrent = null","fuelOsIdentityCurrent = null",
+            "ecuVinResponse = \"\"","ecuNameResponse = \"\"","calibrationIdResponse = \"\"",
+            "cvnResponse = \"\"","respondingEcuAddresses = emptyList()","vinComparison = null")){
+            assertTrue(field,transition.contains(field))
+        }
+        assertFalse(transition.contains("fuelIdentityBaseline = null"))
+        assertFalse(transition.contains("fuelOsIdentityBaseline = null"))
+        assertTrue(transition.indexOf("ecuVinResponse =") < transition.indexOf("_connectionGeneration.value = next"))
+    }
+}

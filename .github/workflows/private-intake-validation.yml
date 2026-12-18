@@ -1,0 +1,77 @@
+name: Private Knowledge intake validation
+on:
+  push:
+    branches: [chore/unified-ci]
+    paths:
+      - '.github/workflows/private-intake-validation.yml'
+      - 'knowledge/network/private-research-intake*'
+      - 'knowledge/network/research-intake-promotion*'
+      - 'knowledge/network/knowledge-import*'
+      - 'knowledge/network/research-archive-intake*'
+      - 'knowledge/network/research-candidate-analysis*'
+      - 'knowledge/network/research-global-inventory*'
+      - 'knowledge/network/research-corpus-comparison*'
+      - 'knowledge/network/research-generic-pid*'
+      - 'knowledge/network/research-asset-references*'
+      - 'knowledge/network/research-asset-acquisition*'
+      - 'knowledge/network/research-review-dossier*'
+      - 'knowledge/network/research-private-assets*'
+      - 'knowledge/network/research-publication-status*'
+      - 'knowledge/network/github-publication-queue*'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Native private import and publication regression tests
+        run: |
+          node --test knowledge/network/private-research-intake.test.cjs knowledge/network/research-intake-promotion.test.cjs knowledge/network/knowledge-import.test.cjs knowledge/network/research-archive-intake.test.cjs knowledge/network/research-candidate-analysis.test.cjs knowledge/network/research-global-inventory.test.cjs knowledge/network/research-corpus-comparison.test.cjs knowledge/network/research-generic-pid.test.cjs knowledge/network/research-asset-references.test.cjs knowledge/network/research-asset-acquisition.test.cjs knowledge/network/research-review-dossier.test.cjs knowledge/network/research-private-assets.test.cjs knowledge/network/research-publication-status.test.cjs knowledge/network/migrate-research-quarantine.test.cjs knowledge/network/ecu-asset-library.test.cjs knowledge/network/github-publication-queue.test.cjs
+      - name: Verify the historical archive parser without uploading any data
+        run: |
+          node <<'NODE'
+          const {spawnSync}=require('node:child_process');
+          const {importHistoricalArchive}=require('./knowledge/network/research-archive-intake.cjs');
+          const {extractResearch}=require('./knowledge/network/research-candidate-analysis.cjs');
+          const {createInventory}=require('./knowledge/network/research-global-inventory.cjs');
+          const {compareInventory}=require('./knowledge/network/research-corpus-comparison.cjs');
+          const {digest}=require('./knowledge/network/ecu-reference.cjs');
+          const {classify}=require('./knowledge/network/private-research-intake.cjs');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const archived=spawnSync('git',['archive','--format=tar.gz','10407ba24de6630658d5a1ceb858dae2e131d439','knowledge/research/'],{maxBuffer:64*1024*1024});
+            assert.equal(archived.status,0);
+            let count=0;
+            const index=createInventory();
+            try{
+              const result=await importHistoricalArchive({importBytes:async(bytes,metadata)=>{
+                count++;
+                const report=extractResearch(bytes,{metadata,formatHint:classify(bytes),recordId:digest(metadata)});
+                assert.equal(report.publicationAuthorized,false);
+                index.add(report);
+                return {duplicateObject:false};
+              }},archived.stdout);
+              assert.equal(result.fileCount,56);assert.equal(count,56);
+              const inventory=index.finish();
+              assert(inventory.counts.dtcGroups>0&&inventory.counts.signalGroups>0);
+              assert.equal(inventory.counts.genericPidGroups,132);
+              assert(inventory.counts.assetReferenceGroups>200);
+              const seed=require('./knowledge/seed/automotive-reference-v1.json');
+              const comparison=compareInventory(inventory,seed,1);
+              assert.equal(comparison.rows.length,inventory.rows.length);
+              assert.equal(comparison.publicationAuthorized,false);
+              console.log('Historical archive: 56 members validated; no files uploaded.');
+              console.log('Private global inventory counts: '+JSON.stringify(inventory.counts));
+              console.log('Private comparison against repository seed (not production): '+JSON.stringify(comparison.counts));
+            }finally{archived.stdout.fill(0);}
+          })().catch(()=>{console.error('Historical archive validation failed.');process.exitCode=1;});
+          NODE

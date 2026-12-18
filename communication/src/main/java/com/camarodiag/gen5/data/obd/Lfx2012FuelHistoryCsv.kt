@@ -17,12 +17,14 @@ object Lfx2012FuelHistoryCsv {
         samples: List<Lfx2012FuelSessionHistory.Sample>,
         output: Writer
     ) {
+        // Enforce the input bound before allocating a detached history.
+        require(samples.size in 1..MAX_ROWS) { "Invalid fuel history size" }
         // Freeze both the sample list and each nested readings list before
         // validation. The UI may append/clear observations while a slow Writer
         // is exporting; never mix validated rows with later mutations.
         val frozen = samples.map { sample ->
             sample.copy(snapshot = sample.snapshot.copy(
-                readings = sample.snapshot.readings.toList()
+                readings = sample.snapshot.readings.toList(), operatingContext = sample.snapshot.operatingContext.toList()
             ))
         }
         // Validates VIN/session/source, strict chronology and size before
@@ -30,11 +32,12 @@ object Lfx2012FuelHistoryCsv {
         Lfx2012FuelSessionHistory.summarize(frozen)
         require(frozen.size <= MAX_ROWS)
         output.write(
-            "vin,session_id,source,utc_millis,pid_hex,availability,reported_percent,raw_byte\n"
+            "vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,reported_percent,raw_byte\n"
         )
         for (sample in frozen) {
             val identity = sample.identity
-            for (reading in sample.snapshot.readings) {
+            fun writeRow(pid: Int, availability: Lfx2012FuelReadOnly.Availability,
+                percent: Double?, raw: Int?) {
                 output.write(csv(identity.vin))
                 output.write(','.code)
                 output.write(csv(identity.sessionId))
@@ -43,16 +46,59 @@ object Lfx2012FuelHistoryCsv {
                 output.write(','.code)
                 output.write(sample.snapshot.observedAtUtcMillis.toString())
                 output.write(','.code)
-                output.write(String.format(Locale.ROOT, "%02X", reading.pid))
+                output.write(identity.responder.orEmpty())
                 output.write(','.code)
-                output.write(reading.availability.name)
+                output.write(String.format(Locale.ROOT, "%02X", pid))
                 output.write(','.code)
-                if (reading.percent != null) {
-                    output.write(String.format(Locale.ROOT, "%.8f", reading.percent))
+                output.write(availability.name)
+                output.write(','.code)
+                if (percent != null) {
+                    output.write(String.format(Locale.ROOT, "%.8f", percent))
                 }
                 output.write(','.code)
-                if (reading.raw != null) output.write(reading.raw.toString())
+                if (raw != null) output.write(raw.toString())
                 output.write('\n'.code)
+            }
+            for (reading in sample.snapshot.readings) {
+                writeRow(reading.pid, reading.availability, reading.percent, reading.raw)
+            }
+            // PID 51 is an enumeration, never an ethanol percentage.
+            sample.snapshot.fuelType?.let { type ->
+                writeRow(Lfx2012FuelReadOnly.FUEL_TYPE, type.availability, null, type.raw)
+            }
+        }
+        output.flush()
+    }
+
+    /** V2 keeps the original export method stable. Different physical
+     * dimensions are never placed in the legacy reported_percent column. */
+    fun exportDetailed(samples:List<Lfx2012FuelSessionHistory.Sample>,output:Writer) {
+        require(samples.size in 1..MAX_ROWS)
+        val frozen=samples.map{s->s.copy(snapshot=s.snapshot.copy(
+            readings=s.snapshot.readings.toList(),operatingContext=s.snapshot.operatingContext.toList()))}
+        Lfx2012FuelSessionHistory.summarize(frozen)
+        output.write("schema,vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,value,unit,raw_hex,fuel_system_1,fuel_system_2\n")
+        for(s in frozen){
+            fun row(pid:Int,availability:Lfx2012FuelReadOnly.Availability,value:Double?,unit:String,raw:Int?,width:Int,
+                loop1:String="",loop2:String=""){
+                val fields=listOf("lfx-fuel-v2",csv(s.identity.vin),csv(s.identity.sessionId),s.identity.source.name,
+                    s.snapshot.observedAtUtcMillis.toString(),s.identity.responder.orEmpty(),
+                    String.format(Locale.ROOT,"%02X",pid),availability.name,
+                    value?.let{String.format(Locale.ROOT,"%.8f",it)}.orEmpty(),unit,
+                    raw?.let{String.format(Locale.ROOT,if(width==2)"%04X" else "%02X",it)}.orEmpty(),loop1,loop2)
+                output.write(fields.joinToString(",")+"\n")
+            }
+            for(r in s.snapshot.readings)row(r.pid,r.availability,r.percent,"percent",r.raw,1)
+            s.snapshot.fuelType?.let{row(Lfx2012FuelReadOnly.FUEL_TYPE,it.availability,null,"enum",it.raw,1)}
+            for(r in s.snapshot.operatingContext){
+                val unit=when(r.pid){
+                    LfxFuelOperatingContext.FUEL_SYSTEM->"enum"
+                    LfxFuelOperatingContext.LOAD->"percent"
+                    LfxFuelOperatingContext.COOLANT->"degC"
+                    else->"rpm"
+                }
+                row(r.pid,r.availability,r.value,unit,r.raw,requireNotNull(LfxFuelOperatingContext.width(r.pid)),
+                    r.fuelSystem1?.name.orEmpty(),r.fuelSystem2?.name.orEmpty())
             }
         }
         output.flush()

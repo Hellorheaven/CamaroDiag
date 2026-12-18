@@ -1,0 +1,135 @@
+#include "flexfuel_cross_os.hpp"
+#include "e39_diagnostic_dispatch.hpp"
+#include <cassert>
+#include <vector>
+
+static void diagnosticAddressPairsRemainUnmapped() {
+    using namespace cd::e39_diagnostic_dispatch;
+    std::vector<unsigned char> data(image_size);
+    const auto put=[&](std::size_t p,std::uint32_t w){
+        for(unsigned i=0;i<4;++i)data[p+i]=static_cast<unsigned char>(w>>(24-8*i));
+    };
+    constexpr std::uint32_t p=0x80000;
+    put(p,0x3c600005u); // lis r3,5
+    put(p+4,0x88638328u); // lbz r3,-31960(r3) -> numeric 0x48328
+    auto r=address_ref(data,p);
+    assert(r&&r->address==0x48328u&&r->kind==RefKind::load);
+    assert(r->region==RefRegion::calibration_offset_candidate);
+    put(p,0x3c604000u); // lis r3,0x4000
+    put(p+4,0x986310c4u); // stb r3,0x10c4(r3)
+    r=address_ref(data,p);
+    assert(r&&r->address==0x400010c4u&&r->kind==RefKind::store);
+    assert(r->region==RefRegion::known_runtime_record&&!candidate_ref(data,p));
+    put(p,0x3c600004u);
+    put(p+4,0x60648328u); // ori r4,r3,0x8328
+    r=address_ref(data,p);
+    assert(r&&r->address==0x48328u&&r->kind==RefKind::address);
+    put(p+4,0x60a38328u); // ori r3,r5,0x8328: source differs
+    assert(!address_ref(data,p));
+    assert(!address_ref(Image(data).first(16),p));
+
+    std::vector<Access> hits;
+    const auto scan=[&]{
+        hits.clear();
+        trace_calibration(data,p,[&](Access x){hits.push_back(x);});
+    };
+    put(p,0x3c600005u);
+    put(p+4,0x38838328u); // addi r4,r3,... constructs the address
+    put(p+8,0x38a00010u); // independent li r5,16
+    put(p+12,0x84e40004u); // lwzu r7,4(r4) starts after the flags
+    put(p+16,0x88e40000u); // updated base
+    scan();
+    assert(hits.size()==1&&hits[0].kind==RefKind::address&&hits[0].width==0);
+    put(p+12,0x88e40001u);
+    put(p+16,0x98e40000u);
+    put(p+20,0x4e800020u);
+    scan();
+    assert(hits.size()==3&&hits[1].address==0x48329&&hits[1].width==1);
+    assert(hits[2].instruction==p+16&&hits[2].kind==RefKind::store);
+    const auto graph=walk(data,p);
+    assert(graph.candidate_refs==1&&graph.traced_addresses==1);
+    assert(graph.traced_loads==1&&graph.traced_stores==1);
+    for(auto barrier:{0x48000004u,0x38800000u,0x80840000u,0xffffffffu}){
+        put(p+8,barrier);
+        scan();
+        // lwz r4,0(r4) overlaps both flags once, then kills the base.
+        assert(hits.size()==(barrier==0x80840000u?2u:1u));
+    }
+    put(p+4,0x60000000u);
+    put(p+8,0x8083831au); // word starting before the 2-byte field
+    put(p+12,0x4e800020u);
+    scan();
+    assert(hits.size()==1&&hits[0].width==4&&touches(hits[0],Field{0x4831c,2}));
+    put(p+8,0xa083831au); // halfword ends just before it
+    scan();
+    assert(hits.empty());
+}
+
+static void diagnosticStoreWitnessesAreStaticAndBounded() {
+    using namespace cd::e39_diagnostic_dispatch;
+    std::vector<unsigned char> data(image_size);
+    const auto put=[&](std::uint32_t p,std::uint32_t w){
+        for(unsigned i=0;i<4;++i)data[p+i]=static_cast<unsigned char>(w>>(24-8*i));
+    };
+    constexpr std::uint32_t root=0x80000, site=record_store_sites[0];
+    // bl site; a conditional bclr has an unresolved target plus fallthrough.
+    put(root,0x48000001u|((site-root)&0x03fffffcu));
+    put(root+4,0x4c820020u);
+    put(root+8,0x4e800020u);
+    put(site,0x4e800020u);
+    const auto r=walk(data,root);
+    assert(!r.truncated&&r.visited==4&&r.indirect==1);
+    assert(r.unresolved_sites.size()==1&&r.unresolved_sites[0]==root+4);
+    const auto& w=r.store_witnesses[0];
+    assert(w.reachable&&!w.prefix_omitted&&w.edges.size()==1);
+    assert(w.edges[0].from==root&&w.edges[0].to==site&&w.edges[0].kind==EdgeKind::call);
+    assert(!r.store_witnesses[1].reachable&&!r.store_witnesses[2].reachable);
+    assert(walk(Image(data).first(16),root).visited==0);
+    std::vector<Entry> entries;
+    assert(!parse(data,0,1,0,entries));
+    // A long linear path keeps only the suffix of its witness.
+    for(std::uint32_t p=site-4*300;p<site;p+=4)put(p,0x60000000u);
+    const auto longer=walk(data,site-4*300);
+    assert(longer.store_witnesses[0].reachable);
+    assert(longer.store_witnesses[0].prefix_omitted);
+    assert(longer.store_witnesses[0].edges.size()==witness_limit);
+}
+
+int main() {
+    diagnosticAddressPairsRemainUnmapped();
+    diagnosticStoreWitnessesAreStaticAndBounded();
+    using namespace cd::flexfuel_cross_os;
+    std::vector<unsigned char> a(size), b(size);
+    const auto put=[](auto& data,int offset,std::string_view text){
+        std::copy(text.begin(),text.end(),data.begin()+offset);
+    };
+    put(a,0x20010,"12639121");put(a,0x24010,"12649183");put(a,0x27810,"12645286");
+    put(a,0x28010,"12655337");put(a,0x38010,"12650588");put(a,0xCB010,"12648907");
+    put(b,0x28010,"12655334");put(b,0x38010,"12656648");put(b,0xCB010,"12655008");
+    for(int i=1;i<=64;++i){
+        a[0x48310-i]=static_cast<unsigned char>(i+1);
+        a[0x48310+26+i-1]=static_cast<unsigned char>(i+101);
+    }
+    std::copy_n(a.begin()+0x48310-64,154,b.begin()+0x49000-64);
+    const auto r=compare(Bytes(b).subspan(missing_prefix),a);
+    assert(r&&!r->reference_first&&r->os==12655008);
+    const auto& engine=r->windows[0];
+    assert(engine.fields.size()==6&&engine.offset==0x49000-missing_prefix&&engine.equal==26);
+    assert((engine.counts==std::array<int,3>{1,1,1}));
+    int total=0;for(const auto& f:engine.fields)total+=f.equal_bytes;
+    assert(total==14&&!r->windows[1].offset);
+    assert(json(*r).find("\"matchedFieldCount\":6")!=std::string::npos);
+    assert(json(*r).find("\"executionAuthorized\":false")!=std::string::npos);
+    b[0x49000]=1;
+    const auto changed=compare(a,b);
+    assert(changed&&changed->windows[0].equal==25);
+    std::copy_n(a.begin()+0x48310-64,154,b.begin()+0x4A000-64);
+    const auto ambiguous=compare(a,b);
+    assert((ambiguous&&ambiguous->windows[0].counts==std::array<int,3>{2,2,2}));
+    assert(ambiguous->windows[0].fields.empty());
+    put(b,0x28010,"12655333");
+    assert(!compare(a,b));
+    assert(!compare(a,a));
+    assert(!compare(Bytes(a).first(100),b));
+    return 0;
+}

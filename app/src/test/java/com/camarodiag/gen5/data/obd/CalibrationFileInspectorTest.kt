@@ -85,6 +85,193 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun dpsMecAndSbatFilesAreNeverAcceptedAsFirmwareOrCalibration() {
+        for (name in listOf(
+            "BCM_MecToZero.bin",
+            "SetMecToZero_ECM.bin",
+            "ClearSBAT_DID_FFdata.bin",
+            "ClearSBAT_DID_FFdata_F0F8.bin"
+        )) {
+            val result = CalibrationFileInspector.inspect(name, ByteArray(143) { 0x7f })
+            assertEquals(CalibrationFileFormat.GM_DPS_UTILITY, result.format)
+            assertTrue(result.maintenanceUtilityNotCalibration)
+            assertFalse(result.valid)
+            assertTrue(result.summary.contains("utilitaire"))
+            assertTrue(result.warnings.any { it.contains("cartographie") })
+        }
+    }
+
+    @Test
+    fun recognizesUserSuppliedGmDpsCalfilDescriptionsNotAsUnknownMap() {
+        for (name in listOf("calfil00.DTM", "calfil01.DTM", "calfil02.DTM")) {
+            val result=CalibrationFileInspector.inspect(name, ByteArray(2159))
+            assertEquals(CalibrationFileFormat.GM_DPS_UTILITY,result.format)
+            assertFalse(result.valid)
+            assertTrue(result.maintenanceUtilityNotCalibration)
+        }
+    }
+
+    @Test
+    fun gmDpsTemplateCountsAreVisibleWithoutTreatingDtmAsProgramming() {
+        for (index in 0..2) {
+            val bytes=ByteArray(2159)
+            bytes[0]=(index+1).toByte()
+            fun write(at: Int, label: String) {
+                label.toByteArray(Charsets.ISO_8859_1).copyInto(bytes,at)
+            }
+            write(119,"Utility File")
+            if(index>=1)write(159,"Description of Cal")
+            if(index>=2)write(199,"Description of Cal")
+            val result=CalibrationFileInspector.inspect("calfil0$index.DTM",bytes)
+            assertEquals(CalibrationFileFormat.GM_DPS_UTILITY,result.format)
+            assertFalse(result.valid)
+            assertTrue(result.maintenanceUtilityNotCalibration)
+            val layout=requireNotNull(result.gmDpsTemplateEvidence)
+            assertEquals(index+1,layout.declaredArchiveEntries)
+            assertEquals(index,layout.calibrationDescriptionCount)
+            assertFalse(layout.permitsProgramming)
+            assertFalse(layout.containsVerifiedFirmware)
+        }
+    }
+
+    @Test
+    fun renamedDpsUtilityBinaryCannotMasqueradeAsFlexfuelCalibration() {
+        val script = ByteArray(143) { 0 }
+        repeat(7) { index -> script[24 + index * 16] = (index + 1).toByte() }
+        script[26] = 4
+        for (name in listOf("engine.bin", "unknown-firmware.bin", "2012-flexfuel.bin")) {
+            val result = CalibrationFileInspector.inspect(name, script)
+            assertEquals(CalibrationFileFormat.GM_DPS_UTILITY,result.format)
+            assertFalse(result.valid)
+            assertTrue(result.maintenanceUtilityNotCalibration)
+            val shape = requireNotNull(result.gmDpsStandaloneBinaryFraming)
+            assertEquals(24,shape.headerBytes)
+            assertEquals(7,shape.sequentialNumberedInstructions)
+            assertEquals(16,shape.bytesPerInstruction)
+            assertEquals(7,shape.remainingUninterpretedBytes)
+            assertFalse(shape.permitsExecution)
+            assertFalse(result.warnings.any { it.contains("autoris") })
+        }
+        // A 143-byte object with no instruction sequence remains opaque raw
+        // data; the inspector never invents a GM DPS program from length alone.
+        val ordinary = ByteArray(143) { 0 }
+        val fallback = CalibrationFileInspector.inspect("test.bin",ordinary)
+        assertEquals(CalibrationFileFormat.RAW_BINARY,fallback.format)
+        assertNull(fallback.gmDpsStandaloneBinaryFraming)
+    }
+
+    @Test
+    fun renamedLegacyAndUdsUtilityZipCannotMasqueradeAsCalibration() {
+        val members = listOf(
+            "BCM_MecToZero.bin" to "Set_MEC_to_zero_BCM.tbl",
+            "SetMecToZero_ECM.bin" to "UDS_SetMecToZero_ECM.tbl"
+        )
+        for ((bin, tbl) in members) {
+            val output = ByteArrayOutputStream()
+            ZipOutputStream(output).use { zip ->
+                zip.putNextEntry(ZipEntry(bin))
+                zip.write(ByteArray(143))
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry(tbl))
+                zip.write(ByteArray(3286))
+                zip.closeEntry()
+            }
+            for (fileName in listOf("renamed-source.zip", "Set_MEC_to_zero_test.zip")) {
+                val result = CalibrationFileInspector.inspect(fileName, output.toByteArray())
+                assertEquals(CalibrationFileFormat.GM_DPS_UTILITY, result.format)
+            assertTrue(result.maintenanceUtilityNotCalibration)
+                assertFalse(result.valid)
+                assertEquals(2, result.recordCount)
+                assertTrue(result.summary.contains("utilitaire"))
+                assertFalse(result.summary.contains("cartographie importable"))
+            }
+        }
+    }
+
+    @Test
+    fun recognizedGmDpsZipCarriesGuideFramingButNoExecutableAuthority() {
+        val output=ByteArrayOutputStream()
+        val utility=ByteArray(143).also { content ->
+            repeat(7) { slot -> content[24 + slot * 16]=(slot+1).toByte() }
+        }
+        ZipOutputStream(output).use { zip ->
+            fun addMember(name: String, data: ByteArray) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+            addMember("SetMecToZero_TCP-96.bin",utility)
+            addMember("UDS_SetMecToZero_TCP96.tbl",ByteArray(5206))
+        }
+        val result=CalibrationFileInspector.inspect("renamed-opaque.zip",output.toByteArray())
+        assertEquals(CalibrationFileFormat.GM_DPS_UTILITY,result.format)
+        assertFalse(result.valid)
+        assertTrue(result.maintenanceUtilityNotCalibration)
+        val evidence=requireNotNull(result.gmDpsArchiveEvidence)
+        assertTrue(evidence.moduleNameMismatch)
+        assertEquals(7,requireNotNull(evidence.utilityFraming).sequentialNumberedInstructions)
+        assertFalse(evidence.permitsVehicleExecution)
+        assertFalse(evidence.permitsSecurityModification)
+    }
+
+    @Test
+    fun identifiesRenamedSpatBundleAsGmDpsTemplatesNotCalibration() {
+        val output=ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry("SPAT/"))
+            zip.closeEntry()
+            for (index in 0..50) {
+                val dtm=ByteArray(2159)
+                dtm[0]=(index+1).toByte()
+                for (i in 0 until index) dtm[19 + 2*i]=(i+1).toByte()
+                fun write(offset: Int, label: String) {
+                    label.toByteArray(Charsets.ISO_8859_1).copyInto(dtm,offset)
+                }
+                write(119,"Utility File")
+                for (i in 0 until index) write(159 + 40*i,"Description of Cal")
+                zip.putNextEntry(ZipEntry("SPAT/calfil%02d.DTM".format(index)))
+                zip.write(dtm)
+                zip.closeEntry()
+            }
+        }
+        val report=CalibrationFileInspector.inspect("renamed-archive.zip",output.toByteArray())
+        assertEquals(CalibrationFileFormat.GM_DPS_UTILITY,report.format)
+        assertFalse(report.valid)
+        assertTrue(report.maintenanceUtilityNotCalibration)
+        assertEquals(51, requireNotNull(report.gmDpsTemplateBundleEvidence).templates)
+        assertEquals(1275,requireNotNull(report.gmDpsTemplateBundleEvidence)
+            .totalCalibrationDescriptions)
+    }
+
+    @Test
+    fun userSuppliedConfigurationXsdIsRecognizedOnlyAsSchemaMetadata() {
+        val xml=("""
+            <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                <xs:element name="ConfigurationModule"/>
+                <xs:complexType name="ConfigurationModuleType">
+                    <xs:attribute name="ECU-CONFIG-SCHEMA-VERSION" fixed="01.02.00"/>
+                </xs:complexType>
+                <xs:element name="DidList"/>
+                <xs:simpleType name="DidWriteScopeType">
+                    <xs:restriction base="xs:string">
+                        <xs:enumeration value="All"/>
+                        <xs:enumeration value="Service only"/>
+                        <xs:enumeration value="Manufacturing only"/>
+                    </xs:restriction>
+                </xs:simpleType>
+            </xs:schema>
+        """).trimIndent().toByteArray()
+        val result=CalibrationFileInspector.inspect("01.02.00.xsd",xml)
+        assertEquals(CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA,result.format)
+        assertFalse(result.valid)
+        assertFalse(result.maintenanceUtilityNotCalibration)
+        val schema=requireNotNull(result.gmDpsSchemaEvidence)
+        assertEquals(3,schema.didWriteScopeChoices)
+        assertFalse(schema.permitsProgramming)
+        assertFalse(schema.verifiedWriteService)
+    }
+
+    @Test
     fun acceptsExternalMapDefinitionFilesAsAttachmentsWithoutApplyingGuessedTables() {
         val result = CalibrationFileInspector.inspect("engine-map.xdf", "<XDF/>".toByteArray())
 

@@ -39,6 +39,8 @@ ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-evap"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-live-native"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-legacy-mutation"
 install -m 0644 README.md "$root/usr/share/doc/$name/README.md"
+# The native libzstd1 Debian package carries its own BSD license notices.
+# dpkg-shlibdeps records the dependency; apt installs it automatically.
 if [ -n "$desktop" ]; then
     install -m 0755 "$desktop" "$root/usr/bin/camarodiag-j1979-desktop"
     mkdir -p "$root/usr/share/applications"

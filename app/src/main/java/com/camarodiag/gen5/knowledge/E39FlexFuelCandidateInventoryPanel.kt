@@ -1,0 +1,123 @@
+package com.camarodiag.gen5.knowledge
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.camarodiag.gen5.R
+
+/**
+ * Shows the reported Camaro 2012 LFX single-setting HPT/BIN comparisons
+ * separately from GDS2 diagnostic labels and executable GM service definitions.
+ * The former are historical experimental matches, not independently rechecked
+ * OEM parameter/DID definitions, validated calibration writes or write consent.
+ */
+@Composable
+internal fun E39FlexFuelCandidateInventoryPanel(
+    modelYear:Int, engineRpo:String, observedOsId:Long?, french:Boolean
+) {
+    val scope=E39FlexFuelCandidateInventory.scope(modelYear,engineRpo,observedOsId)
+        ?:return
+    var showPositions by remember(modelYear,engineRpo,observedOsId) {
+        mutableStateOf(false)
+    }
+    fun tr(fr:String,en:String)=if(french)fr else en
+    Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(5.dp)) {
+        HorizontalDivider()
+        Text(stringResource(R.string.flexfuel_candidate_research_title),
+            fontWeight=FontWeight.SemiBold)
+        Text(stringResource(R.string.flexfuel_candidate_research_summary,
+            scope.referenceOsId,scope.fieldCount,scope.distinctCandidateBytePositions),
+            fontSize=12.sp)
+        Text(
+            stringResource(when(scope.physicalOsIdMatched) {
+                true -> R.string.flexfuel_candidate_os_matches
+                false -> R.string.flexfuel_candidate_os_differs
+                null -> R.string.flexfuel_candidate_os_unverified
+            }),fontSize=12.sp)
+        Text(stringResource(R.string.flexfuel_candidate_evidence_warning),fontSize=11.sp)
+        val gmlan = E39FlexFuelCandidateInventory.gmlanWriteEvidence
+        Text(tr(
+            "Autre voie étudiée : GMLAN 0x${gmlan.service.toString(16).uppercase(java.util.Locale.ROOT)} (DID constructeur sur 1 octet), DISTINCT du UDS 0x2E. Aucun DID FlexFuel du E39/OS 12648907 vérifié dans la définition ECU CTS ; commande désactivée.",
+            "Other researched route: GMLAN 0x${gmlan.service.toString(16).uppercase(java.util.Locale.ROOT)} (1-byte OEM DID), DISTINCT from UDS 0x2E. No E39/OS 12648907 FlexFuel DID verified in the ECU CTS; no command enabled."
+        ), fontSize=11.sp)
+        // The vendor-reported OBD method is calibration-area programming, not
+        // a verified individual FlexFuel service for this physical OS. The
+        // region grouping below is a BIN-file research aid, not erase sectors.
+        E39FlexFuelCandidateInventory.writeMethodEvidence(modelYear,engineRpo,observedOsId)?.let { method ->
+            Text(tr(
+                "Écriture trouvée chez des outils tiers : zone de calibration E39/E39A via CAN/OBD (BitBox, MD Flasher), sans firmware complet. Ceci ne prouve pas une écriture isolée par DID.",
+                "Third-party writing method: E39/E39A calibration area over CAN/OBD (BitBox, MD Flasher), without full firmware. Individual DID write remains unproven."
+            ), fontSize=11.sp)
+            val groupNames = method.candidateEditorIdsByRegion.entries.joinToString(" ; ") { (region, ids) ->
+                "${region.name}: ECM ${ids.sorted().joinToString(", ")}"
+            }
+            Text(tr(
+                "Deux régions de fichier candidates (pas des secteurs ECU) : ",
+                "Two candidate file regions (not ECU erase sectors): "
+            ) + groupNames, fontSize=11.sp)
+            Text(tr(
+                "Protocole constructeur OS 12648907, sommes de contrôle et récupération non qualifiés ; écriture désactivée.",
+                "OS 12648907 OEM protocol, checksums and recovery remain unqualified; ECU writing disabled."
+            ), fontSize=11.sp)
+        }
+        Text(tr("Autres références d'outils de calibration (B0178/B0184 : pas des services OBD) : ",
+                "Other tuning-tool references (B0178/B0184 are not OBD services): ")+
+            E39FlexFuelCandidateInventory.tuningParameterLabels.joinToString(", "),
+            fontSize=11.sp)
+        Text(tr("Libellés diagnostiques GDS2 (distincts des paramètres de calibration) : ",
+                "GDS2 diagnostic labels (separate from calibration fields): ")+
+            E39FlexFuelCandidateInventory.gds2DiagnosticLabels.joinToString(", "),
+            fontSize=11.sp)
+        OutlinedButton(onClick={showPositions=!showPositions},
+            modifier=Modifier.fillMaxWidth()){
+            Text(stringResource(if(showPositions)R.string.flexfuel_candidate_hide_positions
+                else R.string.flexfuel_candidate_show_positions))
+        }
+        if(showPositions) {
+            Text(tr(
+                "Comparaisons individuelles HPT + BIN Camaro 2012 LFX (10 BIN relus le 17/12, 120 contrôles SUM/CVN concordants) :",
+                "Individual HPT + BIN Camaro 2012 LFX comparisons (10 BINs rechecked Dec 17, 120 matching SUM/CVN checks):"
+            ), fontWeight=FontWeight.SemiBold, fontSize=11.sp)
+            // HP Tuners editor numbers are labels, not GM diagnostic DIDs.
+            // Never enable programming from an experimental file offset.
+            for(pair in E39FlexFuelCandidateInventory.experimentalHptBinPairs) {
+                val field = E39FlexFuelCandidateInventory.fields.single { it.key == pair.candidateKey }
+                val start="0x"+field.fileStart.toString(16).uppercase(java.util.Locale.ROOT)
+                val range=if(field.length>1) " (+${field.length-1} ${tr("octet(s)","byte(s)")})" else ""
+                Text(
+                    "ECM ${pair.editorNumber} — ${if(french)field.titleFr else field.titleEn}: " +
+                        "$start$range | ${pair.oldValueReported} → ${pair.newValueReported}",
+                    fontSize=11.sp
+                )
+            }
+            Text(tr(
+                "Ces correspondances BIN sont expérimentales. Les numéros ECM ne sont pas des DID ; aucune écriture OBD FlexFuel qualifiée.",
+                "These BIN matches are experimental. ECM editor IDs are not DIDs; no qualified FlexFuel OBD write."
+            ), fontSize=11.sp)
+            for(field in E39FlexFuelCandidateInventory.fields) {
+                val label=if(french)field.titleFr else field.titleEn
+                val range=field.bytePositions
+                val start="0x"+range.first().toString(16).uppercase(java.util.Locale.ROOT)
+                val end=if(range.size>1)"..0x"+
+                    range.last().toString(16).uppercase(java.util.Locale.ROOT) else ""
+                Text("$label : $start$end",
+                    fontSize=11.sp)
+            }
+            Text(stringResource(R.string.flexfuel_candidate_offsets_not_acts),
+                fontSize=11.sp)
+        }
+    }
+}

@@ -49,8 +49,16 @@ internal static class NativeE39QualifiedBenchProfile
         if (root.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Bench profile must be a JSON object.");
         var hasDriverFingerprint = false;
+        var hasImageMode = false;
         foreach (var property in root.EnumerateObject())
         {
+            if (property.Name == "imageMode")
+            {
+                if (hasImageMode)
+                    throw new InvalidDataException("Duplicate optional image mode.");
+                hasImageMode = true;
+                continue;
+            }
             if (property.Name == "driverSha256")
             {
                 if (hasDriverFingerprint)
@@ -74,6 +82,12 @@ internal static class NativeE39QualifiedBenchProfile
         }
         int Number(string name) => root.GetProperty(name).GetInt32();
         uint Unsigned(string name) => root.GetProperty(name).GetUInt32();
+        var imageMode = hasImageMode ? Value("imageMode") switch
+        {
+            "calibration" => NativeE39BenchWorkflow.ImageMode.CalibrationOnly,
+            "os-and-calibration" => NativeE39BenchWorkflow.ImageMode.OperatingSystemAndCalibration,
+            _ => throw new InvalidDataException("Unsupported E39 image mode.")
+        } : NativeE39BenchWorkflow.ImageMode.CalibrationOnly;
         var family = Value("family");
         var registry = Value("registryView");
         var protocol = Number("protocolNumber");
@@ -102,6 +116,6 @@ internal static class NativeE39QualifiedBenchProfile
         // qualified RAM kernel, complete backup or recovery procedure.
         return new Accepted(family, Convert.ToHexString(SHA256.HashData(payload)), scope, channel,
             new NativeE39BenchWorkflow.Policy(session, Digest("kernelSha256"), payloadLimit,
-                readLimit, writeLimit));
+                readLimit, writeLimit, Mode: imageMode));
     }
 }

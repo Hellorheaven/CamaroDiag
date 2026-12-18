@@ -1,0 +1,22 @@
+// Experimental CPU/memory baseline, NOT an E39 board or flash controller.
+sysbus:
+    Endianess: Endianess.BigEndian
+
+cpu: CPU.PowerPc @ sysbus
+    cpuType: "e200z6"
+
+flash: Memory.MappedMemory @ sysbus 0x00000000
+    size: 0x300000
+
+internalSram: Memory.MappedMemory @ sysbus 0x40000000
+    size: 0x20000
+
+intc: IRQControllers.MPC5567_INTC @ sysbus 0xFFF48000
+    IRQ -> cpu@0
+
+uart: UART.MPC5567_UART @ sysbus 0xFFFB0000
+
+uart2: UART.MPC5567_UART @ sysbus 0xFFFB4000
+
+// FlexCAN, BAM, flash controller, watchdog, PLL, eTPU, SPI and other
+// board-specific peripherals are intentionally NOT fabricated here.

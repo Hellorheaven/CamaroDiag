@@ -37,12 +37,18 @@ internal static class NativeE39BenchWorkflow
         Task<NativeGmlanIdentification.Identity> ReadIdentityAsync(CancellationToken cancellationToken);
     }
 
+    internal enum ImageMode { CalibrationOnly, OperatingSystemAndCalibration }
+
     internal sealed record Policy(
         NativeE39ProgrammingSession.Qualification Session,
         string ApprovedKernelSha256,
         int MaximumIsoTpPayloadBytes,
         int MaximumReadBytes,
-        int MaximumWriteBytes);
+        int MaximumWriteBytes,
+        // A hardware-qualified exact-OS geometry must be injected explicitly.
+        // Never silently upgrade NativeMpc5566FlashMap.E39PreviewLayout().
+        NativeEcuSectorPlanner.Layout? QualifiedFirmwareLayout = null,
+        ImageMode Mode = ImageMode.CalibrationOnly);
 
     internal sealed record Prepared(
         NativeE39ImagePreflight.Report Image,
@@ -83,11 +89,21 @@ internal static class NativeE39BenchWorkflow
             throw new InvalidDataException("Original image is not the independently acquired backup.");
         if (!string.Equals(policy.ApprovedKernelSha256, Hash(ram), StringComparison.Ordinal))
             throw new InvalidDataException("RAM kernel does not match the independently qualified binary.");
-        // Only the documented non-uniform MPC5566 sector map is used here.
-        // The E39/E39A board-specific qualification above is separate.
-        var layout = NativeMpc5566FlashMap.E39PreviewLayout() with { VerifiedForExactFirmware = true };
+        // A general MPC5566 preview sector map is NEVER sufficient proof
+        // of the exact E39/E39A hardware/OS layout. The local JSON profile
+        // intentionally cannot manufacture this evidence. Stop before any
+        // physical identity, security, RAM loader or erase request.
+        var layout = policy.QualifiedFirmwareLayout;
+        if (layout is null || !layout.VerifiedForExactFirmware)
+            throw new UnauthorizedAccessException(
+                "Missing independently bench-qualified exact-firmware E39 erase layout.");
         var image = NativeE39ImagePreflight.Prepare(before, after, layout,
-            q.ExpectedOsId, calibrationOnly: true);
+            q.ExpectedOsId, calibrationOnly: policy.Mode switch
+            {
+                ImageMode.CalibrationOnly => true,
+                ImageMode.OperatingSystemAndCalibration => false,
+                _ => throw new ArgumentOutOfRangeException(nameof(policy.Mode))
+            });
         var staging = NativeE39RamLoader.Build(ram, policy.MaximumIsoTpPayloadBytes);
         var options = new NativeE39WriteSequence.Options(policy.MaximumWriteBytes,
             NativeMpc5566FlashMap.ProgramUnitBytes, true, true,

@@ -9,8 +9,8 @@ class Lfx2012FlexFuelPreflightTest {
         modelYear = 2012,
         engineCode = "LFX",
         generation = 5,
-        selectedVin = "2G1TEST00C0000001",
-        ecuVin = "2G1TEST00C0000001"
+        selectedVin = "2G1FA1E3XC0000001",
+        ecuVin = "2G1FA1E3XC0000001"
     )
     private val evidence = Lfx2012FlexFuelPreflight.Evidence(
         controllerId = "unknown-controller",
@@ -47,6 +47,18 @@ class Lfx2012FlexFuelPreflightTest {
         ))
     }
 
+    @Test fun matchingNonCamaroVinCannotPassIdentityPreflight() {
+        val identified = evidence.copy(controllerId = "12600001", firmwareId = "CAL-12345")
+        for (wrongVin in listOf("WF0TK3SS7CMA00001", "2G1TEST00C0000001", "1G1FA1E3XC0000001")) {
+            val wrong = vehicle.copy(selectedVin = wrongVin, ecuVin = wrongVin)
+            assertTrue(Lfx2012FlexFuelPreflight.readOnlyIdentityWarnings(wrong, identified)
+                .contains(Lfx2012FlexFuelPreflight.Status.VIN_MISMATCH))
+            assertFalse(Lfx2012FlexFuelPreflight.canWriteCalibration(wrong, identified))
+        }
+        val normalized = vehicle.copy(selectedVin = " " + vehicle.selectedVin!!.lowercase() + " ")
+        assertTrue(Lfx2012FlexFuelPreflight.readOnlyIdentityWarnings(normalized, identified).isEmpty())
+    }
+
     @Test fun placeholderControllerAndFirmwareNeverCountAsIdentity() {
         val problems = Lfx2012FlexFuelPreflight.missingPreconditions(vehicle, evidence)
         assertTrue(problems.contains(Lfx2012FlexFuelPreflight.Status.ECU_IDENTITY_UNVERIFIED))
@@ -79,6 +91,23 @@ class Lfx2012FlexFuelPreflightTest {
             assertTrue("Must reject placeholder: $invalid", problems.contains(Lfx2012FlexFuelPreflight.Status.ECU_IDENTITY_UNVERIFIED))
             assertFalse(Lfx2012FlexFuelPreflight.canWriteCalibration(vehicle, evidence.copy(controllerId = invalid, firmwareId = invalid)))
         }
+    }
+
+    @Test fun adapterAcknowledgementsAndErrorsAreNotEcuIdentity() {
+        val known = evidence.copy(controllerId = "ECM E39", firmwareId = "12612345")
+        for (invalid in listOf("OK", "ECU: OK", "?", ">", "...", "SEARCHING...",
+            "BUS BUSY", "UNABLE TO CONNECT", "BUS INIT: ...", "BUFFER FULL",
+            "LV RESET", "ACT ALERT", "SIMULATION", "12\u000034")) {
+            for (candidate in listOf(known.copy(controllerId = invalid), known.copy(firmwareId = invalid))) {
+                val warnings = Lfx2012FlexFuelPreflight.readOnlyIdentityWarnings(vehicle, candidate)
+                assertTrue(invalid, Lfx2012FlexFuelPreflight.Status.ECU_IDENTITY_UNVERIFIED in warnings)
+                assertFalse(Lfx2012FlexFuelPreflight.Status.WRITE_NOT_VALIDATED in warnings)
+            }
+        }
+        // Multi-entry CAL ID fields can contain a valid identifier alongside a
+        // missing response; that does not make the entire field unavailable.
+        assertTrue(Lfx2012FlexFuelPreflight.readOnlyIdentityWarnings(vehicle,
+            known.copy(firmwareId = "NO DATA\n12612345")).isEmpty())
     }
 
     @Test fun readOnlyInspectionDoesNotDependOnFlashQualification() {

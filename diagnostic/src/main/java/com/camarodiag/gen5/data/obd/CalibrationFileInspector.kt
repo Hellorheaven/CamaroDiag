@@ -10,6 +10,8 @@ enum class CalibrationFileFormat(val label: String) {
     INTEL_HEX("Intel HEX"),
     MOTOROLA_S_RECORD("Motorola S-record"),
     ZIP_ARCHIVE("Archive de cartographie (ZIP)"),
+    GM_DPS_UTILITY("GM DPS - utilitaire de maintenance (non exécutable)"),
+    GM_DPS_CONFIG_SCHEMA("GM DPS - schéma de configuration ECU XSD (non exécutable)"),
     EXTERNAL_DEFINITION("Définition de tables externe"),
     EXTERNAL_TUNE_PROJECT("Projet de cartographie externe (conservé tel quel)"),
     UNKNOWN("Fichier externe non reconnu")
@@ -27,7 +29,14 @@ data class CalibrationFileInspection(
     val recordCount: Int,
     val addressRanges: List<CalibrationAddressRange>,
     val checksumValidation: String,
-    val warnings: List<String>
+    val warnings: List<String>,
+    val maintenanceUtilityNotCalibration: Boolean = false,
+    val gmDpsArchiveEvidence: DpsUtilityArchiveReview.Report? = null,
+    val gmDpsTemplateEvidence: DpsArchiveTemplateReview.Report? = null,
+    val gmDpsTemplateBundleEvidence: DpsSpatTemplateBundleReview.Report? = null,
+    val gmDpsSchemaEvidence: DpsConfigurationSchemaReview.Report? = null,
+    val gmDpsStandaloneBinaryFraming: DpsUtilityArchiveReview.UtilityFraming? = null,
+    val gmDpsDocumentEvidence: DpsConfigurationDocumentReview.Report? = null
 )
 
 /**
@@ -44,15 +53,94 @@ object CalibrationFileInspector {
     private const val MAX_ARCHIVE_ENTRIES = 1_000
     private const val MAX_ARCHIVE_UNCOMPRESSED_BYTES = 128L * 1024L * 1024L
     private const val MAX_ARCHIVE_DISPLAY_ENTRIES = 30
+    /** Names are solely a fail-closed classification signal, never proof that
+     * an archive belongs to GM or is applicable to a physical controller. */
+    private fun isKnownUtilityName(name: String): Boolean {
+        val base = name.substringAfterLast('/').substringAfterLast('\\')
+        return Regex("""calfil[0-9]{2}\.DTM""", RegexOption.IGNORE_CASE).matches(base) ||
+            base.startsWith("Set_MEC_to_zero_") ||
+            base.startsWith("UDS_SetMecToZero_") ||
+            base.startsWith("SetMecToZero_") ||
+            base.startsWith("ClearSBAT_DID_") ||
+            base.endsWith("_MecToZero.bin")
+    }
+
+    private fun utilityNotCalibration(bytes: Long, count: Int,
+        evidence: DpsUtilityArchiveReview.Report? = null,
+        templateEvidence: DpsArchiveTemplateReview.Report? = null,
+        bundleEvidence: DpsSpatTemplateBundleReview.Report? = null,
+        standaloneFraming: DpsUtilityArchiveReview.UtilityFraming? = null
+    ): CalibrationFileInspection =
+        CalibrationFileInspection(
+            CalibrationFileFormat.GM_DPS_UTILITY, valid = false,
+            summary = "Archive ou fichier utilitaire DPS/MEC/SBAT : ce n'est pas une cartographie ECU importable.",
+            payloadBytes = bytes, recordCount = count, addressRanges = emptyList(),
+            checksumValidation = "Authenticité constructeur et compatibilité ECU non vérifiées",
+            warnings = listOf(
+                "Ne pas interpréter ce fichier comme un firmware, un compteur kilométrique ou une cartographie FlexFuel.",
+                "Les utilitaires de programmation et d'antidémarrage ne sont pas exécutés par CamaroDiag."
+            ),
+            maintenanceUtilityNotCalibration = true,
+            gmDpsArchiveEvidence = evidence,
+            gmDpsTemplateEvidence = templateEvidence,
+            gmDpsTemplateBundleEvidence = bundleEvidence,
+            gmDpsStandaloneBinaryFraming = standaloneFraming
+        )
+
     private val externalTuneProjectExtensions = setOf(
         "ctz", "coz", "ols", "olsx", "ptm", "ptx", "xpr", "7z", "rar"
     )
 
-    fun inspect(fileName: String, content: ByteArray): CalibrationFileInspection {
+    fun inspect(fileName: String, content: ByteArray): CalibrationFileInspection =
+        inspect(fileName, content) {}
+
+    fun inspect(fileName: String, content: ByteArray, guard: () -> Unit): CalibrationFileInspection {
         if (content.isEmpty()) return invalid(CalibrationFileFormat.UNKNOWN, "Fichier vide.", "Empty file.")
         val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (extension == "xsd") {
+            val schema = DpsConfigurationSchemaReview.inspect(fileName, content)
+            if (schema != null) return CalibrationFileInspection(
+                format = CalibrationFileFormat.GM_DPS_CONFIG_SCHEMA,
+                valid = false,
+                summary = "Schéma XSD de configuration ECU GM DPS, sans données ECU et sans exécution.",
+                payloadBytes = content.size.toLong(),
+                recordCount = schema.topLevelElementCount,
+                addressRanges = emptyList(),
+                checksumValidation = "Schéma XML identifié, compatibilité ECU non vérifiée",
+                warnings = listOf("Un XSD spécifie la structure de documents, pas un service ou une commande ECU."),
+                gmDpsSchemaEvidence = schema
+            )
+        }
+        // Recognize configuration-shaped XML by content, not the extension.
+        // A recognized renamed configuration document is not a raw calibration.
+        val document = DpsConfigurationDocumentReview.inspect(content, guard)
+        if (document != null) return CalibrationFileInspection(
+            format = CalibrationFileFormat.EXTERNAL_DEFINITION,
+            valid = false,
+            summary = "Document XML de configuration DPS candidat, non validé par le schéma et non exécutable.",
+            payloadBytes = content.size.toLong(),
+            recordCount = document.elements,
+            addressRanges = emptyList(),
+            checksumValidation = "Empreinte documentaire seulement ; origine et applicabilité non vérifiées",
+            warnings = listOf("Les champs DID/adresse restent des littéraux documentaires, sans service ni autorisation validés."),
+            gmDpsDocumentEvidence = document
+        )
+        if (isKnownUtilityName(fileName) && !isZipArchive(content)) {
+            return utilityNotCalibration(content.size.toLong(), 0,
+                templateEvidence = DpsArchiveTemplateReview.inspect(fileName, content),
+                standaloneFraming = if (extension == "bin")
+                    DpsUtilityArchiveReview.inspectBinaryFraming(content) else null)
+        }
+        // A 143-byte DPS Utility File does not become an ECU firmware image
+        // merely because someone renamed it to an ordinary .bin filename.
+        // Fail closed on the observed 24+7*16+7 byte layout: metadata only.
+        if (extension == "bin") {
+            val framing = DpsUtilityArchiveReview.inspectBinaryFraming(content)
+            if (framing != null) return utilityNotCalibration(
+                content.size.toLong(), 0, standaloneFraming = framing)
+        }
         return when {
-            isZipArchive(content) -> inspectZipArchive(content)
+            isZipArchive(content) -> inspectZipArchive(content, fileName)
             extension in externalTuneProjectExtensions -> externalTuneProjectInspection(content.size.toLong(), extension)
             extension in setOf("xdf", "a2l", "xml", "mapdef", "dam", "dcm") -> externalDefinitionInspection(content.size.toLong(), extension)
             extension in setOf("hex", "ihx") -> inspectIntelHex(content)
@@ -95,11 +183,12 @@ object CalibrationFileInspector {
      * Archives are imported byte-for-byte. Inspection lists a bounded set of
      * members but does not extract or decode vendor-specific binary payloads.
      */
-    private fun inspectZipArchive(content: ByteArray): CalibrationFileInspection {
+    private fun inspectZipArchive(content: ByteArray, fileName: String): CalibrationFileInspection {
         val entries = mutableListOf<String>()
         val suffixes = linkedSetOf<String>()
         var entryCount = 0
         var uncompressedBytes = 0L
+        var utilityMemberSeen = false
         return try {
             ZipInputStream(ByteArrayInputStream(content)).use { zip ->
                 val buffer = ByteArray(8192)
@@ -115,8 +204,9 @@ object CalibrationFileInspector {
                                 listOf("L'archive originale reste importée sans extraction.")
                             )
                         }
-                        val name = entry.name.replace('\\', '/').take(160)
-                        if (entries.size < MAX_ARCHIVE_DISPLAY_ENTRIES) entries += name
+                        val name = entry.name.replace('\\', '/')
+                        if (isKnownUtilityName(name)) utilityMemberSeen = true
+                        if (entries.size < MAX_ARCHIVE_DISPLAY_ENTRIES) entries += name.take(160)
                         name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                             .takeIf(String::isNotBlank)?.let(suffixes::add)
                         while (true) {
@@ -135,6 +225,23 @@ object CalibrationFileInspector {
                     }
                     zip.closeEntry()
                 }
+            }
+            // The same small ZIPs used for DPS programming utilities contain
+            // .bin files, but are not calibration dumps. Recognize before the
+            // generic "importable calibration archive" branch, including when
+            // the enclosing ZIP has been renamed.
+            if (isKnownUtilityName(fileName) || utilityMemberSeen) {
+                // Source identification is deliberately separate from parser
+                // acceptance. An invalid DPS archive stays non-calibration,
+                // but cannot obtain structural evidence by filename alone.
+                val evidence = runCatching {
+                    DpsUtilityArchiveReview.inspectPackage(ByteArrayInputStream(content))
+                }.getOrNull()
+                val bundle = runCatching {
+                    DpsSpatTemplateBundleReview.inspectPackage(content)
+                }.getOrNull()
+                return utilityNotCalibration(uncompressedBytes, entryCount,
+                    evidence = evidence, bundleEvidence = bundle)
             }
             val details = buildList {
                 add("Archive conservée telle quelle ; aucune cartographie interne n'est extraite ou décodée automatiquement.")

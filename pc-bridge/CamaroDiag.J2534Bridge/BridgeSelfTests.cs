@@ -10,6 +10,13 @@ internal static class BridgeSelfTests
     public static int Run()
     {
         BridgeCommandLineHelpSelfTests.Run();
+        GdsCalibrationHistoryPreview.SelfTest();
+        NativeFlexFuelAnchors.SelfTest();
+        NativeFlexFuelVatProbe.SelfTest();
+        NativeVatNumericReview.SelfTest();
+        NativeQualifiedTransactionsTests.SelfTest();
+        GmlanEnvelopePreview.SelfTest();
+        KnowledgeNativeSelfTests.Run();
         WindowsDebugCatalogSelfTests.Run();
         BridgeLaunchArgumentsSelfTests.Run();
         ConnectorTlsReferenceSelfTests.Run();
@@ -41,6 +48,8 @@ internal static class BridgeSelfTests
             "Virtual registration excluded by owner marker");
         Assert(J2534Registry.IsVirtualLabProvider("other", null, @"C:\Lab\CAMARODIAGVIRTUALPASSTHRU.DLL"),
             "Virtual registration excluded by DLL name");
+        Assert(J2534Registry.IsVirtualLabProvider("GmEcuSim", null, @"C:\Lab\PassThruShim64.dll"),
+            "External GM simulator registration excluded from physical discovery");
         Assert(!J2534Registry.IsVirtualLabProvider("Vendor adapter", null, @"C:\Vendor\adapter.dll"),
             "Physical vendor DLL remains eligible for discovery");
 
@@ -493,6 +502,17 @@ internal static class BridgeSelfTests
             nativeBenchReply: true)!.SequenceEqual(new byte[]{0x99}),
             "Isolated native decoder accepts exact response from selected channel");
 
+        // Auto detection needs a complete positive Mode 01 PID 00 response,
+        // not a driver acknowledgement, malformed payload or ECU error.
+        Assert(J2534Device.IsStandardObdProfileReply([0x41,0x00,0x80,0,0,0]),
+            "Valid PID 00 discovery response");
+        foreach (byte[] invalid in new byte[][] { [], [0x41,0], [0x7F,1,0x12],
+            [0x41,0x01,0,0,0,0], [0x41,0,0,0,0,0,0] })
+            Assert(!J2534Device.IsStandardObdProfileReply(invalid), "Unconfirmed auto profile");
+        foreach (uint status in new uint[] { 0x03,0x06,0x19 })
+            Assert(J2534Device.IsDiscoveryProfileRejection(status), "Explicit connect profile rejection");
+        foreach (uint status in new uint[] { 0,0x07,0x08,0x09,0x0E,0x10,0xFFFFFFFF })
+            Assert(!J2534Device.IsDiscoveryProfileRejection(status), "No fallback on ambiguous or transport status");
         Assert(StandardObdPhysicalPolicy.SupportsChannel(0x7E0,0x7E8,33), "Standard primary 11-bit OBD channel");
         Assert(StandardObdPhysicalPolicy.SupportsChannel(0x18DA10F1,0x18DAF110,34), "Standard primary 29-bit OBD channel");
         Assert(StandardObdPhysicalPolicy.SupportsChannel(0x7E7,0x7EF,35), "Explicit secondary physical OBD channel");

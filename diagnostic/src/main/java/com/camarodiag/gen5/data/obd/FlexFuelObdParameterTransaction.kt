@@ -1,0 +1,241 @@
+package com.camarodiag.gen5.data.obd
+
+import kotlinx.coroutines.CancellationException
+
+/**
+ * One targeted FlexFuel parameter transaction, without a firmware download,
+ * erase, memory write or automatic retry. A definition must originate from
+ * an independently qualified exact ECU profile, never a BIN offset or tuner
+ * editor identifier. No production definitions are installed by this engine.
+ */
+object FlexFuelObdParameterTransaction {
+    enum class WriteService { GMLAN_ONE_BYTE, UDS_TWO_BYTES }
+
+    /**
+     * A future OEM-qualified default-session write contract. This is not a
+     * generic security bypass: profiles that need session transition or
+     * SecurityAccess must use a separately qualified implementation.
+     * The identity decoder is part of the reviewed source profile, not a
+     * value typed into the UI.
+     */
+    class DefaultSessionPhysicalRoute internal constructor(
+        identityReadDids: Set<Int>,
+        private val defaultSessionNoSecurityVerified: Boolean,
+        private val identityReader: suspend (UdsClient) -> UdsEcuIdentity?
+    ) {
+        val identityReadDids: Set<Int> = java.util.Collections.unmodifiableSet(LinkedHashSet(identityReadDids))
+        init {
+            require(defaultSessionNoSecurityVerified)
+            require(this.identityReadDids.size in 1..64 && this.identityReadDids.all { it in 0..0xFFFF })
+        }
+        suspend fun readIdentity(client: UdsClient): UdsEcuIdentity? = identityReader(client)
+    }
+
+    class Definition internal constructor(
+        val editorNumber: Int,
+        val identity: UdsEcuIdentity,
+        val readDid: Int,
+        val writeDid: Int,
+        val service: WriteService,
+        val byteCount: Int,
+        permittedValues: List<ByteArray>,
+        val evidenceReference: String,
+        val physicalRoute: DefaultSessionPhysicalRoute? = null
+    ) {
+        private val values = permittedValues.map { it.copyOf() }
+
+        init {
+            require(editorNumber in setOf(201, 20220, 330, 3145, 3146, 3147, 3148))
+            require(identity.controllerFamily in setOf("E39", "E39A"))
+            require(identity.operatingSystemId?.matches(Regex("[0-9]{8}")) == true &&
+                identity.operatingSystemId != "00000000")
+            require(identity.vin?.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) == true)
+            require(listOf(identity.hardwarePartNumber, identity.calibrationId,
+                identity.calibrationVerificationNumber).all { !it.isNullOrBlank() })
+            require(readDid in 0..0xFFFF)
+            require(writeDid in (if (service == WriteService.GMLAN_ONE_BYTE) 0..0xFF else 0..0xFFFF))
+            require(byteCount in 1..64 && values.size in 1..256 && values.all { it.size == byteCount })
+            require(evidenceReference.isNotBlank())
+        }
+
+        internal fun permits(value: ByteArray): Boolean =
+            value.size == byteCount && values.any { it.contentEquals(value) }
+
+        /** Exact requested value and service, not a general write permission. */
+        fun matchesWritePdu(request: ByteArray, requested: ByteArray): Boolean {
+            if (!permits(requested)) return false
+            val header = when(service) {
+                WriteService.GMLAN_ONE_BYTE -> byteArrayOf(0x3B,writeDid.toByte())
+                WriteService.UDS_TWO_BYTES -> byteArrayOf(0x2E,(writeDid ushr 8).toByte(),writeDid.toByte())
+            }
+            return request.size == header.size+requested.size &&
+                header.indices.all { request[it]==header[it] } &&
+                requested.indices.all { request[header.size+it]==requested[it] }
+        }
+    }
+
+    /**
+     * Implementation must bind client, identity reads and authorization to
+     * the same physical endpoint and hold its existing operation reservation
+     * for the whole callback. It must not grant a raw diagnostic write route.
+     */
+    interface PhysicalSession {
+        val client: UdsClient
+        suspend fun <T> exclusive(block: suspend () -> T): T
+        fun samePhysicalConnection(): Boolean
+        fun authorizedOwnerAndStationary(): Boolean
+        suspend fun readIdentity(): UdsEcuIdentity?
+        /** Return true only after a recoverable, independently verified local backup. */
+        suspend fun persistOriginal(definition: Definition, bytes: ByteArray): Boolean
+    }
+
+    enum class Outcome {
+        REFUSED, READ_FAILED, ORIGINAL_CHANGED, NO_CHANGE, BACKUP_FAILED,
+        WRITE_UNCONFIRMED, READBACK_UNCONFIRMED, READBACK_MISMATCH, REQUESTED_VALUE_OBSERVED
+    }
+
+    data class Result(
+        val outcome: Outcome,
+        val writeAttempted: Boolean = false,
+        val writeAcknowledged: Boolean = false,
+        val originalBackupPersisted: Boolean = false,
+        val readback: FlexFuelObdReadbackReview.Outcome? = null
+    ) {
+        // A matched parameter is not a vehicle E85 validation.
+        val parameterReadbackVerified get() = outcome == Outcome.REQUESTED_VALUE_OBSERVED
+        val physicalFlexFuelActivationVerified get() = false
+    }
+
+    private fun sameEndpointIdentity(expected: UdsEcuIdentity, observed: UdsEcuIdentity?): Boolean =
+        observed != null && expected.vin == observed.vin &&
+            expected.controllerFamily == observed.controllerFamily &&
+            expected.hardwarePartNumber == observed.hardwarePartNumber &&
+            expected.operatingSystemId == observed.operatingSystemId &&
+            expected.calibrationId == observed.calibrationId
+
+    suspend fun execute(definition: Definition, reviewedOriginal: ByteArray, requested: ByteArray,
+        explicitlyConfirmed: Boolean, session: PhysicalSession): Result {
+        if (!explicitlyConfirmed || reviewedOriginal.size != definition.byteCount ||
+            requested.size != definition.byteCount || !session.authorizedOwnerAndStationary())
+            return Result(Outcome.REFUSED)
+        val expected = reviewedOriginal.copyOf()
+        val target = requested.copyOf()
+        try {
+            if (!definition.permits(target)) return Result(Outcome.REFUSED)
+            return session.exclusive {
+                val client = session.client
+                fun current() = session.samePhysicalConnection() && session.authorizedOwnerAndStationary() &&
+                    session.client === client
+                suspend fun identityMatches(): Boolean {
+                    if (!current()) return false
+                    return try {
+                        session.readIdentity() == definition.identity && current()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                if (!identityMatches()) return@exclusive Result(Outcome.REFUSED)
+
+                val original = try {
+                    client.readDataByIdentifier(definition.readDid)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return@exclusive Result(if (current()) Outcome.READ_FAILED else Outcome.REFUSED)
+                }
+
+                try {
+                    if (!current()) return@exclusive Result(Outcome.REFUSED)
+                    if (original.size != definition.byteCount)
+                        return@exclusive Result(Outcome.READ_FAILED)
+                    if (!original.contentEquals(expected))
+                        return@exclusive Result(Outcome.ORIGINAL_CHANGED)
+                    if (original.contentEquals(target))
+                        return@exclusive Result(Outcome.NO_CHANGE)
+
+                    val backup = original.copyOf()
+                    val persisted = try {
+                        session.persistOriginal(definition, backup)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    } finally {
+                        backup.fill(0)
+                    }
+                    if (!persisted) return@exclusive Result(Outcome.BACKUP_FAILED)
+                    if (!identityMatches())
+                        return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
+
+                    // Re-read after the potentially slow backup/identity operation.
+                    val beforeWrite = try {
+                        client.readDataByIdentifier(definition.readDid)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        return@exclusive Result(if (current()) Outcome.READ_FAILED else Outcome.REFUSED,
+                            originalBackupPersisted = true)
+                    }
+                    try {
+                        if (!current()) return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
+                        if (!beforeWrite.contentEquals(original))
+                            return@exclusive Result(Outcome.ORIGINAL_CHANGED, originalBackupPersisted = true)
+                    } finally {
+                        beforeWrite.fill(0)
+                    }
+
+                    if (!current()) return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
+                    // Exactly one parameter write, no automatic retry or rollback.
+                    val acknowledged = try {
+                        when (definition.service) {
+                            WriteService.GMLAN_ONE_BYTE -> client.writeGmlanDataByIdentifier(definition.writeDid, target)
+                            WriteService.UDS_TWO_BYTES -> client.writeDataByIdentifier(definition.writeDid, target)
+                        }
+                        true
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (!current()) return@exclusive Result(Outcome.READBACK_UNCONFIRMED, true, acknowledged, true)
+
+                    val observed = try {
+                        // CVN may legitimately change; physical endpoint/VIN/HW/OS/CAL must still agree.
+                        if (sameEndpointIdentity(definition.identity, session.readIdentity()) && current())
+                            client.readDataByIdentifier(definition.readDid)
+                        else null
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val review = try {
+                        FlexFuelObdReadbackReview.compare(original, target, observed, current())
+                    } finally {
+                        observed?.fill(0)
+                    }
+                    val outcome = when {
+                        !acknowledged -> Outcome.WRITE_UNCONFIRMED
+                        review.outcome == FlexFuelObdReadbackReview.Outcome.REQUESTED_VALUE_OBSERVED ->
+                            Outcome.REQUESTED_VALUE_OBSERVED
+                        review.outcome in setOf(FlexFuelObdReadbackReview.Outcome.ORIGINAL_VALUE_OBSERVED,
+                            FlexFuelObdReadbackReview.Outcome.OTHER_VALUE_OBSERVED) -> Outcome.READBACK_MISMATCH
+                        else -> Outcome.READBACK_UNCONFIRMED
+                    }
+                    Result(outcome, true, acknowledged, true, review.outcome)
+                } finally {
+                    original.fill(0)
+                }
+            }
+        } finally {
+            expected.fill(0)
+            target.fill(0)
+        }
+    }
+
+    // Exact OEM CTS definitions are still absent. Neither this engine nor
+    // a synthetic test profile is a production parameter catalog.
+    val qualifiedEditorNumbers: Set<Int> = emptySet()
+}

@@ -1,5 +1,6 @@
 #include "j1979_live_options.hpp"
 #include "j1979_desktop_commands.hpp"
+#include "gds_calibration_history_preview.hpp"
 #include <algorithm>
 #include <cassert>
 #include <cstdlib>
@@ -18,6 +19,25 @@ const Operation& find(std::string_view id){
 template<class F>void rejects(F f){bool denied=false;try{f();}catch(const std::invalid_argument&){denied=true;}assert(denied);}
 }
 int main(){
+    // Same synthetic history used by the Android and Windows preview fixtures.
+    {
+        std::string hex="0000"
+            "010203040000ACC000"
+            "010203040001ACC000"
+            "010203040000ACC001"
+            "050607080000000000"
+            "05060708FFFFFFFF00";
+        hex+=std::string(54,'0');
+        hex+="FFFFFFFFFFFFFFFF00FFFFFFFFFFFFFFFF00";
+        const auto p=cd::gds_history::decode(hex,"per-slot","be");
+        assert(p);
+        const auto json=cd::gds_history::json(*p);
+        assert(json.find("\"repeated_references\":[{\"calibration_number\":16909060,\"slot_indices\":[1,2,3],\"distinct_cvns\":[44224,109760],\"cvns_hex\":[\"0000ACC0\",\"0001ACC0\"],\"has_different_raw_cvns\":true},{\"calibration_number\":84281096,\"slot_indices\":[4,5],\"distinct_cvns\":[0,4294967295],\"cvns_hex\":[\"00000000\",\"FFFFFFFF\"],\"has_different_raw_cvns\":true}]")!=std::string::npos);
+        const auto equal=cd::gds_history::decode("0000" + std::string("010203040000ACC000010203040000ACC000") + std::string(144,'0'),"global","be");
+        assert(equal);
+        const auto equal_json=cd::gds_history::json(*equal);
+        assert(equal_json.find("\"slot_indices\":[1,2],\"distinct_cvns\":[44224],\"cvns_hex\":[\"0000ACC0\"],\"has_different_raw_cvns\":false")!=std::string::npos);
+    }
     for(const auto* name:{"can-live","elm-live","legacy-live"}){
         const auto& fields=find(name).fields;
         const auto quiet=std::find_if(fields.begin(),fields.end(),[](const auto& field){return field.key=="quiet";});
@@ -86,6 +106,20 @@ int main(){
     rejects([&]{(void)prepare(find("can-physical-scan"),physical_bad);});
     physical_bad=physical_scan;physical_bad.erase("historical-output");
     assert(prepare(find("can-physical-scan"),physical_bad).physical);
+    const auto link_info=prepare(find("inspect-can-link"),Values{{"interface","can0"}});
+    assert(!link_info.physical&&consent_for(find("inspect-can-link"))==Consent::none);
+    assert((link_info.args==std::vector<std::string>{"--inspect-socketcan-link","--interface","can0"}));
+    Values passive{{"interface","can0"},{"baud","33333"},{"duration","10000"},{"output",directory+"/swcan.csv"}};
+    const auto capture=prepare(find("capture-can-passive"),passive);
+    assert(!capture.physical&&consent_for(find("capture-can-passive"))==Consent::none);
+    assert((capture.args==std::vector<std::string>{"--capture-socketcan-passive","--interface","can0",
+        "--baud","33333","--duration-ms","10000","--output",directory+"/swcan.csv"}));
+    auto bad_passive=passive;bad_passive["baud"]="33334";
+    rejects([&]{(void)prepare(find("capture-can-passive"),bad_passive);});
+    bad_passive=passive;bad_passive["duration"]="60001";
+    rejects([&]{(void)prepare(find("capture-can-passive"),bad_passive);});
+    bad_passive=passive;bad_passive["tx"]="7E0";
+    rejects([&]{(void)prepare(find("capture-can-passive"),bad_passive);});
     Values gm{{"interface","can0"},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},
         {"output",directory+"/gm-identity.json"}};
     const auto gm_command=prepare(find("gm-identity"),gm);
@@ -93,6 +127,16 @@ int main(){
     assert((gm_command.args==std::vector<std::string>{"probe-gmlan-identity","--interface","can0",
         "--tx","7E0","--rx","7E8","--vin",values["vin"],"--output",directory+"/gm-identity.json",
         "--confirm-physical-channel"}));
+    Values flex{{"interface","can0"},{"vin",values["vin"]},{"output",directory+"/flexfuel-vat.json"}};
+    const auto candidate=prepare(find("gm-flexfuel-vat"),flex);
+    assert(candidate.physical&&consent_for(find("gm-flexfuel-vat"))==Consent::read);
+    assert((candidate.args==std::vector<std::string>{"probe-gmlan-identity","--interface","can0",
+        "--vin",values["vin"],"--output",directory+"/flexfuel-vat.json","--tx","7E0","--rx","7E8",
+        "--flexfuel-candidates","--confirm-physical-channel"}));
+    auto wrong_flex=flex;wrong_flex["tx"]="7DF";
+    rejects([&]{(void)prepare(find("gm-flexfuel-vat"),wrong_flex);});
+    wrong_flex=flex;wrong_flex.erase("vin");
+    rejects([&]{(void)prepare(find("gm-flexfuel-vat"),wrong_flex);});
     auto wrong_gm=gm;wrong_gm["tx"]="7DF";
     rejects([&]{(void)prepare(find("gm-identity"),wrong_gm);});
     wrong_gm=gm;wrong_gm.erase("vin");
@@ -483,6 +527,13 @@ int main(){
     Values socket_monitor{{"interface","can0"},{"tx","7E0"},{"rx","7E8"},{"baud","500000"},
         {"timeout","10000"},{"mid","21"},{"output",proof}};
     const auto physical_monitor=prepare(find("can-mode06-read"),socket_monitor);
+    auto automatic_monitor=socket_monitor;automatic_monitor["baud"]="auto";
+    const auto automatic_args=prepare(find("can-mode06-read"),automatic_monitor).args;
+    const auto auto_flag=std::find(automatic_args.begin(),automatic_args.end(),"--baud");
+    assert(auto_flag!=automatic_args.end()&&auto_flag+1!=automatic_args.end()&&*(auto_flag+1)=="auto");
+    automatic_monitor.erase("baud");
+    const auto default_args=prepare(find("can-mode06-read"),automatic_monitor).args;
+    assert(std::find(default_args.begin(),default_args.end(),"--baud")==default_args.end());
     assert(physical_monitor.physical&&physical_monitor.confirmation=="--confirm-physical-channel");
     assert((physical_monitor.args==std::vector<std::string>{
         "--j1979-mode06-read","--interface","can0","--tx","7E0","--rx","7E8","--baud","500000",

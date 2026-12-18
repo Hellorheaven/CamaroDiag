@@ -60,19 +60,36 @@ function publicUser(user) {
 }
 
 // Bounded pages; listing does not grant licenses or expose auth tokens.
-exports.adminListAccounts = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK }, async request => {
+exports.adminListAccounts = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK, minInstances: 0, maxInstances: 3 }, async request => {
     const actor = adminIdentity(request);
     await requireCurrentAdmin(actor, request.auth.token.auth_time);
+    const verifyFirestore = request.data?.verifyFirestore;
+    if (verifyFirestore !== undefined && typeof verifyFirestore !== "boolean")
+        throw new HttpsError("invalid-argument", "Invalid Firestore verification flag.");
     const token = request.data?.pageToken;
     if (token !== undefined && (typeof token !== "string" || !token.length || token.length > 4096))
         throw new HttpsError("invalid-argument", "Invalid page token.");
     const page = await getAuth().listUsers(25, token);
     const accounts = await Promise.all(page.users.map(visibleAccount));
     await requireCurrentAdmin(actor, request.auth.token.auth_time);
-    return { accounts, nextPageToken: page.pageToken || null };
+    // Explicit owner diagnostic only: a missing document is a successful read.
+    // Never create a license or disclose the document contents in this probe.
+    let firestoreReadVerified;
+    if (verifyFirestore === true) {
+        try {
+            await getFirestore().collection("licenses").doc(actor).get();
+            firestoreReadVerified = true;
+        } catch (error) {
+            console.warn("Firestore diagnostic read failed", error?.code || "unknown");
+            firestoreReadVerified = false;
+        }
+        await requireCurrentAdmin(actor, request.auth.token.auth_time);
+    }
+    return { accounts, nextPageToken: page.pageToken || null,
+        ...(verifyFirestore === true ? { firestoreReadVerified } : {}) };
 });
 
-exports.adminGetAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK }, async request => {
+exports.adminGetAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK, minInstances: 0, maxInstances: 3 }, async request => {
     const actor = adminIdentity(request);
     await requireCurrentAdmin(actor, request.auth.token.auth_time);
     const email = request.data?.email;
@@ -91,7 +108,7 @@ exports.adminGetAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK },
     }
 });
 
-exports.adminUpdateAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK }, async request => {
+exports.adminUpdateAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK, minInstances: 0, maxInstances: 3 }, async request => {
     const actor = adminIdentity(request);
     await requireCurrentAdmin(actor, request.auth.token.auth_time);
     const { uid, action, value } = request.data || {};

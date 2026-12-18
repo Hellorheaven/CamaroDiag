@@ -1,5 +1,6 @@
 #include "gmlan_identity.hpp"
 #include "j1979_isotp.h"
+#include "j1979_socketcan_bitrate.hpp"
 #include "j1979_can.h"
 #include "native_json.hpp"
 #include <charconv>
@@ -92,16 +93,37 @@ std::string failure_report(const FailureResult& r,const char* vin,const char* if
     }
     out<<"]}\n";return out.str();
 }
+std::string flexfuel_report(const FlexFuelResult& r,const char* iface,unsigned tx,unsigned rx){
+    std::ostringstream out;out.imbue(std::locale::classic());
+    out<<"{\"schema\":\"camarodiag-flexfuel-vat-physical-read-v1\",\"read_only\":true,"
+        "\"parameter_semantics_verified\":false,\"permits_writing\":false,"
+        "\"interface\":"<<json::quote(iface)<<",\"tx_can_id\":"<<tx<<",\"rx_can_id\":"<<rx
+       <<",\"completed\":"<<(r.completed?"true":"false")<<",\"stop_reason\":"
+       <<(r.stop_reason.empty()?"null":json::quote(r.stop_reason))<<",\"before\":";
+    identity(out,r.before.first);out<<",\"after\":";identity(out,r.after.first);
+    out<<",\"observations\":[";
+    for(std::size_t i=0;i<r.observations.size();++i){
+        const auto& row=r.observations[i];if(i)out<<',';
+        out<<"{\"request_hex\":"<<json::quote(hex(row.request))<<",\"status\":"<<json::quote(row.status)
+           <<",\"response_hex\":"<<(row.response.empty()?"null":json::quote(hex(row.response)))
+           <<",\"transport_result\":"<<row.transport_result<<'}';
+    }
+    out<<"]}\n";return out.str();
+}
 }
 int cli(int argc,char** argv){
     if(argc==3&&std::string_view(argv[2])=="--help"){
-        std::cout<<"probe-gmlan-identity --interface IFACE --tx HEX --rx HEX --vin VIN --output NEW.json --confirm-physical-channel [--failure-records]\n";
+        std::cout<<"probe-gmlan-identity --interface IFACE --tx HEX --rx HEX --vin VIN --output NEW.json --confirm-physical-channel [--failure-records | --flexfuel-candidates]\n";
         return 0;
     }
     const char *iface=nullptr,*vin=nullptr,*output=nullptr,*txarg=nullptr,*rxarg=nullptr;
-    bool confirmed=false,failure_records=false;
+    bool confirmed=false,failure_records=false,flexfuel_candidates=false;
     for(int i=2;i<argc;){
         const std::string_view flag=argv[i++];
+        if(flag=="--flexfuel-candidates"){
+            if(flexfuel_candidates)return fail("Duplicate FlexFuel candidate option");
+            flexfuel_candidates=true;continue;
+        }
         if(flag=="--failure-records"){
             if(failure_records)return fail("Duplicate GMLAN failure-record option");
             failure_records=true;continue;
@@ -126,6 +148,10 @@ int cli(int argc,char** argv){
     if(!confirmed||!output||!vin||!j1979_can_valid_vin(vin)||!j1979_isotp_valid_interface(iface)||
        !address(txarg,tx)||!address(rxarg,rx)||!j1979_can_physical_pair(tx,rx))
         return fail("Invalid explicit GMLAN physical scope");
+    if(flexfuel_candidates&&(failure_records||tx!=0x7e0||rx!=0x7e8))
+        return fail("FlexFuel candidate mode requires the selected 7E0/7E8 ECM pair and no other read mode");
+    if(flexfuel_candidates&&!j1979::socketcan::matches_configured_bitrate(iface,500000u))
+        return fail("FlexFuel candidate mode requires verified configured 500 kbit/s physical CAN");
     if(!isatty(STDIN_FILENO))return fail("interactive local physical operator approval required");
     std::cerr<<"Stationary vehicle, documented GM ECU and selected channel? Type yes: ";
     std::string answer;if(!std::getline(std::cin,answer)||answer!="yes")return fail("Authorization not granted");
@@ -137,26 +163,35 @@ int cli(int argc,char** argv){
         const auto close_file=[](std::FILE* f){if(f)std::fclose(f);};
         std::unique_ptr<std::FILE,decltype(close_file)> stream(file,close_file);
         cancelled=0;Signals signals;Link link;
-        const bool opened=signals.valid()&&j1979_isotp_open(&link.value,iface,tx,rx,&cancelled);
+        const bool opened=signals.valid()&&(!flexfuel_candidates||j1979::socketcan::matches_configured_bitrate(iface,500000u))&&
+            j1979_isotp_open(&link.value,iface,tx,rx,&cancelled);
         const auto acquire=[&](Bytes q,Data& data){
             std::array<std::uint8_t,4096> response{};
             std::size_t size=response.size();
             int rc=-1;
+            if(flexfuel_candidates&&!j1979::socketcan::matches_configured_bitrate(iface,500000u))return rc;
             if(allowed_identity(q))
                 rc=j1979_isotp_exchange_gmlan_identity(&link.value,q.data(),q.size(),response.data(),&size,2500);
             else if(failure_records&&allowed_failure_query(q))
                 rc=j1979_isotp_exchange_gmlan_failure(&link.value,q.data(),q.size(),response.data(),&size,2500);
+            else if(flexfuel_candidates&&allowed_flexfuel_candidate(q))
+                rc=j1979_isotp_exchange_flexfuel_candidate(&link.value,q.data(),q.size(),response.data(),&size,2500);
             if(!rc)data.assign(response.begin(),response.begin()+static_cast<std::ptrdiff_t>(size));
             return rc;
         };
-        const auto current=[&]{return j1979_isotp_current(&link.value);};
+        const auto current=[&]{return j1979_isotp_current(&link.value)&&
+            (!flexfuel_candidates||j1979::socketcan::matches_configured_bitrate(iface,500000u));};
         const auto close_checked=[&](auto& r){
             if(opened&&!j1979_isotp_close_checked(&link.value)){
                 r.completed=false;if(r.stop_reason.empty())r.stop_reason="TRANSPORT_CLOSE_ERROR";
             }
         };
         std::string encoded;bool completed=false;
-        if(failure_records){
+        if(flexfuel_candidates){
+            FlexFuelResult r{};r.stop_reason="TRANSPORT_UNAVAILABLE";
+            if(opened)r=read_flexfuel_candidates(vin,acquire,current);
+            close_checked(r);encoded=flexfuel_report(r,iface,tx,rx);completed=r.completed;
+        }else if(failure_records){
             FailureResult r{};r.stop_reason="TRANSPORT_UNAVAILABLE";
             if(opened)r=read_failure_records(vin,acquire,current);
             close_checked(r);encoded=failure_report(r,vin,iface,tx,rx);completed=r.completed;
