@@ -1826,6 +1826,8 @@ class BluetoothObdManager(context: Context) {
             val monitorCommand = if (isStnAdapter) "STM" else "ATMA"
             val captured = CanCaptureTextBuffer()
             val monitorErrors = CanMonitorErrorTracker(monitorCommand)
+            val earlyRefusal = ElmMonitorEarlyRefusal(monitorCommand)
+            var refusedWithoutPrompt = false
             var monitorMayBeStreaming = false
             var refusedByReply = false
             var dlcConfirmed = false
@@ -1867,14 +1869,17 @@ class BluetoothObdManager(context: Context) {
                         onMonitorAttempt()
                     },
                     onPrompt = { monitorMayBeStreaming = false },
-                    stopReading = monitorErrors::hasFailure) { chunk ->
+                    stopReading = { refusedWithoutPrompt || monitorErrors.hasFailure() }) { chunk ->
                     captured.append(chunk)
                     monitorErrors.append(chunk)
+                    // All four ELM transports deliver partial chunks immediately.
+                    // A bare refusal must end the read even without CR/LF or a prompt.
+                    if (earlyRefusal.append(chunk)) refusedWithoutPrompt = true
                     onChunk(chunk)
                 }
                 refusedByReply = ElmObdSessionProfile.monitorCommandExplicitlyRejected(monitorResponse, monitorCommand)
                 check(CanMonitorCompletionPolicy.accepted(monitorResponse) &&
-                    !monitorErrors.hasFailureAtEnd()) {
+                    !refusedWithoutPrompt && !monitorErrors.hasFailureAtEnd()) {
                     "The connected adapter failed or rejected CAN monitor command: $monitorCommand"
                 }
             } finally {
@@ -1883,7 +1888,7 @@ class BluetoothObdManager(context: Context) {
                 withContext(NonCancellable) {
                     // Refusals/errors may arrive just before Stop cancels the command.
                     // Preserve them even when the normal return path never runs.
-                    val refused = refusedByReply || monitorErrors.explicitlyRefused
+                    val refused = refusedByReply || monitorErrors.explicitlyRefused || refusedWithoutPrompt
                     if (refused || monitorErrors.hasFailureAtEnd()) onMonitorFailure()
                     if (refused) {
                         synchronized(adapterLifecycleLock) {

@@ -48,6 +48,25 @@ internal class ElmCommandReadBudget(
     }
 }
 
+
+/**
+ * A clone may answer ATMA with a bare '?' and never emit the normal '>' prompt.
+ * Monitor streaming must then terminate immediately instead of holding the
+ * command mutex indefinitely. This detector is deliberately narrow: only the
+ * optional command echo and a solitary '?' count as an explicit refusal.
+ * It never interprets arbitrary CAN traffic as an ECU diagnostic response.
+ */
+internal class ElmMonitorEarlyRefusal(private val command: String) {
+    private val observed = StringBuilder()
+    fun append(chunk: String): Boolean {
+        if (observed.length < 512) observed.append(chunk.take(512 - observed.length))
+        val lines = observed.toString().split('\r', '\n', '>')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.equals(command, ignoreCase = true) }
+        return lines == listOf("?")
+    }
+}
+
 /** On a newly opened RFCOMM stream, discard residual adapter output before
  * sending ATZ. A previous monitor may still be producing data. Interrupt it
  * once with ESC (never an empty CR, which can repeat the previous command).

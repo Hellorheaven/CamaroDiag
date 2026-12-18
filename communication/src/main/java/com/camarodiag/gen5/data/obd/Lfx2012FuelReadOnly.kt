@@ -214,6 +214,9 @@ object Lfx2012FuelReadOnly {
     ): Snapshot {
         require(rawData.keys == PIDS.toSet()) { "All fuel PIDs must have a decoding slot." }
         val readings = PIDS.map { pid ->
+            // firstUnresolvedPid is the numeric Mode 01 support-page boundary,
+            // not a transport interruption or a position in PIDS acquisition order.
+            // Keep lower PIDs observable even when a higher support page is unresolved.
             if (survey.firstUnresolvedPid != null && pid >= survey.firstUnresolvedPid) {
                 Reading(pid, Availability.NO_VALID_RESPONSE)
             } else if (pid !in survey.supportedPids) {

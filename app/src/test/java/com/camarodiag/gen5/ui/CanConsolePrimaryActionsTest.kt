@@ -203,6 +203,17 @@ class CanConsolePrimaryActionsTest {
         assertTrue(selector.contains("appendCanConsoleSystemEvent("))
     }
 
+    @Test fun passiveCaptureRefusalKeepsManualInspectionButNeverStartsUnqualifiedMonitor() {
+        // The development branch exposes a dedicated read-only inspection action.
+        val inspection = source.substringAfter("selectedObservedCanId = null\n                            onInspectConnection()")
+            .substringBefore("if(externalBusy")
+        assertTrue(source.contains("selectedObservedCanId = null\n                            onInspectConnection()"))
+        assertTrue(inspection.contains("enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest"))
+        assertTrue(inspection.contains("stringResource(R.string.can_console_inspect_connection)"))
+        assertTrue(source.contains("else selectedMonitorProfile in availableRawCanProfiles) && !state.isDoIpActive"))
+        assertTrue(source.contains("profile(it.isExtended, state.bitrate) in transmitRawCanProfiles"))
+    }
+
     @Test fun automaticDefaultKeepsManualProfilesVisibleAndHardwareGated() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         assertTrue(model.contains("val autoCanProfile: Boolean = true"))
