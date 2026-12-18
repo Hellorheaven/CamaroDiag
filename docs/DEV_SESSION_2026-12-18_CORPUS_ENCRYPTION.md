@@ -10,7 +10,7 @@
 - Commit ad50c1baa5e38f5c46a005803d93440a59f29f93 : backup chiffré du Git bundle historique, restauration indépendante, puis remplacement atomique de main et des tags avec leases. Test local de réécriture sur dépôt de fixture avec tags léger et annoté : succès.
 
 ## Non encore validé
-- Exécution historique 50295814585 : engagée ; ne pas annoncer l'effacement avant son succès et la vérification des références.
+- Exécution historique 50295814585 : SUCCÈS. Bundle historique de 48361586 octets, restauration octet par octet et références identiques. Toutes les références main/tags pointent maintenant vers un commit racine unique 42cbb662f1085ffb1b9d9e2661822ea015f1519d ; zéro référence PR exposée. Vérification du dépôt : exactement un commit dans l'historique de main et une seule branche. Un ancien commit était néanmoins encore accessible directement par SHA via API après réécriture : purge physique par GitHub non confirmée. Backup chiffré : release encrypted-history-50295814585-1.
 - Les objets GitHub non référencés, caches, éventuels forks et références PR peuvent survivre à une réécriture. Ne pas assimiler réécriture et effacement physique chez le fournisseur.
 - Intégration de lecture du conteneur dans les clients et chaîne d'ingestion avant publication restent à terminer. Ne pas intégrer la clé serveur de file d'attente dans les applications.
 - Ne pas recréer le corpus en clair dans Git. Aucun changement de Firebase, aucun Python, aucune branche supplémentaire.
