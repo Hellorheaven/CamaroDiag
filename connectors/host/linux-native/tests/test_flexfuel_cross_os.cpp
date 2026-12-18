@@ -166,7 +166,41 @@ static void localReadHistoryAndAlias() {
     assert(!pid52_advertised(Image(data).first(16)));
 }
 
+static void ramChecksumGroupsDoNotAuthorizeWrites() {
+    using namespace cd::e39_diagnostic_dispatch;
+    std::vector<unsigned char> data(image_size);
+    const auto put=[&](std::size_t p,std::uint32_t w){
+        for(unsigned j=0;j<4;++j)data[p+j]=static_cast<unsigned char>(w>>(24-8*j));
+    };
+    put(ram_group_table,0x00050000u);
+    constexpr std::array<std::uint32_t,10> addresses{
+        0x40000000u,0x400005feu,0x40000600u,0x40000b7eu,0x40000b80u,
+        0x4000147eu,0x40002000u,0x400021feu,0x40002200u,0x40006ffeu};
+    for(std::size_t i=0;i<addresses.size();++i)put(ram_group_table+4+4*i,addresses[i]);
+    const auto groups=parse_ram_groups(data);
+    assert(groups&&(*groups)[1].stored_bytes()+(*groups)[2].stored_bytes()==3712);
+    assert(ram_group_for(*groups,0x400009d0u,4)==1);
+    assert(ram_group_for(*groups,0x40000638u,16)==1);
+    assert(ram_group_for(*groups,0x40000b7du,1)==1);
+    assert(!ram_group_for(*groups,0x40000b7du,2));
+    assert(!ram_group_for(*groups,0x40000b7eu,2));
+    assert(!ram_group_for(*groups,0x400009d0u,0));
+    assert(!ram_group_for(*groups,0x4000d34eu,2));
+    const auto absent=local_persistence(data,Entry{0x3b,0x12b68c,1});
+    assert(absent&&!absent->writer_in_group&&!absent->group_restore&&!absent->group_save);
+    assert(!local_persistence(data,Entry{0x3b,0x12b68c,2}));
+    put(0x80000,0x48000005u);
+    assert(direct_transfer(data,0x80000,0x80004,true));
+    assert(!direct_transfer(data,0x80000,0x80004,false));
+    put(0x80004,0x4bfffffdu);
+    assert(direct_transfer(data,0x80004,0x80000,true));
+    put(ram_group_table+12,0x400005fcu);
+    assert(!parse_ram_groups(data)); // overlapping checksum/payload
+    assert(!parse_ram_groups(Image(data).first(16)));
+}
+
 int main() {
+    ramChecksumGroupsDoNotAuthorizeWrites();
     localReadHistoryAndAlias();
     staticReadRowsAndSharedBranches();
     diagnosticAddressPairsRemainUnmapped();

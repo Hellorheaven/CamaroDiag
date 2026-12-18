@@ -428,6 +428,102 @@ inline bool same_runtime_read(Image b,const Entry& a,const Entry& other) {
            be32(b,a.handler+36)==0x987f0000u &&
            be32(b,a.handler+56)==0x4e800020u;
 }
+// Fixed OS 12648907 RAM checksum groups, not flash calibration locations.
+// The 16-bit checksum is excluded from the payload range.
+struct RamChecksumGroup {
+    std::uint32_t start{}, checksum{};
+    bool contains(std::uint32_t address,std::uint32_t width) const {
+        return width!=0&&start<=address&&address<checksum&&width<=checksum-address;
+    }
+    std::uint32_t stored_bytes() const { return checksum-start+2; }
+};
+inline constexpr std::uint32_t ram_group_table=0x225af4;
+using RamGroups=std::array<RamChecksumGroup,5>;
+inline std::optional<RamGroups> parse_ram_groups(Image b) {
+    if(b.size()!=image_size||be32(b,ram_group_table)!=0x00050000u)return std::nullopt;
+    RamGroups groups{};
+    for(std::size_t i=0;i<groups.size();++i){
+        auto& g=groups[i];
+        g={be32(b,ram_group_table+4+8*i),be32(b,ram_group_table+8+8*i)};
+        if(g.start<0x40000000u||g.checksum>=0x40040000u||
+           g.start>=g.checksum||g.checksum-g.start>65535||
+           (g.start&1u)||(g.checksum&1u)||
+           (i!=0&&g.start<groups[i-1].checksum+2))return std::nullopt;
+    }
+    return groups;
+}
+inline std::optional<std::size_t> ram_group_for(const RamGroups& groups,
+                                              std::uint32_t address,std::uint32_t width) {
+    for(std::size_t i=0;i<groups.size();++i)
+        if(groups[i].contains(address,width))return i;
+    return std::nullopt;
+}
+inline bool direct_transfer(Image b,std::uint32_t from,std::uint32_t to,bool link) {
+    if(b.size()!=image_size||!code(from)||!code(to))return false;
+    const auto w=be32(b,from);
+    return (w&0xfc000003u)==(link?0x48000001u:0x48000000u)&&
+        from+static_cast<std::uint32_t>(signed_bits(w&0x03fffffcu,26))==to;
+}
+// Static witness only: the group has a restore/save path. This does not
+// prove that a given diagnostic command triggers that path, or that RAM
+// is a calibration parameter. The CLI has already authenticated the OS.
+struct LocalPersistence {
+    RamGroups groups;
+    bool writer_in_group{}, reader_outside_groups{}, group_restore{}, group_save{};
+};
+inline std::optional<LocalPersistence> local_persistence(Image b,const Entry& writer) {
+    const auto groups=parse_ram_groups(b);
+    if(!groups||writer.id!=0x3b||writer.width!=1||writer.handler!=0x12b68c)return std::nullopt;
+    LocalPersistence p{*groups};
+    const auto& g=p.groups[1];
+    const auto& next=p.groups[2];
+    const bool layout=g.start==0x40000600u&&g.checksum==0x40000b7eu&&
+        next.start==g.checksum+2&&next.checksum==0x4000147eu&&
+        g.stored_bytes()+next.stored_bytes()==3712;
+    const bool bases=be32(b,0xc5784)==0x3dc04000u&&be32(b,0xc5788)==0x61ce1000u&&
+        be32(b,0xc578c)==0x3de04001u&&be32(b,0xc5790)==0x61ef1000u;
+    p.writer_in_group=layout&&bases&&g.contains(0x400009d0u,4)&&
+        g.contains(0x40000638u,16)&&be32(b,0x12b6e4)==0x80aa5b04u&&
+        be32(b,0x12b6e8)==0x386ef9d0u&&direct_transfer(b,0x12b6ec,0x1d47f8,true)&&
+        direct_transfer(b,0x1d4804,0xc657c,false)&&
+        direct_transfer(b,0x12b6f8,0x126bcc,true)&&
+        be32(b,0x126c50)==0x386ef63cu&&be32(b,0x126c60)==0x386ef638u&&
+        be32(b,0x126c70)==0x386ef640u&&be32(b,0x126c80)==0x386ef644u&&
+        direct_transfer(b,0x126c58,0x1d47f8,true)&&direct_transfer(b,0x126c68,0x1d47f8,true)&&
+        direct_transfer(b,0x126c78,0x1d47f8,true)&&direct_transfer(b,0x126c88,0x1d47f8,true)&&
+        be32(b,0xc6614)==0xb19c0000u&&be32(b,0xc6618)==0x93fd0000u;
+    p.reader_outside_groups=bases&&!ram_group_for(p.groups,0x4000d34eu,2);
+    p.group_restore=layout&&be32(b,0x226134)==0x807e000cu&&
+        direct_transfer(b,0x226138,0xba3d4,true)&&
+        be32(b,0xba464)==0x39600e80u&&
+        be32(b,0xba470)==0x38bf0000u&&be32(b,0xba474)==0x38680000u&&
+        be32(b,0xba478)==0x38870000u&&direct_transfer(b,0xba47c,0xb8114,true)&&
+        direct_transfer(b,0xba48c,0xb8160,true)&&
+        direct_transfer(b,0x226158,0x225e0c,true)&&direct_transfer(b,0x225e3c,0xc6418,true);
+    p.group_save=layout&&direct_transfer(b,0x2271c4,0xc6418,true)&&
+        direct_transfer(b,0x2271fc,0xc6418,true)&&direct_transfer(b,0x227224,0x226f88,true)&&
+        be32(b,0x226fc0)==0x807e000cu&&direct_transfer(b,0x226fc8,0xbb754,true)&&
+        be32(b,0xbb764)==0x3b030000u&&be32(b,0xbb8ec)==0x38b80000u&&
+        be32(b,0xbb8f4)==0x38800e80u&&direct_transfer(b,0xbb8fc,0xb9e2c,true)&&
+        direct_transfer(b,0xb9f38,0xb8c9c,true)&&
+        be32(b,0xb908c)==0x813f0000u&&be32(b,0xb9094)==0x815f0004u&&
+        be32(b,0xb90a4)==0x913e0000u&&be32(b,0xb90a8)==0x915e0004u;
+    return p;
+}
+inline void report_local_persistence(Image b,const Entry& writer,bool alias_matches) {
+    const auto p=local_persistence(b,writer);
+    if(!p){std::cout<<"3B 3B persistence layout not established\n";return;}
+    for(std::size_t i=0;i<p->groups.size();++i){
+        const auto& g=p->groups[i];
+        std::cout<<"RAM checksum group "<<i+1<<" start=0x"<<std::hex<<g.start
+                 <<" checksum=0x"<<g.checksum<<std::dec<<" bytes="<<g.stored_bytes()<<"\n";
+    }
+    std::cout<<"3B 3B RAM group 2 witness="<<p->writer_in_group
+             <<" alias read outside checksum groups="<<(alias_matches&&p->reader_outside_groups)
+             <<" group 2+3 restore path="<<p->group_restore
+             <<" group 2+3 nonvolatile save path="<<p->group_save
+             <<" diagnostic-triggered save=unproven; calibration write=unproven\n";
+}
 inline bool pid52_advertised(Image b) {
     // Mode 01 support test for 0x41..0x60. Calibration can differ even
     // when the OS SHA matches. Read the bitmap from the supplied image.
@@ -486,6 +582,9 @@ inline int cli(int argc,char** argv){
     if(alias!=local.end()&&pid!=reads.end())
         std::cout<<"1A 3B / 22 0052 equivalent runtime readers="<<same_runtime_read(b,*alias,*pid)
                  <<" mode 01 PID 52 advertised by file bitmap="<<pid52_advertised(b)<<"\n";
+    const auto local_writer=std::find_if(did.begin(),did.end(),[](auto e){return e.id==0x3b;});
+    if(local_writer!=did.end())report_local_persistence(b,*local_writer,
+        alias!=local.end()&&pid!=reads.end()&&same_runtime_read(b,*alias,*pid));
     std::cout<<"Static service 22 rows="<<reads.size()<<" (dynamic paths excluded)\n";
     for(unsigned id:{0x0052u,0x2025u,0x209bu,0x209cu,0x209du,0x209eu,0x209fu,
                      0x20a0u,0x20a1u,0x20a2u,0x20a3u,0x4d04u}){

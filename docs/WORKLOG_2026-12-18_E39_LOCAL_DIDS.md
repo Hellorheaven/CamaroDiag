@@ -35,3 +35,23 @@ Correction du journal précédent : les positions 0xC6458, 0xC64DC et 0xC657C so
 - E39FlexFuelCandidateInventoryPanel.kt : mise à jour du bilan des chemins 1A. Tests Kotlin de quantification, saturation, longueur/écho, identité de l'alias et absence de permission ajoutés.
 
 Contrôle indépendant des intervalles sur les 65 536 entrées de chacun des trois encodages non signés et de l'encodage signé : cohérence. Compilation et tests de release non lancés, conformément à la campagne groupée. Aucune action GitHub volontaire, aucun nouvel envoi de BIN/HPT, aucune modification Firebase. Les sept localisations de calibration restent démontrées uniquement au niveau des fichiers. Prochaine recherche : persistance du groupe RAM concerné et service de programmation OEM exact de l'OS.
+
+## Suite — persistance des variables du service 3B
+
+L'OS de référence identique dans les dix variantes contient une table de cinq groupes RAM avec contrôle additif 16 bits (0x225AF4 ; nombre 5 dans le demi-mot supérieur). Les entrées donnent le début du contenu et l'adresse du checksum, exclu du calcul. Les cinq groupes ont les bornes suivantes, qui sont des adresses RAM et non des offsets BIN :
+
+| Groupe | Début RAM | Checksum |
+| --- | --- | --- |
+| 1 | 0x40000000 | 0x400005FE |
+| 2 | 0x40000600 | 0x40000B7E |
+| 3 | 0x40000B80 | 0x4000147E |
+| 4 | 0x40002000 | 0x400021FE |
+| 5 | 0x40002200 | 0x40006FFE |
+
+Le gestionnaire 3B 3B (0x12B68C) passe par 0x1D47F8 puis 0xC657C. Il modifie le mot RAM 0x400009D0 ; le chemin auxiliaire 0x126BCC met à jour quatre autres mots à 0x40000638, 0x4000063C, 0x40000640 et 0x40000644. Tous appartiennent au groupe 2 ; le pointeur du checksum est celui de la table (0x40000B7E). Le lecteur 1A 3B / 22 0052 utilise le demi-mot 0x4000D34E, hors des cinq groupes.
+
+**Restauration et sauvegarde statiques identifiées :** 0x226138 appelle 0xBA3D4 avec le début du groupe 2. La copie de la zone non volatile vers la RAM (destination héritée du registre d'entrée) est effectuée à 0xBA47C puis comparée à 0xBA48C ; 0x226158 déclenche le contrôle du groupe. Les groupes 2 et 3 sont contigus et totalisent 3 712 octets, checksums inclus. Dans le chemin de sauvegarde 0x2270C4, les deux checksums sont recalculés et comparés à leur valeur présente ; si les deux correspondent, 0x227224 rejoint 0x226F88. Ce dernier transmet le début du groupe 2 à 0xBB754. La routine compare l'ancien enregistrement et, dans un chemin conditionnel, transmet la source RAM et la longueur 3 712 à 0xB9E2C, puis 0xB8C9C. Les lectures du tampon source et les stockages vers la mémoire destination sont visibles dans cette dernière routine (0xB908C–0xB90A8), avec contrôle flash. C'est une preuve de l'existence d'un mécanisme de conservation de ces blocs, pas de son déclenchement garanti par le service 3B 3B. Le parcours des 214 instructions directement atteignables depuis ce gestionnaire ne retrouve aucune de ces routines de restauration ou de sauvegarde. Aucun des sept paramètres de calibration n'est encore relié à ce mécanisme.
+
+Deux appels indirects fréquents (0x89DA8, 0x89DE0) chargent les pointeurs initialisés par 0x9A198 à partir d'un descripteur transmis par 0xA82C8. Dans le chemin d'initialisation identifié, 0x9A1C0/0x9A1B8 placent 0xC6E08/0xC6DB0 dans les cases relatives à r13 -29876/-29872, et 0x9A298/0x9A294 les réinitialisent. Leurs corps gèrent les sections critiques (compteur d'imbrication et interruptions) ; ce ne sont pas des écritures de persistance. Le chemin de planification indirect 0xC6B78 et les retours conditionnels doivent toujours être distingués des appels réellement résolus.
+
+**Intégration :** l'inspecteur local vérifie le tableau, les bornes des groupes, les instructions témoins de mise à jour et les chemins statiques de restauration et de sauvegarde. L'écran FlexFuel distingue cette nouvelle preuve de l'autorisation d'une écriture de calibration. Régressions synthétiques ajoutées pour limites, chevauchement, absence de signatures et distinction des branches. Aucun déclenchement de CI, aucune programmation de calculateur, aucune publication des originaux. Les tests de release restent groupés. Prochaine recherche : déterminer le déclencheur du chemin de sauvegarde et le lien éventuel entre des paramètres de calibration et une fonction de programmation OEM spécifique à cet OS.

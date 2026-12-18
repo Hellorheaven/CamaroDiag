@@ -114,6 +114,10 @@ internal fun E39FlexFuelCandidateInventoryPanel(
                 "BIN de référence 12648907 · Les 24 lectures repérées dans le programme restent hors des chemins directs étudiés pour les 964 entrées de lecture 22, les 71 entrées de lecture 1A et les 28 entrées d’écriture. Des appels indirects restent à vérifier.",
                 "Reference BIN 12648907 · The 24 load sites fall outside the direct paths examined for 964 service 22 read entries, 71 service 1A read entries and 28 write entries. Indirect calls remain unresolved."
             ), fontSize=11.sp)
+            Text(tr(
+                "3B 3B : le programme modifie cinq variables d'un bloc RAM protégé par checksum. Une sauvegarde et une restauration de ce bloc sont présentes dans cet OS ; leur déclenchement par cette commande n'est pas démontré. Les lectures 1A 3B / 22 0052 utilisent un autre emplacement. Aucun des sept réglages n'est ainsi identifié.",
+                "3B 3B: the program updates five variables in a checksum-protected RAM block. This OS contains a save and restore path for the block, but its activation by the command is unproven. Reads 1A 3B / 22 0052 use a different location. None of the seven calibration settings is identified by this evidence."
+            ), fontSize=11.sp)
             Text(stringResource(R.string.flexfuel_candidate_offsets_not_acts),
                 fontSize=11.sp)
         }
