@@ -71,8 +71,9 @@ internal object E39FlexFuelBinaryEvidence {
     }
     private fun word(bytes: ByteArray, offset: Int) =
         (value(bytes, offset) shl 8) or value(bytes, offset + 1)
-    private fun unsignedDword(bytes: ByteArray, offset: Int): Long =
-        (word(bytes, offset).toLong() shl 16) or word(bytes, offset + 2).toLong()
+    private fun calibrationValue(bytes: ByteArray, offset: Int,
+        field: E39FlexFuelCalibrationCodec.Field): Double =
+        E39FlexFuelCalibrationCodec.decode(OS, field, bytes.copyOfRange(offset, offset + field.width))
     private fun additiveValid(bytes: ByteArray, start: Int, end: Int, guard: () -> Unit = {}): Boolean {
         var sum = 0
         for (i in start until end step 2) {
@@ -95,10 +96,10 @@ internal object E39FlexFuelBinaryEvidence {
                 0 -> Sensor.VIRTUAL
                 1 -> Sensor.PHYSICAL
                 else -> Sensor.UNKNOWN
-            }, state(value(bytes, 0x29B3E - prefix)), word(bytes, 0x4831E - prefix) / 8.0,
-            word(bytes, 0x4831C - prefix) * 100.0 / 65536.0,
-            unsignedDword(bytes, 0x48310 - prefix) / 4194304.0,
-            unsignedDword(bytes, 0x48314 - prefix) / 4194304.0)
+            }, state(value(bytes, 0x29B3E - prefix)), calibrationValue(bytes, 0x4831E - prefix, E39FlexFuelCalibrationCodec.Field.FREQUENCY),
+            calibrationValue(bytes, 0x4831C - prefix, E39FlexFuelCalibrationCodec.Field.COMPOSITION_THRESHOLD),
+            calibrationValue(bytes, 0x48310 - prefix, E39FlexFuelCalibrationCodec.Field.DELAY_VOLUME),
+            calibrationValue(bytes, 0x48314 - prefix, E39FlexFuelCalibrationCodec.Field.TRANSITION_VOLUME))
 
     /** Single-file offline observation. Neither the layout markers nor the
      * two arithmetic sums establish ECU compatibility or a complete checksum. */
