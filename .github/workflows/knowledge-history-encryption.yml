@@ -1,0 +1,134 @@
+name: Encrypt and detach plaintext Knowledge history
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/knowledge-history-encryption.yml'
+permissions:
+  contents: read
+concurrency:
+  group: knowledge-corpus-encryption
+  cancel-in-progress: false
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      KNOWLEDGE_REPO: Hellorheaven/CamaroDiag-Knowledge
+      SAFE_HEAD: e76b331b5dfaee0ce551a2b8206bb5858e621b76
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Capture the history reachable from remote refs
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/knowledge-history"
+          mkdir "$work"
+          git clone --mirror "https://github.com/${KNOWLEDGE_REPO}.git" "$work/mirror"
+          test "$(git -C "$work/mirror" rev-parse refs/heads/main)" = "$SAFE_HEAD"
+          test "$(git -C "$work/mirror" for-each-ref --format='%(refname)' refs/heads)" = refs/heads/main
+          # Never remove a history that has external LFS payloads not in the bundle.
+          test -z "$(git -C "$work/mirror" lfs ls-files --all)"
+          git -C "$work/mirror" ls-tree -rz "$SAFE_HEAD" | node -e 'const a=new Set(["README.md","CORPUS.json",".gitignore","LICENSE","LICENSE.md","LICENSE.txt","COPYING","COPYING.md","COPYING.txt",".github/workflows/corpus-guard.yml"]);const r=require("node:fs").readFileSync(0,"utf8").split("\0").filter(Boolean);if(r.some(x=>{const m=/^100(?:644|755) blob [a-f0-9]{40}\t([\s\S]+)$/.exec(x);return !m||!a.has(m[1])})||!r.some(x=>x.endsWith("\tCORPUS.json")))process.exit(1)'
+          git -C "$work/mirror" for-each-ref --format='%(objectname)%09%(refname)' | LC_ALL=C sort > "$work/refs"
+          git -C "$work/mirror" bundle create "$work/history.bundle" --all
+          git -C "$work/mirror" bundle verify "$work/history.bundle" >/dev/null 2>&1
+          mkdir "$work/staging" "$work/staging/history" "$work/encrypted"
+          split -b 16M -d -a 6 "$work/history.bundle" "$work/staging/history/part-"
+          test "$(stat -c%s "$work/history.bundle")" -lt 1400000000
+          git -C "$work/staging" init --quiet
+          git -C "$work/staging" add -- history
+          git -C "$work/staging" -c user.name=CamaroDiag -c user.email=github-actions[bot]@users.noreply.github.com commit -qm "Encrypted history bundle input"
+      - name: Encrypt and verify the historical Git bundle
+        env:
+          KNOWLEDGE_QUEUE_KEY: ${{ secrets.KNOWLEDGE_QUEUE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/knowledge-history"
+          node knowledge/network/migrate-corpus-snapshot.cjs build "$work/staging" "$work/encrypted"
+          node knowledge/network/migrate-corpus-snapshot.cjs verify "$work/staging" "$work/encrypted"
+          tar -cf "$work/history-encrypted.tar" -C "$work/encrypted" .
+          test "$(stat -c%s "$work/history-encrypted.tar")" -lt 2147483648
+      - name: Publish ciphertext and independently reconstruct all captured refs
+        env:
+          GH_TOKEN: ${{ secrets.KNOWLEDGE_REPO_TOKEN }}
+          KNOWLEDGE_QUEUE_KEY: ${{ secrets.KNOWLEDGE_QUEUE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/knowledge-history"
+          tag="encrypted-history-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          printf '%s\n' "$tag" > "$work/backup-tag"
+          gh release create "$tag" --repo "$KNOWLEDGE_REPO" --target "$SAFE_HEAD" --draft --title 'Encrypted historical corpus backup' --notes 'Authenticated encrypted Git bundle. Contains captured history and refs; not a production client release.' "$work/history-encrypted.tar"
+          mkdir "$work/download" "$work/download-encrypted" "$work/restored"
+          gh release download "$tag" --repo "$KNOWLEDGE_REPO" --pattern history-encrypted.tar --dir "$work/download"
+          cmp "$work/history-encrypted.tar" "$work/download/history-encrypted.tar"
+          tar --no-same-owner --no-same-permissions -xf "$work/download/history-encrypted.tar" -C "$work/download-encrypted"
+          node knowledge/network/restore-corpus-snapshot.cjs "$work/download-encrypted" "$work/restored" > "$work/proof.json"
+          tree=$(node -e 'const p=require(process.argv[1]);if(p.status!=="encrypted_snapshot_restorable")process.exit(1);console.log(p.tree)' "$work/proof.json")
+          test "$tree" = "$(git -C "$work/staging" rev-parse 'HEAD^{tree}')"
+          git -C "$work/restored" ls-tree -r --name-only "$tree" > "$work/parts"
+          test -s "$work/parts"
+          if grep -Ev '^history/part-[0-9]{6}$' "$work/parts"; then exit 1; fi
+          while IFS= read -r part; do git -C "$work/restored" cat-file blob "$tree:$part"; done < "$work/parts" > "$work/recovered.bundle"
+          cmp "$work/history.bundle" "$work/recovered.bundle"
+          git clone --mirror "$work/recovered.bundle" "$work/recovered-mirror"
+          git -C "$work/recovered-mirror" fsck --full --no-reflogs >/dev/null 2>&1
+          git -C "$work/recovered-mirror" for-each-ref --format='%(objectname)%09%(refname)' | LC_ALL=C sort > "$work/recovered-refs"
+          cmp "$work/refs" "$work/recovered-refs"
+          gh release edit "$tag" --repo "$KNOWLEDGE_REPO" --draft=false --prerelease --latest=false
+          echo "Historical bundle restored byte-for-byte; all captured refs verified."
+      - name: Detach historical plaintext by atomically replacing branch and tag references
+        env:
+          GH_TOKEN: ${{ secrets.KNOWLEDGE_REPO_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/knowledge-history"
+          mirror="$work/mirror"
+          tag=$(cat "$work/backup-tag")
+          # The verified bundle includes every original ref. A new backup release
+          # tag was created after capture; it must initially reference SAFE_HEAD.
+          git -C "$mirror" for-each-ref --format='%(objectname)%09%(refname)' refs/heads refs/tags > "$work/expected"
+          printf '%s\trefs/tags/%s\n' "$SAFE_HEAD" "$tag" >> "$work/expected"
+          LC_ALL=C sort -o "$work/expected" "$work/expected"
+          git -C "$mirror" ls-remote --refs --heads --tags origin | LC_ALL=C sort > "$work/remote"
+          cmp "$work/expected" "$work/remote"
+          tree=$(git -C "$mirror" rev-parse "$SAFE_HEAD^{tree}")
+          new=$(git -C "$mirror" -c user.name=CamaroDiag -c user.email=github-actions[bot]@users.noreply.github.com commit-tree "$tree" -m 'Encrypted corpus only; historical refs preserved in verified encrypted backup')
+          test "$(git -C "$mirror" rev-list --count "$new")" = 1
+          test "$(git -C "$mirror" rev-parse "$new^{tree}")" = "$tree"
+          leases=()
+          specs=()
+          while IFS=$'\t' read -r oid ref; do
+            test -n "$oid" && test -n "$ref"
+            leases+=("--force-with-lease=$ref:$oid")
+            specs+=("$new:$ref")
+          done < "$work/remote"
+          gh auth setup-git
+          # All refs move together, or none do. Never overwrite concurrent changes.
+          git -C "$mirror" -c remote.origin.mirror=false push --atomic "${leases[@]}" origin "${specs[@]}"
+          git -C "$mirror" ls-remote --refs --heads --tags origin | LC_ALL=C sort > "$work/final-refs"
+          awk -v sha="$new" 'BEGIN{FS=OFS="\t"} {$1=sha;print}' "$work/remote" | LC_ALL=C sort > "$work/final-expected"
+          cmp "$work/final-refs" "$work/final-expected"
+          echo "Main and tag refs now point to a single parentless encrypted-corpus tree."
+          # Pull-request refs are provider-owned; GitHub object caches and existing
+          # clones are not erased by changing normal refs.
+          git -C "$mirror" ls-remote --refs origin 'refs/pull/*' | wc -l
+      - name: Remove temporary private history
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/knowledge-history"
