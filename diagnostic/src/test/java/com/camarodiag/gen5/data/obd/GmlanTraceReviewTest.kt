@@ -382,6 +382,47 @@ class GmlanTraceReviewTest {
         assertNull(project(0x4D04,1))
     }
 
+    @Test fun calibrationMemoryTraceMatchesOnlyExactLegacyReferenceWindows() {
+        val fields = listOf(Triple(201,0x48328,1),Triple(20220,0x48329,1),
+            Triple(330,0x29B3E,1),Triple(3145,0x4831E,2),Triple(3146,0x4831C,2),
+            Triple(3147,0x48310,4),Triple(3148,0x48314,4))
+        for ((editor,address,width) in fields) {
+            val a = (3 downTo 0).map { (address ushr (8*it)) and 255 }
+            val tx = msg(CanTraceDirection.TX,0x7E0,"1",
+                *(listOf(0x23)+a+listOf(0,width)).toIntArray())
+            val rx = msg(CanTraceDirection.RX,0x7E8,"1",
+                *(listOf(0x63)+a+List(width){255}).toIntArray()).copy(timestampSeconds=0.1)
+            val capture = report(tx,rx)
+            assertEquals(listOf(Kind.MEMORY_23_REFERENCE_REQUEST,Kind.MEMORY_63_REFERENCE_REPLY),
+                GmlanTraceReview.inspect(capture).map { it.kind })
+            val pair = GmlanTraceReview.compareSelected(capture,0,1)
+            assertEquals(GmlanTraceReview.PairStatus.POSITIVE_SHAPE,pair.status)
+            assertNull(pair.identifier) // numeric address is not a DID
+            val read = requireNotNull(pair.e39CalibrationRead)
+            assertEquals(editor,read.field.editorNumber)
+            assertEquals(address,read.field.address)
+            assertEquals((1L shl (8*width))-1,read.unsignedRaw)
+            assertFalse(read.vehicleApplicabilityVerified)
+            assertFalse(read.permitsWriting)
+            assertFalse(pair.permitsTransmission)
+            assertEquals(GmlanTraceReview.PairStatus.MISMATCH,GmlanTraceReview.compareSelected(
+                report(tx,rx.copy(payload=rx.payload.take(4)+listOf(rx.payload[4] xor 1)+rx.payload.drop(5))),0,1).status)
+            assertEquals(GmlanTraceReview.PairStatus.MISMATCH,GmlanTraceReview.compareSelected(
+                report(tx,rx.copy(payload=rx.payload+1)),0,1).status)
+            assertEquals(GmlanTraceReview.PairStatus.UNSUPPORTED,GmlanTraceReview.compareSelected(
+                report(tx.copy(payload=tx.payload.dropLast(1)+0),rx),0,1).status)
+            assertNull(GmlanTraceReview.compareSelected(report(tx,rx.copy(canId=0x7E9)),0,1).e39CalibrationRead)
+            assertEquals(GmlanTraceReview.PairStatus.CONTEXT_MISSING,GmlanTraceReview.compareSelected(
+                report(tx,rx.copy(busChannel="2")),0,1).status)
+            assertEquals(GmlanTraceReview.PairStatus.NEGATIVE,GmlanTraceReview.compareSelected(
+                report(tx,rx.copy(payload=listOf(0x7F,0x23,0x31))),0,1).status)
+        }
+        // No arbitrary-address or standard ALFI requests are offered as reference candidates.
+        assertNull(E39CalibrationReadTrace.request(listOf(0x23,0,0,0,0,0,1)))
+        assertNull(E39CalibrationReadTrace.request(listOf(0x23,0x14,0,4,0x83,0x28,1)))
+        assertNull(E39CalibrationReadTrace.responseField(listOf(0x63,0,4,0x83,0x28,256)))
+    }
+
     @Test fun malformedByteValuesNeverBecomeGmEnvelopes() {
         assertTrue(GmlanTraceReview.inspect(report(
             msg(CanTraceDirection.TX, 0x241, "1", 0xAE, 256),

@@ -77,6 +77,8 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
         GmlanTraceReview.Kind.PARAMETER_6E_ACK -> R.string.gm_trace_6e
         GmlanTraceReview.Kind.NORMAL_20_REQUEST -> R.string.gm_trace_20
         GmlanTraceReview.Kind.NORMAL_60_ACK -> R.string.gm_trace_60
+        GmlanTraceReview.Kind.MEMORY_23_REFERENCE_REQUEST -> R.string.gm_trace_e39_memory_23
+        GmlanTraceReview.Kind.MEMORY_63_REFERENCE_REPLY -> R.string.gm_trace_e39_memory_63
         GmlanTraceReview.Kind.NEGATIVE_REPLY -> R.string.gm_trace_negative
         GmlanTraceReview.Kind.HISTORY_BUFFER_CANDIDATE -> R.string.gm_trace_history
     }
@@ -152,6 +154,11 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
                 Text(stringResource(label),color=CamaroAmber,fontSize=12.sp)
                 evidence.elapsedMs?.let { Text(String.format(Locale.ROOT,"%.3f ms",it),fontSize=11.sp,color=TextMuted) }
                 Text(stringResource(R.string.gm_trace_pair_warning),color=TextMuted,fontSize=11.sp)
+                evidence.e39CalibrationRead?.let { read ->
+                    Text(stringResource(R.string.gm_trace_e39_memory_value,read.field.editorNumber,
+                        hex(read.field.address,8),read.unsignedRaw.toString()),color=TextMuted,fontSize=11.sp)
+                    Text(stringResource(R.string.gm_trace_e39_memory_warning),color=TextMuted,fontSize=11.sp)
+                }
                 evidence.e39Reference?.let { reference ->
                     val french=LocalConfiguration.current.locales[0].language=="fr"
                     fun tr(fr:String,en:String)=if(french)fr else en
@@ -194,10 +201,12 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
             val requestCandidate=(item.kind==GmlanTraceReview.Kind.READ_1A_REQUEST &&
                 m.payload==listOf(0x1A,0x3B)) || item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_22_REQUEST,
                 GmlanTraceReview.Kind.PARAMETER_3B_REQUEST,GmlanTraceReview.Kind.PARAMETER_2E_REQUEST,
+                GmlanTraceReview.Kind.MEMORY_23_REFERENCE_REQUEST,
                 GmlanTraceReview.Kind.CONTROL_AE_REQUEST,GmlanTraceReview.Kind.NORMAL_20_REQUEST)
             val replyCandidate=(item.kind==GmlanTraceReview.Kind.READ_5A_REPLY &&
                 m.payload.getOrNull(1)==0x3B) || item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_62_REPLY,
                 GmlanTraceReview.Kind.PARAMETER_7B_ACK,GmlanTraceReview.Kind.PARAMETER_6E_ACK,
+                GmlanTraceReview.Kind.MEMORY_63_REFERENCE_REPLY,
                 GmlanTraceReview.Kind.CONTROL_EE_REPLY_CANDIDATE,GmlanTraceReview.Kind.NORMAL_60_ACK,
                 GmlanTraceReview.Kind.NEGATIVE_REPLY)
             if(messageIndex!=null&&(requestCandidate||replyCandidate)){

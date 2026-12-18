@@ -199,7 +199,26 @@ static void ramChecksumGroupsDoNotAuthorizeWrites() {
     assert(!parse_ram_groups(Image(data).first(16)));
 }
 
+static void memory23FiltersAreNotEcuPermission() {
+    using namespace cd::e39_diagnostic_dispatch;
+    MemoryReadEvidence e{{AddressRange{0x40000308u,0x40000388u},
+        AddressRange{0x400009a8u,0x400009c0u},AddressRange{0,0x3fffu},
+        AddressRange{0x1c000u,0x1ffffu}},AddressRange{0x40000000u,0x4001ffffu},true};
+    for(const auto f:calibration_fields)assert(e.passes_static_filters(f.start,f.size));
+    assert(!e.passes_static_filters(0x48328u,0));
+    assert(!e.passes_static_filters(0x48328u,17));
+    assert(!e.passes_static_filters(0x3fffu,2));
+    assert(!e.passes_static_filters(0x1bfffu,2));
+    assert(!e.passes_static_filters(0xffffffffu,2));
+    assert(!e.passes_static_filters(0x40000000u,1));
+    e.envelope=false;
+    assert(!e.passes_static_filters(0x48328u,1));
+    std::vector<unsigned char> data(image_size);
+    assert(!memory_read_evidence(data,Entry{0x23,0x2411d8,0}));
+}
+
 int main() {
+    memory23FiltersAreNotEcuPermission();
     ramChecksumGroupsDoNotAuthorizeWrites();
     localReadHistoryAndAlias();
     staticReadRowsAndSharedBranches();

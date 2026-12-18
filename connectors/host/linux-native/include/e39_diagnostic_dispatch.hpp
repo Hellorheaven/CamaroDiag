@@ -464,12 +464,66 @@ inline bool direct_transfer(Image b,std::uint32_t from,std::uint32_t to,bool lin
     return (w&0xfc000003u)==(link?0x48000001u:0x48000000u)&&
         from+static_cast<std::uint32_t>(signed_bits(w&0x03fffffcu,26))==to;
 }
+// Service 23 in this GM OS uses a four-byte address and two-byte
+// length, NOT an ISO 14229 ALFI. Numeric program references can be
+// tested against its exclusion logic without assuming physical mapping.
+struct AddressRange {
+    std::uint32_t first,last; // inclusive
+    bool intersects(std::uint32_t address,unsigned length) const {
+        return length!=0&&std::uint64_t(address)+length-1>=first&&address<=last;
+    }
+};
+struct MemoryReadEvidence {
+    std::array<AddressRange,4> excluded;
+    AddressRange ram;
+    bool envelope{};
+    bool passes_static_filters(std::uint32_t address,unsigned length) const {
+        return envelope&&length>=1&&length<=16&&
+            std::uint64_t(address)+length-1<=0xffffffffu&&
+            !ram.intersects(address,length)&&
+            std::none_of(excluded.begin(),excluded.end(),
+                [=](AddressRange r){return r.intersects(address,length);});
+    }
+};
+inline std::optional<MemoryReadEvidence> memory_read_evidence(Image b,const Entry& entry) {
+    if(b.size()!=image_size||entry.id!=0x23||entry.handler!=0x2411d8||
+       be32(b,0x22b858)!=0x00020000u||be32(b,0x22b830)!=0x00010000u)return std::nullopt;
+    MemoryReadEvidence e{{AddressRange{0x40000308u,0x40000388u},
+        AddressRange{0x400009a8u,0x400009c0u},
+        AddressRange{be32(b,0x22b85c),be32(b,0x22b860)},
+        AddressRange{be32(b,0x22b864),be32(b,0x22b868)}},
+        AddressRange{be32(b,0x22b834),be32(b,0x22b838)}};
+    if(e.ram.first>e.ram.last||std::any_of(e.excluded.begin(),e.excluded.end(),
+        [](AddressRange r){return r.first>r.last;}))return std::nullopt;
+    e.envelope=be32(b,0x241224)==0x2c0a0007u&&be32(b,0x24123c)==0x280c000fu&&
+        direct_transfer(b,0x241208,0x25279c,true)&&
+        direct_transfer(b,0x241250,0x226d04,true)&&direct_transfer(b,0x2412a0,0x226c74,true)&&
+        be32(b,0x241258)==0x40820030u&&be32(b,0x2412c4)==0x41820010u&&
+        be32(b,0x2412e4)==0x7d7df8aeu&&be32(b,0x241310)==0x995c0002u&&
+        be32(b,0x241314)==0x893b0003u&&be32(b,0x241330)==0x995c0006u&&
+        be32(b,0x226d24)==0x39290388u&&be32(b,0x226d28)==0x398c0308u&&
+        be32(b,0x226d68)==0x390809c0u&&be32(b,0x226d6c)==0x392909a8u&&
+        be32(b,0x226da4)==0x38c6b858u&&be32(b,0x226e20)==0x38600000u&&
+        be32(b,0x226e28)==0x38600001u&&be32(b,0x226c78)==0x38a5b830u;
+    return e;
+}
+inline void report_memory_read(Image b,const Entry& service) {
+    const auto e=memory_read_evidence(b,service);
+    std::cout<<"GM 23/63 static envelope verified="<<(e&&e->envelope)<<"\n";
+    if(!e)return;
+    for(const auto f:calibration_fields)
+        std::cout<<"  reference numeric location 0x"<<std::hex<<f.start<<std::dec
+                 <<" width="<<f.size<<" outside RAM and address exclusions="
+                 <<e->passes_static_filters(f.start,f.size)<<"\n";
+    std::cout<<"No physical memory map, actual service response, or write established.\n";
+}
 // Static witness only: the group has a restore/save path. This does not
 // prove that a given diagnostic command triggers that path, or that RAM
 // is a calibration parameter. The CLI has already authenticated the OS.
 struct LocalPersistence {
     RamGroups groups;
-    bool writer_in_group{}, reader_outside_groups{}, group_restore{}, group_save{};
+    bool writer_in_group{}, reader_outside_groups{}, group_restore{}, group_save{},
+         save_task{}, service34_transition{};
 };
 inline std::optional<LocalPersistence> local_persistence(Image b,const Entry& writer) {
     const auto groups=parse_ram_groups(b);
@@ -508,6 +562,22 @@ inline std::optional<LocalPersistence> local_persistence(Image b,const Entry& wr
         direct_transfer(b,0xb9f38,0xb8c9c,true)&&
         be32(b,0xb908c)==0x813f0000u&&be32(b,0xb9094)==0x815f0004u&&
         be32(b,0xb90a4)==0x913e0000u&&be32(b,0xb90a8)==0x915e0004u;
+    // The scheduler's index-zero descriptor has a one-hot mask and
+    // calls the task body through its wrapper. This does not resolve
+    // every dynamically selected task or the time at which it executes.
+    p.save_task=p.group_save&&be32(b,0xc73d8)==0xc74a8u&&
+        be32(b,0xc74a8)==0xc77c4u&&be32(b,0xc74ac)==0xc6be4u&&
+        be32(b,0xc74b0)==0xc4fd8u&&be32(b,0xc77c8)==1u&&be32(b,0xc77d4)==0xc4fd8u&&
+        be32(b,0xc6b48)==0x7cfc602eu&&be32(b,0xc6b70)==0x81080004u&&
+        be32(b,0xc6b78)==0x4e800421u&&be32(b,0xc6c24)==0x818c0008u&&
+        be32(b,0xc6c2c)==0x4e800421u&&direct_transfer(b,0xc4fe4,0x271458,true)&&
+        be32(b,0x271464)==0x898f4421u&&be32(b,0x271470)==0x898e5d10u&&
+        be32(b,0x27147c)==0x898f445au&&direct_transfer(b,0x2714c8,0x22bedc,true)&&
+        direct_transfer(b,0x22bedc,0x2270c4,false);
+    p.service34_transition=p.save_task&&be32(b,0x246fa0)==0x245460u&&
+        be32(b,0x2454c4)==0x996f445au&&be32(b,0x2714a8)==0x896f445au&&
+        direct_transfer(b,0x2714b4,0x22bee0,true)&&
+        direct_transfer(b,0x2714e0,0xc5a3c,true)&&be32(b,0x2714e4)==0x48000000u;
     return p;
 }
 inline void report_local_persistence(Image b,const Entry& writer,bool alias_matches) {
@@ -522,7 +592,9 @@ inline void report_local_persistence(Image b,const Entry& writer,bool alias_matc
              <<" alias read outside checksum groups="<<(alias_matches&&p->reader_outside_groups)
              <<" group 2+3 restore path="<<p->group_restore
              <<" group 2+3 nonvolatile save path="<<p->group_save
-             <<" diagnostic-triggered save=unproven; calibration write=unproven\n";
+             <<" save task path="<<p->save_task
+             <<" service34 transition flag path="<<p->service34_transition
+             <<" 3B3B-triggered save=unproven; calibration write=unproven\n";
 }
 inline bool pid52_advertised(Image b) {
     // Mode 01 support test for 0x41..0x60. Calibration can differ even
@@ -582,6 +654,8 @@ inline int cli(int argc,char** argv){
     if(alias!=local.end()&&pid!=reads.end())
         std::cout<<"1A 3B / 22 0052 equivalent runtime readers="<<same_runtime_read(b,*alias,*pid)
                  <<" mode 01 PID 52 advertised by file bitmap="<<pid52_advertised(b)<<"\n";
+    const auto mem=std::find_if(sid.begin(),sid.end(),[](auto e){return e.id==0x23;});
+    if(mem!=sid.end())report_memory_read(b,*mem);
     const auto local_writer=std::find_if(did.begin(),did.end(),[](auto e){return e.id==0x3b;});
     if(local_writer!=did.end())report_local_persistence(b,*local_writer,
         alias!=local.end()&&pid!=reads.end()&&same_runtime_read(b,*alias,*pid));

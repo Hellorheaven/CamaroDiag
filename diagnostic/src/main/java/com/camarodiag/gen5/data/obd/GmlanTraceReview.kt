@@ -15,6 +15,7 @@ object GmlanTraceReview {
         FAILURE_INDEX_REPLY_CANDIDATE, FAILURE_RECORD_REPLY_CANDIDATE,
         PARAMETER_22_REQUEST, PARAMETER_62_REPLY, PARAMETER_3B_REQUEST, PARAMETER_7B_ACK,
         PARAMETER_2E_REQUEST, PARAMETER_6E_ACK, NORMAL_20_REQUEST, NORMAL_60_ACK,
+        MEMORY_23_REFERENCE_REQUEST, MEMORY_63_REFERENCE_REPLY,
         NEGATIVE_REPLY, HISTORY_BUFFER_CANDIDATE
     }
 
@@ -185,7 +186,8 @@ object GmlanTraceReview {
         val service: Int?, val identifier: Int?, val elapsedMs: Double?,
         val permitsTransmission: Boolean = false, val vehicleApplicabilityVerified: Boolean = false,
         val causalityVerified: Boolean = false,
-        val e39Reference: E39DidTrace.Projection? = null)
+        val e39Reference: E39DidTrace.Projection? = null,
+        val e39CalibrationRead: E39CalibrationReadTrace.Observation? = null)
 
     /** Explicitly selected captured messages, never an inferred address pair.
      * A shape match is not proof of causality or a qualified OEM definition.
@@ -196,7 +198,7 @@ object GmlanTraceReview {
      */
     fun compareSelected(report: CanTraceAnalysisReport, requestIndex: Int, responseIndex: Int): PairReview {
         fun result(s: PairStatus, sid: Int? = null, id: Int? = null, ms: Double? = null) =
-            PairReview(s, requestIndex, responseIndex, sid, id, ms)
+            PairReview(s, requestIndex, responseIndex, sid, id.takeUnless { sid == 0x23 }, ms)
         val q = report.messages.getOrNull(requestIndex) ?: return result(PairStatus.CONTEXT_MISSING)
         val r = report.messages.getOrNull(responseIndex) ?: return result(PairStatus.CONTEXT_MISSING)
         val qt = q.timestampSeconds
@@ -217,6 +219,7 @@ object GmlanTraceReview {
         val sid = p[0]
         val id = when (sid) {
             0x1A -> if (p == listOf(0x1A,0x3B)) 0x3B else null
+            0x23 -> E39CalibrationReadTrace.request(p)?.address
             0x22 -> if (p.size == 3) (p[1] shl 8) or p[2] else null
             0x2E -> if (p.size in 4..67) (p[1] shl 8) or p[2] else null
             0x3B -> if (p.size in 3..66) p[1] else null
@@ -245,6 +248,7 @@ object GmlanTraceReview {
             return result(if (reply[2] == 0x78) PairStatus.PENDING else PairStatus.NEGATIVE, sid, id, ms)
         val positive = when (sid) {
             0x1A -> reply.size == 3 && reply[0] == 0x5A && reply[1] == id
+            0x23 -> E39CalibrationReadTrace.compare(p,reply) != null
             0x22 -> reply.size in 4..67 && reply.take(3) == listOf(0x62,p[1],p[2])
             0x2E -> reply == listOf(0x6E,p[1],p[2])
             0x3B -> reply == listOf(0x7B,p[1])
@@ -255,7 +259,10 @@ object GmlanTraceReview {
         if (!positive) return result(PairStatus.MISMATCH, sid, id, ms)
         val reference = if (q.extendedId == false && q.canId == 0x7E0 && r.canId == 0x7E8 &&
             (sid == 0x1A || sid == 0x22)) E39DidTrace.project(sid, id, reply.drop(p.size)) else null
-        return result(PairStatus.POSITIVE_SHAPE, sid, id, ms).copy(e39Reference = reference)
+        val memory = if (sid == 0x23 && q.extendedId == false && q.canId == 0x7E0 && r.canId == 0x7E8)
+            E39CalibrationReadTrace.compare(p,reply) else null
+        return result(PairStatus.POSITIVE_SHAPE, sid, id, ms).copy(e39Reference = reference,
+            e39CalibrationRead = memory)
     }
 
     fun inspect(report: CanTraceAnalysisReport): List<Observation> = report.messages.mapNotNull { m ->
@@ -267,6 +274,7 @@ object GmlanTraceReview {
         val kind = when (m.direction) {
             CanTraceDirection.TX -> when (sid) {
                 0x1A -> if (p.size == 2) Kind.READ_1A_REQUEST else null
+                0x23 -> if (E39CalibrationReadTrace.request(p)!=null) Kind.MEMORY_23_REFERENCE_REQUEST else null
                 0x22 -> if (p.size == 3) Kind.PARAMETER_22_REQUEST else null
                 0x3B -> if (p.size in 3..66) Kind.PARAMETER_3B_REQUEST else null
                 0x2E -> if (p.size in 4..67) Kind.PARAMETER_2E_REQUEST else null
@@ -291,6 +299,7 @@ object GmlanTraceReview {
                 sid == 0x5A && p.size == 94 && p[1] == 0x29 ->
                     Kind.HISTORY_BUFFER_CANDIDATE
                 sid == 0x5A && p.size >= 2 -> Kind.READ_5A_REPLY
+                sid == 0x63 && E39CalibrationReadTrace.responseField(p)!=null -> Kind.MEMORY_63_REFERENCE_REPLY
                 sid == 0x62 && p.size in 4..67 -> Kind.PARAMETER_62_REPLY
                 sid == 0x7B && p.size == 2 -> Kind.PARAMETER_7B_ACK
                 sid == 0x6E && p.size == 3 -> Kind.PARAMETER_6E_ACK
@@ -304,7 +313,7 @@ object GmlanTraceReview {
                 sid == 0xEE -> Kind.CONTROL_EE_REPLY_CANDIDATE
                 // A positive response can carry only the echoed subfunction.
                 sid == 0x6C && p.size >= 2 -> Kind.DYNAMIC_6C_REPLY_CANDIDATE
-                sid == 0x7F && p.size == 3 && p[1] in setOf(0x1A, 0xA9, 0xAE, 0x2C, 0x12, 0x22, 0x3B, 0x2E, 0x20) &&
+                sid == 0x7F && p.size == 3 && p[1] in setOf(0x1A, 0xA9, 0xAE, 0x2C, 0x12, 0x22, 0x23, 0x3B, 0x2E, 0x20) &&
                     p[2] in 1..255 -> Kind.NEGATIVE_REPLY
                 else -> null
             }

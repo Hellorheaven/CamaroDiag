@@ -118,6 +118,10 @@ internal fun E39FlexFuelCandidateInventoryPanel(
                 "3B 3B : le programme modifie cinq variables d'un bloc RAM protégé par checksum. Une sauvegarde et une restauration de ce bloc sont présentes dans cet OS ; leur déclenchement par cette commande n'est pas démontré. Les lectures 1A 3B / 22 0052 utilisent un autre emplacement. Aucun des sept réglages n'est ainsi identifié.",
                 "3B 3B: the program updates five variables in a checksum-protected RAM block. This OS contains a save and restore path for the block, but its activation by the command is unproven. Reads 1A 3B / 22 0052 use a different location. None of the seven calibration settings is identified by this evidence."
             ), fontSize=11.sp)
+            Text(tr(
+                "Lecture mémoire GM 23 : les sept positions candidates sont hors des exclusions d’adresse de l’OS étudié. Une comparaison de traces 23/63 avec écho exact est disponible ; aucun DID constructeur ni lecture physique n’est encore qualifié.",
+                "GM memory read 23: the seven candidate positions are outside the studied OS address exclusions. Offline 23/63 trace comparison with exact echo is available; no OEM DID or physical read has been qualified."
+            ),fontSize=11.sp)
             Text(stringResource(R.string.flexfuel_candidate_offsets_not_acts),
                 fontSize=11.sp)
         }
