@@ -184,7 +184,8 @@ object GmlanTraceReview {
     data class PairReview(val status: PairStatus, val requestIndex: Int, val responseIndex: Int,
         val service: Int?, val identifier: Int?, val elapsedMs: Double?,
         val permitsTransmission: Boolean = false, val vehicleApplicabilityVerified: Boolean = false,
-        val causalityVerified: Boolean = false)
+        val causalityVerified: Boolean = false,
+        val e39Reference: E39DidTrace.Projection? = null)
 
     /** Explicitly selected captured messages, never an inferred address pair.
      * A shape match is not proof of causality or a qualified OEM definition.
@@ -215,6 +216,7 @@ object GmlanTraceReview {
             return result(PairStatus.MISMATCH)
         val sid = p[0]
         val id = when (sid) {
+            0x1A -> if (p == listOf(0x1A,0x3B)) 0x3B else null
             0x22 -> if (p.size == 3) (p[1] shl 8) or p[2] else null
             0x2E -> if (p.size in 4..67) (p[1] shl 8) or p[2] else null
             0x3B -> if (p.size in 3..66) p[1] else null
@@ -242,6 +244,7 @@ object GmlanTraceReview {
         if (reply.size == 3 && reply[0] == 0x7F && reply[1] == sid && reply[2] != 0)
             return result(if (reply[2] == 0x78) PairStatus.PENDING else PairStatus.NEGATIVE, sid, id, ms)
         val positive = when (sid) {
+            0x1A -> reply.size == 3 && reply[0] == 0x5A && reply[1] == id
             0x22 -> reply.size in 4..67 && reply.take(3) == listOf(0x62,p[1],p[2])
             0x2E -> reply == listOf(0x6E,p[1],p[2])
             0x3B -> reply == listOf(0x7B,p[1])
@@ -249,7 +252,10 @@ object GmlanTraceReview {
             0x20 -> reply == listOf(0x60)
             else -> false
         }
-        return result(if (positive) PairStatus.POSITIVE_SHAPE else PairStatus.MISMATCH, sid, id, ms)
+        if (!positive) return result(PairStatus.MISMATCH, sid, id, ms)
+        val reference = if (q.extendedId == false && q.canId == 0x7E0 && r.canId == 0x7E8 &&
+            (sid == 0x1A || sid == 0x22)) E39DidTrace.project(sid, id, reply.drop(p.size)) else null
+        return result(PairStatus.POSITIVE_SHAPE, sid, id, ms).copy(e39Reference = reference)
     }
 
     fun inspect(report: CanTraceAnalysisReport): List<Observation> = report.messages.mapNotNull { m ->

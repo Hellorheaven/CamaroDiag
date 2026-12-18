@@ -34,9 +34,7 @@ object GmlanFlexFuelCandidateRead {
         val row = report.observations.singleOrNull { it.did == TABLE_DID } ?: return null
         if (row.status != Status.POSITIVE || row.negativeCode != null) return null
         val hex = row.bytesHex?.takeIf { it.matches(Regex("[0-9A-Fa-f]{2}")) } ?: return null
-        val code = hex.toInt(16)
-        fun first(n: Int) = (n * 2040 + 255) / 256
-        return first(code)..(if (code == 255) 65535 else first(code + 1) - 1)
+        return E39DidTrace.unsignedInput(hex.toInt(16), 2040)
     }
 
     private fun classify(did: Int, reply: ByteArray): Observation {

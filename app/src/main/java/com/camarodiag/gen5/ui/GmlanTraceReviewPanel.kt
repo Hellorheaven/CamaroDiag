@@ -14,12 +14,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.CanTraceAnalysisReport
+import com.camarodiag.gen5.data.obd.E39DidTrace
 import com.camarodiag.gen5.data.obd.GmlanTraceReview
 import com.camarodiag.gen5.ui.theme.CamaroAmber
 import com.camarodiag.gen5.ui.theme.TextMuted
@@ -150,6 +152,28 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
                 Text(stringResource(label),color=CamaroAmber,fontSize=12.sp)
                 evidence.elapsedMs?.let { Text(String.format(Locale.ROOT,"%.3f ms",it),fontSize=11.sp,color=TextMuted) }
                 Text(stringResource(R.string.gm_trace_pair_warning),color=TextMuted,fontSize=11.sp)
+                evidence.e39Reference?.let { reference ->
+                    val french=LocalConfiguration.current.locales[0].language=="fr"
+                    fun tr(fr:String,en:String)=if(french)fr else en
+                    val description=when(reference.source){
+                        E39DidTrace.Source.SHARED_RUNTIME -> tr("Source commune à 1A 3B et 22 0052","Shared source for 1A 3B and 22 0052")
+                        E39DidTrace.Source.RUNTIME_20A3 -> tr("Variable interne 20A3","20A3 runtime variable")
+                        E39DidTrace.Source.FLAGS -> tr("Deux indicateurs internes","Two internal flags")
+                        E39DidTrace.Source.CONVERTED_SNAPSHOT -> tr("Échantillon converti","Converted sample")
+                        E39DidTrace.Source.SIGNED_SAMPLE -> tr("Échantillon signé","Signed sample")
+                        E39DidTrace.Source.COUNTER -> tr("Compteur interne","Internal counter")
+                        E39DidTrace.Source.SHIFTED_WORD -> tr("Mot interne réduit","Reduced internal word")
+                        E39DidTrace.Source.RAW_BYTE -> tr("Octet de fonctionnement","Runtime byte")
+                        E39DidTrace.Source.INVALID_REFERENCE -> tr("Réponse incompatible avec la référence","Response inconsistent with reference")
+                    }
+                    Text("E39 / 12648907 · "+description,color=TextMuted,fontSize=11.sp)
+                    reference.possibleInput?.let { range ->
+                        Text(tr("Intervalle brut compatible","Compatible raw interval")+" : "+
+                            "${range.first}–${range.last}",fontSize=11.sp)
+                    }
+                    Text(tr("Comparaison documentaire. OS du véhicule et unité non confirmés.",
+                        "Reference comparison. Vehicle OS and unit unconfirmed."),color=TextMuted,fontSize=11.sp)
+                }
             }
             OutlinedButton(onClick={selectedRequest=null;selectedReply=null},modifier=Modifier.fillMaxWidth()){
                 Text(stringResource(R.string.gm_trace_pair_reset))
@@ -167,10 +191,12 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
             }
             Text(raw, color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
             val messageIndex=messageIndices[m]
-            val requestCandidate=item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_22_REQUEST,
+            val requestCandidate=(item.kind==GmlanTraceReview.Kind.READ_1A_REQUEST &&
+                m.payload==listOf(0x1A,0x3B)) || item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_22_REQUEST,
                 GmlanTraceReview.Kind.PARAMETER_3B_REQUEST,GmlanTraceReview.Kind.PARAMETER_2E_REQUEST,
                 GmlanTraceReview.Kind.CONTROL_AE_REQUEST,GmlanTraceReview.Kind.NORMAL_20_REQUEST)
-            val replyCandidate=item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_62_REPLY,
+            val replyCandidate=(item.kind==GmlanTraceReview.Kind.READ_5A_REPLY &&
+                m.payload.getOrNull(1)==0x3B) || item.kind in setOf(GmlanTraceReview.Kind.PARAMETER_62_REPLY,
                 GmlanTraceReview.Kind.PARAMETER_7B_ACK,GmlanTraceReview.Kind.PARAMETER_6E_ACK,
                 GmlanTraceReview.Kind.CONTROL_EE_REPLY_CANDIDATE,GmlanTraceReview.Kind.NORMAL_60_ACK,
                 GmlanTraceReview.Kind.NEGATIVE_REPLY)

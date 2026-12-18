@@ -345,6 +345,43 @@ class GmlanTraceReviewTest {
             GmlanTraceReview.inspect(reads).map { it.kind })
     }
 
+    @Test fun projectsReferenceReadAliasesWithoutInferringPhysicalUnitsOrPermission() {
+        val tx=CanTraceDirection.TX
+        val rx=CanTraceDirection.RX
+        fun compare(q: List<Int>,r: List<Int>,responseId:Int=0x7E8) =
+            GmlanTraceReview.compareSelected(report(
+                msg(tx,0x7E0,"1",*q.toIntArray()),
+                msg(rx,responseId,"1",*r.toIntArray()).copy(timestampSeconds=0.1)
+            ),0,1)
+        val short=compare(listOf(0x1A,0x3B),listOf(0x5A,0x3B,0x80))
+        val long=compare(listOf(0x22,0,0x52),listOf(0x62,0,0x52,0x80))
+        assertEquals(GmlanTraceReview.PairStatus.POSITIVE_SHAPE,short.status)
+        assertEquals(short.e39Reference,long.e39Reference)
+        assertEquals(E39DidTrace.Source.SHARED_RUNTIME,short.e39Reference?.source)
+        assertEquals(32768L..33023L,short.e39Reference?.possibleInput)
+        assertFalse(short.permitsTransmission)
+        assertFalse(short.vehicleApplicabilityVerified)
+        assertNull(compare(listOf(0x22,0,0x52),listOf(0x62,0,0x52,0x80),0x7E9).e39Reference)
+        assertNull(compare(listOf(0x3B,0x3B,0x80),listOf(0x7B,0x3B)).e39Reference)
+        assertNull(compare(listOf(0x1A,0x3B),listOf(0x5A,0x3C,0x80)).e39Reference)
+        val malformed=compare(listOf(0x22,0x20,0xA3),listOf(0x62,0x20,0xA3,1,2))
+        assertEquals(E39DidTrace.Source.INVALID_REFERENCE,malformed.e39Reference?.source)
+        assertNull(malformed.e39Reference?.possibleInput)
+    }
+
+    @Test fun referenceProjectionRetainsClippingAndBitfieldLimits() {
+        fun project(id:Int,vararg payload:Int)=E39DidTrace.project(0x22,id,payload.toList())
+        assertEquals(718L..725L,project(0x20A3,90)?.possibleInput)
+        assertEquals(2033L..65535L,project(0x20A3,255)?.possibleInput)
+        assertEquals(255L..65535L,project(0x20A2,255)?.possibleInput)
+        assertEquals(-32768L..-4993L,project(0x209E,0)?.possibleInput)
+        assertEquals(27520L..32767L,project(0x209E,255)?.possibleInput)
+        assertEquals(268431360L..4294967295L,project(0x20A0,255,255)?.possibleInput)
+        assertEquals(3,project(0x2025,3)?.value)
+        assertEquals(E39DidTrace.Source.INVALID_REFERENCE,project(0x2025,4)?.source)
+        assertNull(project(0x4D04,1))
+    }
+
     @Test fun malformedByteValuesNeverBecomeGmEnvelopes() {
         assertTrue(GmlanTraceReview.inspect(report(
             msg(CanTraceDirection.TX, 0x241, "1", 0xAE, 256),

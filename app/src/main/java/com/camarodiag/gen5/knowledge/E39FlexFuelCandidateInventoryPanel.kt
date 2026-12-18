@@ -111,8 +111,8 @@ internal fun E39FlexFuelCandidateInventoryPanel(
                 "These BIN matches are experimental. ECM editor IDs are not DIDs; no qualified FlexFuel OBD write."
             ), fontSize=11.sp)
             Text(tr(
-                "BIN de référence 12648907 · Les 24 lectures repérées dans le programme restent hors des chemins directs étudiés pour les 964 entrées de lecture et les 28 entrées d’écriture. Des appels indirects restent à vérifier.",
-                "Reference BIN 12648907 · The 24 load sites fall outside the direct paths examined for 964 read entries and 28 write entries. Indirect calls remain unresolved."
+                "BIN de référence 12648907 · Les 24 lectures repérées dans le programme restent hors des chemins directs étudiés pour les 964 entrées de lecture 22, les 71 entrées de lecture 1A et les 28 entrées d’écriture. Des appels indirects restent à vérifier.",
+                "Reference BIN 12648907 · The 24 load sites fall outside the direct paths examined for 964 service 22 read entries, 71 service 1A read entries and 28 write entries. Indirect calls remain unresolved."
             ), fontSize=11.sp)
             Text(stringResource(R.string.flexfuel_candidate_offsets_not_acts),
                 fontSize=11.sp)

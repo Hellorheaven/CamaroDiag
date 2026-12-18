@@ -13,17 +13,20 @@ namespace cd::e39_diagnostic_dispatch {
 inline constexpr std::string_view command="--inspect-e39-diagnostic-dispatch";
 inline constexpr std::size_t image_size=0x300000, os_start=0x80000;
 inline constexpr std::string_view os_sha="95922425e2ccea5f4ea5e0fc5abb6950d661952fc4564df60a12d4bcbbc4e543";
-inline constexpr std::uint32_t services=0x246f0c, writes=0x242c7c;
-inline constexpr std::size_t service_count=27, write_count=28, budget=100000;
+inline constexpr std::uint32_t services=0x246f0c, local_reads=0x242928, writes=0x242c7c;
+inline constexpr std::size_t service_count=27, local_count=71, write_count=28, budget=100000;
+static_assert(local_reads+local_count*12==writes);
 using Image=std::span<const unsigned char>;
 struct Entry { unsigned id; std::uint32_t handler; unsigned width; };
 enum class RefKind { address, load, store };
 enum class RefRegion { calibration_offset_candidate, known_runtime_record };
 struct Ref { std::uint32_t instruction, address; RefKind kind; RefRegion region; };
 inline constexpr std::size_t reference_detail_limit=128, witness_limit=256;
-// These are disassembled store sites, not asserted function entry points.
+// Data stores only. The routine prologues at C6458/C64DC/C657C store
+// the stack pointer. The halfword store immediately before each of
+// these three sites updates the checksum rather than the payload.
 inline constexpr std::array<std::uint32_t,3> record_store_sites{{
-    0xc6458u,0xc64dcu,0xc657cu
+    0xc64b8u,0xc6558u,0xc6618u
 }};
 enum class EdgeKind { root, fallthrough, branch, call, possible_return, verified_switch };
 struct Edge { std::uint32_t from, to; EdgeKind kind; };
@@ -73,9 +76,12 @@ inline bool parse(Image b,std::size_t base,std::size_t count,std::size_t stride,
         const unsigned id=b[p];
         const auto handler=be32(b,p+4);
         const unsigned width=stride==12?(unsigned(b[p+8])<<8)|b[p+9]:0;
+        // The 1A history buffer is a 92-byte exception, not a larger
+        // generic allowance for 3B payloads.
+        const bool history=base==local_reads&&id==0x29&&width==92;
         if(!code(handler)||(!out.empty()&&id<=out.back().id)||
            b[p+1]||b[p+2]||b[p+3]||
-           (stride==12&&(width==0||width>64||b[p+10]||b[p+11]))) return false;
+           (stride==12&&(width==0||(width>64&&!history)||b[p+10]||b[p+11]))) return false;
         out.push_back({id,handler,width});
     }
     return true;
@@ -399,6 +405,34 @@ inline void report_coverage(Image b,std::string_view label,const Coverage& cover
              <<" truncated roots="<<coverage.truncated_roots
              <<" roots leaving OS="<<coverage.outside_roots<<"\n";
 }
+// Distinct services can share the same source. Compare the entire two
+// reader bodies through blr, allowing only relocation of their direct call.
+inline bool same_runtime_read(Image b,const Entry& a,const Entry& other) {
+    if(b.size()!=image_size||a.id!=0x3b||other.id!=0x52||
+       a.width!=1||other.width!=1||a.handler==other.handler||
+       !code(a.handler)||!code(other.handler)||a.handler>image_size-60||
+       other.handler>image_size-60)return false;
+    for(unsigned offset=0;offset<60;offset+=4){
+        const auto x=be32(b,a.handler+offset),y=be32(b,other.handler+offset);
+        if(offset==32){
+            const auto target=[offset](std::uint32_t word,std::uint32_t start){
+                return (word&0xfc000003u)==0x48000001u &&
+                    start+offset+static_cast<std::uint32_t>(signed_bits(word&0x03fffffcu,26))==0x25280cu;
+            };
+            if(!target(x,a.handler)||!target(y,other.handler))return false;
+        }else if(x!=y)return false;
+    }
+    return be32(b,a.handler+20)==0x3c800000u &&
+           be32(b,a.handler+24)==0xa06fc34eu &&
+           be32(b,a.handler+28)==0x6084ffffu &&
+           be32(b,a.handler+36)==0x987f0000u &&
+           be32(b,a.handler+56)==0x4e800020u;
+}
+inline bool pid52_advertised(Image b) {
+    // Mode 01 support test for 0x41..0x60. Calibration can differ even
+    // when the OS SHA matches. Read the bitmap from the supplied image.
+    return b.size()==image_size&&(b[0x31168+2]&0x40u)!=0;
+}
 inline int cli(int argc,char** argv){
     if(argc!=3||std::string_view(argv[1])!=command){
         std::cerr<<"Usage: camarodiag-native "<<command<<" ORIGINAL_BIN\n";return 10;
@@ -412,8 +446,9 @@ inline int cli(int argc,char** argv){
     if(!evidenceio::sha256(b.subspan(os_start),digest)||std::string_view(digest)!=os_sha){
         std::cerr<<"No verified dispatch layout for this OS image.\n";return 10;
     }
-    std::vector<Entry> sid,did,reads;
-    if(!parse(b,services,service_count,8,sid)||!parse(b,writes,write_count,12,did)){
+    std::vector<Entry> sid,did,reads,local;
+    if(!parse(b,services,service_count,8,sid)||!parse(b,writes,write_count,12,did)||
+       !parse(b,local_reads,local_count,12,local)){
         std::cerr<<"Dispatch layout mismatch.\n";return 10;
     }
     const auto s3b=std::find_if(sid.begin(),sid.end(),[](auto e){return e.id==0x3b;});
@@ -421,7 +456,9 @@ inline int cli(int argc,char** argv){
         std::cerr<<"Expected GMLAN handler not found.\n";return 10;
     }
     const auto s22=std::find_if(sid.begin(),sid.end(),[](auto e){return e.id==0x22;});
-    if(s22==sid.end()||s22->handler!=0x240f24||!parse_static_reads(b,reads)){
+    const auto s1a=std::find_if(sid.begin(),sid.end(),[](auto e){return e.id==0x1a;});
+    if(s22==sid.end()||s22->handler!=0x240f24||
+       s1a==sid.end()||s1a->handler!=0x240e2c||!parse_static_reads(b,reads)){
         std::cerr<<"Static 22 lookup layout mismatch.\n";return 10;
     }
     std::cout<<"OFFLINE E39 OS 12648907; SID entries="<<sid.size()
@@ -429,9 +466,29 @@ inline int cli(int argc,char** argv){
     report_literal_candidates(b);
     report_calibration_accesses(b);
     for(auto e:sid)std::cout<<"SID 0x"<<std::hex<<e.id<<" handler file offset 0x"<<e.handler<<std::dec<<"\n";
-    Coverage read_coverage,write_coverage;
+    Coverage read_coverage,write_coverage,local_coverage;
+    std::size_t paired=0;
+    for(const auto& entry:local){
+        const auto peer=std::find_if(did.begin(),did.end(),[&](auto w){
+            return entry.id==w.id&&entry.width==w.width;
+        });
+        if(peer!=did.end())++paired;
+        const auto r=walk(b,entry.handler,&local_coverage);
+        std::cout<<"1A local ID 0x"<<std::hex<<entry.id<<" handler file offset 0x"<<entry.handler
+                 <<std::dec<<" bytes="<<entry.width<<" same ID and width in 3B="<<(peer!=did.end())
+                 <<" numeric loads/stores="<<r.traced_loads<<"/"<<r.traced_stores<<"\n";
+    }
+    std::cout<<"1A/3B matching IDs and widths="<<paired<<"/"<<did.size()
+             <<" (structural matches only, no verified write semantics)\n";
+    report_coverage(b,"1A static",local_coverage);
+    const auto alias=std::find_if(local.begin(),local.end(),[](auto e){return e.id==0x3b;});
+    const auto pid=std::find_if(reads.begin(),reads.end(),[](auto e){return e.id==0x52;});
+    if(alias!=local.end()&&pid!=reads.end())
+        std::cout<<"1A 3B / 22 0052 equivalent runtime readers="<<same_runtime_read(b,*alias,*pid)
+                 <<" mode 01 PID 52 advertised by file bitmap="<<pid52_advertised(b)<<"\n";
     std::cout<<"Static service 22 rows="<<reads.size()<<" (dynamic paths excluded)\n";
-    for(unsigned id:{0x20a3u,0x4d04u}){
+    for(unsigned id:{0x0052u,0x2025u,0x209bu,0x209cu,0x209du,0x209eu,0x209fu,
+                     0x20a0u,0x20a1u,0x20a2u,0x20a3u,0x4d04u}){
         const auto row=std::find_if(reads.begin(),reads.end(),[id](auto e){return e.id==id;});
         std::cout<<"22 DID 0x"<<std::hex<<id<<std::dec;
         if(row==reads.end())std::cout<<" absent from static table\n";

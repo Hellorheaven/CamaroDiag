@@ -131,7 +131,43 @@ static void staticReadRowsAndSharedBranches() {
     assert(c.visited(root+8)&&!c.visited(root+12)&&!c.visited(0));
 }
 
+static void localReadHistoryAndAlias() {
+    using namespace cd::e39_diagnostic_dispatch;
+    std::vector<unsigned char> data(image_size);
+    const auto put=[&](std::size_t p,std::uint32_t w){
+        for(unsigned j=0;j<4;++j)data[p+j]=static_cast<unsigned char>(w>>(24-8*j));
+    };
+    constexpr std::uint32_t a=0x80000,b=0x81000;
+    put(local_reads,0x29000000u);put(local_reads+4,a);put(local_reads+8,92u<<16);
+    std::vector<Entry> rows;
+    assert(parse(data,local_reads,1,12,rows)&&rows.front().width==92);
+    put(writes,0x29000000u);put(writes+4,a);put(writes+8,92u<<16);
+    assert(!parse(data,writes,1,12,rows));
+    put(local_reads,0x28000000u);
+    assert(!parse(data,local_reads,1,12,rows));
+    for(auto p:{a,b}){
+        for(unsigned n=0;n<60;n+=4)put(p+n,0x60000000u);
+        put(p+20,0x3c800000u);
+        put(p+24,0xa06fc34eu);
+        put(p+28,0x6084ffffu);
+        put(p+32,0x48000001u|((0x25280cu-(p+32))&0x03fffffcu));
+        put(p+36,0x987f0000u);
+        put(p+56,0x4e800020u);
+    }
+    assert(same_runtime_read(data,Entry{0x3b,a,1},Entry{0x52,b,1}));
+    assert(!same_runtime_read(data,Entry{0x3b,a,2},Entry{0x52,b,1}));
+    put(b+32,0x48000001u);
+    assert(!same_runtime_read(data,Entry{0x3b,a,1},Entry{0x52,b,1}));
+    assert(!pid52_advertised(data));
+    data[0x3116a]=0x20;
+    assert(!pid52_advertised(data));
+    data[0x3116a]=0x40;
+    assert(pid52_advertised(data));
+    assert(!pid52_advertised(Image(data).first(16)));
+}
+
 int main() {
+    localReadHistoryAndAlias();
     staticReadRowsAndSharedBranches();
     diagnosticAddressPairsRemainUnmapped();
     diagnosticStoreWitnessesAreStaticAndBounded();
