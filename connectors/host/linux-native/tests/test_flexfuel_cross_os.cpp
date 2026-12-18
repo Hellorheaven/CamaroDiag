@@ -27,6 +27,42 @@ static void diagnosticAddressPairsRemainUnmapped() {
     put(p+4,0x60a38328u); // ori r3,r5,0x8328: source differs
     assert(!address_ref(data,p));
     assert(!address_ref(Image(data).first(16),p));
+
+    std::vector<Access> hits;
+    const auto scan=[&]{
+        hits.clear();
+        trace_calibration(data,p,[&](Access x){hits.push_back(x);});
+    };
+    put(p,0x3c600005u);
+    put(p+4,0x38838328u); // addi r4,r3,... constructs the address
+    put(p+8,0x38a00010u); // independent li r5,16
+    put(p+12,0x84e40004u); // lwzu r7,4(r4) starts after the flags
+    put(p+16,0x88e40000u); // updated base
+    scan();
+    assert(hits.size()==1&&hits[0].kind==RefKind::address&&hits[0].width==0);
+    put(p+12,0x88e40001u);
+    put(p+16,0x98e40000u);
+    put(p+20,0x4e800020u);
+    scan();
+    assert(hits.size()==3&&hits[1].address==0x48329&&hits[1].width==1);
+    assert(hits[2].instruction==p+16&&hits[2].kind==RefKind::store);
+    const auto graph=walk(data,p);
+    assert(graph.candidate_refs==1&&graph.traced_addresses==1);
+    assert(graph.traced_loads==1&&graph.traced_stores==1);
+    for(auto barrier:{0x48000004u,0x38800000u,0x80840000u,0xffffffffu}){
+        put(p+8,barrier);
+        scan();
+        // lwz r4,0(r4) overlaps both flags once, then kills the base.
+        assert(hits.size()==(barrier==0x80840000u?2u:1u));
+    }
+    put(p+4,0x60000000u);
+    put(p+8,0x8083831au); // word starting before the 2-byte field
+    put(p+12,0x4e800020u);
+    scan();
+    assert(hits.size()==1&&hits[0].width==4&&touches(hits[0],Field{0x4831c,2}));
+    put(p+8,0xa083831au); // halfword ends just before it
+    scan();
+    assert(hits.empty());
 }
 
 static void diagnosticStoreWitnessesAreStaticAndBounded() {

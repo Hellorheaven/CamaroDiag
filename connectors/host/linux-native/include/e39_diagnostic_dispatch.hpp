@@ -45,6 +45,7 @@ inline constexpr std::string_view edge_kind(EdgeKind kind) {
 struct Walk {
     std::size_t visited{}, indirect{}, resolved_indirect{}, outside{}, candidate_refs{},
                 runtime_record_refs{}, detail_omitted{};
+    std::size_t traced_loads{}, traced_stores{}, traced_addresses{};
     bool truncated{};
     std::vector<Ref> references;
     std::array<Witness,record_store_sites.size()> store_witnesses;
@@ -79,6 +80,57 @@ inline bool parse(Image b,std::size_t base,std::size_t count,std::size_t stride,
     }
     return true;
 }
+// Follow only values derived from one lis. Later lis instructions are
+// independent origins. Stop at unknown instructions and all control flow.
+struct Field { std::uint32_t start, size; };
+inline constexpr std::array<Field,7> calibration_fields{{
+    {0x48328,1},{0x48329,1},{0x29b3e,1},{0x4831e,2},{0x4831c,2},{0x48310,4},{0x48314,4}
+}};
+struct Access {
+    std::uint32_t origin, instruction, address, width;
+    RefKind kind;
+};
+inline bool touches(const Access& x,Field f) {
+    // An address construction is a point, never a transfer.
+    return x.address<f.start+f.size &&
+           std::uint64_t(x.address)+std::max(1u,x.width)>f.start;
+}
+template<class Emit>
+inline void trace_calibration(Image b,std::uint32_t p,Emit emit) {
+    if(b.size()!=image_size||!code(p))return;
+    const auto w=be32(b,p);
+    if((w>>26)!=15||((w>>16)&31)!=0||((w>>21)&31)==0)return;
+    std::array<std::optional<std::uint32_t>,32> reg{};
+    reg[(w>>21)&31]=(w&0xffffu)<<16;
+    for(auto q=p+4;q<=p+48&&code(q);q+=4){
+        const auto v=be32(b,q),op=v>>26,t=(v>>21)&31,a=(v>>16)&31;
+        std::optional<std::uint32_t> value;
+        std::uint32_t width=0;
+        auto kind=RefKind::address;
+        if(op==24){
+            if(reg[t])value=*reg[t]|(v&0xffffu);
+            reg[a]=value;
+        }else if(op==14||(op>=32&&op<=45)){
+            if(a&&reg[a])value=*reg[a]+static_cast<std::uint32_t>(signed_bits(v,16));
+            if(op==14)reg[t]=value;
+            else{
+                const bool store=(op>=36&&op<=39)||op>=44;
+                const bool update=(op&1u)!=0;
+                if(update&&(!a||(!store&&a==t)))break;
+                width=op>=40?2u:((op&2u)?1u:4u);
+                kind=store?RefKind::store:RefKind::load;
+                if(!store)reg[t].reset();
+                if(update)reg[a]=value;
+            }
+        }else if(op==7||op==8||op==12||op==13||op==15)reg[t].reset();
+        else if(op==20||op==21||op==23||(op>=25&&op<=29))reg[a].reset();
+        else if(op!=10&&op!=11)break;
+        if(!value)continue;
+        const Access x{p,q,*value,width,kind};
+        if(std::any_of(calibration_fields.begin(),calibration_fields.end(),
+                       [&](Field f){return touches(x,f);}))emit(x);
+    }
+}
 // A numerical match does not establish a file-to-memory mapping. Recognize
 // adjacent immediate-address pairs only; this is not data-flow emulation.
 inline std::optional<Ref> address_ref(Image b,std::uint32_t p) {
@@ -98,11 +150,8 @@ inline std::optional<Ref> address_ref(Image b,std::uint32_t p) {
         if(op>=32) kind=((op>=36&&op<=39)||(op>=44&&op<=45)||op==47)
             ?RefKind::store:RefKind::load;
     }
-    constexpr std::array<std::pair<std::uint32_t,unsigned>,7> fields{{
-        {0x48328,1},{0x48329,1},{0x29b3e,1},{0x4831e,2},{0x4831c,2},{0x48310,4},{0x48314,4}
-    }};
-    if(std::any_of(fields.begin(),fields.end(),[address](auto f){
-        return address>=f.first&&address<f.first+f.second;
+    if(std::any_of(calibration_fields.begin(),calibration_fields.end(),[address](Field f){
+        return address>=f.start&&address<f.start+f.size;
     })) return Ref{p,address,kind,RefRegion::calibration_offset_candidate};
     // Independently documented 0x7C runtime records and additive checksum.
     // These addresses are not calibration-file offsets or evidence of persistence.
@@ -187,6 +236,13 @@ inline Walk walk(Image b,std::uint32_t root) {
             witness.prefix_omitted=cursor!=root;
             std::reverse(witness.edges.begin(),witness.edges.end());
         }
+        // Separate census including adjacent pairs. Do not add these to
+        // candidate_refs. Only the lis origin must be in the visited set.
+        trace_calibration(b,p,[&](const Access& x){
+            if(x.kind==RefKind::load)++out.traced_loads;
+            else if(x.kind==RefKind::store)++out.traced_stores;
+            else ++out.traced_addresses;
+        });
         if(const auto ref=address_ref(b,p)){
             if(ref->region==RefRegion::calibration_offset_candidate)++out.candidate_refs;
             else ++out.runtime_record_refs;
@@ -241,6 +297,35 @@ inline void report_literal_candidates(Image b) {
         std::cout<<"Aligned OS literal 0x"<<std::hex<<targets[i]<<std::dec
                  <<" count="<<counts[i]<<"\n";
 }
+inline void report_calibration_accesses(Image b) {
+    struct Counts { std::size_t exact{}, partial{}, stores{}, constructions{}; };
+    std::array<Counts,calibration_fields.size()> counts{};
+    std::size_t sites=0;
+    for(std::uint32_t p=os_start;p<image_size;p+=4){
+        trace_calibration(b,p,[&](const Access& x){
+            if(++sites<=reference_detail_limit)
+                std::cout<<"  OS candidate lis=0x"<<std::hex<<p<<" use=0x"<<x.instruction
+                         <<" numeric=0x"<<x.address<<std::dec<<" bytes="<<x.width
+                         <<" kind="<<ref_kind(x.kind)<<"\n";
+            for(std::size_t i=0;i<counts.size();++i){
+                const auto f=calibration_fields[i];
+                if(!touches(x,f))continue;
+                auto& c=counts[i];
+                if(x.kind==RefKind::address)++c.constructions;
+                else if(x.kind==RefKind::store)++c.stores;
+                else if(x.address==f.start&&x.width==f.size)++c.exact;
+                else ++c.partial;
+            }
+        });
+    }
+    std::cout<<"OS numeric candidates (12 instructions after lis, independent of DID paths)="<<sites<<"\n";
+    for(std::size_t i=0;i<counts.size();++i){
+        const auto& c=counts[i];
+        std::cout<<"  field offset 0x"<<std::hex<<calibration_fields[i].start<<std::dec
+                 <<" exact-width loads="<<c.exact<<" other overlapping loads="<<c.partial
+                 <<" overlapping stores="<<c.stores<<" constructions="<<c.constructions<<"\n";
+    }
+}
 inline int cli(int argc,char** argv){
     if(argc!=3||std::string_view(argv[1])!=command){
         std::cerr<<"Usage: camarodiag-native "<<command<<" ORIGINAL_BIN\n";return 10;
@@ -265,6 +350,7 @@ inline int cli(int argc,char** argv){
     std::cout<<"OFFLINE E39 OS 12648907; SID entries="<<sid.size()
              <<"; 3B DID entries="<<did.size()<<"\n";
     report_literal_candidates(b);
+    report_calibration_accesses(b);
     for(auto e:sid)std::cout<<"SID 0x"<<std::hex<<e.id<<" handler file offset 0x"<<e.handler<<std::dec<<"\n";
     for(auto e:did){
         const auto r=walk(b,e.handler);
@@ -273,6 +359,8 @@ inline int cli(int argc,char** argv){
                  <<" candidate references="<<r.candidate_refs<<" indirect="<<r.indirect
                  <<" resolved indirect="<<r.resolved_indirect
                  <<" outside="<<r.outside<<" truncated="<<r.truncated
+                 <<" visited lis traces (loads/stores/addresses)="<<r.traced_loads
+                 <<"/"<<r.traced_stores<<"/"<<r.traced_addresses
                  <<" runtime record references="<<r.runtime_record_refs
                  <<" reference details omitted="<<r.detail_omitted<<"\n";
         for(const auto& ref:r.references)
