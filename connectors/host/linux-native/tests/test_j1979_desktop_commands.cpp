@@ -110,9 +110,9 @@ int main(){
     assert(!link_info.physical&&consent_for(find("inspect-can-link"))==Consent::none);
     assert((link_info.args==std::vector<std::string>{"--inspect-socketcan-link","--interface","can0"}));
     Values passive{{"interface","can0"},{"baud","33333"},{"duration","10000"},{"output",directory+"/swcan.csv"}};
-    const auto capture=prepare(find("capture-can-passive"),passive);
-    assert(!capture.physical&&consent_for(find("capture-can-passive"))==Consent::none);
-    assert((capture.args==std::vector<std::string>{"--capture-socketcan-passive","--interface","can0",
+    const auto passive_invocation=prepare(find("capture-can-passive"),passive);
+    assert(!passive_invocation.physical&&consent_for(find("capture-can-passive"))==Consent::none);
+    assert((passive_invocation.args==std::vector<std::string>{"--capture-socketcan-passive","--interface","can0",
         "--baud","33333","--duration-ms","10000","--output",directory+"/swcan.csv"}));
     auto bad_passive=passive;bad_passive["baud"]="33334";
     rejects([&]{(void)prepare(find("capture-can-passive"),bad_passive);});

@@ -30,3 +30,9 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - https://github.com/Hellorheaven/CamaroDiag/actions/runs/50505722306 : les tests ont atteint la compilation Android et signalé des erreurs Kotlin dans les tests et l’application.
 - Corrigé : constantes de tests, accès aux enum imbriérés, longueur JSON, type de l’OSID, état Compose délégué et import OutlinedButton.
 - La compilation Android complète nécessite la validation GitHub suivante. Le test natif GMLAN et arm/v7 étaient encore en cours.
+
+## Nouvelle vérification
+
+- https://github.com/Hellorheaven/CamaroDiag/actions/runs/50506734824 : téléchargement Maven interrompu par HTTP 429. Les tests Android n’ont pas pu être confirmés sur cette tentative.
+- Le test natif des commandes de bureau déclarait deux variables capture. Renommage de l’invocation passive, vérifié par compilation locale -Werror.
+- Nouvelle validation du commit corrigé. Les autres composants déjà terminés ont réussi.
