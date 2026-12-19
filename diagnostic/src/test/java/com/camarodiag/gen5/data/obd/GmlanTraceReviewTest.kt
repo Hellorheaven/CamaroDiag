@@ -488,6 +488,14 @@ class GmlanTraceReviewTest {
             report(q,r.copy(canId=0x7E9)),0,1).status)
     }
 
+    @Test fun transferBodiesAreHiddenEvenWithoutARecognizedRouteOrValidEnvelope() {
+        assertTrue(GmlanTraceReview.hideTransferPayload(listOf(0x36)))
+        assertTrue(GmlanTraceReview.hideTransferPayload(listOf(0x36,0xFF,0xAA)))
+        assertTrue(GmlanTraceReview.hideTransferPayload(listOf(0x36,0,0,4,0x83,0x28,0xAB)))
+        assertFalse(GmlanTraceReview.hideTransferPayload(listOf(0x76)))
+        assertFalse(GmlanTraceReview.hideTransferPayload(emptyList()))
+    }
+
     @Test fun malformedByteValuesNeverBecomeGmEnvelopes() {
         assertTrue(GmlanTraceReview.inspect(report(
             msg(CanTraceDirection.TX, 0x241, "1", 0xAE, 256),

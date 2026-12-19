@@ -74,7 +74,7 @@ inline std::optional<Preview> decode(std::string_view direction,std::string_view
     return result;
 }
 inline std::string json(const Preview&p){
-    const bool redact=p.direction=="tx"&&p.raw.starts_with("36");
+    const bool redact=p.raw.starts_with("36");
     return "{\"schema\":\"camarodiag-gmlan-envelope-preview-v1\",\"direction\":\""+p.direction+
         "\",\"kind\":\""+p.kind+"\",\"raw_hex\":\""+(redact?"":p.raw)+"\",\"candidate_history_body_hex\":" +
         (p.history_body?"\""+*p.history_body+"\"":"null")+

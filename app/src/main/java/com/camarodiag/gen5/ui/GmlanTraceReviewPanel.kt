@@ -218,7 +218,7 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
         if (filtered.isEmpty()) Text(stringResource(R.string.gm_trace_empty), color = TextMuted)
         filtered.drop(page * 30).take(30).forEach { (index, item) ->
             val m = item.message
-            val raw = if(item.kind==GmlanTraceReview.Kind.BOOT_36_REFERENCE_TRANSFER)
+            val raw = if(GmlanTraceReview.hideTransferPayload(m.payload))
                 stringResource(R.string.gm_trace_e39_boot_payload_hidden,m.payload.size)
             else m.payload.take(32).joinToString(" ") { hex(it, 2) } +
                 if (m.payload.size > 32) " …" else ""

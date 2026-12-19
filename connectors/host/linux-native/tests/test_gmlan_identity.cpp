@@ -210,6 +210,8 @@ int main(){
     assert(compare("360000048328AA","7F3678")->status=="PENDING");
     assert(compare("3600FFFFFFFFAABB","76")->status=="UNSUPPORTED");
     assert(compare("3400000000","74")->status=="POSITIVE_SHAPE");
+    const auto received_transfer=decode("rx","36FFAA");
+    assert(received_transfer&&cd::gmlan_envelope::json(*received_transfer).find("36FFAA")==std::string::npos);
     const auto preview=decode("tx","360000048328AABB");
     assert(preview&&cd::gmlan_envelope::json(*preview).find("AABB")==std::string::npos);
     assert(cd::gmlan_envelope::json(*preview).find("\"payload_redacted\":true")!=std::string::npos);

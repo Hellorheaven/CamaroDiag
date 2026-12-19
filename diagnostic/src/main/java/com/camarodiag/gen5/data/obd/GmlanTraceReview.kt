@@ -280,6 +280,10 @@ object GmlanTraceReview {
             e39BootPart=if(referenceRoute&&sid==0x1A&&id==0xC0) E39BootProgrammingTrace.bootPart(p,reply) else null)
     }
 
+    /** Transfer bodies may contain firmware or calibration bytes. Hide them in
+     * the review UI even when the route, direction or envelope is unrecognized. */
+    fun hideTransferPayload(payload:List<Int>):Boolean = payload.firstOrNull()==0x36
+
     fun inspect(report: CanTraceAnalysisReport): List<Observation> = report.messages.mapNotNull { m ->
         val p = m.payload
         if (p.any { it !in 0..255 }) return@mapNotNull null

@@ -115,7 +115,7 @@ internal static class GmlanEnvelopePreview
     }
 
     internal static Preview ExportPreview(Preview result) =>
-        result.direction=="tx"&&result.raw_hex.StartsWith("36",StringComparison.Ordinal)
+        result.raw_hex.StartsWith("36",StringComparison.Ordinal)
             ? result with {raw_hex="",payload_redacted=true,observed_payload_bytes=result.raw_hex.Length/2}
             : result;
     internal static int Run(string[] args)
@@ -149,6 +149,9 @@ internal static class GmlanEnvelopePreview
             Compare("1AC0","5AC000C0C0DF")?.boot_part?.matches_reference!=false)
             throw new InvalidOperationException("GM boot part fixture failed");
         var boot=Compare("360000048328AABB","76");
+        var receivedTransfer=ExportPreview(Decode("rx","36FFAA")!);
+        if(!receivedTransfer.payload_redacted||receivedTransfer.raw_hex.Length!=0)
+            throw new InvalidOperationException("GM received transfer masking fixture failed");
         var masked=ExportPreview(Decode("tx","360000048328AABB")!);
         if(!masked.payload_redacted||masked.raw_hex.Length!=0||masked.observed_payload_bytes!=8)
             throw new InvalidOperationException("GM boot transfer masking fixture failed");
