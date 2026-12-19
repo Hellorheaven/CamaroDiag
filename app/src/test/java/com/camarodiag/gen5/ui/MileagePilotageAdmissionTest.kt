@@ -135,7 +135,7 @@ class MileagePilotageAdmissionTest {
         val audit=vm.substringAfter("fun runMileageAudit(): Boolean").substringBefore("/** Executes a complete")
         assertTrue(audit.contains("evaluated.readings.any{it.moduleId==\"OBD_A6\"&&it.usableKmValue!=null}"))
         assertTrue(audit.contains("_lastVerifiedMileageReport.value=evaluated"))
-        val invalidation=vm.substringAfter("private fun invalidateEnhancedUdsReads()").substringBefore("private fun launchEnhancedUdsRead(")
+        val invalidation=vm.substringAfter("private fun invalidateEnhancedUdsReads()").substringBefore("internal fun launchEnhancedUdsRead(")
         assertTrue(invalidation.contains("_lastVerifiedMileageReport.value=null"))
         val screen=source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
         assertTrue(screen.contains("Dernière mesure OBD vérifiée"))

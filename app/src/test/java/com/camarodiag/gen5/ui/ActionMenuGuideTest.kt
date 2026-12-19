@@ -49,7 +49,8 @@ class ActionMenuGuideTest {
         assertTrue(card.contains("fuelSnapshot.verifiedVin == vehicle.vin.trim()"))
         assertTrue(card.contains("fuelSnapshot.verifiedResponder != null"))
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
-        val fuel = model.substringAfter("fun readLfx2012FuelSnapshot()").substringBefore("fun exportLfx2012FuelHistory(")
+        val calibration = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val fuel = calibration.substringAfter("fun readLfx2012FuelSnapshot()").substringBefore("fun exportLfx2012FuelHistory(")
         assertTrue(fuel.contains("obdManager.readPhysicalFuelSurvey(expectedVin, ::guard)"))
         assertTrue(fuel.contains("Lfx2012FuelReadOnly.inspectVerified(survey, expectedVin"))
         assertTrue(fuel.contains("fuelSnapshotJob?.cancel()"))
@@ -57,8 +58,8 @@ class ActionMenuGuideTest {
         val gate = model.substringAfter("internal fun diagnosticCampaignPending()").substringBefore("internal fun functionalCampaignBlocked()")
         assertTrue(gate.contains("fuelSnapshotJob?.isCompleted == false"))
         assertTrue(gate.contains("calibrationIdentityJob?.isCompleted == false"))
-        val identity = model.substringAfter("fun readCalibrationIdentification()").substringBefore("/** Imports and analyzes")
-        assertTrue(identity.contains("calibrationIdentityJob = viewModelScope.launch"))
+        val identity = calibration.substringAfter("fun readCalibrationIdentification()").substringBefore("fun pinFlexFuelIdentityBaseline()")
+        assertTrue(identity.contains("calibrationIdentityJob = calibrationScope.launch"))
         assertTrue(identity.contains("if (!current()) throw CancellationException"))
     }
 

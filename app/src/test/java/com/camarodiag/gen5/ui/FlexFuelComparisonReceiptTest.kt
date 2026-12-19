@@ -123,8 +123,8 @@ class FlexFuelComparisonReceiptTest {
     }
 
     @Test fun failedArchiveOperationRefreshesInventoryInsteadOfReusingOldSelection(){
-        val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
-            .substringAfter("private fun runFlexFuelArchive(").substringBefore("internal fun refreshFlexFuelArchive(")
+        val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+            .substringAfter("internal fun runFlexFuelArchive(").substringBefore("internal fun refreshFlexFuelArchive(")
         val failure=source.substringAfter("A failed operation may have exposed")
         assertTrue(failure.contains("flexFuelArchiveStore.list(token.scope)"))
         assertTrue(failure.contains("flexFuelArchiveStore.selected(token.scope,::guard)"))
@@ -255,7 +255,7 @@ class FlexFuelComparisonReceiptTest {
     }
 
     @Test fun delayedExportRevalidatesExperimentalInterpretationAsWellAsBinaryStatistics(){
-        val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         val pair=source.substringAfter("internal fun exportFlexFuelComparison(")
             .substringBefore("internal fun exportFlexFuelCohort(")
         assertTrue(pair.contains("actual.experimentalLayout==expected.experimentalLayout"))

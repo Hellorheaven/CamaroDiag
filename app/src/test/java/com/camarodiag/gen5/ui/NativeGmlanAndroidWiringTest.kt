@@ -7,11 +7,12 @@ import org.junit.Test
 /** Release-only source contract: Android uses CamaroDiag's own GM read service. */
 class NativeGmlanAndroidWiringTest {
     private val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+    private val calibration = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
     private val screen = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
     private val app = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
 
     @Test fun directGmIdentityRequiresPriorPhysicalEcmResponderAndNegotiatedCan() {
-        val admission = vm.substringAfter("fun canReadGmlanIdentification(): Boolean {")
+        val admission = calibration.substringAfter("fun canReadGmlanIdentification(): Boolean {")
             .substringBefore("fun readGmlanIdentification()")
         assertTrue(admission.contains("hasMatchingPhysicalCamaro()"))
         assertTrue(admission.contains("workspace.ecuIdentityFromSimulation"))
@@ -26,14 +27,15 @@ class NativeGmlanAndroidWiringTest {
 
     @Test fun ecmMode09VinEvidenceIsStoredOnBothInitialAndExplicitReadsAndClearedOnContextChanges() {
         val mode = "GmlanMode09Admission.physicallyAttributedEcmVin("
-        assertEquals(2, vm.split(mode).size - 1)
+        assertEquals(1, vm.split(mode).size - 1)
+        assertEquals(1, calibration.split(mode).size - 1)
         assertTrue(vm.contains("physicalEcmVinMode09Matched = false"))
         val state = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
         assertTrue(state.contains("val physicalEcmVinMode09Matched: Boolean = false"))
         val initial = vm.substringAfter("val identity = obdManager.withObdCommandSession")
             .substringBefore("// Do not automatically interpret or audit data")
         assertTrue(initial.contains("physicalEcmVinMode09Matched"))
-        val explicit = vm.substringAfter("fun readCalibrationIdentification()")
+        val explicit = calibration.substringAfter("fun readCalibrationIdentification()")
             .substringBefore("fun pinFlexFuelIdentityBaseline()")
         assertTrue(explicit.contains("physicalEcmVinMode09Matched"))
     }
@@ -52,7 +54,7 @@ class NativeGmlanAndroidWiringTest {
     }
 
     @Test fun directReadUsesNativeGmServiceAndExistingBridgePath() {
-        val read = vm.substringAfter("fun readGmlanIdentification()")
+        val read = calibration.substringAfter("fun readGmlanIdentification()")
             .substringBefore("fun readFlexFuelIdentification()")
         assertTrue(read.contains("check(canReadGmlanIdentification())"))
         assertTrue(read.contains("obdManager.readSelectedGmlanIdentity("))
@@ -64,7 +66,7 @@ class NativeGmlanAndroidWiringTest {
     }
 
     @Test fun flexFuelIdentityAutomaticallyFollowsOnlyAQualifiedPhysicalMode09Read() {
-        val path = vm.substringAfter("fun readFlexFuelIdentification()")
+        val path = calibration.substringAfter("fun readFlexFuelIdentification()")
             .substringBefore("fun readCalibrationIdentification()")
         assertTrue(path.contains("readCalibrationIdentification()"))
         assertTrue(path.contains("job.join()"))

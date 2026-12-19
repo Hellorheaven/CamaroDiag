@@ -9,8 +9,8 @@ import org.junit.Test
 
 class FlexFuelRecoveryReceiptTest {
     @Test fun exportReinspectsOriginalSelectionAndRespectsCancellation() {
-        val model = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
-        val archive = model.substringAfter("private fun runFlexFuelArchive(")
+        val model = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val archive = model.substringAfter("internal fun runFlexFuelArchive(")
             .substringBefore("internal fun refreshFlexFuelArchive(")
         assertTrue(archive.contains("job.ensureActive()"))
         assertTrue(archive.contains("archiveContextCurrent(token)"))

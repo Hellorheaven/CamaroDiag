@@ -6,7 +6,7 @@ import org.junit.Test
 
 class FlexFuelSnapshotWiringTest {
     @Test fun flexFuelIdentificationSequencesCurrentMode09AndGmlanWithoutReusingOldOs() {
-        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         val flow = model.substringAfter("fun readFlexFuelIdentification()")
             .substringBefore("fun readCalibrationIdentification()")
         assertTrue(flow.indexOf("readCalibrationIdentification()") < flow.indexOf("job.join()"))
@@ -32,7 +32,7 @@ class FlexFuelSnapshotWiringTest {
     }
 
     @Test fun identityBaselineActionsRequirePhysicalMatchingTarget() {
-        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         for ((start, end) in listOf(
             "fun pinFlexFuelIdentityBaseline()" to "fun clearFlexFuelIdentityBaseline()",
             "fun pinFlexFuelOperatingSystemBaseline()" to "fun clearFlexFuelOperatingSystemBaseline()"
@@ -71,7 +71,7 @@ class FlexFuelSnapshotWiringTest {
 
     @Test fun cancellationRetainsOnlyThePreviousScopedObservationAndNotAFailedNewRead() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
-        val acquisition = model.substringAfter("fun readLfx2012FuelSnapshot()")
+        val acquisition = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText().substringAfter("fun readLfx2012FuelSnapshot()")
             .substringBefore("fun stopLfx2012FuelSnapshot()")
         assertTrue(acquisition.contains("it.verifiedVin == expectedVin && it.verifiedResponder != null"))
         val cancelled = acquisition.substringAfter("catch (cancelled: CancellationException)")

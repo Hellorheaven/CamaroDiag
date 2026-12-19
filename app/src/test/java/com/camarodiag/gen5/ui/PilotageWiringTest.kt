@@ -121,14 +121,15 @@ class PilotageWiringTest {
 
     @Test fun cancelledGmAndDoIpOperationsRetainCleanupReservation() {
         val invalidation = model.substringAfter("private fun invalidateEnhancedUdsReads()")
-            .substringBefore("private fun launchEnhancedUdsRead(")
-        val cancellation = model.substringAfter("fun cancelDirectDoIp()")
+            .substringBefore("internal fun launchEnhancedUdsRead(")
+        val cancellation = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("fun cancelDirectDoIp()")
             .substringBefore("fun inspectDirectDoIpGateway(")
         for (block in listOf(invalidation, cancellation)) {
             assertTrue(block.contains("enhancedUdsJob?.cancel()"))
             assertFalse(block.contains("enhancedUdsJob = null"))
         }
-        val admission = model.substringAfter("private fun launchEnhancedUdsRead(")
+        val admission = model.substringAfter("internal fun launchEnhancedUdsRead(")
             .substringBefore("val generation = ++enhancedUdsGeneration")
         assertTrue(admission.contains("enhancedUdsJob?.isCompleted == false"))
         assertTrue(admission.contains("detachedCanMonitorJob?.isCompleted == false"))
@@ -196,7 +197,7 @@ class PilotageWiringTest {
         val route=model.substringAfter("private fun runMileageExploration(").substringBefore("fun stopMileageExploration(")
         assertTrue(route.contains("val admitted=launchEnhancedUdsRead"))
         assertTrue(route.contains("return if(admitted)null else rejected("))
-        val launch=model.substringAfter("private fun launchEnhancedUdsRead(").substringBefore("fun cancelDirectDoIp(")
+        val launch=model.substringAfter("internal fun launchEnhancedUdsRead(").substringBefore("fun cancelDirectDoIp(")
         assertTrue(launch.contains("return false"))
         assertTrue(launch.contains("return true"))
     }

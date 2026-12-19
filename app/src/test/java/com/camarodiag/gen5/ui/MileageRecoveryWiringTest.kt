@@ -38,7 +38,7 @@ class MileageRecoveryWiringTest {
     }
     @Test fun invalidatedConnectionClearsBothMileageReportsBeforeNextAutomaticRead() {
         val invalidation = model.substringAfter("private fun invalidateEnhancedUdsReads()")
-            .substringBefore("private fun launchEnhancedUdsRead(")
+            .substringBefore("internal fun launchEnhancedUdsRead(")
         assertTrue(invalidation.contains("mileageAuditGeneration++"))
         assertTrue(invalidation.contains("mileageAuditJob?.cancel()"))
         assertTrue(invalidation.contains("_mileageReport.value=null"))
