@@ -10,6 +10,28 @@ class GmlanTraceReviewTest {
     private fun msg(direction: CanTraceDirection, id: Int, bus: String?, vararg bytes: Int) =
         UdsTraceMessage(0.0, id, direction, bytes.toList(), false, bus)
 
+    @Test fun deviceControlCleanupRequiresOrderedSameEndpointEvidence() {
+        val tx=CanTraceDirection.TX
+        val rx=CanTraceDirection.RX
+        fun event(time:Double,direction:CanTraceDirection,id:Int,vararg payload:Int)=
+            msg(direction,id,"1",*payload).copy(timestampSeconds=time)
+        val activation=event(1.0,tx,0x241,0xAE,0x12,1)
+        val ack=event(1.1,rx,0x641,0xEE,0x12)
+        val stop=event(1.2,tx,0x241,0xAE,0)
+        val stopped=event(1.3,rx,0x641,0xEE,0)
+        val normal=event(1.4,tx,0x241,0x20)
+        val restored=event(1.5,rx,0x641,0x60)
+        fun review(vararg events:UdsTraceMessage)=GmlanTraceReview.reviewControlCleanup(report(*events),0,1).status
+        assertEquals(GmlanTraceReview.ControlCleanupStatus.RESTORATION_SHAPES_OBSERVED,review(activation,ack,stop,stopped,normal,restored))
+        assertEquals(GmlanTraceReview.ControlCleanupStatus.STOP_NOT_OBSERVED,review(activation,ack,stop,stopped.copy(busChannel="2"),normal,restored))
+        assertEquals(GmlanTraceReview.ControlCleanupStatus.NORMAL_NOT_OBSERVED,review(activation,ack,stop,stopped,normal,restored.copy(canId=0x642)))
+        assertEquals(GmlanTraceReview.ControlCleanupStatus.STOP_NOT_OBSERVED,review(activation,ack,
+            event(1.15,tx,0x241,0x22,0x12,0x34),stop,stopped,normal,restored))
+        assertEquals(GmlanTraceReview.ControlCleanupStatus.NORMAL_NOT_OBSERVED,review(activation,ack,stop,stopped,normal,
+            restored.copy(timestampSeconds=12.0)))
+        assertEquals(GmlanTraceReview.ControlCleanupStatus.ACTIVATION_UNQUALIFIED,review(activation,ack.copy(payload=listOf(0xEE,0x13))))
+    }
+
     @Test fun failureRecordEnvelopesKeepDirectionAndBoundedShapeWithoutPairing() {
         val t = CanTraceDirection.TX
         val r = CanTraceDirection.RX

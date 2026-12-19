@@ -47,6 +47,12 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
         val rx = selectedReply
         if(tx!=null&&rx!=null) GmlanTraceReview.compareSelected(report,tx,rx) else null
     }
+    val cleanup = remember(report,selectedRequest,selectedReply,comparison) {
+        val tx=selectedRequest
+        val rx=selectedReply
+        if(tx!=null&&rx!=null&&comparison?.let{it.service==0xAE&&it.identifier!=null&&it.identifier!=0}==true)
+            GmlanTraceReview.reviewControlCleanup(report,tx,rx) else null
+    }
     var page by remember(report, selectedKind, selectedEndpoint) { mutableStateOf(0) }
     var kindMenu by remember { mutableStateOf(false) }
     var endpointMenu by remember { mutableStateOf(false) }
@@ -190,6 +196,22 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
                 Text(stringResource(label),color=CamaroAmber,fontSize=12.sp)
                 evidence.elapsedMs?.let { Text(String.format(Locale.ROOT,"%.3f ms",it),fontSize=11.sp,color=TextMuted) }
                 Text(stringResource(R.string.gm_trace_pair_warning),color=TextMuted,fontSize=11.sp)
+                cleanup?.let { review ->
+                    val fr = LocalConfiguration.current.locales[0].language == "fr"
+                    val detail = when (review.status) {
+                        GmlanTraceReview.ControlCleanupStatus.ACTIVATION_UNQUALIFIED ->
+                            if(fr) "Activation non qualifiée" else "Activation unqualified"
+                        GmlanTraceReview.ControlCleanupStatus.STOP_NOT_OBSERVED ->
+                            if(fr) "Arrêt AE 00 non observé ou ambigu" else "AE 00 stop missing or ambiguous"
+                        GmlanTraceReview.ControlCleanupStatus.NORMAL_NOT_OBSERVED ->
+                            if(fr) "Retour normal 20 non observé ou ambigu" else "20 return to normal missing or ambiguous"
+                        GmlanTraceReview.ControlCleanupStatus.RESTORATION_SHAPES_OBSERVED ->
+                            if(fr) "Séquence AE 00 / EE 00 puis 20 / 60 observée" else "AE 00 / EE 00 then 20 / 60 observed"
+                    }
+                    Text(detail,color=CamaroAmber,fontSize=12.sp)
+                    Text(if(fr) "La trace ne prouve pas le retour physique à l'état normal."
+                        else "The trace does not prove physical restoration.",color=TextMuted,fontSize=11.sp)
+                }
                 evidence.e39CalibrationRead?.let { read ->
                     Text(stringResource(R.string.gm_trace_e39_memory_value,read.field.editorNumber,
                         hex(read.field.address,8),read.unsignedRaw.toString()),color=TextMuted,fontSize=11.sp)

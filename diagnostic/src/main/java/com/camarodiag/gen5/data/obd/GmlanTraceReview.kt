@@ -285,6 +285,59 @@ object GmlanTraceReview {
             identityCandidate=if(referenceRoute && sid==0x1A) GmlanIdentityTrace.decode(p,reply) else null)
     }
 
+    enum class ControlCleanupStatus {
+        ACTIVATION_UNQUALIFIED, STOP_NOT_OBSERVED, NORMAL_NOT_OBSERVED, RESTORATION_SHAPES_OBSERVED
+    }
+
+    /** Offline sequence evidence only. A complete sequence cannot prove
+     * causality, actuator movement, vehicle identity or restored physical state. */
+    data class ControlCleanupReview(val status: ControlCleanupStatus,
+        val stopRequestIndex: Int? = null, val stopReplyIndex: Int? = null,
+        val normalRequestIndex: Int? = null, val normalReplyIndex: Int? = null)
+
+    fun reviewControlCleanup(report: CanTraceAnalysisReport, requestIndex: Int,
+        responseIndex: Int): ControlCleanupReview {
+        val activation = compareSelected(report, requestIndex, responseIndex)
+        if (activation.status != PairStatus.POSITIVE_SHAPE || activation.service != 0xAE ||
+            activation.identifier == null || activation.identifier == 0)
+            return ControlCleanupReview(ControlCleanupStatus.ACTIVATION_UNQUALIFIED)
+        val q = report.messages[requestIndex]
+        val r = report.messages[responseIndex]
+        val start = q.timestampSeconds ?: return ControlCleanupReview(ControlCleanupStatus.ACTIVATION_UNQUALIFIED)
+        // Unknown bus/width or an unexpected event on the selected endpoints
+        // makes the sequence ambiguous. Unrelated endpoints can interleave.
+        fun next(index: Int, expectedDirection: CanTraceDirection, expectedId: Int,
+            expectedPayload: List<Int>): Int? {
+            val previousTime = report.messages[index].timestampSeconds ?: return null
+            for (i in index + 1 until report.messages.size) {
+                val m = report.messages[i]
+                if (m.canId != q.canId && m.canId != r.canId) continue
+                if (m.busChannel.isNullOrBlank()) return null
+                if (m.busChannel != q.busChannel) continue
+                val time = m.timestampSeconds ?: return null
+                if (m.extendedId != q.extendedId || !time.isFinite() || time <= previousTime ||
+                    time - start > 10.0 || m.direction != expectedDirection || m.canId != expectedId ||
+                    m.payload != expectedPayload) return null
+                return i
+            }
+            return null
+        }
+        val stop = next(responseIndex, CanTraceDirection.TX, q.canId, listOf(0xAE, 0))
+            ?: return ControlCleanupReview(ControlCleanupStatus.STOP_NOT_OBSERVED)
+        val stopped = next(stop, CanTraceDirection.RX, r.canId, listOf(0xEE, 0))
+            ?: return ControlCleanupReview(ControlCleanupStatus.STOP_NOT_OBSERVED, stop)
+        if (compareSelected(report, stop, stopped).status != PairStatus.POSITIVE_SHAPE)
+            return ControlCleanupReview(ControlCleanupStatus.STOP_NOT_OBSERVED, stop, stopped)
+        val normal = next(stopped, CanTraceDirection.TX, q.canId, listOf(0x20))
+            ?: return ControlCleanupReview(ControlCleanupStatus.NORMAL_NOT_OBSERVED, stop, stopped)
+        val restored = next(normal, CanTraceDirection.RX, r.canId, listOf(0x60))
+            ?: return ControlCleanupReview(ControlCleanupStatus.NORMAL_NOT_OBSERVED, stop, stopped, normal)
+        if (compareSelected(report, normal, restored).status != PairStatus.POSITIVE_SHAPE)
+            return ControlCleanupReview(ControlCleanupStatus.NORMAL_NOT_OBSERVED, stop, stopped, normal, restored)
+        return ControlCleanupReview(ControlCleanupStatus.RESTORATION_SHAPES_OBSERVED,
+            stop, stopped, normal, restored)
+    }
+
     /** Transfer bodies may contain firmware or calibration bytes. Hide them in
      * the review UI even when the route, direction or envelope is unrecognized. */
     fun hideTransferPayload(payload:List<Int>):Boolean = payload.firstOrNull()==0x36
