@@ -158,3 +158,5 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Connexion : campagne 50536197941 réussie. Déclencheur temporaire retiré, lot consolidé.
 
 - Modules : campagne 50537568706 réussie. Inventaire et topologie dans ModulesViewModel. Déclencheur temporaire retiré.
+
+- Télémétrie : campagne 50538353650 réussie. Acquisition et enregistrement dans LiveTelemetryViewModel. Déclencheur temporaire retiré.
