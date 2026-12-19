@@ -50,6 +50,10 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
     var page by remember(report, selectedKind, selectedEndpoint) { mutableStateOf(0) }
     var kindMenu by remember { mutableStateOf(false) }
     var endpointMenu by remember { mutableStateOf(false) }
+    var showIdentityInventory by remember(report) { mutableStateOf(false) }
+    val identityInventory = remember(report) {
+        com.camarodiag.gen5.data.obd.GmlanIdentityTrace.inventory(report.messages)
+    }
     fun hex(value: Int, digits: Int) = value.toString(16).uppercase(Locale.ROOT).padStart(digits, '0')
     fun endpointLabel(endpoint: GmlanTraceReview.Endpoint) =
         "CAN " + hex(endpoint.canId, if (endpoint.extended == true) 8 else 3) +
@@ -104,6 +108,34 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(report.sourceName, color = TextPrimary, fontSize = 12.sp)
         Text(stringResource(R.string.gm_trace_warning), color = CamaroAmber, fontSize = 12.sp)
+        if (identityInventory.isNotEmpty()) {
+            val fr = LocalConfiguration.current.locales[0].language == "fr"
+            OutlinedButton(onClick = { showIdentityInventory = !showIdentityInventory },
+                modifier = Modifier.fillMaxWidth()) {
+                Text((if (fr) "Inventaire des identifiants reçus" else "Received identifier inventory") +
+                    " · " + identityInventory.size)
+            }
+            if (showIdentityInventory) {
+                Text(if (fr) "Réponses non appariées. Les valeurs sont des candidats documentaires."
+                    else "Unpaired responses. Values are documentary candidates.", color = TextMuted, fontSize = 11.sp)
+                identityInventory.take(64).forEach { row ->
+                    val maskedVin = row.candidate?.maskedVin
+                    val osId = row.candidate?.osId
+                    val value = when {
+                        row.conflicting -> if (fr) "Valeurs contradictoires" else "Conflicting values"
+                        maskedVin != null -> maskedVin
+                        osId != null -> osId.toString(16).uppercase(Locale.ROOT).padStart(8, '0')
+                        else -> "—"
+                    }
+                    Text(endpointLabel(row.endpoint) + " · 1A " + hex(row.identifier, 2) +
+                        " · " + value + " · ×" + row.observations,
+                        color = if (row.conflicting) CamaroAmber else TextMuted, fontSize = 11.sp)
+                }
+                if (identityInventory.size > 64) Text(
+                    if (fr) "Affichage limité à 64 groupes." else "Display limited to 64 groups.",
+                    color = TextMuted, fontSize = 11.sp)
+            }
+        }
         Text(stringResource(R.string.gm_trace_observed_kinds_title), color = TextPrimary, fontSize = 12.sp)
         val countsByKind = remember(observations) { observations.groupingBy { it.kind }.eachCount() }
         GmlanTraceReview.Kind.entries.forEach { kind ->

@@ -526,4 +526,26 @@ class GmlanTraceReviewTest {
         assertEquals(GmlanTraceReview.PairStatus.UNSUPPORTED, review(0x90, vin, 0x7E9).status)
     }
 
+    @Test fun identityInventoryKeepsEndpointsAndConflictsSeparate() {
+        val rx = CanTraceDirection.RX
+        val tx = CanTraceDirection.TX
+        val a = "2G1FA1E30C9104199".map { it.code }
+        val b = "2G1FA1E31C9104199".map { it.code }
+        fun vin(id: Int, bus: String?, value: List<Int>) =
+            msg(rx, id, bus, *(listOf(0x5A, 0x90) + value).toIntArray())
+        val messages = listOf(vin(0x7E8, "1", a), vin(0x7E8, "1", a), vin(0x7E8, "1", b),
+            vin(0x7E8, "2", a), vin(0x7E8, null, a), vin(0x7E8, "1", a).copy(extendedId = null),
+            msg(tx, 0x7E8, "1", 0x5A, 0xC1, 1, 2, 3, 4),
+            msg(rx, 0x7E8, "1", 0x5A, 0xC1, 1, 2, 3, 4),
+            msg(rx, 0x7E8, "1", 0x5A, 0xC9, 0, 0, 0, 0))
+        val rows = GmlanIdentityTrace.inventory(messages)
+        assertEquals(3, rows.size)
+        assertTrue(rows[0].conflicting)
+        assertEquals(3, rows[0].observations)
+        assertNull(rows[0].candidate)
+        assertFalse(rows[1].conflicting)
+        assertEquals("*************4199", rows[1].candidate?.maskedVin)
+        assertEquals(0x01020304L, rows[2].candidate?.osId)
+    }
+
 }
