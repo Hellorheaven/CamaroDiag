@@ -41,4 +41,16 @@ class FlexFuelObdReadbackReviewTest {
         assertEquals(review.Outcome.INVALID_PARAMETER_EVIDENCE,
             review.compare(ByteArray(65), ByteArray(65), ByteArray(65), true).outcome)
     }
+
+    @Test fun noOpStillRequiresFreshReadbackAndDetectsUnexpectedChange() {
+        val original = byteArrayOf(4)
+        assertEquals(review.Outcome.MISSING_READBACK,
+            review.compare(original, original, null, true).outcome)
+        assertEquals(review.Outcome.STALE_VEHICLE_OR_SESSION,
+            review.compare(original, original, byteArrayOf(4), false).outcome)
+        assertEquals(review.Outcome.OTHER_VALUE_OBSERVED,
+            review.compare(original, original, byteArrayOf(5), true).outcome)
+        assertEquals(review.Outcome.NO_DIFFERENCE_REQUESTED,
+            review.compare(original, original, byteArrayOf(4), true).outcome)
+    }
 }

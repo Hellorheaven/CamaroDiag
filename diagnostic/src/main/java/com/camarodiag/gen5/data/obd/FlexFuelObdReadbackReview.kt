@@ -49,12 +49,15 @@ object FlexFuelObdReadbackReview {
         val observed = readback?.copyOf()
         try {
             val size = before.size
-            if (before.contentEquals(target))
-                return Result(Outcome.NO_DIFFERENCE_REQUESTED, size)
             if (observed == null)
                 return Result(Outcome.MISSING_READBACK, size)
             if (!freshReadFromSameVerifiedEcu)
                 return Result(Outcome.STALE_VEHICLE_OR_SESSION, size)
+            // A no-op request cannot hide a changed or unverified physical value.
+            if (before.contentEquals(target)) {
+                return Result(if (observed.contentEquals(before))
+                    Outcome.NO_DIFFERENCE_REQUESTED else Outcome.OTHER_VALUE_OBSERVED, size)
+            }
             return Result(when {
                 observed.contentEquals(before) -> Outcome.ORIGINAL_VALUE_OBSERVED
                 observed.contentEquals(target) -> Outcome.REQUESTED_VALUE_OBSERVED
