@@ -2045,6 +2045,7 @@
     <string name="owner_simulator_lab_admission">Admission simulée autorisée</string>
     <string name="owner_simulator_lab_admission_note">Fixture ECM fictive en lecture seule (221236). Ne permet aucune commande physique ni écriture.</string>
     <string name="owner_simulator_lab_admission_failed">Changement d’admission du simulateur refusé.</string>
-    <string name="can_trace_id_width_hint">Trois chiffres hexadécimaux sélectionnent les ID 11 bits, huit les ID 29 bits. Les ID plus courts acceptent les deux formats.</string>
+    <string name="can_trace_id_width_hint">Trois chiffres jusqu’à 7FF sélectionnent les ID 11 bits. Huit chiffres ou une valeur supérieure à 7FF sélectionnent les ID 29 bits. Les autres ID courts acceptent les deux formats.</string>
     <string name="can_trace_all_channels">Tous les canaux de capture</string>
+    <string name="control_hvac_status">Les boutons de climatisation nécessitent un profil de commande qualifié pour le véhicule et un contrôleur raccordé. Vérifiez la Camaro et le millésime sélectionnés. Le catalogue seul ne transmet aucune commande.</string>
 </resources>

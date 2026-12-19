@@ -380,4 +380,20 @@ class KnowledgeChatTest {
             assertEquals(focus,parsed.tableFocus)
         }
     }
+    @Test fun applicationQuestionsRouteToSpecificLocalHelpWithoutExecuting() {
+        val cases = mapOf(
+            "Comment filtrer les ID CAN 29 bits ?" to "can_trace_id_width_hint",
+            "Comment lire l'odomètre ?" to "guide_mileage_body",
+            "Pourquoi les boutons de clim sont grisés ?" to "control_hvac_status",
+            "Why are HVAC controls disabled?" to "control_hvac_status"
+        )
+        for ((text, key) in cases) {
+            val parsed = KnowledgeChat.parse(text)
+            assertEquals(KnowledgeChat.Intent.DIAGNOSE, parsed.intent)
+            assertTrue(parsed.applicationHelpOnly)
+            assertEquals(key, parsed.applicationHelpKey)
+        }
+        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE, KnowledgeChat.parse("Activer la clim").intent)
+    }
+
 }

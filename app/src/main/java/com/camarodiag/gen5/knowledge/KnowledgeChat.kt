@@ -41,6 +41,23 @@ internal object KnowledgeChat {
         val guideRef=Regex("(?i)^guide\\s+ref\\s+([a-z][a-z0-9_]{0,100})$").matchEntire(input.trim())
         if(guideRef!=null)return Question(Intent.DIAGNOSE,terms="guide",applicationHelpOnly=true,
             applicationHelpKey=guideRef.groupValues[1].lowercase(Locale.ROOT))
+        // Application questions describe the local screen only. They never
+        // dispatch a command, even when the question mentions activation.
+        val questionOpening=Regex("""^(comment|pourquoi|ou|how|why|where)\b""").containsMatchIn(q)
+        val canFilterHelp=Regex("""\b(can|identifiants?|ids?)\b""").containsMatchIn(q) &&
+            Regex("""\b(filtrer|filtre|filtres|filter|filters|11 bits?|29 bits?|11 bit|29 bit)\b""").containsMatchIn(q)
+        val mileageHelp=Regex("""\b(odometre|odometer|kilometrage|mileage)\b""").containsMatchIn(q) &&
+            Regex("""\b(lire|lecture|read|reading|afficher|display|verifier|check)\b""").containsMatchIn(q)
+        val climateHelp=Regex("""\b(clim|climatisation|hvac|defrost|degivrage|recyclage|air conditioning)\b""").containsMatchIn(q) &&
+            Regex("""\b(boutons?|commands?|commandes?|disabled|grise|grises|activer|activate|controls?)\b""").containsMatchIn(q)
+        val helpKey=if(questionOpening)when{
+            canFilterHelp->"can_trace_id_width_hint"
+            mileageHelp->"guide_mileage_body"
+            climateHelp->"control_hvac_status"
+            else->null
+        }else null
+        if(helpKey!=null)return Question(Intent.DIAGNOSE,terms="guide",applicationHelpOnly=true,
+            applicationHelpKey=helpKey)
         val mapEdit=Regex("""\b(modifier|modify|edit)\s+(?:(?:les|des|the)\s+)?(?:cartographies?|calibrations?|maps?)\b""").containsMatchIn(q)
         // Exact informational questions may retrieve documentary evidence, never execute an operation.
         val activationDefinitionQuestion = Regex(

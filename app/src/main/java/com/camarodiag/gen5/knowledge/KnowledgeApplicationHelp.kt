@@ -38,6 +38,8 @@ internal object KnowledgeApplicationHelp {
         Resource("can_sniffer_stn_filter_notice",R.string.can_sniffer_stn_filter_notice),
         Resource("can_trace_data_hint",R.string.can_trace_data_hint),
         Resource("can_trace_id_hint",R.string.can_trace_id_hint),
+        Resource("can_trace_id_width_hint",R.string.can_trace_id_width_hint),
+        Resource("control_hvac_status",R.string.control_hvac_status),
         Resource("control_bcm_probe_notice",R.string.control_bcm_probe_notice),
         Resource("control_door_locks_explanation",R.string.control_door_locks_explanation),
         Resource("control_evap_notice",R.string.control_evap_notice),

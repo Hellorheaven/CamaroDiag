@@ -2042,6 +2042,7 @@
     <string name="owner_simulator_lab_admission">Synthetic admission allowed</string>
     <string name="owner_simulator_lab_admission_note">Read-only fictional ECM fixture (221236). This does not enable physical commands or writes.</string>
     <string name="owner_simulator_lab_admission_failed">Simulator admission change refused.</string>
-    <string name="can_trace_id_width_hint">Three hex digits select 11-bit IDs, eight select 29-bit IDs. Shorter IDs match either width.</string>
+    <string name="can_trace_id_width_hint">Three hex digits up to 7FF select 11-bit IDs. Eight digits or values above 7FF select 29-bit IDs. Other short IDs match either width.</string>
     <string name="can_trace_all_channels">All capture channels</string>
+    <string name="control_hvac_status">HVAC buttons require a qualified vehicle-specific command profile and a connected controller. Check the selected Camaro and model year. The catalog alone does not transmit a command.</string>
 </resources>
