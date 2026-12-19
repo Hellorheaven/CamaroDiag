@@ -2134,24 +2134,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        // Capture reservations before invalidation clears their references. The
+        // host scope can already be cancelling while a transport runs cleanup.
+        val diagnosticJobs = listOfNotNull(
+            connectionAttemptJob, bluetoothDiscoveryJob, functionalTestJob,
+            nativeFunctionalCleanup, fullObdScanJob, mileageAuditJob,
+            mileageHistoryRestoreJob, enhancedUdsJob, calibrationIdentityJob,
+            gmlanIdentityJob, fuelSnapshotJob, memoryCaptureJob, functionalCatalogueJob
+        ) + viewModelScope.coroutineContext[Job]?.children?.toList().orEmpty()
         ownerSimulatorViewModel.clear()
         nextConnectionGeneration()
-        val activeJobs = (canConsoleViewModel.takeJobsForShutdown() +
-            listOfNotNull(connectionAttemptJob, bluetoothDiscoveryJob)).distinct()
+        val activeJobs = diagnosticJobs + canConsoleViewModel.takeJobsForShutdown()
         connectionAttemptJob = null
         bluetoothDiscoveryJob = null
-        activeJobs.forEach(Job::cancel)
         consoleEventJournal.dispose()
-        if (activeJobs.isEmpty()) {
-            obdManager.disconnect()
-        } else {
-            val remainingJobs = java.util.concurrent.atomic.AtomicInteger(activeJobs.size)
-            activeJobs.forEach { job ->
-                job.invokeOnCompletion {
-                    if (remainingJobs.decrementAndGet() == 0) obdManager.disconnect()
-                }
-            }
-        }
+        cancelDiagnosticJobsBeforeDisconnect(activeJobs) { obdManager.disconnect() }
         super.onCleared()
     }
 }

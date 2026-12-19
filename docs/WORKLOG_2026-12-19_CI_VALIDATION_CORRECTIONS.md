@@ -202,3 +202,7 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 - Vérification statique git diff --check réussie. SDK Android absent localement. Validation Android groupée à effectuer sur ce lot. Aucun essai physique ni changement Firebase.
 
 - Simulateur OBD : validation Android réussie, exécution 50549742547. Déclencheur ponctuel retiré.
+
+## Fermeture des diagnostics
+- MainViewModel conserve les réservations avant invalidation et attend la fin des nettoyages avant de déconnecter le transport partagé.
+- Ajout de tests de fermeture avec nettoyage différé, réservations en double et liste vide. Validation Android réussie, exécution 50550512617. Déclencheur ponctuel retiré. Aucun essai physique.
