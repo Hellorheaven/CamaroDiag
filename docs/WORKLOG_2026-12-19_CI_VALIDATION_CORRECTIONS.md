@@ -191,3 +191,7 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 - Guide et À propos : écrans ou cartes dédiés, navigation assurée par l’application.
 - Réglages : écran dédié. Les préférences de langue et d’unités restent dans le coordinateur et sont utilisées par les autres menus.
 - Aucun ViewModel vide ajouté pour ces écrans. La séparation éventuelle des campagnes fonctionnelles partagées reste un chantier distinct. Aucun essai sur véhicule ni déploiement Firebase.
+
+## Tests fonctionnels — extraction complémentaire
+- Le volume des campagnes et de leurs résultats justifie FunctionalTestsViewModel. État et suivi du catalogue déplacés ; campagnes USB partagées et contrôles d’accès conservés dans le coordinateur.
+- Corrigé le test de câblage FlexFuel pour lire le nouveau propriétaire du contrôle. Tests Android réussis, exécution 50547615119. Déclencheur ponctuel retiré. Aucun essai physique.

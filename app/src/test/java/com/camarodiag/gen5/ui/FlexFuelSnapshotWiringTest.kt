@@ -112,7 +112,7 @@ class FlexFuelSnapshotWiringTest {
     }
 
     @Test fun existingReleaseFuelSurveyIncludesOperatingContextAndEthanolCoverage(){
-        val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val source=java.io.File("src/main/java/com/camarodiag/gen5/ui/FunctionalTestsViewModel.kt").readText()
         val check=source.substringAfter("checkRead(\"release:flex-fuel\"").substringBefore("checkRead(\"release:bcm\"")
         org.junit.Assert.assertTrue(check.contains("sample.operatingContext.joinToString"))
         org.junit.Assert.assertTrue(check.contains("survey.firstUnresolvedPid"))
