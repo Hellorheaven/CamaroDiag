@@ -304,10 +304,10 @@ int main(){
     assert(allowed_identity(Data{0x1a,0x90}));
     for(const auto& bad:{Data{4},Data{0x1a,0x91},Data{0x1a,0xc1,0},Data{0x27,1}})
         assert(!allowed_identity(bad));
-    assert(decode(0x90,vin_reply()).vin==vin);
-    assert(decode(0xc1,Data{0x5a,0xc1,0,0,0,0}).state==State::empty_slot);
-    assert(decode(0xc1,Data{0x5a,0xc1,0xff,0xff,0xff,0xff}).state==State::empty_slot);
-    assert(decode(0xc1,Data{0x7f,0x1a,0x78}).state==State::malformed);
+    assert(cd::gmlan::decode(0x90,vin_reply()).vin==vin);
+    assert(cd::gmlan::decode(0xc1,Data{0x5a,0xc1,0,0,0,0}).state==State::empty_slot);
+    assert(cd::gmlan::decode(0xc1,Data{0x5a,0xc1,0xff,0xff,0xff,0xff}).state==State::empty_slot);
+    assert(cd::gmlan::decode(0xc1,Data{0x7f,0x1a,0x78}).state==State::malformed);
     for(unsigned mode=0;mode<=6;++mode){
         Fake f{};f.mode=mode;const auto r=run(f);
         assert(r.steps.size()==f.calls);

@@ -470,7 +470,7 @@ class MileageAuditEngineTest {
             .contains("\"fault_history_requested\":false"))
         assertTrue(MileageAuditEngine.explorationsJsonl(listOf(report.copy(plan=p.copy(includeFaultHistory=true))))
             .contains("\"fault_history_requested\":true"))
-        assertTrue(MileageAuditEngine.explorationCsv(report).lineSequence().first().endsWith("fault_history_requested,identity_only,comparison_outcome,comparison_review_before_width"))
+        assertTrue(MileageAuditEngine.explorationCsv(report).lineSequence().first().endsWith("fault_history_requested,identity_only,comparison_outcome,comparison_review_before_width,comparison_vin_rechecked"))
     }
 
     @Test fun gmVinFallbackAndFailureRecordIndexUseExactGmwShapes()=runBlocking {

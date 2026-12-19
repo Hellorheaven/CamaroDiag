@@ -16,3 +16,11 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Le contrôle Knowledge a révélé deux modules absents du dépôt : migrate-corpus-snapshot et restore-corpus-snapshot. Réintégration de leurs versions locales.
 - Corrigé : partage de références dans la fixture legacy, libellé d’entropie et révision précédente de deux fixtures de chiffrement. Les 27 tests ciblés passent localement.
 - La validation Android reste à exécuter. Linux arm/v7 et analyseur natif étaient encore en cours au dernier relevé.
+
+## Vérification Android et compilation native
+
+- https://github.com/Hellorheaven/CamaroDiag/actions/runs/50504877601 : Knowledge, Windows, Linux amd64/arm64, ECU natif, ESP32, STM32 et rejeu interhôtes réussis.
+- Un test CSV kilométrique attendait une ancienne dernière colonne. Attente mise à jour pour comparison_vin_rechecked.
+- Le SDK Android ne fournit pas O_DIRECTORY. Ouverture sans suivi des liens, vérification du type de descripteur par fstat avant fsync.
+- Conflit de résolution de decode dans le test C++ GMLAN. Appels qualifiés, compilation locale réussie avec -Werror.
+- Nouvelle validation requise pour Android, l’analyseur natif et la cible arm/v7.

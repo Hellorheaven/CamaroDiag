@@ -23,8 +23,11 @@ internal object FlexFuelParameterPrivateBackup {
         if (created && !directory.mkdirs()) return false
         if (!directory.isDirectory || Files.isSymbolicLink(directory.toPath())) return false
         fun syncDirectory(dir:File) {
-            val fd=Os.open(dir.absolutePath,OsConstants.O_RDONLY or OsConstants.O_DIRECTORY or OsConstants.O_NOFOLLOW,0)
-            try { Os.fsync(fd) } finally { Os.close(fd) }
+            val fd=Os.open(dir.absolutePath,OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW or OsConstants.O_NONBLOCK,0)
+            try {
+                check((Os.fstat(fd).st_mode and OsConstants.S_IFMT)==OsConstants.S_IFDIR)
+                Os.fsync(fd)
+            } finally { Os.close(fd) }
         }
         // Persist the directory entry itself as well as the new file.
         // On unsupported storage fail closed instead of authorizing a write.
