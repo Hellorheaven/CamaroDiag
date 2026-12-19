@@ -123,7 +123,21 @@ std::string flexfuel_report(const FlexFuelResult& r,const char* iface,unsigned t
         if(row.negative_code)out<<unsigned(row.negative_code);else out<<"null";
         out<<",\"transport_result\":"<<row.transport_result<<'}';
     }
-    out<<"]}\n";return out.str();
+    out<<"],\"boot_part_transport_available\":"<<(r.boot_part_transport_available?"true":"false");
+    const auto boot_row=[&](const std::optional<BootPartObservation>& row){
+        if(!row){out<<"null";return;}
+        out<<"{\"status\":"<<json::quote(row->status)<<",\"part_number\":";
+        if(row->part_number)out<<*row->part_number;else out<<"null";
+        out<<",\"negative_code\":";
+        if(row->negative_code)out<<unsigned(row->negative_code);else out<<"null";
+        out<<",\"transport_result\":"<<row->transport_result<<'}';
+    };
+    out<<",\"boot_part_before\":";boot_row(r.boot_part_before);
+    out<<",\"boot_part_after\":";boot_row(r.boot_part_after);
+    out<<",\"boot_part_stable\":"<<(r.boot_part_stable()?"true":"false")<<",\"boot_part_matches_reference\":";
+    if(r.boot_part_stable())out<<(r.boot_part_before->part_number==reference_boot_part?"true":"false");
+    else out<<"null";
+    out<<"}\n";return out.str();
 }
 }
 int cli(int argc,char** argv){
@@ -189,7 +203,7 @@ int cli(int argc,char** argv){
                 rc=j1979_isotp_exchange_gmlan_identity(&link.value,q.data(),q.size(),response.data(),&size,2500);
             else if(failure_records&&allowed_failure_query(q))
                 rc=j1979_isotp_exchange_gmlan_failure(&link.value,q.data(),q.size(),response.data(),&size,2500);
-            else if(flexfuel_candidates&&(allowed_flexfuel_candidate(q)||allowed_e39_calibration_read(q)))
+            else if(flexfuel_candidates&&(allowed_flexfuel_candidate(q)||allowed_e39_calibration_read(q)||allowed_e39_boot_part_read(q)))
                 rc=j1979_isotp_exchange_flexfuel_candidate(&link.value,q.data(),q.size(),response.data(),&size,2500);
             if(!rc)data.assign(response.begin(),response.begin()+static_cast<std::ptrdiff_t>(size));
             return rc;
@@ -204,7 +218,7 @@ int cli(int argc,char** argv){
         std::string encoded;bool completed=false;
         if(flexfuel_candidates){
             FlexFuelResult r{};r.stop_reason="TRANSPORT_UNAVAILABLE";
-            if(opened)r=read_flexfuel_candidates(vin,acquire,current,true);
+            if(opened)r=read_flexfuel_candidates(vin,acquire,current,true,true);
             close_checked(r);encoded=flexfuel_report(r,iface,tx,rx);completed=r.completed;
         }else if(failure_records){
             FailureResult r{};r.stop_reason="TRANSPORT_UNAVAILABLE";

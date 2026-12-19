@@ -37,6 +37,9 @@ interface UdsPayloadTransport {
     val supportsE39CalibrationRead: Boolean get() = false
     suspend fun observeE39CalibrationRead(payload: ByteArray, expectedVin: String, timeoutMs: Long): ByteArray =
         throw UnsupportedOperationException("Legacy GM calibration read is unavailable on this transport.")
+    val supportsE39BootPartRead: Boolean get() = false
+    suspend fun observeE39BootPartRead(expectedVin: String, timeoutMs: Long): ByteArray =
+        throw UnsupportedOperationException("GM boot part observation is unavailable on this transport.")
     suspend fun sendOnly(payload: ByteArray, timeoutMs: Long)
 }
 
@@ -58,6 +61,11 @@ class IsoTpUdsPayloadTransport(
     override suspend fun observeE39CalibrationRead(payload: ByteArray, expectedVin: String, timeoutMs: Long): ByteArray {
         require(supportsE39CalibrationRead && E39CalibrationReadTrace.matchesRequest(payload))
         return channel.observeRead(payload, timeoutMs)
+    }
+    override val supportsE39BootPartRead get() = supportsE39CalibrationRead
+    override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray {
+        require(supportsE39BootPartRead && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+        return channel.observeRead(E39BootProgrammingTrace.bootPartRequest(),timeoutMs)
     }
     override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) =
         channel.sendOnly(payload, timeoutMs)

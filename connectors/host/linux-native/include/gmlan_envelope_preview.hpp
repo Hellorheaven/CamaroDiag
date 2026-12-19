@@ -150,7 +150,7 @@ inline std::string comparison_json(const ShapeComparison& p){
         "\",\"paired\":false,\"vehicle_verified\":false,\"permits_transmission\":false,\"boot_observation\":"+
         (p.boot?boot_json(*p.boot):"null")+",\"boot_part\":"+(p.boot_part?
         "{\"part_number\":"+std::to_string(*p.boot_part)+",\"matches_reference\":"+
-        (*p.boot_part==12632286u?"true":"false")+",\"boot_state_verified\":false,\"permits_writing\":false}":"null")+"}";
+        (*p.boot_part==cd::gmlan::reference_boot_part?"true":"false")+",\"boot_state_verified\":false,\"permits_writing\":false}":"null")+"}";
 }
 inline int cli(int argc,char**argv){
     const auto p=(argc==4&&std::string_view(argv[1])==command)?decode(argv[2],argv[3]):std::nullopt;

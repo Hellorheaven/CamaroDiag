@@ -99,6 +99,41 @@ void calibration_tests(){
         if(mode==0)assert(result.memory_observations.back().unsigned_raw==0xffffffffu);
     }
 }
+void boot_part_tests(){
+    assert(!allowed_identity(Data{0x1a,0xc0}));
+    assert(allowed_e39_boot_part_read(Data{0x1a,0xc0}));
+    assert(!allowed_e39_boot_part_read(Data{0x1a,0xc0,0}));
+    assert(!allowed_e39_boot_part_read(Data{0x1a,0xc1}));
+    assert(decode_boot_part(Data{0x5a,0xc0,0,0xc0,0xc0,0xde})==reference_boot_part);
+    assert(!decode_boot_part(Data{0x5a,0xc0,0,0,0,0}));
+    assert(!decode_boot_part(Data{0x5a,0xc0,0xff,0xff,0xff,0xff}));
+    for(unsigned mode=0;mode<7;++mode){
+        unsigned boot_calls=0,candidate_calls=0;
+        const auto result=read_flexfuel_candidates(vin,[&](Bytes q,Data& response){
+            if(allowed_identity(q)){
+                if(q[1]==0x90)response=vin_reply();
+                else {const unsigned os=mode==6?12648908u:12648907u;
+                    response={0x5a,q[1],std::uint8_t(os>>24),std::uint8_t(os>>16),std::uint8_t(os>>8),std::uint8_t(os)};}
+            }else if(allowed_e39_boot_part_read(q)){
+                ++boot_calls;
+                if(mode==2)response={0x7f,0x1a,0x31};
+                else if(mode==3)response={0x7f,0x1a,0x78};
+                else if(mode==4)response={0x5a,0xc1,0,0xc0,0xc0,0xde};
+                else response={0x5a,0xc0,0,0xc0,0xc0,std::uint8_t(mode==1||(mode==5&&boot_calls==2)?0xdf:0xde)};
+            }else{
+                assert(allowed_flexfuel_candidate(q));++candidate_calls;response={0x7f,0x22,0x31};
+            }
+            return 0;
+        },[]{return true;},false,true);
+        const std::string expected=mode<3?"":mode==3?"PENDING":mode==4?"MALFORMED":mode==5?"BOOT_PART_CHANGED":"OTHER_OS";
+        assert(result.boot_part_transport_available&&result.stop_reason==expected);
+        assert(result.completed==(mode<3));
+        assert(result.boot_part_stable()==(mode<2));
+        if(result.boot_part_stable())assert((result.boot_part_before->part_number==reference_boot_part)==(mode==0));
+        assert(boot_calls==(mode==6?0u:mode==3||mode==4?1u:2u));
+        assert(candidate_calls==(mode==3||mode==4||mode==6?0u:2u));
+    }
+}
 void failure_tests(){
     const RecordId id{0,3,0,0};
     assert(allowed_failure_query(Data{0x12,1}));
@@ -261,6 +296,7 @@ int main(){
     assert(!cd::gds_history::decode(firstBuffer+"00","per-slot","be"));
     failure_tests();
     flexfuel_tests();
+    boot_part_tests();
     calibration_tests();
     assert(allowed_identity(Data{0x1a,0x90}));
     for(const auto& bad:{Data{4},Data{0x1a,0x91},Data{0x1a,0xc1,0},Data{0x27,1}})

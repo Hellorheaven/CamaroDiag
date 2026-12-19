@@ -18,10 +18,21 @@ object GmlanFlexFuelCandidateRead {
         val bytesHex: String? = null, val negativeCode: Int? = null)
     data class MemoryObservation(val field: E39CalibrationReadTrace.Field, val status: Status,
         val unsignedRaw: Long? = null, val negativeCode: Int? = null)
+    data class BootPartObservation(val status:Status,val partNumber:Long?=null,val negativeCode:Int?=null)
     data class Report(val vin: String, val osid: Long, val observations: List<Observation>,
         val finalIdentityMatched: Boolean, val stoppedOnUnresolvedResponse: Boolean,
         val memoryTransportAvailable: Boolean = false,
-        val memoryObservations: List<MemoryObservation> = emptyList()) {
+        val memoryObservations: List<MemoryObservation> = emptyList(),
+        val bootPartTransportAvailable:Boolean=false,
+        val bootPartBefore:BootPartObservation?=null,
+        val bootPartAfter:BootPartObservation?=null) {
+        val bootPartStable get() = finalIdentityMatched && bootPartBefore?.status==Status.POSITIVE &&
+            bootPartBefore==bootPartAfter
+        val bootPartMatchesReference:Boolean? get() =
+            if(bootPartStable) bootPartBefore?.partNumber==E39BootProgrammingTrace.REFERENCE_BOOT_PART else null
+        val bootPartChanged get() = bootPartBefore!=null && bootPartAfter!=null &&
+            bootPartBefore.status in setOf(Status.POSITIVE,Status.NEGATIVE) &&
+            bootPartAfter.status in setOf(Status.POSITIVE,Status.NEGATIVE) && bootPartBefore!=bootPartAfter
         val parameterSemanticsVerified get() = false
         val permitsWriting get() = false
     }
@@ -69,14 +80,38 @@ object GmlanFlexFuelCandidateRead {
         else MemoryObservation(field,Status.POSITIVE,unsignedRaw=projection.unsignedRaw)
     }
 
+    private fun classifyBootPart(reply:ByteArray):BootPartObservation {
+        if(reply.size==3 && reply[0]==0x7F.toByte() && reply[1]==0x1A.toByte()) {
+            val nrc=reply[2].toInt() and 255
+            if(nrc!=0)return BootPartObservation(if(nrc==0x78)Status.PENDING else Status.NEGATIVE,negativeCode=nrc)
+        }
+        val value=E39BootProgrammingTrace.bootPart(listOf(0x1A,0xC0),reply.map{it.toInt() and 255})
+        return if(value==null)BootPartObservation(Status.MALFORMED)
+        else BootPartObservation(Status.POSITIVE,value.partNumber)
+    }
+
     suspend fun acquire(client:UdsClient, expectedVin:String, requireCurrent:()->Unit):Report {
         val before=GmlanReadOnlyIdentity.readStable(client,expectedVin,requireCurrent)
         require(before.osid==REFERENCE_OS) { "This candidate read is scoped to OS 12648907." }
         val observations=ArrayList<Observation>(2)
         val memoryAvailable=client.supportsE39CalibrationRead
         val memory=ArrayList<MemoryObservation>(7)
+        val bootAvailable=client.supportsE39BootPartRead
+        var bootBefore:BootPartObservation?=null
+        var bootAfter:BootPartObservation?=null
         fun report(matched:Boolean,stopped:Boolean)=Report(before.vin,before.osid,
-            observations.toList(),matched,stopped,memoryAvailable,memory.toList())
+            observations.toList(),matched,stopped,memoryAvailable,memory.toList(),bootAvailable,bootBefore,bootAfter)
+        suspend fun readBoot():BootPartObservation {
+            requireCurrent()
+            val reply=client.observeE39BootPartRead(before.vin,5_000)
+            return try { requireCurrent();classifyBootPart(reply) } finally { reply.fill(0) }
+        }
+        fun unresolved(row:BootPartObservation)=row.status==Status.PENDING || row.status==Status.MALFORMED
+        if(bootAvailable) {
+            val row=readBoot()
+            bootBefore=row
+            if(unresolved(row))return report(false,true)
+        }
         for(did in readDids.sorted()) {
             requireCurrent()
             val reply=client.observeDataByIdentifier(did,5_000)
@@ -100,6 +135,13 @@ object GmlanFlexFuelCandidateRead {
             memory.add(result)
             if(result.status==Status.PENDING || result.status==Status.MALFORMED)
                 return report(false,true)
+        }
+        if(bootAvailable) {
+            val row=readBoot()
+            bootAfter=row
+            if(unresolved(row))return report(false,true)
+            // Terminal but inconsistent boot part: stop and retain both values.
+            if(bootBefore!=bootAfter)return report(false,false)
         }
         val after=GmlanReadOnlyIdentity.readStable(client,expectedVin,requireCurrent)
         requireCurrent()

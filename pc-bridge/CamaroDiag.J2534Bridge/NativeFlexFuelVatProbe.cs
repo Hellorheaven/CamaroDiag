@@ -18,10 +18,14 @@ internal static class NativeFlexFuelVatProbe
     }
     internal sealed record IdentitySnapshot(string vin, uint osid, byte did);
     internal sealed record Report(bool completed, string? stopReason, Observation[] observations,
-        IdentitySnapshot? before, IdentitySnapshot? after, NativeE39CalibrationRead.Observation[]? memoryObservations = null)
+        IdentitySnapshot? before, IdentitySnapshot? after, NativeE39CalibrationRead.Observation[]? memoryObservations = null,
+        bool bootPartTransportAvailable=false,NativeE39BootPartRead.Observation? bootPartBefore=null,
+        NativeE39BootPartRead.Observation? bootPartAfter=null)
     {
         public string schema => "camarodiag-flexfuel-vat-physical-read-v1";
         public bool memoryTransportAvailable => memoryObservations is not null;
+        public bool bootPartStable => completed && bootPartBefore?.status=="POSITIVE" && bootPartBefore==bootPartAfter;
+        public bool? bootPartMatchesReference => bootPartStable ? bootPartBefore?.partNumber==NativeE39BootPartRead.ReferencePart : null;
         public bool readOnly => true;
         public bool parameterSemanticsVerified => false;
         public bool permitsWriting => false;
@@ -34,14 +38,23 @@ internal static class NativeFlexFuelVatProbe
         ((request[1] == 0x20 && request[2] == 0xA3) || (request[1] == 0x4D && request[2] == 0x04));
 
     internal static Report Acquire(string expectedVin, Func<NativeGmlanIdentification.Identity> identity,
-        Func<byte[],byte[]> exchange, Func<byte[],byte[]>? memoryExchange = null)
+        Func<byte[],byte[]> exchange, Func<byte[],byte[]>? memoryExchange = null,Func<byte[]>? bootPartExchange=null)
     {
         if (!Regex.IsMatch(expectedVin, "^[A-HJ-NPR-Z0-9]{17}$", RegexOptions.CultureInvariant))
             throw new ArgumentException("Expected VIN must be exact.");
         var rows = new List<Observation>();
         var memory = memoryExchange is null ? null : new List<NativeE39CalibrationRead.Observation>();
         IdentitySnapshot? before = null, after = null;
-        Report Stop(string reason) => new(false, reason, rows.ToArray(),before,after,memory?.ToArray());
+        NativeE39BootPartRead.Observation? bootBefore=null,bootAfter=null;
+        Report Stop(string reason) => new(false, reason, rows.ToArray(),before,after,memory?.ToArray(),
+            bootPartExchange is not null,bootBefore,bootAfter);
+        NativeE39BootPartRead.Observation ReadBoot()
+        {
+            try { return NativeE39BootPartRead.Classify(bootPartExchange!()); }
+            catch(TimeoutException){return new("TIMEOUT");}
+            catch(IOException){return new("TRANSPORT_ERROR");}
+            catch(UnauthorizedAccessException){return new("IDENTITY_OR_SCOPE_CHANGED");}
+        }
         IdentitySnapshot Snapshot(NativeGmlanIdentification.Identity i) =>
             new(i.Vin,i.OperatingSystemId,i.OsDid);
         IdentitySnapshot ReadStable()
@@ -57,6 +70,11 @@ internal static class NativeFlexFuelVatProbe
         catch(TimeoutException) { return Stop("TIMEOUT"); }
         catch(IOException) { return Stop("IDENTITY_UNAVAILABLE"); }
         if (before.osid != ReferenceOs) return Stop("OTHER_OS");
+        if(bootPartExchange is not null)
+        {
+            bootBefore=ReadBoot();
+            if(bootBefore.status is not ("POSITIVE" or "NEGATIVE"))return Stop(bootBefore.status);
+        }
         foreach (byte[] request in new byte[][] { [0x22,0x20,0xA3], [0x22,0x4D,0x04] })
         {
             byte[] response;
@@ -87,17 +105,24 @@ internal static class NativeFlexFuelVatProbe
                 memory.Add(row);
                 if(row.status is not ("POSITIVE" or "NEGATIVE")) return Stop(row.status);
             }
+        if(bootPartExchange is not null)
+        {
+            bootAfter=ReadBoot();
+            if(bootAfter.status is not ("POSITIVE" or "NEGATIVE"))return Stop(bootAfter.status);
+            if(bootBefore!=bootAfter)return Stop("BOOT_PART_CHANGED");
+        }
         try { after=ReadStable(); }
         catch(InvalidDataException e) { return Stop(e.Message=="VIN_MISMATCH"?"VIN_MISMATCH":"IDENTITY_INVALID"); }
         catch(TimeoutException) { return Stop("TIMEOUT"); }
         catch(IOException) { return Stop("IDENTITY_UNAVAILABLE"); }
         if (before != after) return Stop("IDENTITY_CHANGED");
-        return new(true,null,rows.ToArray(),before,after,memory?.ToArray());
+        return new(true,null,rows.ToArray(),before,after,memory?.ToArray(),bootPartExchange is not null,bootBefore,bootAfter);
     }
 
     internal static void SelfTest()
     {
         SelfTestMemory();
+        SelfTestBootPart();
         const string vin = "1G1FA1RXXR0123456";
         if (!Allows([0x22,0x20,0xA3]) || !Allows([0x22,0x4D,0x04]) ||
             Allows([0x2E,0x20,0xA3,1]) || Allows([0x22,0x20,0xA4]))
@@ -148,6 +173,39 @@ internal static class NativeFlexFuelVatProbe
         }
     }
 
+    internal static void SelfTestBootPart()
+    {
+        const string vin="1G1FA1RXXR0123456";
+        if(!NativeE39BootPartRead.Allows([0x1A,0xC0])||NativeE39BootPartRead.Allows([0x1A,0xC1])||
+            NativeE39BootPartRead.Allows([0x1A,0xC0,0])||NativeE39BootPartRead.Classify([0x5A,0xC0,0,0,0,0]).status!="MALFORMED"||
+            NativeE39BootPartRead.Classify([0x5A,0xC0,255,255,255,255]).status!="MALFORMED")
+            throw new InvalidOperationException("E39 boot part envelope fixture failed.");
+        using(var allowed=JsonDocument.Parse("""{"token":"x","op":"observeE39BootPartRead","timeoutMs":5000,"expectedVin":"1G1FA1RXXR0123456"}"""))
+        using(var denied=JsonDocument.Parse("""{"token":"x","op":"observeE39BootPartRead","timeoutMs":5000,"expectedVin":"1G1FA1RXXR0123456","payloadHex":"34"}"""))
+            if(!BridgeServer.HasCanonicalRequestShape(allowed.RootElement)||BridgeServer.HasCanonicalRequestShape(denied.RootElement))
+                throw new InvalidOperationException("E39 boot part protocol scope fixture failed.");
+        for(int mode=0;mode<7;++mode)
+        {
+            int calls=0,vatReads=0;
+            var result=Acquire(vin,()=>new NativeGmlanIdentification.Identity(vin,
+                mode==6?ReferenceOs+1:ReferenceOs,0xC1,true,"synthetic"),q=>{++vatReads;return [0x7F,0x22,0x31];},
+                bootPartExchange:()=>{
+                    ++calls;
+                    if(mode==2)return [0x7F,0x1A,0x31];
+                    if(mode==3)return [0x7F,0x1A,0x78];
+                    if(mode==4)return [0x5A,0xC1,0,0xC0,0xC0,0xDE];
+                    return [0x5A,0xC0,0,0xC0,0xC0,(byte)(mode==1||(mode==5&&calls==2)?0xDF:0xDE)];
+                });
+            string? expected=mode switch {0 or 1 or 2=>null,3=>"PENDING",4=>"MALFORMED",5=>"BOOT_PART_CHANGED",_=>"OTHER_OS"};
+            if(result.stopReason!=expected||result.completed!=(expected is null)||!result.bootPartTransportAvailable||
+                result.bootPartStable!=(mode==0||mode==1)||
+                result.bootPartMatchesReference!=(mode==0?(bool?)true:mode==1?(bool?)false:null)||
+                calls!=(mode==6?0:mode is 3 or 4?1:2)||vatReads!=(mode is 3 or 4 or 6?0:2)||
+                result.permitsWriting)
+                throw new InvalidOperationException("E39 boot part qualification fixture failed.");
+        }
+    }
+
     internal static Report ReadPhysical(J2534Adapter adapter,string expectedVin,CancellationToken cancel=default)
     {
         cancel.ThrowIfCancellationRequested();
@@ -164,7 +222,8 @@ internal static class NativeFlexFuelVatProbe
             },request=>{
                 cancel.ThrowIfCancellationRequested();
                 return device.ObserveFlexFuelVatCandidate(request);
-            },request=>device.ObserveE39CalibrationRead(request,expectedVin,5000,cancel));
+            },request=>device.ObserveE39CalibrationRead(request,expectedVin,5000,cancel),
+                ()=>device.ObserveE39BootPartRead(expectedVin,5000,cancel));
         }
         finally { device.CloseChecked(); }
         cancel.ThrowIfCancellationRequested();
@@ -197,7 +256,7 @@ internal static class NativeFlexFuelVatProbe
             if (Console.IsInputRedirected) throw new UnauthorizedAccessException("Interactive local operator approval required.");
             var adapters=J2534Registry.Discover();
             if (options.AdapterIndex>=adapters.Count) throw new ArgumentException("Selected adapter not installed.");
-            Console.Error.Write("Stationary vehicle, selected physical ECM channel, read-only VAT and E39 reference windows? Type yes: ");
+            Console.Error.Write("Stationary vehicle, selected physical ECM channel, read-only boot part, VAT and E39 reference windows? Type yes: ");
             if (Console.ReadLine()!="yes") return 2;
             var report=ReadPhysical(adapters[options.AdapterIndex],vin);
             Console.WriteLine(JsonSerializer.Serialize(report,new JsonSerializerOptions {

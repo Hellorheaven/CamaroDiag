@@ -48,10 +48,17 @@ internal class ElmUdsPayloadTransport(
         return exchangeInternal(payload, timeoutMs, observation = true)
     }
 
+    override val supportsE39BootPartRead get() = supportsE39CalibrationRead
+    override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray {
+        require(supportsE39BootPartRead && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+        return exchangeInternal(E39BootProgrammingTrace.bootPartRequest(),timeoutMs,observation=true)
+    }
+
     private suspend fun exchangeInternal(payload: ByteArray, timeoutMs: Long, observation: Boolean): ByteArray = mutex.withLock {
         require(payload.size in 2..7 && ((payload[0].toInt() and 255) in setOf(0x19, 0x22) ||
             isMileageContextRead(payload) || isGmlanIdentityRead(payload) ||
-            (observation && supportsE39CalibrationRead && E39CalibrationReadTrace.matchesRequest(payload)))) {
+            (observation && supportsE39CalibrationRead && E39CalibrationReadTrace.matchesRequest(payload)) ||
+            (observation && supportsE39BootPartRead && E39BootProgrammingTrace.matchesBootPartRequest(payload)))) {
             "ELM UDS supports single-frame diagnostic read requests only."
         }
         val deadline = if (observation) DiagnosticReadDeadline(timeoutMs) else null

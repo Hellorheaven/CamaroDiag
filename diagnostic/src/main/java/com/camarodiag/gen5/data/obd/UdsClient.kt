@@ -303,6 +303,13 @@ class UdsClient private constructor(
         return boundedMileageReply(channel.observeE39CalibrationRead(request,expectedVin,attemptTimeoutMs))
     }
 
+    internal val supportsE39BootPartRead get() = channel.supportsE39BootPartRead
+    internal suspend fun observeE39BootPartRead(expectedVin:String,attemptTimeoutMs:Long):ByteArray {
+        require(activeSession==0x01 && supportsE39BootPartRead && attemptTimeoutMs in 1..timeoutMs)
+        require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+        return boundedMileageReply(channel.observeE39BootPartRead(expectedVin,attemptTimeoutMs))
+    }
+
     /** Strictly response-bearing identity and diagnostic-history reads. */
     suspend fun observeMileageContext(payload:ByteArray,attemptTimeoutMs:Long):ByteArray {
         val request=payload.copyOf()

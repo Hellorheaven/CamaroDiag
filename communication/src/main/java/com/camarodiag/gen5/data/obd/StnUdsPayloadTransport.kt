@@ -48,6 +48,12 @@ class StnUdsPayloadTransport(
         return exchangeInternal(payload, timeoutMs, observation = true)
     }
 
+    override val supportsE39BootPartRead get() = supportsE39CalibrationRead
+    override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray {
+        require(supportsE39BootPartRead && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+        return exchangeInternal(E39BootProgrammingTrace.bootPartRequest(),timeoutMs,observation=true)
+    }
+
     private suspend fun exchangeInternal(payload: ByteArray, timeoutMs: Long, observation: Boolean): ByteArray = mutex.withLock {
         require(payload.isNotEmpty() && payload.size <= 4095)
         val deadline = if (observation) DiagnosticReadDeadline(timeoutMs) else null

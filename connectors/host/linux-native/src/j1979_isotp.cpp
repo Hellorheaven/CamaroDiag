@@ -140,7 +140,7 @@ static int exchange_scoped(void *context, const uint8_t *request,
     if(!response_size)return -1;
     const auto capacity=*response_size;*response_size=0;
     if (!current_impl(link,qualified) ||
-        !request || !(qualified?(n>=1&&n<=67):gm_identity?cd::gmlan::allowed_identity({request,n}):gm_failure?cd::gmlan::allowed_failure_query({request,n}):flexfuel_candidate?(cd::gmlan::allowed_flexfuel_candidate({request,n})||cd::gmlan::allowed_e39_calibration_read({request,n})): scope?scope->allows(request,n):mode!=0?
+        !request || !(qualified?(n>=1&&n<=67):gm_identity?cd::gmlan::allowed_identity({request,n}):gm_failure?cd::gmlan::allowed_failure_query({request,n}):flexfuel_candidate?(cd::gmlan::allowed_flexfuel_candidate({request,n})||cd::gmlan::allowed_e39_calibration_read({request,n})||cd::gmlan::allowed_e39_boot_part_read({request,n})): scope?scope->allows(request,n):mode!=0?
             cd::j1979::pid::allows_bitmap({request,n},mode,frame):j1979_can_allowed_read(request,n)) ||
         !response || capacity == 0 ||
         capacity > J1979_CAN_MAX_PAYLOAD + 1u ||
@@ -198,6 +198,8 @@ static int exchange_scoped(void *context, const uint8_t *request,
             }
         } else if (qualified) {
             if(!cd::qualified::matches_reply({request,n},{response,static_cast<size_t>(received)}))return -1;
+        } else if (flexfuel_candidate && cd::gmlan::allowed_e39_boot_part_read({request,n})) {
+            if(!cd::gmlan::decode_boot_part({response,static_cast<size_t>(received)}))return -1;
         } else if (flexfuel_candidate && cd::gmlan::allowed_e39_calibration_read({request,n})) {
             if(!cd::gmlan::matches_e39_memory_reply({request,n},{response,static_cast<size_t>(received)}))return -1;
         } else if (response[0] != static_cast<uint8_t>(request[0] + 0x40u) ||

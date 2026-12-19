@@ -84,8 +84,8 @@ internal sealed partial class BridgeDesktopForm
             if(LocalBusy()||!ValidVin()||busy||bridgeTask is {IsCompleted:false}||consoleDevice!=null||
                 doIpConsoleDiscoveryCancellation!=null||adapter.SelectedItem is not AdapterChoice choice)
             {status.Text=T("Arrêtez les autres opérations et sélectionnez un pilote.","Stop other operations and select a driver.");return;}
-            if(MessageBox.Show(this,T("Véhicule immobile, contact et alimentation stables ? Lecture seule, deux candidats VAT et sept fenêtres mémoire, aucun résultat ne vaut autorisation d’écriture.",
-                "Stationary vehicle, stable ignition and power? Read-only: two VAT candidates and seven memory windows; no result authorizes writing."),
+            if(MessageBox.Show(this,T("Véhicule immobile, contact et alimentation stables ? Lecture seule, référence de démarrage, deux candidats VAT et sept fenêtres mémoire, aucun résultat ne vaut autorisation d’écriture.",
+                "Stationary vehicle, stable ignition and power? Read-only: boot part, two VAT candidates and seven memory windows; no result authorizes writing."),
                 T("Confirmer la lecture","Confirm read"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             if(busy||bridgeTask is {IsCompleted:false}||consoleDevice!=null||
                 doIpConsoleDiscoveryCancellation!=null||!ValidVin()||adapter.SelectedItem is not AdapterChoice current||current!=choice)return;

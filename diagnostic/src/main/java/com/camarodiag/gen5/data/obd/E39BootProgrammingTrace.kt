@@ -4,7 +4,7 @@ package com.camarodiag.gen5.data.obd
  * Passive analysis of captured GM programming envelopes, derived from the
  * separately fingerprinted boot program for reference OS 12648907.
  * The application OS and boot program have different 34/36 behavior.
- * A one-byte acknowledgement is not proof of persistence; no command is built.
+ * A one-byte acknowledgement is not proof of persistence; no programming command is built.
  */
 object E39BootProgrammingTrace {
     enum class Stage { DOWNLOAD_REQUEST, TRANSFER }
@@ -28,10 +28,14 @@ object E39BootProgrammingTrace {
     // Same OEM local identifier in the application and boot program.
     // The part number is not an OS identifier or proof of active boot mode.
     data class BootPartObservation internal constructor(val partNumber:Long) {
-        val matchesReference get() = partNumber==12632286L
+        val matchesReference get() = partNumber==REFERENCE_BOOT_PART
         val bootStateVerified get() = false
         val permitsWriting get() = false
     }
+    const val REFERENCE_BOOT_PART = 12632286L
+    fun bootPartRequest():ByteArray = byteArrayOf(0x1A,0xC0.toByte())
+    fun matchesBootPartRequest(p:ByteArray):Boolean = p.contentEquals(bootPartRequest())
+
     internal fun bootPart(q:List<Int>,r:List<Int>):BootPartObservation? {
         if(q!=listOf(0x1A,0xC0)||!valid(r)||r.size!=6||r.take(2)!=listOf(0x5A,0xC0))return null
         val n=r.drop(2).fold(0L){value,byte -> (value shl 8) or byte.toLong()}

@@ -65,11 +65,33 @@ Result read_stable(std::string_view expected,const Exchange& exchange,const Curr
     out.completed=true;return out;
 }
 
-FlexFuelResult read_flexfuel_candidates(std::string_view expected,const Exchange& exchange,const Current& current,bool include_memory){
+FlexFuelResult read_flexfuel_candidates(std::string_view expected,const Exchange& exchange,const Current& current,bool include_memory,bool include_boot_part){
     FlexFuelResult out{};out.memory_transport_available=include_memory;
+    out.boot_part_transport_available=include_boot_part;
     out.before=read_stable(expected,exchange,current);
     if(!out.before.completed){out.stop_reason=out.before.stop_reason;return out;}
     if(out.before.first.osid!=12648907u){out.stop_reason="OTHER_OS";return out;}
+    const auto observe_boot=[&](std::optional<BootPartObservation>& slot){
+        BootPartObservation row{};
+        if(!current())row.status="CONTEXT_CHANGED";
+        else {
+            Data response;
+            row.transport_result=exchange(Data{0x1a,0xc0},response);
+            if(!current())row.status="CONTEXT_CHANGED";
+            else if(row.transport_result)row.status=row.transport_result==1?"TIMEOUT":"TRANSPORT_ERROR";
+            else if(response.size()==3&&response[0]==0x7f&&response[1]==0x1a&&response[2]!=0){
+                row.negative_code=response[2];row.status=response[2]==0x78?"PENDING":"NEGATIVE";
+            }else if(const auto part=decode_boot_part(response)){
+                row.part_number=part;row.status="POSITIVE";
+            }else row.status="MALFORMED";
+        }
+        slot=std::move(row);
+        if(slot->status!="POSITIVE"&&slot->status!="NEGATIVE"){
+            out.stop_reason=slot->status;return false;
+        }
+        return true;
+    };
+    if(include_boot_part&&!observe_boot(out.boot_part_before))return out;
     for(const Data& q:{Data{0x22,0x20,0xa3},Data{0x22,0x4d,0x04}}){
         if(!current()){out.stop_reason="CONTEXT_CHANGED";return out;}
         FlexFuelObservation row{};row.request=q;row.transport_result=exchange(q,row.response);
@@ -101,6 +123,10 @@ FlexFuelResult read_flexfuel_candidates(std::string_view expected,const Exchange
         out.memory_observations.push_back(std::move(row));
         const auto& status=out.memory_observations.back().status;
         if(status!="POSITIVE"&&status!="NEGATIVE"){out.stop_reason=status;return out;}
+    }
+    if(include_boot_part){
+        if(!observe_boot(out.boot_part_after))return out;
+        if(out.boot_part_before!=out.boot_part_after){out.stop_reason="BOOT_PART_CHANGED";return out;}
     }
     out.after=read_stable(expected,exchange,current);
     if(!out.after.completed){out.stop_reason=out.after.stop_reason;return out;}

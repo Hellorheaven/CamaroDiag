@@ -50,6 +50,9 @@ class J2534BridgeTransport(
     override val supportsE39CalibrationRead: Boolean
         get() = isConnected && e39CalibrationReadAvailable
 
+    @Volatile private var e39BootPartReadAvailable = false
+    override val supportsE39BootPartRead: Boolean get() = isConnected && e39BootPartReadAvailable
+
     /** Explicit raw ECU requests on the paired J2534 ISO-TP channel. */
     val isRawUdsConsoleAvailable: Boolean
         get() = isConnected && rawUdsConsoleAvailable
@@ -142,6 +145,8 @@ class J2534BridgeTransport(
                 mileageObservationAvailable = response.opt("mileageObservationAvailable") == true
                 e39CalibrationReadAvailable = !can29Bit && requestCanId==0x7E0 && responseCanId==0x7E8 &&
                     protocolNumber==33 && response.opt("e39CalibrationReadAvailable")==true
+                e39BootPartReadAvailable = !can29Bit && requestCanId==0x7E0 && responseCanId==0x7E8 &&
+                    protocolNumber==33 && response.opt("e39BootPartReadAvailable")==true
                 val memoryAllowed = response.opt("scopedPhysicalMemoryRead") == true
                 approvedMemoryReadScope = if (memoryAllowed) runCatching {
                     // Older or malformed PC bridges may not supply physical
@@ -620,6 +625,30 @@ class J2534BridgeTransport(
             }
         }
 
+    override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray =
+        withContext(Dispatchers.IO) {
+            require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+            val deadline=DiagnosticReadDeadline(timeoutMs)
+            mutex.withLock {
+                ensureOpen()
+                check(supportsE39BootPartRead) { "E39 boot part observation not negotiated." }
+                val remaining=deadline.remainingMs()
+                if(remaining<100L) throw java.util.concurrent.TimeoutException("Insufficient boot part observation budget.")
+                try {
+                    val response=request(JSONObject()
+                        .put("op","observeE39BootPartRead")
+                        .put("token",tlsPairing.token)
+                        .put("expectedVin",expectedVin)
+                        .put("timeoutMs",remaining.coerceAtMost(10_000L).toInt()),
+                        remaining.coerceAtMost(10_000L).toInt(),deadline)
+                    J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
+                } catch(e:Exception) {
+                    closeInternal()
+                    throw e
+                }
+            }
+        }
+
     override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) = withContext(Dispatchers.IO) {
         mutex.withLock {
             ensureOpen()
@@ -784,6 +813,7 @@ class J2534BridgeTransport(
         rawUdsConsoleAvailable = false
         mileageObservationAvailable = false
         e39CalibrationReadAvailable = false
+        e39BootPartReadAvailable = false
     }
 
     private fun ByteArray.toHex(): String =

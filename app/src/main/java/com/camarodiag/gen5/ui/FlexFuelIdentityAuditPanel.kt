@@ -79,8 +79,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         else "Check FlexFuel candidates on ECM (read only)")
                 }
                 Text(if (frenchGmlan)
-                    "Sur le BIN de référence 12648907, le service 22 renvoie un octet pour 20A3. La table ne contient pas 4D04, qui reste une piste VAT. Le parcours inclut sept fenêtres de lecture mémoire GM si le transport les prend en charge. Ces lectures ne prouvent aucune activation."
-                    else "In the 12648907 reference BIN, service 22 returns one byte for 20A3. The table does not list 4D04, which remains a VAT candidate. The pass includes seven GM memory windows when supported by the transport. No reading proves activation.",
+                    "Sur le BIN de référence 12648907, le service 22 renvoie un octet pour 20A3. La table ne contient pas 4D04, qui reste une piste VAT. Le parcours inclut une double lecture du DID C0 (référence de démarrage) et sept fenêtres de lecture mémoire GM selon le transport. Ces lectures ne prouvent aucune activation."
+                    else "In the 12648907 reference BIN, service 22 returns one byte for 20A3. The table does not list 4D04, which remains a VAT candidate. The pass includes two reads of DID C0 (boot software part) and seven GM memory windows when supported by the transport. No reading proves activation.",
                     fontSize=11.sp,color=TextMuted)
                 if (state.flexFuelVatReadFailed) Text(if (frenchGmlan) "Lecture non confirmée ou interrompue."
                     else "Read unconfirmed or interrupted.",color=WarnRed)
@@ -90,6 +90,29 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     } else {
                         if (frenchGmlan) "Identité finale non confirmée ; résultat partiel." else "Final identity unconfirmed; partial result."
                     },fontSize=12.sp,color=if(report.finalIdentityMatched) TextMuted else WarnRed)
+                    if(!report.bootPartTransportAvailable) Text(if(frenchGmlan)
+                        "DID C0 indisponible sur ce transport ; aucun essai effectué."
+                        else "DID C0 unavailable on this transport; no attempt made.",color=TextMuted,fontSize=11.sp)
+                    else {
+                        fun bootDetail(row:com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.BootPartObservation?):String =
+                            row?.partNumber?.toString() ?: row?.negativeCode?.let { "NRC %02X".format(it) }
+                                ?: row?.status?.name ?: "—"
+                        Text("1A C0 · "+(if(frenchGmlan) "Avant : " else "Before: ")+bootDetail(report.bootPartBefore)+
+                            (if(frenchGmlan) " / après : " else " / after: ")+bootDetail(report.bootPartAfter),
+                            fontSize=12.sp)
+                        Text(when {
+                            report.bootPartChanged -> if(frenchGmlan) "Réponse C0 différente : lecture interrompue."
+                                else "C0 reply changed: read stopped."
+                            report.bootPartMatchesReference==true -> if(frenchGmlan) "Référence de démarrage 12632286 concordante."
+                                else "Boot software part 12632286 matches."
+                            report.bootPartMatchesReference==false -> if(frenchGmlan) "Référence de démarrage différente du BIN étudié."
+                                else "Boot software part differs from the reference BIN."
+                            else -> if(frenchGmlan) "Référence de démarrage non confirmée."
+                                else "Boot software part unconfirmed."
+                        },color=if(report.bootPartMatchesReference==true)TextMuted else WarnRed,fontSize=11.sp)
+                        Text(if(frenchGmlan) "C0 ne prouve ni le mode de démarrage actif ni l’empreinte du firmware."
+                            else "C0 proves neither active boot mode nor the firmware fingerprint.",color=TextMuted,fontSize=11.sp)
+                    }
                     com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.referenceSourceRange(report)?.let { range ->
                         Text(if (frenchGmlan)
                             "20A3 · Valeur brute interne compatible avec le BIN de référence entre ${range.first} et ${range.last}. Unité non confirmée. La fréquence par défaut reste inconnue par OBD."

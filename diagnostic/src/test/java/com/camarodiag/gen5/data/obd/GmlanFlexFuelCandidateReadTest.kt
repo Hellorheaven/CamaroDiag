@@ -18,6 +18,23 @@ class GmlanFlexFuelCandidateReadTest {
         var memorySupport=false
         var memoryPending=false
         var memoryWrongEcho=false
+        var bootSupport=false
+        var bootMode=0
+        var bootCalls=0
+        override val supportsE39BootPartRead get()=bootSupport
+        override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray {
+            check(bootSupport&&expectedVin==vin)
+            requests.add(listOf(0x1A,0xC0))
+            bootCalls++
+            return when(bootMode) {
+                2 -> bytes(0x7F,0x1A,0x31)
+                3 -> bytes(0x7F,0x1A,0x78)
+                4 -> bytes(0x5A,0xC1,0,0xC0,0xC0,0xDE)
+                6 -> bytes(0x5A,0xC0,0,0,0,0)
+                7 -> bytes(0x5A,0xC0,0xFF,0xFF,0xFF,0xFF)
+                else -> bytes(0x5A,0xC0,0,0xC0,0xC0,if(bootMode==1||(bootMode==5&&bootCalls==2))0xDF else 0xDE)
+            }
+        }
         override val supportsE39CalibrationRead get()=memorySupport
         override suspend fun exchange(payload:ByteArray, timeoutMs:Long):ByteArray {
             val p=payload.map{it.toInt() and 255}
@@ -63,6 +80,8 @@ class GmlanFlexFuelCandidateReadTest {
         assertEquals("5A",r.observations.first().bytesHex)
         assertEquals(0x31,r.observations.last().negativeCode)
         assertEquals(10,wire.requests.size)
+        assertFalse(r.bootPartTransportAvailable)
+        assertNull(r.bootPartMatchesReference)
         assertFalse(r.memoryTransportAvailable)
         assertTrue(r.memoryObservations.isEmpty())
         assertTrue(wire.requests.all { it.first() in setOf(0x1A,0x22) })
@@ -77,6 +96,34 @@ class GmlanFlexFuelCandidateReadTest {
         assertEquals(17,wire.requests.size)
         assertFalse(r.permitsWriting)
         assertFalse(r.parameterSemanticsVerified)
+    }
+    @Test fun scopedBootPartReadBracketsAllCandidatesAndPreservesReferenceDifference()=runBlocking {
+        for(mode in 0..7) {
+            val wire=Wire().apply{bootSupport=true;bootMode=mode;memorySupport=true}
+            val r=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
+            assertTrue(r.bootPartTransportAvailable)
+            assertFalse(r.permitsWriting)
+            assertFalse(r.parameterSemanticsVerified)
+            val unresolved=mode in setOf(3,4,6,7)
+            assertEquals(!unresolved&&mode!=5,r.finalIdentityMatched)
+            assertEquals(unresolved,r.stoppedOnUnresolvedResponse)
+            assertEquals(mode==5,r.bootPartChanged)
+            assertEquals(mode in 0..1,r.bootPartStable)
+            assertEquals(when(mode){0->true;1->false;else->null},r.bootPartMatchesReference)
+            assertEquals(if(unresolved)1 else 2,wire.bootCalls)
+            assertEquals(listOf(0x1A,0xC0),wire.requests[4])
+            if(unresolved) {
+                assertEquals(5,wire.requests.size)
+                assertTrue(r.memoryObservations.isEmpty())
+            } else {
+                assertEquals(7,r.memoryObservations.size)
+                assertEquals(listOf(0x1A,0xC0),wire.requests[14])
+                assertEquals(if(mode==5)15 else 19,wire.requests.size)
+            }
+        }
+        val wrong=Wire().apply{bootSupport=true;wrongOs=true}
+        assertTrue(runCatching { GmlanFlexFuelCandidateRead.acquire(wrong.client(),vin){} }.isFailure)
+        assertEquals(0,wrong.bootCalls)
     }
     @Test fun memoryUnresolvedNeverStartsAnotherRequest()=runBlocking {
         for(wire in listOf(Wire().apply{memorySupport=true;memoryPending=true},

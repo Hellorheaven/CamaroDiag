@@ -98,10 +98,8 @@ internal static class GmlanEnvelopePreview
         bool boot=request.kind is "BOOT_34_REFERENCE_REQUEST" or "BOOT_36_REFERENCE_TRANSFER";
         bool c0=request.raw_hex=="1AC0";
         BootPart? part=null;
-        if(c0&&r.Length==6&&r[0]==0x5A&&r[1]==0xC0){
-            uint n=System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(r.AsSpan(2,4));
-            if(n!=0&&n!=uint.MaxValue)part=new(n,n==12632286);
-        }
+        if(c0&&NativeE39BootPartRead.Classify(r).partNumber is uint n)
+            part=new(n,n==NativeE39BootPartRead.ReferencePart);
         bool supported=c0||boot||request.kind is "PARAMETER_22_REQUEST" or "PARAMETER_3B_REQUEST" or
             "PARAMETER_2E_REQUEST" or "NORMAL_20_REQUEST" ||
             (q[0]==0xAE&&((q.Length==2&&q[1]==0)||(q.Length is >=3 and <=7&&q[1]!=0)));
