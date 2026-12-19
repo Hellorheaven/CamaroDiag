@@ -24,3 +24,9 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Le SDK Android ne fournit pas O_DIRECTORY. Ouverture sans suivi des liens, vérification du type de descripteur par fstat avant fsync.
 - Conflit de résolution de decode dans le test C++ GMLAN. Appels qualifiés, compilation locale réussie avec -Werror.
 - Nouvelle validation requise pour Android, l’analyseur natif et la cible arm/v7.
+
+## Corrections de compilation Android
+
+- https://github.com/Hellorheaven/CamaroDiag/actions/runs/50505722306 : les tests ont atteint la compilation Android et signalé des erreurs Kotlin dans les tests et l’application.
+- Corrigé : constantes de tests, accès aux enum imbriérés, longueur JSON, type de l’OSID, état Compose délégué et import OutlinedButton.
+- La compilation Android complète nécessite la validation GitHub suivante. Le test natif GMLAN et arm/v7 étaient encore en cours.

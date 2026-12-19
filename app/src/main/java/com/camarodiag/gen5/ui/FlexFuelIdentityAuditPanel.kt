@@ -46,7 +46,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 engineRpo = "LFX",
                 observedOsId = state.gmlanIdentity
                     ?.takeIf { physicalMatch && !state.gmlanIdentityFailed && it.vin == selected }
-                    ?.operatingSystemId?.toLongOrNull(),
+                    ?.operatingSystemId,
                 french = LocalConfiguration.current.locales[0].language == "fr"
             )
             HorizontalDivider()

@@ -3418,7 +3418,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             !state.ecuIdentityFromSimulation && state.physicalEcmVinMode09Matched &&
             state.ecuVinResponse == vin && state.vinComparison?.matches == true &&
             !state.gmlanIdentityFailed && state.gmlanIdentity?.let {
-                it.vin == vin && it.operatingSystemId == "12648907" &&
+                it.vin == vin && it.operatingSystemId == 12648907L &&
                     it.responseCanId.removePrefix("0x").removePrefix("0X").equals("7E8",true)
             } == true && 33 in obdManager.availableUdsReadProfiles(0x7E0,0x7E8)
     }

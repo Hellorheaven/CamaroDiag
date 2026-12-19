@@ -5,8 +5,8 @@ import org.junit.Test
 import java.util.concurrent.CancellationException
 
 class CalibrationVinResidualComparerTest {
-    private const val A = "1G1FA1RX5R0123456"
-    private const val B = "1G1FA1RXXR0123453"
+    private val A = "1G1FA1RX5R0123456"
+    private val B = "1G1FA1RXXR0123453"
 
     @Test fun onlyCorroboratedCandidateOffsetsAreSeparatedFromOtherChanges() {
         val before = ByteArray(512) { 0xFF.toByte() }

@@ -116,7 +116,7 @@ internal object KnowledgeParser {
         val app = v.getJSONObject("applicability")
         val rows=app.getJSONArray("variants").objects(128)
         val hasAlternatives=original.has("applications")
-        if (hasAlternatives) require(rows.size==original.getJSONArray("applications").length)
+        if (hasAlternatives) require(rows.size==original.getJSONArray("applications").length())
         else require(rows.size==1)
         return rows.map { row ->
             val values=linkedMapOf<String,String>()

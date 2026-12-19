@@ -42,7 +42,7 @@ internal fun FlexFuelObdParameterStatusPanel(
             modelYear = 2012,
             engineRpo = "LFX",
             ecuFamily = observedFamily,
-            operatingSystemId = osId,
+            operatingSystemId = osId?.toString(),
             vinCorroborated = physicallyCorroborated,
             // The requested route is a single parameter, never silently
             // substituted with a vendor's calibration-area programming method.

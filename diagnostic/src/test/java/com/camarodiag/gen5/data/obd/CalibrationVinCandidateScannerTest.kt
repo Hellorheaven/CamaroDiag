@@ -5,8 +5,8 @@ import org.junit.Test
 import java.util.concurrent.CancellationException
 
 class CalibrationVinCandidateScannerTest {
-    private const val SYNTHETIC_VIN = "1G1FA1RX5R0123456"
-    private const val SYNTHETIC_VIN_X = "1G1FA1RXXR0123453"
+    private val SYNTHETIC_VIN = "1G1FA1RX5R0123456"
+    private val SYNTHETIC_VIN_X = "1G1FA1RXXR0123453"
 
     @Test fun findsValidAsciiVinAtOriginalOffsetsAndPreservesRepeatedLocations() {
         val dump = ByteArray(640) { 0xFF.toByte() }

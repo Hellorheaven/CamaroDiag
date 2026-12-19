@@ -1096,7 +1096,7 @@ fun CamaroDiagApp(
                         accountUid!=null&&com.camarodiag.gen5.BuildConfig.COMMUNITY_ORIGIN.isNotBlank()){
                         { codes,observation,close ->
                             val client=androidx.compose.runtime.remember(accountUid){
-                                CommunityContributionClient(com.camarodiag.gen5.BuildConfig.COMMUNITY_ORIGIN,accountUid)
+                                CommunityContributionClient(com.camarodiag.gen5.BuildConfig.COMMUNITY_ORIGIN,accountUid.orEmpty())
                             }
                             CommunityContributionPanel(client,privateKnowledge.corpus,knowledgeContext(vehicle),
                                 LocalConfiguration.current.locales[0].language=="fr",codes,observation,close=close)

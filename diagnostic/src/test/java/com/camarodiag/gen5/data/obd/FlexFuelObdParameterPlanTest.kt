@@ -11,7 +11,7 @@ class FlexFuelObdParameterPlanTest {
 
     @Test fun identifiedEcuAndFirmwareOffsetsDoNotAuthorizeAnObdWrite() {
         val plan = FlexFuelObdParameterPlan
-        assertEquals(plan.Status.MISSING_SERVICE_DEFINITION, plan.assess(identity()))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_SERVICE_DEFINITION, plan.assess(identity()))
         assertFalse(plan.implementsEcuWrite)
         assertFalse(plan.requiresFullFirmwareReflash)
         assertFalse(plan.firmwareFileOffsetsAreDiagnosticIdentifiers)
@@ -20,7 +20,7 @@ class FlexFuelObdParameterPlanTest {
     @Test fun vendorReportedObdCalibrationAreaIsNotAnAuthorizedParameterWrite() {
         val plan = FlexFuelObdParameterPlan
         val documentary = identity().copy(
-            service = plan.ServiceFamily.DOCUMENTED_CALIBRATION_AREA_OBD,
+            service = FlexFuelObdParameterPlan.ServiceFamily.DOCUMENTED_CALIBRATION_AREA_OBD,
             // Even falsely supplied positive flags must not authorize the
             // calibration route without a separate executable OEM profile.
             parameterIdentifierVerified = true,
@@ -29,7 +29,7 @@ class FlexFuelObdParameterPlanTest {
             originalValueBackupVerified = true,
             recoveryProcedureVerified = true
         )
-        assertEquals(plan.Status.MISSING_CALIBRATION_PROGRAMMING_PROFILE,
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_CALIBRATION_PROGRAMMING_PROFILE,
             plan.assess(documentary))
         assertFalse(plan.implementsEcuWrite)
     }
@@ -37,23 +37,23 @@ class FlexFuelObdParameterPlanTest {
     @Test fun validatedServiceStillRequiresActualReadbackAndBackup() {
         val plan = FlexFuelObdParameterPlan
         val candidate = identity().copy(
-            service = plan.ServiceFamily.VERIFIED_OEM_PARAMETER,
+            service = FlexFuelObdParameterPlan.ServiceFamily.VERIFIED_OEM_PARAMETER,
             parameterIdentifierVerified = true, targetedWriteVerified = true
         )
-        assertEquals(plan.Status.MISSING_READBACK_DEFINITION, plan.assess(candidate))
-        assertEquals(plan.Status.MISSING_BACKUP_AND_RECOVERY,
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_READBACK_DEFINITION, plan.assess(candidate))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_BACKUP_AND_RECOVERY,
             plan.assess(candidate.copy(readbackVerified = true)))
-        assertEquals(plan.Status.READY_FOR_QUALIFIED_REVIEW,
+        assertEquals(FlexFuelObdParameterPlan.Status.READY_FOR_QUALIFIED_REVIEW,
             plan.assess(candidate.copy(readbackVerified = true,
                 originalValueBackupVerified = true, recoveryProcedureVerified = true)))
     }
 
     @Test fun unknownEcuAndAnotherEngineAreNotTreatedAsCompatible() {
         val plan = FlexFuelObdParameterPlan
-        assertEquals(plan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(ecuFamily = null)))
-        assertEquals(plan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(engineRpo = "LS3")))
-        assertEquals(plan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(operatingSystemId = "UNKNOWN")))
-        assertEquals(plan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(operatingSystemId = "0x48328")))
-        assertEquals(plan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(operatingSystemId = "00000000")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(ecuFamily = null)))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(engineRpo = "LS3")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(operatingSystemId = "UNKNOWN")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(operatingSystemId = "0x48328")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(operatingSystemId = "00000000")))
     }
 }
