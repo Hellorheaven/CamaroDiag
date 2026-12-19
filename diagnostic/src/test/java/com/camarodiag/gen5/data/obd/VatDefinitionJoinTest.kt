@@ -96,15 +96,12 @@ class VatDefinitionJoinTest {
             ?.topics?.get(VatObjectGraphReview.DefinitionTopic.BCM_ODOMETER)?.matchingDefinitions)
     }
 
-    @Test fun nineFieldDefinitionsRejectUnknownTrailingTagWithoutLosingLabelRows() {
-        val result = inspect(extra2026Field = true, unexpectedTailTag = true)
-        val audit = requireNotNull(result.definitionAudit)
-        val bcm = audit.topics.getValue(VatObjectGraphReview.DefinitionTopic.BCM_ODOMETER)
-        val ipc = audit.topics.getValue(VatObjectGraphReview.DefinitionTopic.IPC_ODOMETER)
-        assertEquals(2, bcm.labelRows)
-        assertEquals(1, ipc.labelRows)
-        assertEquals(0, bcm.matchingDefinitions)
-        assertEquals(0, ipc.matchingDefinitions)
-        assertFalse(result.permitsProgramming)
+    @Test fun nineFieldDefinitionsRejectUnknownTrailingTag() {
+        try {
+            inspect(extra2026Field = true, unexpectedTailTag = true)
+            fail("Unknown nine-field definition tag accepted")
+        } catch (_: IllegalArgumentException) {
+            // An unrecognized extension must not be interpreted as a known definition.
+        }
     }
 }

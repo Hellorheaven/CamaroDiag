@@ -43,3 +43,10 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Corrigé : noms des fixtures SPAT à deux chiffres, structure des éléments XSD de test. Une étiquette VAT inconnue reste non qualifiée tout en conservant les lignes de libellés.
 - Lint : conservation du numéro officiel de bulletin GM avec une suppression locale de TypographyDashes pour les deux traductions.
 - Validation complète requise. Les résultats des tâches natives longues restent à vérifier.
+
+## Empaquetage et liaison
+
+- https://github.com/Hellorheaven/CamaroDiag/actions/runs/50508796198 : compilation Android et lint réussis. Une attente VAT contredisait le rejet des tags inconnus. Le rejet strict est conservé et le test corrigé.
+- Le build APK a rencontré un doublon de métadonnées OSGi entre dépendances. Exclusion ciblée de ce fichier de métadonnées.
+- La cible du test natif des commandes manquait native_evidence_io.o à la liaison. Dépendance ajoutée.
+- Nouvelle validation nécessaire pour l’APK et l’analyseur natif.

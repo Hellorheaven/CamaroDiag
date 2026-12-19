@@ -81,6 +81,10 @@ val decodeCamaroArtwork by tasks.registering {
 
 
 android {
+    // OSGi metadata from dependency JARs is unused by Android.
+    packaging {
+        resources.excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+    }
     sourceSets.getByName("main").res.srcDir(generatedArtworkRes)
 
     namespace = "com.camarodiag.gen5"

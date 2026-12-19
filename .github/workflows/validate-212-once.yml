@@ -1,7 +1,7 @@
 name: Validation ponctuelle CamaroDiag 2.1.2
 
 # One-time, explicitly requested validation. This workflow never publishes.
-# Revalidate Android DPS/VAT fixtures after run 50507883674.
+# Revalidate packaging, VAT and native linkage after run 50508796198.
 on:
   push:
     branches: [chore/unified-ci]
