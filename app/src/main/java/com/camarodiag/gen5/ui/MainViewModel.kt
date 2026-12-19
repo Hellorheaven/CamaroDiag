@@ -97,7 +97,7 @@ data class DoIpMonitorRow(val index: Int, val elapsedMs: Long, val payloadHex: S
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val settingsPreferences = application.getSharedPreferences("camarodiag_settings", Context.MODE_PRIVATE)
+    internal val settingsPreferences = application.getSharedPreferences("camarodiag_settings", Context.MODE_PRIVATE)
     internal val obdManager = BluetoothObdManager(application)
     // Initialize the console owner before init starts any session observers.
     private val canConsoleViewModel = CanConsoleViewModel(application.cacheDir, this)
@@ -265,16 +265,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Each authenticated Firebase UID receives a distinct local garage. Old data
      * can only be imported through an explicit user action.
      */
-    private fun accountVehiclePreferences(
+    internal fun accountVehiclePreferences(
         ownerUid: String? = authenticatedAccountUid
-    ): android.content.SharedPreferences =
-        getApplication<Application>().getSharedPreferences(
-            AccountStorageKeys.garageName(ownerUid),
-            Context.MODE_PRIVATE
-        )
+    ): android.content.SharedPreferences = vehicleViewModel.accountVehiclePreferences(ownerUid)
 
-    private fun selectedVehiclePreference(): String? =
-        accountVehiclePreferences().getString("selected_vehicle_id", null)
+    internal fun selectedVehiclePreference(): String? = vehicleViewModel.selectedVehiclePreference()
 
 
     /**
@@ -377,7 +372,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         obdbCamaroSignalSet = it
     }
     @Volatile private var camaroSignalCatalog: CamaroSignalCatalog? = null
-    private val sessionDao = DiagnosticDatabase.getInstance(application).sessionDao()
+    internal val sessionDao = DiagnosticDatabase.getInstance(application).sessionDao()
 
     private val _language = MutableStateFlow(
         AppLanguage.entries.firstOrNull { it.code == settingsPreferences.getString("language", null) }
@@ -398,8 +393,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
     val unitSystem: StateFlow<UnitSystem> = _unitSystem.asStateFlow()
 
-    internal val _vehicle = MutableStateFlow(loadVehicleProfile())
-    val vehicle: StateFlow<VehicleProfile> = _vehicle.asStateFlow()
+    private val vehicleViewModel by lazy { VehicleViewModel(this) }
+    internal val _vehicle get() = vehicleViewModel.mutableVehicle
+    val vehicle: StateFlow<VehicleProfile> get() = vehicleViewModel.vehicle
 
     internal val _adapter = MutableStateFlow(AdapterCapabilities())
     val adapter: StateFlow<AdapterCapabilities> = _adapter.asStateFlow()
@@ -407,117 +403,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _lastConnectionProfile = MutableStateFlow(loadLastConnectionProfile())
     val lastConnectionProfile: StateFlow<SavedObdConnectionProfile?> = _lastConnectionProfile.asStateFlow()
 
-    private val _savedVehicles = MutableStateFlow(loadSavedVehicleProfiles())
-    val savedVehicles: StateFlow<List<SavedVehicleProfile>> = _savedVehicles.asStateFlow()
+    internal val _savedVehicles get() = vehicleViewModel.mutableSavedVehicles
+    val savedVehicles: StateFlow<List<SavedVehicleProfile>> get() = vehicleViewModel.savedVehicles
+    internal val _selectedSavedVehicleId get() = vehicleViewModel.mutableSelectedId
+    val selectedSavedVehicleId: StateFlow<String?> get() = vehicleViewModel.selectedId
+    internal val _legacyVehicleImportAvailable get() = vehicleViewModel.mutableLegacyImportAvailable
+    val legacyVehicleImportAvailable: StateFlow<Boolean> get() = vehicleViewModel.legacyImportAvailable
 
-    private val _selectedSavedVehicleId = MutableStateFlow(selectedVehiclePreference())
-    val selectedSavedVehicleId: StateFlow<String?> = _selectedSavedVehicleId.asStateFlow()
-
-    private val _legacyVehicleImportAvailable = MutableStateFlow(canImportLegacyVehicles())
-    val legacyVehicleImportAvailable: StateFlow<Boolean> = _legacyVehicleImportAvailable.asStateFlow()
-
-    private fun canImportLegacyVehicles(): Boolean {
-        if (authenticatedAccountUid == null) return false
-        if (settingsPreferences.contains("legacy_vehicles_claimed_uid")) return false
-        return loadSavedVehicleProfiles(
-            settingsPreferences.getString("saved_vehicle_profiles", "[]").orEmpty()
-        ).isNotEmpty() ||
-            settingsPreferences.contains("vehicle_vin") ||
-            settingsPreferences.contains("vehicle_year")
+    internal fun canImportLegacyVehicles(): Boolean { return vehicleViewModel.canImportLegacyVehicles()
     }
 
-    private fun refreshLegacyImportAvailability() {
-        val uid = authenticatedAccountUid ?: return
-        viewModelScope.launch {
-            val hasHistory = runCatching { sessionDao.countUnassignedSessions() > 0 }.getOrDefault(false)
-            if (authenticatedAccountUid == uid &&
-                !settingsPreferences.contains("legacy_vehicles_claimed_uid")
-            ) {
-                _legacyVehicleImportAvailable.value = canImportLegacyVehicles() || hasHistory
-            }
-        }
+    internal fun refreshLegacyImportAvailability() { return vehicleViewModel.refreshLegacyImportAvailability()
     }
 
     /** The unassigned garage remains untouched until the user claims it. */
-    private var legacyImportInProgress = false
+    internal var legacyImportInProgress: Boolean
+        get() = vehicleViewModel.legacyImportInProgress
+        set(value) { vehicleViewModel.legacyImportInProgress = value }
 
-    fun importLegacyVehicles() {
-        val uid = authenticatedAccountUid ?: return
-        val importGeneration = accountSessionGeneration
-        if (legacyImportInProgress || settingsPreferences.contains("legacy_vehicles_claimed_uid")) return
-        legacyImportInProgress = true
-        _legacyVehicleImportAvailable.value = false
-        val legacy = loadSavedVehicleProfiles(
-            settingsPreferences.getString("saved_vehicle_profiles", "[]").orEmpty()
-        )
-        viewModelScope.launch {
-            try {
-                val historyCount = sessionDao.countUnassignedSessions()
-                // A sign-out or account switch while Room is loading must not
-                // assign unclaimed legacy data to a stale identity.
-                if (authenticatedAccountUid != uid ||
-                    accountSessionGeneration != importGeneration
-                ) return@launch
-                val hasLegacyCurrentVehicle = settingsPreferences.contains("vehicle_vin") ||
-                    settingsPreferences.contains("vehicle_year")
-                if (legacy.isEmpty() && historyCount == 0 && !hasLegacyCurrentVehicle) return@launch
-                // Keep retries idempotent: a partial import must never create
-                // duplicate vehicles when Room or settings persistence fails.
-                val existing = loadSavedVehicleProfiles(
-                    accountVehiclePreferences(uid).getString("saved_vehicle_profiles", "[]").orEmpty()
-                )
-                val ids = existing.mapTo(mutableSetOf()) { it.id }
-                val imported = legacy.filter { profile -> ids.add(profile.id) }
-                val oldCurrent = if (hasLegacyCurrentVehicle) {
-                    loadVehicleProfile(settingsPreferences)
-                } else null
-                val missingCurrent = oldCurrent?.takeUnless { vehicle ->
-                    val stableId = UUID.nameUUIDFromBytes(
-                        "legacy-current:$uid:${vehicle.modelYear}:${vehicle.engine}:${vehicle.transmission}:${vehicle.market}:${vehicle.vin}".toByteArray(Charsets.UTF_8)
-                    ).toString()
-                    (existing + imported).any { it.id == stableId ||
-                        (vehicle.vin.isNotBlank() && it.vehicle.vin.equals(vehicle.vin, ignoreCase = true)) }
-                }
-                val currentProfile = missingCurrent?.let { vehicle ->
-                    SavedVehicleProfile(
-                        id = UUID.nameUUIDFromBytes(
-                            "legacy-current:$uid:${vehicle.modelYear}:${vehicle.engine}:${vehicle.transmission}:${vehicle.market}:${vehicle.vin}".toByteArray(Charsets.UTF_8)
-                        ).toString(),
-                        name = localizedContext.getString(R.string.saved_vehicle_legacy_default_name),
-                        vehicle = vehicle,
-                        requiresReview = true
-                    )
-                }
-                val merged = existing + imported + listOfNotNull(currentProfile)
-                if (!persistSavedVehicleProfiles(merged, ownerUid = uid, durable = true)) {
-                    throw IllegalStateException("Unable to persist imported garage")
-                }
-                // Claim the historical Room rows only after the destination garage
-                // is persisted; a failure remains retryable without duplicates.
-                // Do not claim history if the account changed during preparation.
-                if (authenticatedAccountUid != uid ||
-                    accountSessionGeneration != importGeneration
-                ) return@launch
-                sessionDao.claimUnassignedSessions(uid)
-                settingsPreferences.edit(commit = true) { putString("legacy_vehicles_claimed_uid", uid) }
-                if (authenticatedAccountUid == uid) {
-                    _savedVehicles.value = merged
-                    _legacyVehicleImportAvailable.value = false
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _connectionMessage.value =
-                    localizedContext.getString(R.string.msg_session_save_failed)
-            } finally {
-                legacyImportInProgress = false
-                if (authenticatedAccountUid == uid &&
-                    !settingsPreferences.contains("legacy_vehicles_claimed_uid")
-                ) {
-                    refreshLegacyImportAvailability()
-                }
-            }
-        }
+    fun importLegacyVehicles() { return vehicleViewModel.importLegacyVehicles()
     }
 
     private val _pairedDevices = MutableStateFlow<List<Pair<String, String>>>(emptyList())
@@ -774,33 +678,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         startLiveTelemetryLoop()
     }
 
-    private fun loadVehicleProfile(
+    internal fun loadVehicleProfile(
         settingsPreferences: android.content.SharedPreferences = accountVehiclePreferences()
-    ): VehicleProfile {
-        val year = settingsPreferences.getInt("vehicle_year", 2012).coerceIn(2010, 2024)
-        val savedEngine = runCatching {
-            CamaroEngine.valueOf(settingsPreferences.getString("vehicle_engine", CamaroEngine.LFX.name)!!)
-        }.getOrDefault(CamaroEngine.LFX)
-        val engine = if (year in savedEngine.years) savedEngine else CamaroEngine.entries.first { year in it.years }
-        val transmission = runCatching {
-            TransmissionType.valueOf(settingsPreferences.getString("vehicle_transmission", TransmissionType.MANUAL.name)!!)
-        }.getOrDefault(TransmissionType.MANUAL)
-        val market = runCatching {
-            MarketRegion.valueOf(settingsPreferences.getString("vehicle_market", MarketRegion.EU_ECE.name)!!)
-        }.getOrDefault(MarketRegion.EU_ECE)
-        val vin = settingsPreferences.getString("vehicle_vin", "").orEmpty()
-            .uppercase().filter { it.isLetterOrDigit() }.take(17)
-        return VehicleProfile(year, engine, transmission, market, vin)
+    ): VehicleProfile { return vehicleViewModel.loadVehicleProfile(settingsPreferences)
     }
 
-    private fun persistVehicleProfile(profile: VehicleProfile) {
-        accountVehiclePreferences().edit {
-            putInt("vehicle_year", profile.modelYear)
-            putString("vehicle_engine", profile.engine.name)
-            putString("vehicle_transmission", profile.transmission.name)
-            putString("vehicle_market", profile.market.name)
-            putString("vehicle_vin", profile.vin)
-        }
+    internal fun persistVehicleProfile(profile: VehicleProfile) { return vehicleViewModel.persistVehicleProfile(profile)
     }
 
     private fun loadLastConnectionProfile(): SavedObdConnectionProfile? {
@@ -811,179 +694,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return SavedObdConnectionProfile(transport, adapterName, endpoint)
     }
 
-    private fun loadSavedVehicleProfiles(
+    internal fun loadSavedVehicleProfiles(
         source: String = accountVehiclePreferences().getString("saved_vehicle_profiles", "[]").orEmpty()
-    ): List<SavedVehicleProfile> = runCatching {
-        val array = JSONArray(source)
-        buildList {
-            for (index in 0 until array.length()) {
-                val item = array.optJSONObject(index) ?: continue
-                val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
-                val name = item.optString("name").takeIf { it.isNotBlank() } ?: continue
-                val year = item.optInt("year", 2012).coerceIn(2010, 2024)
-                val storedEngine = runCatching {
-                    CamaroEngine.valueOf(item.optString("engine", CamaroEngine.LFX.name))
-                }.getOrDefault(CamaroEngine.LFX)
-                val engine = if (year in storedEngine.years) storedEngine
-                    else CamaroEngine.entries.first { year in it.years }
-                val transmission = runCatching {
-                    TransmissionType.valueOf(item.optString("transmission", TransmissionType.MANUAL.name))
-                }.getOrDefault(TransmissionType.MANUAL)
-                val market = runCatching {
-                    MarketRegion.valueOf(item.optString("market", MarketRegion.EU_ECE.name))
-                }.getOrDefault(MarketRegion.EU_ECE)
-                val vin = item.optString("vin").uppercase().filter { it.isLetterOrDigit() }.take(17)
-                add(
-                    SavedVehicleProfile(
-                        id = id,
-                        name = name,
-                        vehicle = VehicleProfile(year, engine, transmission, market, vin),
-                        requiresReview = item.optBoolean("requiresReview", false)
-                    )
-                )
-            }
-        }
-    }.getOrDefault(emptyList())
+    ): List<SavedVehicleProfile> = vehicleViewModel.loadSavedVehicleProfiles(source)
 
-    private fun persistSavedVehicleProfiles(
+    internal fun persistSavedVehicleProfiles(
         profiles: List<SavedVehicleProfile>,
         ownerUid: String? = authenticatedAccountUid,
         durable: Boolean = false
-    ): Boolean {
-        val array = JSONArray()
-        profiles.forEach { saved ->
-            array.put(
-                JSONObject().apply {
-                    put("id", saved.id)
-                    put("name", saved.name)
-                    put("year", saved.vehicle.modelYear)
-                    put("engine", saved.vehicle.engine.name)
-                    put("transmission", saved.vehicle.transmission.name)
-                    put("market", saved.vehicle.market.name)
-                    put("vin", saved.vehicle.vin)
-                    put("requiresReview", saved.requiresReview)
-                }
-            )
-        }
-        if (durable) {
-            accountVehiclePreferences(ownerUid).edit(commit = true) {
-                putString("saved_vehicle_profiles", array.toString())
-            }
-        } else {
-            accountVehiclePreferences(ownerUid).edit {
-                putString("saved_vehicle_profiles", array.toString())
-            }
-        }
-        return true
+    ): Boolean { return vehicleViewModel.persistSavedVehicleProfiles(profiles, ownerUid, durable)
     }
 
-    fun saveCurrentVehicle(name: String) {
-        val cleanName = name.trim().take(60)
-        if (cleanName.isBlank()) {
-            _connectionMessage.value = localizedContext.getString(R.string.msg_vehicle_profile_name_required)
-            return
-        }
-        val current = _vehicle.value
-        val existingId = _selectedSavedVehicleId.value
-            ?.takeIf { id -> _savedVehicles.value.any { it.id == id } }
-            ?: current.vin.takeIf { it.isNotBlank() }?.let { vin ->
-                _savedVehicles.value.firstOrNull { it.vehicle.vin.equals(vin, ignoreCase = true) }?.id
-            }
-        val profile = SavedVehicleProfile(
-            id = existingId ?: UUID.randomUUID().toString(),
-            name = cleanName,
-            vehicle = current,
-            requiresReview = false
-        )
-        val updated = if (_savedVehicles.value.any { it.id == profile.id }) {
-            _savedVehicles.value.map { if (it.id == profile.id) profile else it }
-        } else {
-            _savedVehicles.value + profile
-        }
-        _savedVehicles.value = updated
-        persistSavedVehicleProfiles(updated)
-        _selectedSavedVehicleId.value = profile.id
-        accountVehiclePreferences().edit { putString("selected_vehicle_id", profile.id) }
-        _connectionMessage.value = localizedContext.getString(R.string.msg_vehicle_profile_saved)
+    fun saveCurrentVehicle(name: String) { return vehicleViewModel.saveCurrentVehicle(name)
     }
 
-    fun selectSavedVehicle(id: String) {
-        val saved = _savedVehicles.value.firstOrNull { it.id == id } ?: return
-        updateVehicle(
-            year = saved.vehicle.modelYear,
-            engine = saved.vehicle.engine,
-            transmission = saved.vehicle.transmission,
-            market = saved.vehicle.market
-        )
-        updateVin(saved.vehicle.vin)
-        _selectedSavedVehicleId.value = saved.id
-        accountVehiclePreferences().edit { putString("selected_vehicle_id", saved.id) }
-        _connectionMessage.value = if (saved.requiresReview) {
-            localizedContext.getString(R.string.msg_vehicle_profile_review_required)
-        } else {
-            localizedContext.getString(R.string.msg_vehicle_profile_loaded, saved.name)
-        }
+    fun selectSavedVehicle(id: String) { return vehicleViewModel.selectSavedVehicle(id)
     }
 
-    fun deleteSavedVehicle(id: String) {
-        val updated = _savedVehicles.value.filterNot { it.id == id }
-        if (updated.size == _savedVehicles.value.size) return
-        _savedVehicles.value = updated
-        persistSavedVehicleProfiles(updated)
-        if (_selectedSavedVehicleId.value == id) {
-            _selectedSavedVehicleId.value = null
-            accountVehiclePreferences().edit { remove("selected_vehicle_id") }
-        }
+    fun deleteSavedVehicle(id: String) { return vehicleViewModel.deleteSavedVehicle(id)
     }
 
-    fun syncVehicleVinFromEcu(ecuVin: String) {
-        val normalizedVin = VehicleVinMatcher.normalize(ecuVin)
-        if (normalizedVin == null) {
-            _connectionMessage.value = localizedContext.getString(R.string.msg_vehicle_ecu_vin_invalid)
-            return
-        }
-        if (!VehicleVinMatcher.isCamaroCandidate(normalizedVin)) {
-            _connectionMessage.value = localizedContext.getString(R.string.msg_vehicle_non_camaro_vin)
-            return
-        }
-        val selectedId = _selectedSavedVehicleId.value
-        updateVin(normalizedVin)
-        if (selectedId != null) {
-            val updated = _savedVehicles.value.map { saved ->
-                if (saved.id == selectedId) saved.copy(vehicle = _vehicle.value) else saved
-            }
-            _savedVehicles.value = updated
-            persistSavedVehicleProfiles(updated)
-            _selectedSavedVehicleId.value = selectedId
-            accountVehiclePreferences().edit { putString("selected_vehicle_id", selectedId) }
-        }
+    fun syncVehicleVinFromEcu(ecuVin: String) { return vehicleViewModel.syncVehicleVinFromEcu(ecuVin)
     }
 
-    fun createVehicleFromEcuVin(ecuVin: String) {
-        val normalizedVin = VehicleVinMatcher.normalize(ecuVin)
-        if (normalizedVin == null) {
-            _connectionMessage.value = localizedContext.getString(R.string.msg_vehicle_ecu_vin_invalid)
-            return
-        }
-        if (!VehicleVinMatcher.isCamaroCandidate(normalizedVin)) {
-            _connectionMessage.value = localizedContext.getString(R.string.msg_vehicle_non_camaro_vin)
-            return
-        }
-        val vehicleFromEcu = _vehicle.value.copy(vin = normalizedVin)
-        val suffix = normalizedVin.takeLast(6)
-        val saved = SavedVehicleProfile(
-            id = UUID.randomUUID().toString(),
-            name = localizedContext.getString(R.string.saved_vehicle_ecu_default_name, suffix),
-            vehicle = vehicleFromEcu,
-            requiresReview = true
-        )
-        val updated = _savedVehicles.value + saved
-        _savedVehicles.value = updated
-        persistSavedVehicleProfiles(updated)
-        updateVin(normalizedVin)
-        _selectedSavedVehicleId.value = saved.id
-        accountVehiclePreferences().edit { putString("selected_vehicle_id", saved.id) }
-        _connectionMessage.value = localizedContext.getString(R.string.msg_vehicle_profile_review_required)
+    fun createVehicleFromEcuVin(ecuVin: String) { return vehicleViewModel.createVehicleFromEcuVin(ecuVin)
     }
 
     private fun rememberConnectionProfile(transport: String, capabilities: AdapterCapabilities, endpoint: String) {
@@ -1030,10 +764,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         settingsPreferences.edit { putString("unit_system", units.name) }
     }
 
-    private fun markSavedVehicleSelectionDirty() {
-        if (_selectedSavedVehicleId.value == null) return
-        _selectedSavedVehicleId.value = null
-        accountVehiclePreferences().edit { remove("selected_vehicle_id") }
+    internal fun markSavedVehicleSelectionDirty() { return vehicleViewModel.markSavedVehicleSelectionDirty()
     }
 
     fun updateVehicle(
@@ -1041,37 +772,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         engine: CamaroEngine = _vehicle.value.engine,
         transmission: TransmissionType = _vehicle.value.transmission,
         market: MarketRegion = _vehicle.value.market
-    ) {
-        val compatibleEngines = CamaroEngine.entries.filter { year in it.years }
-        val safeEngine = if (engine in compatibleEngines) engine else compatibleEngines.first()
-        val updated = _vehicle.value.copy(
-            modelYear = year,
-            engine = safeEngine,
-            transmission = transmission,
-            market = market
-        )
-        if (updated == _vehicle.value) return
-        markSavedVehicleSelectionDirty()
-        _vehicle.value = updated
-        persistVehicleProfile(updated)
-        invalidateLiveRecordingForVehicleChange()
-        clearVehicleEvidence()
-        refreshTopologyAndDefaults()
-        refreshObdbSignalYear()
-        refreshNativeSignalYear()
+    ) { return vehicleViewModel.updateVehicle(year, engine, transmission, market)
     }
 
-    fun updateVin(vin: String) {
-        val normalizedVin = vin.uppercase().filter { it.isLetterOrDigit() }.take(17)
-        if (normalizedVin == _vehicle.value.vin) return
-        markSavedVehicleSelectionDirty()
-        _vehicle.value = _vehicle.value.copy(vin = normalizedVin)
-        accountVehiclePreferences().edit { putString("vehicle_vin", normalizedVin) }
-        invalidateLiveRecordingForVehicleChange()
-        clearVehicleEvidence()
+    fun updateVin(vin: String) { return vehicleViewModel.updateVin(vin)
     }
 
-    private fun invalidateLiveRecordingForVehicleChange() {
+    internal fun invalidateLiveRecordingForVehicleChange() {
         val wasRecording = _liveRecordingState.value.isRecording
         val previousSampleCount = recordedLiveSamples.size
         recordedLiveSamples.clear()
@@ -1108,7 +815,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
 
-    private fun clearVehicleEvidence(preserveCanConsole: Boolean = false) {
+    internal fun clearVehicleEvidence(preserveCanConsole: Boolean = false) {
         calibrationViewModel.invalidateFlexFuelArchive()
         resetLiveAndDtcEvidence()
         invalidateEnhancedUdsReads()
@@ -1316,7 +1023,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun refreshNativeSignalYear() {
+    internal fun refreshNativeSignalYear() {
         val catalog = camaroSignalCatalog ?: return
         val signals = catalog.forYear(_vehicle.value.modelYear)
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
@@ -1330,7 +1037,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    private fun refreshObdbSignalYear() {
+    internal fun refreshObdbSignalYear() {
         val catalog = obdbCamaroSignalSet ?: return
         val signals = catalog.forYear(_vehicle.value.modelYear)
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
@@ -6169,7 +5876,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun refreshTopologyAndDefaults(runInitialScans: Boolean = false) {
+    internal fun refreshTopologyAndDefaults(runInitialScans: Boolean = false) {
         _modules.value = if (_observedStandardVin.value != null && !hasMatchingPhysicalCamaro())
             emptyList() else CamaroUdsProtocol.buildTopology(_vehicle.value, _adapter.value)
         if (runInitialScans && obdManager.isObdCommandChannelAvailable) {
