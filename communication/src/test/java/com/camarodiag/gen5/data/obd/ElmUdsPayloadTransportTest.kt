@@ -40,7 +40,7 @@ class ElmUdsPayloadTransportTest {
         }
         // None of these unqualified requests may change adapter configuration.
         for (invalid in listOf(
-            byteArrayOf(0x1A,0x29), byteArrayOf(0x1A,0x91),
+            byteArrayOf(0x1A,0x29), byteArrayOf(0x1A,0x91.toByte()),
             byteArrayOf(0x1A,0xC1.toByte(),1), byteArrayOf(0xAE.toByte(),1)
         )) {
             assertTrue(runCatching { transport.exchange(invalid,3000) }.isFailure)

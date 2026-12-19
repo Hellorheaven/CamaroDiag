@@ -50,3 +50,8 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Le build APK a rencontré un doublon de métadonnées OSGi entre dépendances. Exclusion ciblée de ce fichier de métadonnées.
 - La cible du test natif des commandes manquait native_evidence_io.o à la liaison. Dépendance ajoutée.
 - Nouvelle validation nécessaire pour l’APK et l’analyseur natif.
+
+## Vérification ciblée
+
+- https://github.com/Hellorheaven/CamaroDiag/actions/runs/50510148954 : APK debug, lint, Windows et compilations Linux amd64/arm64 réussis.
+- Corrigé un littéral Byte dans ElmUdsPayloadTransportTest. La prochaine exécution cible Android et les tests natifs après correction de la liaison.
