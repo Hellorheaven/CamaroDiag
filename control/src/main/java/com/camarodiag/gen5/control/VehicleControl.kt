@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.control
 
 import com.camarodiag.gen5.domain.model.VehicleProfile
+import com.camarodiag.gen5.domain.model.VehicleVinMatcher
 
 /**
  * GM body controls are deliberately capability-gated. No undocumented CAN/UDS
@@ -51,8 +52,15 @@ class VehicleControlCatalog {
             climateControls(vehicleContext).map { capability ->
                 // The caller supplies only actions qualified for the live vehicle,
                 // module and session. A static catalog is not an actuator profile.
-                if (vehicle.modelYear == 2012 && capability.id in qualifiedClimateActions)
-                    capability.copy(availability = ControlAvailability.AVAILABLE)
+                val matchingProfile = vehicle.modelYear == 2012 &&
+                    VehicleVinMatcher.isCamaroCandidate(vehicle.vin) &&
+                    VehicleVinMatcher.modelYearFromVin(vehicle.vin) == vehicle.modelYear
+                if (matchingProfile && capability.id in qualifiedClimateActions)
+                    capability.copy(
+                        availability = ControlAvailability.AVAILABLE,
+                        explanationFr = "Commande qualifiée par le contrôleur pour la session active.",
+                        explanationEn = "Command qualified by the controller for the active session."
+                    )
                 else capability
             }
     }

@@ -2042,4 +2042,6 @@
     <string name="owner_simulator_lab_admission">Synthetic admission allowed</string>
     <string name="owner_simulator_lab_admission_note">Read-only fictional ECM fixture (221236). This does not enable physical commands or writes.</string>
     <string name="owner_simulator_lab_admission_failed">Simulator admission change refused.</string>
+    <string name="can_trace_id_width_hint">Three hex digits select 11-bit IDs, eight select 29-bit IDs. Shorter IDs match either width.</string>
+    <string name="can_trace_all_channels">All capture channels</string>
 </resources>

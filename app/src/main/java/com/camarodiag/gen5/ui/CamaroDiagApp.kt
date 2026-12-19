@@ -2817,6 +2817,8 @@ fun CanSnifferScreen(
     var canIdFilter by remember { mutableStateOf("") }
     var dataPrefixFilter by remember { mutableStateOf("") }
     var directionFilter by remember { mutableStateOf("ALL") }
+    var selectedBusChannel by remember(state.consoleContextGeneration) { mutableStateOf<String?>(null) }
+    var busMenuExpanded by remember { mutableStateOf(false) }
     var selectedObservedCanId by remember { mutableStateOf<ObservedCanId?>(null) }
     var observedEcuMenuExpanded by remember { mutableStateOf(false) }
     var expandedFrameLine by remember { mutableStateOf<Int?>(null) }
@@ -2885,14 +2887,23 @@ fun CanSnifferScreen(
     val parsedCanId = remember(canIdFilter) {
         if (canIdFilter.isBlank()) null else CanTraceFilter.parseCanId(canIdFilter)
     }
+    val observedBusChannels = remember(report) {
+        report?.frames.orEmpty().mapNotNull { it.busChannel?.takeIf(String::isNotBlank) }.distinct().sorted()
+    }
+    LaunchedEffect(observedBusChannels) {
+        if (selectedBusChannel != null && selectedBusChannel !in observedBusChannels) selectedBusChannel = null
+    }
+    val selectedIdWidth = remember(canIdFilter) { CanTraceFilter.identifierIsExtended(canIdFilter) }
     val parsedDataPrefix = remember(dataPrefixFilter) {
         CanTraceFilter.parseDataPrefix(dataPrefixFilter)
     }
     val filterInputValid = (canIdFilter.isBlank() || parsedCanId != null) &&
         parsedDataPrefix != null
-    val traceFilter = remember(frameSearch, parsedCanId, parsedDataPrefix, directionFilter) {
+    val traceFilter = remember(frameSearch, parsedCanId, selectedIdWidth, selectedBusChannel, parsedDataPrefix, directionFilter) {
         CanTraceFilter(
             canId = parsedCanId,
+            extendedId = selectedIdWidth,
+            busChannel = selectedBusChannel,
             direction = when (directionFilter) {
                 "RX" -> CanTraceDirection.RX
                 "TX" -> CanTraceDirection.TX
@@ -3375,15 +3386,33 @@ fun CanSnifferScreen(
                     Text(stringResource(if (showAdvancedFilters) R.string.can_hide_advanced_filters else R.string.can_show_advanced_filters))
                 }
                 if (showAdvancedFilters) {
+                if (observedBusChannels.isNotEmpty()) Box {
+                    OutlinedButton(onClick = { busMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(selectedBusChannel ?: stringResource(R.string.can_trace_all_channels))
+                    }
+                    DropdownMenu(expanded = busMenuExpanded, onDismissRequest = { busMenuExpanded = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.can_trace_all_channels)) }, onClick = {
+                            selectedBusChannel = null
+                            busMenuExpanded = false
+                        })
+                        observedBusChannels.forEach { channel ->
+                            DropdownMenuItem(text = { Text(channel) }, onClick = {
+                                selectedBusChannel = channel
+                                busMenuExpanded = false
+                            })
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = canIdFilter,
-                    onValueChange = { canIdFilter = it.take(8) },
+                    onValueChange = { canIdFilter = it.take(10) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     label = { Text(stringResource(R.string.can_trace_id_filter)) },
                     placeholder = { Text(stringResource(R.string.can_trace_id_hint)) },
                     isError = canIdFilter.isNotBlank() && parsedCanId == null
                 )
+                Text(stringResource(R.string.can_trace_id_width_hint), color = TextMuted, fontSize = 11.sp)
                 OutlinedTextField(
                     value = dataPrefixFilter,
                     onValueChange = { dataPrefixFilter = it.take(48) },
@@ -3403,10 +3432,11 @@ fun CanSnifferScreen(
                         canIdFilter = ""
                         dataPrefixFilter = ""
                         directionFilter = "ALL"
+                        selectedBusChannel = null
                         selectedObservedCanId = null
                     },
                     enabled = frameSearch.isNotBlank() || canIdFilter.isNotBlank() ||
-                        dataPrefixFilter.isNotBlank() || directionFilter != "ALL" || selectedObservedCanId != null,
+                        dataPrefixFilter.isNotBlank() || directionFilter != "ALL" || selectedBusChannel != null || selectedObservedCanId != null,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.can_trace_clear_filters))
@@ -3430,11 +3460,12 @@ fun CanSnifferScreen(
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(
-                            "#${frame.lineNumber} • ${frame.direction.name} • 0x${String.format(Locale.ROOT, "%03X", frame.canId)} • DLC ${frame.data.size}",
+                            "#${frame.lineNumber} • ${frame.direction.name} • 0x${String.format(Locale.ROOT, if (frame.extendedId == true || frame.canId > 0x7FF) "%08X" else "%03X", frame.canId)} • DLC ${frame.data.size}",
                             color = CamaroAmber,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp
                         )
+                        frame.busChannel?.let { Text(it, color = TextMuted, fontSize = 11.sp) }
                         Text(
                             frame.data.joinToString(" ") { String.format(Locale.ROOT, "%02X", it) },
                             color = TextPrimary,
@@ -4413,7 +4444,8 @@ fun MileageScreen(
                         ).format(java.util.Date(rep.timestamp)), fontSize = 11.sp, color = TextMuted)
                         // A missing VIN and a mismatched physical VIN require different
                         // recovery steps; do not hide them in a generic unavailable row.
-                        if (rep.readings.any { it.moduleId == "OBD_A6" }) {
+                        if (rep.readings.any { it.moduleId == "OBD_A6" } ||
+                            MileageAuditEngine.standardVinStatus(selectedVin, rep.vin) != MileageAuditEngine.StandardVinStatus.MATCHED) {
                             val vinWarning = when (MileageAuditEngine.standardVinStatus(selectedVin, rep.vin)) {
                                 MileageAuditEngine.StandardVinStatus.SELECTION_MISSING -> R.string.mileage_audit_vin_selection_missing
                                 MileageAuditEngine.StandardVinStatus.ECU_UNVERIFIED -> R.string.mileage_audit_vin_ecu_unverified
