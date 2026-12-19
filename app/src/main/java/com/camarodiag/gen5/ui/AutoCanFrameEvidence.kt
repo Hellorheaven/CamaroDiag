@@ -16,13 +16,18 @@ internal fun isMatchingAutoCanFrame(direction: String, succeeded: Boolean, conte
 }
 
 /** Shared automatic discovery policy for the real console and its functional
- * campaign. Only admitted classical CAN candidates may be tried; a positive
+ * campaign. Only admitted CAN candidates may be tried; a positive
  * frame, not AT acceptance or a configured bitrate, is necessary. */
 internal object AutoCanProbePolicy {
+    private val supportedProtocols = setOf(6, 7, 8, 9, 61, 62)
     data class Candidate(val protocol:Int) {
-        init { require(protocol in 6..9) }
-        val extended get()=protocol in setOf(7,9)
-        val bitrate get()=if(protocol in setOf(8,9))250_000 else 500_000
+        init { require(protocol in supportedProtocols) }
+        val extended get()=protocol in setOf(7,9,62)
+        val bitrate get()=when(protocol) {
+            8,9 -> 250_000
+            61,62 -> com.camarodiag.gen5.data.obd.DiagnosticRouteSelector.SW_CAN_BITRATE
+            else -> 500_000
+        }
     }
     data class Observation(val candidate:Candidate,val matchingFrame:Boolean,
         val dlcVerified:Boolean,val monitorRejected:Boolean,val explicitRefusal:Boolean,
@@ -33,8 +38,8 @@ internal object AutoCanProbePolicy {
     data class Result(val selected:Candidate?,val observations:List<Observation>,val exhaustiveFailure:Boolean=false)
 
     fun candidates(negotiated:Int?,admitted:Set<Int>):List<Candidate> =
-        (listOfNotNull(negotiated)+listOf(6,7,8,9)).distinct()
-            .filter { it in 6..9 && it in admitted }.map(::Candidate)
+        (listOfNotNull(negotiated)+listOf(6,7,8,9,61,62)).distinct()
+            .filter { it in supportedProtocols && it in admitted }.map(::Candidate)
 
     suspend fun detect(candidates:List<Candidate>,admitted:()->Set<Int>,
         guard:()->Unit,probe:suspend (Candidate)->Observation):Result {
@@ -55,7 +60,7 @@ internal object AutoCanProbePolicy {
         // change while probing. Neither is proof that every profile failed.
         val attempted=observations.map{it.candidate.protocol}.toSet()
         val exhausted=requested.isNotEmpty()&&requested.all{it.protocol in attempted}&&
-            admitted().filter{it in 6..9}.all{it in attempted}&&
+            admitted().filter{it in supportedProtocols}.all{it in attempted}&&
             observations.none{it.confirmed||it.explicitRefusal}
         return Result(null,observations.toList(),exhausted)
     }

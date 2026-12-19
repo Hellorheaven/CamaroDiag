@@ -4205,9 +4205,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val detection = AutoCanProbePolicy.detect(autoCandidates,
                         admitted=::availableMonitorCanProfiles,guard=::guardProbe) { candidate ->
-                        publishCaptureDiagnostic(localizedContext.getString(
-                            R.string.can_console_capture_profile, candidate.bitrate / 1000,
-                            if (candidate.extended) 29 else 11),true)
+                        val width = if (candidate.extended) 29 else 11
+                        val label = if (candidate.bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
+                            localizedContext.getString(R.string.can_console_swcan_profile, width)
+                        else localizedContext.getString(R.string.can_console_capture_profile, candidate.bitrate / 1000, width)
+                        publishCaptureDiagnostic(label,true)
                         probeAutoCanCandidate(candidate,::guardProbe,::publishCaptureDiagnostic)
                     }
                     val selected = detection.selected

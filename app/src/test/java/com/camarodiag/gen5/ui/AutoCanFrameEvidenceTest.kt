@@ -117,4 +117,29 @@ class AutoCanFrameEvidenceTest {
         assertFalse(added.exhaustiveFailure)
     }
 
+    @Test fun singleWireProfilesAreProbedOnlyWhenHardwareAdmitsThem() = kotlinx.coroutines.runBlocking {
+        val admitted = setOf(6, 61, 62, 63)
+        val candidates = AutoCanProbePolicy.candidates(6, admitted)
+        assertEquals(listOf(6, 61, 62), candidates.map { it.protocol })
+        assertEquals(33_333, candidates[1].bitrate)
+        assertFalse(candidates[1].extended)
+        assertTrue(candidates[2].extended)
+        val result = AutoCanProbePolicy.detect(candidates, { admitted }, {}) { candidate ->
+            AutoCanProbePolicy.Observation(candidate, candidate.protocol == 62, true, false, false,
+                if (candidate.protocol == 62) "CAN ID=18DAF110 DLC=1 DATA=00" else null)
+        }
+        assertEquals(62, result.selected?.protocol)
+        assertEquals(listOf(6, 61, 62), result.observations.map { it.candidate.protocol })
+        assertEquals(listOf(6), AutoCanProbePolicy.candidates(null, setOf(6)).map { it.protocol })
+    }
+
+    @Test fun newlyAdmittedSingleWireProfilePreventsPrematureExhaustion() = kotlinx.coroutines.runBlocking {
+        var admitted = setOf(6)
+        val result = AutoCanProbePolicy.detect(AutoCanProbePolicy.candidates(null, admitted), { admitted }, {}) {
+            admitted = setOf(6, 61)
+            AutoCanProbePolicy.Observation(it, false, true, false, false)
+        }
+        assertFalse(result.exhaustiveFailure)
+    }
+
 }
