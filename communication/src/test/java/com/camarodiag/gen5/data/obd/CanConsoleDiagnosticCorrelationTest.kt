@@ -63,6 +63,7 @@ class CanConsoleDiagnosticCorrelationTest {
     @Test fun negativeResponseMustMatchServiceAndSession() {
         val correlation = CanConsoleDiagnosticCorrelation(frame("7E0 03 22 F1 90"))
         assertNull(correlation.accept(frame("7E8 03 7F 19 31"), 1))
+        assertNull(correlation.accept(frame("7E8 03 7F 22 00"), 1))
         assertArrayEquals(byteArrayOf(0x7F, 0x22, 0x31),
             correlation.accept(frame("7E8 03 7F 22 31"), 2))
         assertNull(correlation.accept(frame("7E8 03 62 F1 90"), 3))
@@ -215,6 +216,17 @@ class CanConsoleDiagnosticCorrelationTest {
         assertNull(gm.accept(frame("7E8 03 7B A1 01"), 3))
         assertArrayEquals(byteArrayOf(0x7B, 0xA1.toByte()),
             gm.accept(frame("7E8 02 7B A1"), 4))
+    }
+
+    @Test fun routineControlMatchesIdentifierWithoutRequiringOptionEcho() {
+        val correlation = CanConsoleDiagnosticCorrelation(frame("7E0 05 31 01 12 34 55"))
+        assertNull(correlation.accept(frame("7E8 05 71 02 12 34 99"), 1))
+        assertNull(correlation.accept(frame("7E8 05 71 01 12 35 99"), 2))
+        assertNull(correlation.accept(frame("7E8 03 71 01 12"), 3))
+        assertArrayEquals(byteArrayOf(0x71, 0x01, 0x12, 0x34, 0x99.toByte()),
+            correlation.accept(frame("7E8 05 71 01 12 34 99"), 4))
+        val malformed = CanConsoleDiagnosticCorrelation(frame("7E0 01 31"))
+        assertNull(malformed.accept(frame("7E8 04 71 01 12 34"), 1))
     }
 
     @Test fun malformedWriteRequestCannotAcquireAcknowledgement() {
