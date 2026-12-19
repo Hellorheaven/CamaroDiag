@@ -162,3 +162,19 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Télémétrie : campagne 50538353650 réussie. Acquisition et enregistrement dans LiveTelemetryViewModel. Déclencheur temporaire retiré.
 
 - DTC : extraction de DtcViewModel et délégation depuis MainViewModel. Tests Android réussis, exécution 50539040264. Workflow ponctuel supprimé après validation.
+
+- Pilotage : extraction de ControlViewModel, délégation depuis MainViewModel. Aucun état propre supplémentaire : les observations BCM, tests fonctionnels et données de cartographie restent dans leurs propriétaires. Tests Android réussis, exécution 50539768959. Workflow ponctuel supprimé après validation.
+
+### Vérification des autres entrées de navigation
+Lecture de `DiagTab` et du routage de `CamaroDiagApp.kt` à la fin du découpage.
+- Tests fonctionnels : écran FunctionalTestsScreen dédié ; orchestration des campagnes conservée dans MainViewModel, également utilisée par Pilotage.
+- Firebase : FirebaseTestsScreen dédié ; contrôle d’accès partagé.
+- Simulateur OBD : OwnerObdSimulatorScreen dédié ; cycle de vie du simulateur conservé dans la façade.
+- Debug : l’entrée DEBUG_DOWNLOADS redirige vers À propos ; DebugDownloadsScreen est affiché dans Mises à jour pour les propriétaires.
+- Licence : LicenseScreen dédié ; état et droits de licence partagés avec les autres menus.
+- Mises à jour : cartes de mise à jour et de micrologiciel dédiées ; opérations de connecteur existantes conservées.
+- Guide : HardwareGuideScreen et assistant de guide dédiés.
+- À propos : AboutAppCard, sans état métier propre identifié dans ce routage.
+- Réglages : SettingsScreen dédié ; langue, unités et sessions utilisent les services partagés.
+- FlexFuel, également présent dans DiagTab : carte LFX et panneau de recommandation dédiés, opérations de diagnostic et d’archives dans CalibrationViewModel.
+Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés sont les tests unitaires Android existants ; aucun essai sur véhicule physique n’a été réalisé.

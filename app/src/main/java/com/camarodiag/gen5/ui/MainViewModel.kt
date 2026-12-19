@@ -502,7 +502,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if(job!=null) job.invokeOnCompletion { _diagnosticAdmissionRevision.update { it+1L } }
     }
 
-    private val _isBusy = MutableStateFlow(false)
+    internal val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
     private var activeBusyOperations = 0
 
@@ -537,6 +537,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val modules: StateFlow<List<EcuModule>> get() = modulesViewModel.modules
 
     private val dtcViewModel = DtcViewModel(this)
+    private val controlViewModel = ControlViewModel(this)
     internal val _dtcs get() = dtcViewModel._dtcs
     val dtcs: StateFlow<List<DiagnosticDtc>> get() = dtcViewModel.dtcs
     internal fun replaceScopedUdsDtcs(moduleId: String, records: List<DiagnosticDtc>, current: () -> Boolean) { return dtcViewModel.replaceScopedUdsDtcs(moduleId, records, current)
@@ -1761,29 +1762,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Pilotage may use only the existing read-only 2012 Camaro BCM identity path.
      * Recheck the selection and transport after the confirmation dialog. */
-    fun probePilotageBody(confirmedConnection: Long, confirmedVehicle: VehicleProfile): String? {
-        if (!requirePremiumLicense()) {
-            _mileageExploreMessage.value = _connectionMessage.value.orEmpty().ifBlank {
-                localizedContext.getString(R.string.license_required_for_feature)
-            }
-            return _mileageExploreMessage.value
-        }
-        if (confirmedConnection != connectionAttemptGeneration || confirmedVehicle != _vehicle.value ||
-            confirmedVehicle.modelYear != 2012 ||
-            !VehicleVinMatcher.isCamaroCandidate(confirmedVehicle.vin) ||
-            VehicleVinMatcher.modelYearFromVin(confirmedVehicle.vin) != 2012) {
-            _mileageExploreMessage.value = localizedContext.getString(R.string.control_body_profile_mismatch)
-            return _mileageExploreMessage.value
-        }
-        if (functionalCampaignBlocked()) {
-            _mileageExploreMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
-            return _mileageExploreMessage.value
-        }
-        if (mileageRouteAvailability(MileageAuditEngine.Route.BCM) != MileageAuditEngine.RouteAvailability.AVAILABLE) {
-            _mileageExploreMessage.value = localizedContext.getString(R.string.control_body_route_unavailable)
-            return _mileageExploreMessage.value
-        }
-        return runMileageExploration(MileageAuditEngine.Route.BCM,"","","","100",true,false,true)
+    fun probePilotageBody(confirmedConnection: Long, confirmedVehicle: VehicleProfile): String? { return controlViewModel.probePilotageBody(confirmedConnection, confirmedVehicle)
     }
 
     /** Explicit single-route identity probe. Only the already implemented
@@ -1807,13 +1786,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Only the active BCM identity probe can be stopped from Pilotage. */
-    fun stopPilotageBodyProbe(confirmedConnection:Long,confirmedVehicle:VehicleProfile){
-        if(confirmedConnection!=connectionAttemptGeneration||confirmedVehicle!=_vehicle.value||
-            !_mileageExploreBusy.value)return
-        val plan=_mileageExploration.value?.plan?:return
-        if(!plan.identityOnly||plan.route!=MileageAuditEngine.Route.BCM||
-            plan.vin!=confirmedVehicle.vin.trim().uppercase(java.util.Locale.ROOT))return
-        stopMileageExploration()
+    fun stopPilotageBodyProbe(confirmedConnection:Long,confirmedVehicle:VehicleProfile) { return controlViewModel.stopPilotageBodyProbe(confirmedConnection, confirmedVehicle)
     }
 
     /** Local history is a past observation, never a new ECU exchange.
@@ -1846,7 +1819,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * No Firebase request, token refresh or adapter-dependent authentication.
      * Remote operations and official first flash retain their server checks.
      */
-    private fun confirmFunctionalTestOwner(expectedUid: String): Boolean =
+    internal fun confirmFunctionalTestOwner(expectedUid: String): Boolean =
         authenticatedAccountUid == expectedUid &&
             FirebaseAuth.getInstance().currentUser?.uid == expectedUid &&
             currentAccess().permitsOwnerTests()
@@ -3011,18 +2984,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Pilotage and owner recipes share one exclusive, consent-bound active test path.
      * An adapter candidate is not proof that the ECU implements the EVAP routine. */
-    fun canRunPilotageEvap(): Boolean =
-        authenticatedAccountUid?.let(::confirmFunctionalTestOwner) == true &&
-            obdManager.isElmEvapCandidate && !_isBusy.value && !_isObdScanning.value &&
-            functionalTestJob?.isCompleted != false && nativeFunctionalCleanup?.isCompleted != false &&
-            fullObdScanJob?.isCompleted != false && mileageAuditJob?.isCompleted != false &&
-            enhancedUdsJob?.isCompleted != false && fuelSnapshotJob?.isCompleted != false && calibrationIdentityJob?.isCompleted != false && gmlanIdentityJob?.isCompleted != false && memoryCaptureJob?.isCompleted != false &&
-            connectionAttemptJob?.isCompleted != false &&
-            canMonitorJob?.isCompleted != false && canRequestJob?.isCompleted != false &&
-            detachedCanMonitorJob?.isCompleted != false && detachedCanRequestJob?.isCompleted != false &&
-            !_liveCanMonitorState.value.isCapturing && !_liveCanMonitorState.value.isSendingRequest &&
-            !_liveCanMonitorState.value.isDoIpActive &&
-            !obdManager.isSimulationActive && !obdManager.isDemoMode
+    fun canRunPilotageEvap(): Boolean = controlViewModel.canRunPilotageEvap()
 
     fun canRunFunctionalEvapTest(): Boolean = obdManager.isElmEvapCandidate
 
