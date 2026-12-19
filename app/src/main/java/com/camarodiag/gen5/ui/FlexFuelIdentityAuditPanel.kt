@@ -113,6 +113,13 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         Text(if(frenchGmlan) "C0 ne prouve ni le mode de démarrage actif ni l’empreinte du firmware."
                             else "C0 proves neither active boot mode nor the firmware fingerprint.",color=TextMuted,fontSize=11.sp)
                     }
+                    if(report.bootPartTransportAvailable && report.bootPartMatchesReference!=true &&
+                        report.observations.any { it.did==0x20A3 &&
+                            it.status==com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE })
+                        Text(if(frenchGmlan)
+                            "Projection 20A3 indisponible : la référence de démarrage ne concorde pas ou reste inconnue."
+                            else "20A3 projection unavailable: boot software reference differs or is unconfirmed.",
+                            color=WarnRed,fontSize=11.sp)
                     com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.referenceSourceRange(report)?.let { range ->
                         Text(if (frenchGmlan)
                             "20A3 · Valeur brute interne compatible avec le BIN de référence entre ${range.first} et ${range.last}. Unité non confirmée. La fréquence par défaut reste inconnue par OBD."

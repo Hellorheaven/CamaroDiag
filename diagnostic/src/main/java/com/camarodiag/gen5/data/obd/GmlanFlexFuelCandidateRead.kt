@@ -46,6 +46,8 @@ object GmlanFlexFuelCandidateRead {
     fun referenceSourceRange(report: Report): IntRange? {
         if (report.osid != REFERENCE_OS || !report.finalIdentityMatched ||
             report.stoppedOnUnresolvedResponse) return null
+        // A contradictory or unconfirmed C0 cannot support the reference BIN projection.
+        if (report.bootPartTransportAvailable && report.bootPartMatchesReference != true) return null
         val row = report.observations.singleOrNull { it.did == TABLE_DID } ?: return null
         if (row.status != Status.POSITIVE || row.negativeCode != null) return null
         val hex = row.bytesHex?.takeIf { it.matches(Regex("[0-9A-Fa-f]{2}")) } ?: return null
@@ -115,8 +117,7 @@ object GmlanFlexFuelCandidateRead {
         for(did in readDids.sorted()) {
             requireCurrent()
             val reply=client.observeDataByIdentifier(did,5_000)
-            requireCurrent()
-            val result=try { classify(did,reply) } finally { reply.fill(0) }
+            val result=try { requireCurrent();classify(did,reply) } finally { reply.fill(0) }
             observations.add(result)
             // Do not start another exchange while a pending/invalid PDU
             // could still belong to the preceding request.

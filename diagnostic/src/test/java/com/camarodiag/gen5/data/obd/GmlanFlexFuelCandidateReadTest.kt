@@ -144,6 +144,17 @@ class GmlanFlexFuelCandidateReadTest {
             assertEquals(1,r.observations.size)
         }
     }
+    @Test fun referenceProjectionRejectsUnconfirmedOrDifferentBootPart()=runBlocking {
+        val subject=GmlanFlexFuelCandidateRead
+        for(mode in 0..2) {
+            val report=subject.acquire(Wire().apply{bootSupport=true;bootMode=mode}.client(),vin){}
+            if(mode==0) assertEquals(718..725,subject.referenceSourceRange(report))
+            else assertNull(subject.referenceSourceRange(report))
+        }
+        // Older transports still permit the explicitly documentary projection.
+        val legacy=subject.acquire(Wire().client(),vin){}
+        assertEquals(718..725,subject.referenceSourceRange(legacy))
+    }
     @Test fun runtimeProjectionPreservesQuantizationAndSaturation()=runBlocking {
         val subject=GmlanFlexFuelCandidateRead
         val report=subject.acquire(Wire().client(),vin){}
