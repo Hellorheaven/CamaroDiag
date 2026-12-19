@@ -502,4 +502,28 @@ class GmlanTraceReviewTest {
             msg(CanTraceDirection.RX, 0x641, "1", 0xE9, -1)
         )).isEmpty())
     }
+    @Test fun identificationCandidatesRequireExactEchoShapeAndReferenceRoute() {
+        val vin = "2G1FA1E30C9104199".map { it.code }
+        fun review(id: Int, data: List<Int>, responseId: Int = 0x7E8) =
+            GmlanTraceReview.compareSelected(report(
+                msg(CanTraceDirection.TX, 0x7E0, "1", 0x1A, id),
+                msg(CanTraceDirection.RX, responseId, "1",
+                    *(listOf(0x5A, id) + data).toIntArray()).copy(timestampSeconds = 0.1)
+            ), 0, 1)
+        val vinResult = review(0x90, vin)
+        assertEquals(GmlanTraceReview.PairStatus.POSITIVE_SHAPE, vinResult.status)
+        assertEquals("*************4199", vinResult.identityCandidate?.maskedVin)
+        assertNull(vinResult.identityCandidate?.osId)
+        val os = review(0xC1, listOf(0, 0xC0, 0xC0, 0xDE))
+        assertEquals(0x00C0C0DEL, os.identityCandidate?.osId)
+        assertEquals(0xC9, review(0xC9, listOf(1, 2, 3, 4)).identityCandidate?.identifier)
+        for (invalid in listOf(review(0x90, vin.dropLast(1)), review(0x90, vin.dropLast(1) + 0),
+            review(0xC1, listOf(0, 0, 0, 0)), review(0xC9, List(4) { 255 }),
+            review(0xC1, listOf(1, 2, 3)))) {
+            assertEquals(GmlanTraceReview.PairStatus.MISMATCH, invalid.status)
+            assertNull(invalid.identityCandidate)
+        }
+        assertEquals(GmlanTraceReview.PairStatus.UNSUPPORTED, review(0x90, vin, 0x7E9).status)
+    }
+
 }

@@ -163,6 +163,20 @@ internal fun GmlanTraceReviewPanel(report: CanTraceAnalysisReport, localAiAccoun
                         hex(read.field.address,8),read.unsignedRaw.toString()),color=TextMuted,fontSize=11.sp)
                     Text(stringResource(R.string.gm_trace_e39_memory_warning),color=TextMuted,fontSize=11.sp)
                 }
+                evidence.identityCandidate?.let { candidate ->
+                    val fr = LocalConfiguration.current.locales[0].language == "fr"
+                    candidate.maskedVin?.let { vin ->
+                        Text((if (fr) "VIN candidat masqué" else "Masked VIN candidate") + " · " + vin,
+                            color=TextMuted,fontSize=11.sp)
+                    }
+                    candidate.osId?.let { os ->
+                        Text((if (fr) "OSID candidat" else "OSID candidate") +
+                            " · " + os.toString(16).uppercase(Locale.ROOT).padStart(8, '0'),color=TextMuted,fontSize=11.sp)
+                    }
+                    Text(if (fr) "Format de réponse compatible. Identité physique et OS non confirmés."
+                        else "Compatible response format. Physical identity and OS are unconfirmed.",
+                        color=TextMuted,fontSize=11.sp)
+                }
                 evidence.e39BootPart?.let { part ->
                     Text(stringResource(R.string.gm_trace_e39_boot_part,part.partNumber.toString()),color=TextMuted,fontSize=11.sp)
                     Text(stringResource(if(part.matchesReference)R.string.gm_trace_e39_boot_part_match

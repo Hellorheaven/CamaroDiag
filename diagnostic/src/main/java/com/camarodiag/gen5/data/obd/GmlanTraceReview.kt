@@ -191,7 +191,8 @@ object GmlanTraceReview {
         val e39Reference: E39DidTrace.Projection? = null,
         val e39CalibrationRead: E39CalibrationReadTrace.Observation? = null,
         val e39BootProgramming: E39BootProgrammingTrace.Observation? = null,
-        val e39BootPart: E39BootProgrammingTrace.BootPartObservation? = null)
+        val e39BootPart: E39BootProgrammingTrace.BootPartObservation? = null,
+        val identityCandidate: GmlanIdentityTrace.Candidate? = null)
 
     /** Explicitly selected captured messages, never an inferred address pair.
      * A shape match is not proof of causality or a qualified OEM definition.
@@ -225,7 +226,7 @@ object GmlanTraceReview {
         val id = when (sid) {
             0x1A -> when {
                 p==listOf(0x1A,0x3B) -> 0x3B
-                referenceRoute&&p==listOf(0x1A,0xC0) -> 0xC0
+                referenceRoute && p.size == 2 && p[1] in setOf(0x90, 0xC0, 0xC1, 0xC9) -> p[1]
                 else -> null
             }
             0x23 -> E39CalibrationReadTrace.request(p)?.address
@@ -257,8 +258,11 @@ object GmlanTraceReview {
         if (reply.size == 3 && reply[0] == 0x7F && reply[1] == sid && reply[2] != 0)
             return result(if (reply[2] == 0x78) PairStatus.PENDING else PairStatus.NEGATIVE, sid, id, ms)
         val positive = when (sid) {
-            0x1A -> if(id==0xC0) E39BootProgrammingTrace.bootPart(p,reply)!=null
-                else reply.size == 3 && reply[0] == 0x5A && reply[1] == id
+            0x1A -> when (id) {
+                0xC0 -> E39BootProgrammingTrace.bootPart(p,reply)!=null
+                0x90, 0xC1, 0xC9 -> GmlanIdentityTrace.decode(p, reply) != null
+                else -> reply.size == 3 && reply[0] == 0x5A && reply[1] == id
+            }
             0x23 -> E39CalibrationReadTrace.compare(p,reply) != null
             0x34,0x36 -> E39BootProgrammingTrace.observe(p,reply)!=null
             0x22 -> reply.size in 4..67 && reply.take(3) == listOf(0x62,p[1],p[2])
@@ -277,7 +281,8 @@ object GmlanTraceReview {
             E39BootProgrammingTrace.observe(p,reply) else null
         return result(PairStatus.POSITIVE_SHAPE, sid, id, ms).copy(e39Reference = reference,
             e39CalibrationRead = memory,e39BootProgramming=boot,
-            e39BootPart=if(referenceRoute&&sid==0x1A&&id==0xC0) E39BootProgrammingTrace.bootPart(p,reply) else null)
+            e39BootPart=if(referenceRoute&&sid==0x1A&&id==0xC0) E39BootProgrammingTrace.bootPart(p,reply) else null,
+            identityCandidate=if(referenceRoute && sid==0x1A) GmlanIdentityTrace.decode(p,reply) else null)
     }
 
     /** Transfer bodies may contain firmware or calibration bytes. Hide them in
