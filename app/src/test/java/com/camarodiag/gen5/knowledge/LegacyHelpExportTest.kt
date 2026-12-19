@@ -98,7 +98,7 @@ class LegacyHelpExportTest {
             .put("source_revision",revision).put("review_status","awaiting_review")
             .put("publication_authorized",false).put("counts",JSONObject(counts)).put("records",records)
         val file=Files.createFile(target,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-        try{Files.writeString(file,document.toString())}
+        try{Files.write(file,document.toString().toByteArray(Charsets.UTF_8))}
         catch(error:Exception){Files.deleteIfExists(file);throw error}
         println("Legacy help candidates: "+counts.entries.joinToString{it.key+"="+it.value})
     }

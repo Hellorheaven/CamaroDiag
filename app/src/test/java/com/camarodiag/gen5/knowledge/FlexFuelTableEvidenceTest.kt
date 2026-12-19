@@ -62,7 +62,9 @@ class FlexFuelTableEvidenceTest {
         assertFalse(report.executionAuthorized)
         assertTrue(FlexFuelTableEvidence.inspect(catalog,context,12648908).rows.isEmpty())
         assertTrue(FlexFuelTableEvidence.inspect(catalog.copy(references=listOf(ref("ra"),ref("rb","E39A"))),context).rows.isEmpty())
-        assertTrue(FlexFuelTableEvidence.inspect(catalog.copy(references=listOf(ref("ra"),ref("rb").copy(variants=listOf(v.copy(scopeRestricted=true)))) ,context).rows.isEmpty())
+        val restricted=catalog.copy(references=listOf(
+            ref("ra"),ref("rb").copy(variants=listOf(v.copy(scopeRestricted=true)))))
+        assertTrue(FlexFuelTableEvidence.inspect(restricted,context).rows.isEmpty())
         val wrongVariant=v.copy(model="Impala")
         val unrelatedCommon=catalog.copy(references=listOf(
             ref("ra").copy(variants=listOf(v,wrongVariant),variantIds=listOf("camaro-a","impala")),

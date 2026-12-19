@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   android:
-    if: "github.event.head_commit.message == 'test: one-time CamaroDiag 2.1.2 validation'"
+    if: "github.event.head_commit.message == 'test: one-time CamaroDiag Android correction'"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

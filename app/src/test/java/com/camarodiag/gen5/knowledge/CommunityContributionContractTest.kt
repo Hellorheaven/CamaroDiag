@@ -15,7 +15,7 @@ class CommunityContributionContractTest {
         assertEquals("repair_confirmed",payload.getString("kind"))
         assertTrue(payload.getBoolean("userConfirmed"))
         assertEquals(id,payload.getString("requestId"))
-        assertEquals(listOf("P0300","P0301"),(0 until payload.getJSONArray("dtcs").length).map{payload.getJSONArray("dtcs").getString(it)})
+        assertEquals(listOf("P0300","P0301"),(0 until payload.getJSONArray("dtcs").length()).map{payload.getJSONArray("dtcs").getString(it)})
         assertEquals(payload.toString(),CommunityContributionContract.proposal(context,id,listOf("P0300","P0301"),
             listOf("fixture.source"),"Synthetic observation","Synthetic outcome").toString())
     }

@@ -60,3 +60,9 @@ Campagne demandée par l’utilisateur, sans publication de release.
 
 - Le test de catalogue exigeait un fichier de sortie même pour les inspections qui retournent leurs résultats sur stdout. L’invariant vérifie désormais le type du champ de sortie lorsqu’il existe.
 - Le test Android ciblé est en cours sur le commit précédent. La validation native ciblée porte sur le correctif suivant.
+
+## Tests unitaires de l’application
+
+- https://github.com/Hellorheaven/CamaroDiag/actions/runs/50511537813 : compilation des tests app en échec.
+- Corrigés : import assertNull, appel JSON length(), parenthèses d’une fixture FlexFuel et écriture de fichier compatible Android.
+- Nouvelle vérification Android ciblée. Le contrôle natif du correctif précédent reste en cours.
