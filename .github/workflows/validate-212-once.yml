@@ -1,7 +1,7 @@
 name: Validation ponctuelle CamaroDiag 2.1.2
 
 # One-time, explicitly requested validation. This workflow never publishes.
-# Revalidate corrections from run 50504877601.
+# Revalidate Android compilation corrections in commit 201ab3475d979b913ef3f0769578817c44b310e7.
 on:
   push:
     branches: [chore/unified-ci]
