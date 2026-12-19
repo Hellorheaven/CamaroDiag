@@ -516,7 +516,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isBusy.value = activeBusyOperations > 0
     }
 
-    private val _functionalTestState = MutableStateFlow(FunctionalTestState())
+    internal val _functionalTestState = MutableStateFlow(FunctionalTestState())
     val functionalTestState: StateFlow<FunctionalTestState> = _functionalTestState.asStateFlow()
     @Volatile internal var functionalTestJob: Job? = null
         set(value) {
@@ -532,8 +532,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             admissionChanged(value)
         }
 
-    internal val _modules = MutableStateFlow<List<EcuModule>>(emptyList())
-    val modules: StateFlow<List<EcuModule>> = _modules.asStateFlow()
+    private val modulesViewModel = ModulesViewModel(this)
+    internal val _modules get() = modulesViewModel._modules
+    val modules: StateFlow<List<EcuModule>> get() = modulesViewModel.modules
 
     internal val _dtcs = MutableStateFlow<List<DiagnosticDtc>>(emptyList())
     internal fun replaceScopedUdsDtcs(moduleId: String, records: List<DiagnosticDtc>, current: () -> Boolean) {
@@ -791,7 +792,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private val calibrationIdentityGeneration get() = calibrationViewModel.calibrationIdentityGeneration
+    internal val calibrationIdentityGeneration get() = calibrationViewModel.calibrationIdentityGeneration
     internal val calibrationIdentityJob get() = calibrationViewModel.calibrationIdentityJob
     internal val gmlanIdentityJob get() = calibrationViewModel.gmlanIdentityJob
     internal val fuelSnapshotJob get() = calibrationViewModel.fuelSnapshotJob
@@ -4501,134 +4502,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Read-only snapshot of the ECU page. Generic responders remain separate
      * from predicted OEM topology; anonymous Mode 09 names are not assigned to IDs. */
-    fun exportModuleInventory(epoch: Long, scan: ObdScanReport?, topology: List<EcuModule>, responders: List<String>) {
-        if (!requirePremiumLicense()) return
-        val owner = authenticatedAccountUid ?: return
-        val account = accountSessionGeneration
-        val profile = _vehicle.value
-        val adapter = _adapter.value
-        val observedVin = _observedStandardVin.value
-        val simulated = obdManager.isSimulationActive || obdManager.isDemoMode
-        // Capture capability evidence once, before the asynchronous report write.
-        // These are adapter claims/candidates, never proof that a GM ECU replied.
-        val commandChannel = !simulated && obdManager.isObdCommandChannelAvailable
-        val passiveCandidates = if (commandChannel) obdManager.availableMonitorCanProfiles().sorted()
-            else emptyList()
-        val passiveMonitorRefused = commandChannel && obdManager.passiveCanMonitorExplicitlyRefused
-        fun currentResponders() = (scan?.respondingEcuAddresses ?: (_observedObdResponders.value +
-            FunctionalTestPlanner.currentResponders(_functionalTestState.value, epoch, profile.vin))).distinct().sorted()
-        fun current() = canResumeExport(account, owner) && hasPremiumLicense() &&
-            currentResponders() == responders && _connectionGeneration.value == epoch && _vehicle.value == profile &&
-            _adapter.value == adapter && _obdScanReport.value === scan &&
-            passiveMonitorRefused == (commandChannel && obdManager.passiveCanMonitorExplicitlyRefused) &&
-            _modules.value == topology && !_isObdScanning.value &&
-            _observedStandardVin.value == observedVin
-        if (!current() || (topology.isEmpty() && responders.isEmpty())) return
-        val timestamp = System.currentTimeMillis()
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                check(current())
-                val json = JSONObject().apply {
-                    put("schema", "camarodiag-ecu-inventory-v1")
-                    put("exportedAtMillis", timestamp)
-                    put("selectedVin", profile.vin)
-                    put("observedVin", observedVin ?: JSONObject.NULL)
-                    put("adapter", adapter.deviceName)
-                    put("simulated", simulated)
-                    put("connectionGeneration", epoch)
-                    put("readOnly", true)
-                    put("completeVehicleCoverageVerified", false)
-                    put("adapterCanNegotiation", JSONObject().apply {
-                        put("physicalObdChannelAvailable", commandChannel)
-                        put("canHeadersAccepted", adapter.supportsCanHeaders)
-                        put("rawCanTransmissionCandidate", !simulated && adapter.supportsCanTransmit)
-                        put("reportedElmProtocol", adapter.reportedElmProtocol ?: JSONObject.NULL)
-                        put("passiveMonitorCandidates", JSONArray(passiveCandidates))
-                        put("passiveMonitorExplicitlyRefused", passiveMonitorRefused)
-                        put("passiveMonitorCapability", if (passiveMonitorRefused) "COMMAND_REJECTED"
-                            else if (passiveCandidates.isNotEmpty()) "CANDIDATE_ONLY" else "UNAVAILABLE")
-                        put("rawCanCaptureVerifiedByThisExport", false)
-                        put("scope", "adapter-negotiation-only; not an ECU discovery or CAN capture")
-                        put("probeReplies", JSONArray(adapter.rawProbeLog.take(32).map { it.take(384) }))
-                    })
-                    put("responders", JSONArray(responders.distinct().sorted().map { address ->
-                        JSONObject().apply {
-                            put("address", address)
-                            put("source", if (simulated) "simulation" else "standard-diagnostic-observation")
-                            put("oemIdentityVerified", false)
-                            scan?.mode09IdentityEvidence?.let { fields ->
-                                fun addField(type: Int, name: String) {
-                                    val field = fields[type] ?: return
-                                    field.recordsByResponder[address]?.let { put(name, JSONArray(it)) }
-                                    if (address in field.unresolvedResponders) put(name + "Unresolved", true)
-                                }
-                                addField(0x0A, "declaredEcuNames")
-                                addField(0x04, "calibrationIds")
-                                addField(0x06, "cvns")
-                            }
-                            scan?.supportedPidsByResponder?.get(address)?.let {
-                                put("supportedPids", JSONArray(it.sorted()))
-                            }
-                        }
-                    }))
-                    put("topology", JSONArray(topology.map { module ->
-                        JSONObject().apply {
-                            put("id", module.id)
-                            put("shortName", module.shortName)
-                            put("nameEn", module.nameEn)
-                            put("nameFr", module.nameFr)
-                            put("bus", module.bus.name)
-                            put("pinout", module.bus.pinout)
-                            put("txHeader", module.txHeader)
-                            put("rxHeader", module.rxHeader)
-                            put("status", module.status.name)
-                            put("notes", module.notesEn)
-                        }
-                    }))
-                    put("unattributedMode09EcuNames", JSONArray(
-                        scan?.mode09IdentityEvidence?.get(0x0A)?.unattributedValues ?: scan?.ecuNames.orEmpty()))
-                    put("unattributedCalibrationIds", JSONArray(
-                        scan?.mode09IdentityEvidence?.get(0x04)?.unattributedValues ?: scan?.calibrationIds.orEmpty()))
-                    put("unattributedCvns", JSONArray(
-                        scan?.mode09IdentityEvidence?.get(0x06)?.unattributedValues ?: scan?.calibrationVerificationNumbers.orEmpty()))
-                    put("mode09HeaderlessObservations", JSONObject().apply {
-                        scan?.mode09IdentityEvidence?.forEach { (type, field) ->
-                            put("%02X".format(java.util.Locale.ROOT, type), JSONArray(field.headerlessValues))
-                        }
-                    })
-                    // Preserve Mode 09-only responders even when they did not
-                    // answer the initial functional Mode 01 discovery.
-                    put("mode09IdentityEvidence", JSONObject().apply {
-                        scan?.mode09IdentityEvidence?.toSortedMap()?.forEach { (type, field) ->
-                            put("%02X".format(java.util.Locale.ROOT, type), JSONObject().apply {
-                                put("recordsByResponder", JSONObject().apply {
-                                    field.recordsByResponder.toSortedMap().forEach { (address, records) ->
-                                        put(address, JSONArray(records))
-                                    }
-                                })
-                                put("unresolvedResponders", JSONArray(field.unresolvedResponders.sorted()))
-                                put("headerlessResponse", field.headerlessResponse ?: JSONObject.NULL)
-                                put("physicalAttributionIncomplete", field.physicalAttributionIncomplete)
-                                put("physicalResponse", field.physicalResponse ?: JSONObject.NULL)
-                                put("rawAttempts", JSONArray(field.rawAttempts))
-                                put("unattributedValues", JSONArray(field.unattributedValues))
-                                put("oemIdentityVerified", false)
-                            })
-                        }
-                    })
-                }
-                val path = CamaroDiagExportStorage.write(getApplication<Application>(),
-                    "CamaroDiag_ECU_inventory_$timestamp.json", "application/json",
-                    category = CamaroDiagExportStorage.Category.REPORTS, beforePublish = { check(current()) }) {
-                    it.write(json.toString(2).toByteArray(Charsets.UTF_8))
-                }
-                if (current()) _obdScanMessage.value = localizedContext.getString(R.string.modules_export_success, path)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                if (current()) _obdScanMessage.value = localizedContext.getString(R.string.modules_export_failed)
-            }
-        }
+    fun exportModuleInventory(epoch: Long, scan: ObdScanReport?, topology: List<EcuModule>, responders: List<String>) { return modulesViewModel.exportModuleInventory(epoch, scan, topology, responders)
     }
 
     fun exportFullObdScan(report: ObdScanReport) { return obdScanViewModel.exportFullObdScan(report)
@@ -4720,77 +4594,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    internal fun refreshTopologyAndDefaults(runInitialScans: Boolean = false) {
-        _modules.value = if (_observedStandardVin.value != null && !hasMatchingPhysicalCamaro())
-            emptyList() else CamaroUdsProtocol.buildTopology(_vehicle.value, _adapter.value)
-        if (runInitialScans && obdManager.isObdCommandChannelAvailable) {
-            // Read the ECU VIN immediately after a successful OBD connection so that
-            // the selected vehicle profile can be checked before the user starts diagnosis.
-            // Keep this request ahead of the initial scans to avoid competing for the ELM channel.
-            val account = accountSessionGeneration
-            val connection = connectionAttemptGeneration
-            val request = calibrationViewModel.nextCalibrationIdentityGeneration()
-            val profile = _vehicle.value
-            fun current() = account == accountSessionGeneration && connection == connectionAttemptGeneration &&
-                request == calibrationIdentityGeneration && profile == _vehicle.value
-            viewModelScope.launch {
-                if (!current()) return@launch
-                try {
-                    val sourceWasSimulated = obdManager.isSimulationActive || obdManager.isDemoMode
-                    val identity = obdManager.withObdCommandSession { engine -> engine.readEcuIdentification() }
-                    if (!current()) return@launch
-                    val comparison = VehicleVinMatcher.compare(profile.vin, identity.vin)
-                    if (!sourceWasSimulated && !obdManager.isSimulationActive && !obdManager.isDemoMode) {
-                        _observedStandardVin.value = VehicleVinMatcher.normalize(identity.vin)
-                        _observedObdResponders.value = identity.respondingEcuAddresses.distinct().sorted()
-                        if (!VehicleVinMatcher.admitsCamaroSpecificRead(profile.vin, identity.vin))
-                            _modules.value = emptyList()
-                    }
-                    _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                        ecuVinResponse = identity.vin.orEmpty(),
-                        physicalEcmVinMode09Matched =
-                            com.camarodiag.gen5.data.obd.GmlanMode09Admission.physicallyAttributedEcmVin(
-                                identity, profile.vin,
-                                !sourceWasSimulated && !obdManager.isDemoMode && !obdManager.isSimulationActive
-                            ),
-                        ecuIdentityFromSimulation = sourceWasSimulated ||
-                        obdManager.isSimulationActive || obdManager.isDemoMode,
-                        vinComparison = comparison,
-                        vinModelYear = VehicleVinMatcher.modelYearFromVin(identity.vin),
-                        ecuNameResponse = identity.ecuNames.joinToString("\n"),
-                        respondingEcuAddresses = identity.respondingEcuAddresses,
-                        calibrationIdResponse = identity.calibrationIds.joinToString("\n"),
-                        cvnResponse = identity.calibrationVerificationNumbers.joinToString("\n")
-                    )
-                    // Do not automatically interpret or audit data against the wrong saved vehicle.
-                    // The user can resolve the mismatch first, then start diagnostics explicitly.
-                    if (comparison?.matches == true && VehicleVinMatcher.isCamaroCandidate(identity.vin)) {
-                        scanDtcs()
-                        runMileageAudit()
-                    } else if (!sourceWasSimulated && identity.vin != null && !VehicleVinMatcher.isCamaroCandidate(identity.vin)) {
-                        _modules.value = emptyList()
-                        _connectionMessage.value = localizedContext.getString(R.string.msg_vehicle_non_camaro_vin)
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    if (!current()) return@launch
-                    val connectionLost = ObdTransportFailurePolicy.isConnectionLoss(error)
-                    if (connectionLost) reportConnectionLoss(error)
-                    _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                        ecuVinResponse = "", physicalEcmVinMode09Matched = false,
-                        ecuIdentityFromSimulation = false,
-                        vinComparison = null,
-                        vinModelYear = null,
-                        ecuNameResponse = "",
-                        respondingEcuAddresses = emptyList(),
-                        calibrationIdResponse = "",
-                        cvnResponse = ""
-                    )
-                    // Identification failed: do not automatically run Camaro-specific scans.
-                }
-            }
-        }
+    internal fun refreshTopologyAndDefaults(runInitialScans: Boolean = false) { return modulesViewModel.refreshTopologyAndDefaults(runInitialScans)
     }
 
     private fun startLiveTelemetryLoop() {

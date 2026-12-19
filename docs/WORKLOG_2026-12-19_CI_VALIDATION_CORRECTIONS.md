@@ -156,3 +156,5 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Suite après validation : Modules.
 
 - Connexion : campagne 50536197941 réussie. Déclencheur temporaire retiré, lot consolidé.
+
+- Modules : campagne 50537568706 réussie. Inventaire et topologie dans ModulesViewModel. Déclencheur temporaire retiré.
