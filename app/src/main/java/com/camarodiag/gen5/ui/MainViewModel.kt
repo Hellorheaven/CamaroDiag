@@ -536,11 +536,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val _modules get() = modulesViewModel._modules
     val modules: StateFlow<List<EcuModule>> get() = modulesViewModel.modules
 
-    internal val _dtcs = MutableStateFlow<List<DiagnosticDtc>>(emptyList())
-    internal fun replaceScopedUdsDtcs(moduleId: String, records: List<DiagnosticDtc>, current: () -> Boolean) {
-        _dtcs.update { old -> if (current()) old.filterNot { it.module == moduleId } + records else old }
+    private val dtcViewModel = DtcViewModel(this)
+    internal val _dtcs get() = dtcViewModel._dtcs
+    val dtcs: StateFlow<List<DiagnosticDtc>> get() = dtcViewModel.dtcs
+    internal fun replaceScopedUdsDtcs(moduleId: String, records: List<DiagnosticDtc>, current: () -> Boolean) { return dtcViewModel.replaceScopedUdsDtcs(moduleId, records, current)
     }
-    val dtcs: StateFlow<List<DiagnosticDtc>> = _dtcs.asStateFlow()
 
     private val liveTelemetryViewModel = LiveTelemetryViewModel(this)
     internal val _livePids get() = liveTelemetryViewModel._livePids
@@ -548,8 +548,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val _detectedLiveSensors get() = liveTelemetryViewModel._detectedLiveSensors
     val detectedLiveSensors get() = liveTelemetryViewModel.detectedLiveSensors
     // null = no complete scan, empty = all requested modes positively answered.
-    internal val _dtcScanNotice = MutableStateFlow<String?>(null)
-    val dtcScanNotice: StateFlow<String?> = _dtcScanNotice.asStateFlow()
+    internal val _dtcScanNotice get() = dtcViewModel._dtcScanNotice
+    val dtcScanNotice get() = dtcViewModel.dtcScanNotice
     internal var liveEvidenceGeneration: Long
         get() = liveTelemetryViewModel.liveEvidenceGeneration
         set(value) { liveTelemetryViewModel.liveEvidenceGeneration = value }
@@ -1732,184 +1732,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal fun captureLiveTelemetrySample(values: List<LivePidValue>) { return liveTelemetryViewModel.captureLiveTelemetrySample(values)
     }
 
-    fun scanDtcs() {
-        val startedGeneration = accountSessionGeneration
-        val evidenceGeneration = liveEvidenceGeneration
-        fun current() = isCurrentAccountGeneration(startedGeneration) && evidenceGeneration == liveEvidenceGeneration
-        viewModelScope.launch {
-            if (!current()) return@launch
-            _dtcScanNotice.value = null
-            beginBusyOperation()
-            try {
-                if (obdManager.isSimulationActive) {
-                    val (confirmed, pending, permanent) =
-                        obdManager.createSimulatedObd2FeatureEngine().readDtcs()
-                    if (!current()) return@launch
-                    _dtcs.value = mapObdDtcs(confirmed + pending + permanent)
-                    _connectionMessage.value = localizedContext.getString(R.string.msg_dtc_simulated_lfx)
-                    _dtcScanNotice.value = _connectionMessage.value
-                } else if (!obdManager.isStandardObdReadAvailable()) {
-                    // No SAE OBD channel is available; keep independently read UDS ECU records.
-                    _dtcs.value = _dtcs.value.filterNot { it.standardObd }
-                    _connectionMessage.value = if (obdManager.isJ2534BridgeConnected())
-                        localizedContext.getString(R.string.msg_dtc_j2534_unavailable)
-                    else localizedContext.getString(R.string.msg_dtc_adapter_required)
-                    _dtcScanNotice.value = _connectionMessage.value
-                } else {
-                    if (obdManager.isJ2534StandardObdAvailable()) {
-                        val snapshot = obdManager.readJ2534StandardDtcs()
-                        if (!current()) return@launch
-                        replaceStandardDtcRecords(snapshot.records, snapshot.unavailableModes)
-                        _connectionMessage.value = unavailableDtcNotice(snapshot.unavailableModes)
-                        _dtcScanNotice.value = _connectionMessage.value.orEmpty()
-                    } else {
-                        val modes = obdManager.withObdCommandSession { engine -> engine.readDtcModeEvidence() }
-                        if (!current()) return@launch
-                        val unavailable = modes.filterValues { it == null }.keys
-                        replaceStandardDtcRecords(modes.values.filterNotNull().flatten(), unavailable)
-                        _connectionMessage.value = unavailableDtcNotice(unavailable)
-                        _dtcScanNotice.value = _connectionMessage.value.orEmpty()
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (current()) {
-                    reportConnectionLoss(error)
-                    _connectionMessage.value = localizedContext.getString(R.string.msg_dtc_scan_failed)
-                    if (current()) _dtcScanNotice.value = _connectionMessage.value
-                }
-            } finally {
-                endBusyOperation()
-            }
-        }
+    fun scanDtcs() { return dtcViewModel.scanDtcs()
     }
 
     /** Keep the prior records for an explicitly unavailable optional read mode. */
-    internal fun replaceStandardDtcRecords(records: List<ObdDtc>, unavailableModes: Set<Int>) {
-        val module = obdManager.standardObdDtcModule()
-        _dtcs.value = StandardObdDtcInventory.replace(_dtcs.value, mapObdDtcs(records), module, unavailableModes)
+    internal fun replaceStandardDtcRecords(records: List<ObdDtc>, unavailableModes: Set<Int>) { return dtcViewModel.replaceStandardDtcRecords(records, unavailableModes)
     }
 
-    internal fun unavailableDtcNotice(modes: Set<Int>): String? =
-        modes.takeIf { it.isNotEmpty() }?.let {
-            localizedContext.getString(R.string.obd_data_unavailable) + ": OBD " +
-                it.sorted().joinToString(" / ") { mode -> "%02X".format(java.util.Locale.ROOT, mode) }
-        }
+    internal fun unavailableDtcNotice(modes: Set<Int>): String? = dtcViewModel.unavailableDtcNotice(modes)
 
     /** Converts standard OBD DTC records once for both the quick and full scan screens. */
-    internal fun mapObdDtcs(records: List<ObdDtc>): List<DiagnosticDtc> =
-        records.distinctBy { it.code to it.status }.map { dtc ->
-            DiagnosticDtc(
-                code = dtc.code,
-                module = obdManager.standardObdDtcModule(),
-                statusEn = when (dtc.status) {
-                    "pending" -> "Pending"
-                    "permanent" -> "Permanent"
-                    else -> "Confirmed"
-                },
-                statusFr = when (dtc.status) {
-                    "pending" -> "En attente"
-                    "permanent" -> "Permanent"
-                    else -> "Confirmé"
-                },
-                descEn = standardDtcDescription(dtc.code, false),
-                descFr = standardDtcDescription(dtc.code, true),
-                isPending = dtc.status == "pending",
-                standardObd = true
-            )
-        }
+    internal fun mapObdDtcs(records: List<ObdDtc>): List<DiagnosticDtc> = dtcViewModel.mapObdDtcs(records)
 
-    private fun standardDtcDescription(code: String, isFr: Boolean): String {
-        val entry = DtcCatalogRegistry.genericDescription(code)
-            ?: return if (isFr) {
-                "Description normalisée indisponible ; vérifier la documentation du constructeur correspondant au VIN et au calculateur."
-            } else {
-                "Generic description unavailable; check manufacturer service information for this VIN and reporting ECU."
-            }
-        return if (isFr) entry.second else entry.first
+    internal fun standardDtcDescription(code: String, isFr: Boolean): String { return dtcViewModel.standardDtcDescription(code, isFr)
     }
 
     fun clearDtcs(
         approval: EcuWriteConsentFlow.Approval,
         confirmedConnection: Long,
         confirmedVehicle: VehicleProfile
-    ) {
-        require(approval.warningAcknowledged && approval.confirmedYes) {
-            "The ECU write warning OK and subsequent YES are required."
-        }
-        // The warning, YES and eventual command must refer to exactly the
-        // same connection and vehicle identity, including VIN/profile changes.
-        if (confirmedConnection != connectionAttemptGeneration ||
-            confirmedVehicle != _vehicle.value) return
-        val account = accountSessionGeneration
-        val connection = confirmedConnection
-        fun current() = isCurrentAccountGeneration(account) &&
-            connection == connectionAttemptGeneration &&
-            confirmedVehicle == _vehicle.value
-        viewModelScope.launch {
-            if (!current()) return@launch
-            beginBusyOperation()
-            try {
-                if (obdManager.isSimulationActive) {
-                    _dtcs.value = emptyList()
-                    _connectionMessage.value = localizedContext.getString(R.string.msg_dtc_demo_cleared)
-                } else if (obdManager.isJ2534StandardObdClearAvailable()) {
-                    val snapshot = obdManager.clearJ2534StandardDtcs(approval) {
-                        EcuWriteConsentFlow.requireCurrentForTransmit(approval) { current() }
-                    }
-                    if (!current()) return@launch
-                    publishClearReadback(snapshot)
-                } else if (!obdManager.isObdCommandChannelAvailable) {
-                    _connectionMessage.value = when {
-                        obdManager.isJ2534StandardObdAvailable() ->
-                            localizedContext.getString(R.string.msg_dtc_j2534_clear_requires_permission)
-                        obdManager.isJ2534BridgeConnected() ->
-                            localizedContext.getString(R.string.msg_dtc_clear_j2534_unavailable)
-                        else -> localizedContext.getString(R.string.msg_dtc_clear_adapter_required)
-                    }
-                } else {
-                    val result = obdManager.clearElmStandardDtcs(approval) {
-                        EcuWriteConsentFlow.requireCurrentForTransmit(approval) { current() }
-                    }
-                    if (!current()) return@launch
-                    val snapshot = result.snapshot
-                    if (snapshot != null) {
-                        publishClearReadback(snapshot)
-                    } else {
-                        _connectionMessage.value = localizedContext.getString(
-                            R.string.msg_dtc_clear_not_confirmed, result.rawResponse)
-                        _dtcScanNotice.value = _connectionMessage.value
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (current()) {
-                    reportConnectionLoss(error)
-                    _connectionMessage.value = localizedContext.getString(
-                        if (error is com.camarodiag.gen5.data.obd.ObdStationaryEvidenceRequiredException)
-                            R.string.msg_dtc_clear_stationary_required else R.string.msg_dtc_clear_failed)
-                    _dtcScanNotice.value = _connectionMessage.value
-                }
-            } finally {
-                endBusyOperation()
-            }
-        }
+    ) { return dtcViewModel.clearDtcs(approval, confirmedConnection, confirmedVehicle)
     }
 
     /** Replace only modes positively reread after an ACK; permanent records
      * are never inferred erased, and unrelated enhanced ECU rows survive. */
-    private fun publishClearReadback(snapshot: com.camarodiag.gen5.data.obd.PhysicalObdDtcSnapshot) {
-        replaceStandardDtcRecords(snapshot.records, snapshot.unavailableModes)
-        val message = localizedContext.getString(
-            R.string.msg_dtc_clear_readback,
-            snapshot.confirmed?.size?.toString() ?: localizedContext.getString(R.string.obd_not_available),
-            snapshot.pending?.size?.toString() ?: localizedContext.getString(R.string.obd_not_available),
-            snapshot.permanent?.size?.toString() ?: localizedContext.getString(R.string.obd_not_available)
-        )
-        _connectionMessage.value = message
-        _dtcScanNotice.value = message
+    internal fun publishClearReadback(snapshot: com.camarodiag.gen5.data.obd.PhysicalObdDtcSnapshot) { return dtcViewModel.publishClearReadback(snapshot)
     }
 
     /** Pilotage may use only the existing read-only 2012 Camaro BCM identity path.

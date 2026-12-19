@@ -160,3 +160,5 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Modules : campagne 50537568706 réussie. Inventaire et topologie dans ModulesViewModel. Déclencheur temporaire retiré.
 
 - Télémétrie : campagne 50538353650 réussie. Acquisition et enregistrement dans LiveTelemetryViewModel. Déclencheur temporaire retiré.
+
+- DTC : extraction de DtcViewModel et délégation depuis MainViewModel. Tests Android réussis, exécution 50539040264. Workflow ponctuel supprimé après validation.
