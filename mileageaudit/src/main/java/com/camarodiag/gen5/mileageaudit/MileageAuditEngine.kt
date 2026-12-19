@@ -163,7 +163,7 @@ object MileageAuditEngine {
     data class ParameterObservation(val route:Route,val bus:Bus,val requestId:Int,
         val responseId:Int,val did:Int,val responseHex:String)
     data class OdometerCapture(val vin:String,val timestampMs:Long,val displayedKm:Double,
-        val observations:List<ParameterObservation>)
+        val observations:List<ParameterObservation>,val vinRechecked:Boolean=false)
     enum class CandidateScale(val kmPerCount:Double) {
         KM(1.0), TENTH_KM(0.1), HUNDREDTH_KM(0.01), KM_DIV_64(1.0/64),
         MILES(1.609344), TENTH_MILE(0.1609344), HUNDREDTH_MILE(0.01609344)
@@ -171,7 +171,8 @@ object MileageAuditEngine {
     data class Candidate(val route:Route,val did:Int,val width:Int,val scale:CandidateScale,
         val beforeRaw:Long,val afterRaw:Long,val beforeKm:Double,val afterKm:Double,
         val displayDeltaKm:Double,val decodedDeltaKm:Double,val maxAbsoluteErrorKm:Double,
-        val beforeTimestampMs:Long?=null,val afterTimestampMs:Long?=null) {
+        val beforeTimestampMs:Long?=null,val afterTimestampMs:Long?=null,
+        val vinRecheckedAtBothCaptures:Boolean=false) {
         // Correlation is not a manufacturer definition, nor proof of physical
         // origin or independent nonvolatile storage. Never promote to HIGH.
         val independentStorageVerified get()=false
@@ -227,7 +228,7 @@ object MileageAuditEngine {
                     kotlin.math.abs(y-after.displayedKm))
                 if(error>toleranceKm||kotlin.math.abs(change-delta)>toleranceKm)null
                 else Candidate(key.route,key.did,a.width,scale,a.value,b.value,x,y,delta,change,error,
-                    before.timestampMs,after.timestampMs)
+                    before.timestampMs,after.timestampMs,before.vinRechecked&&after.vinRechecked)
             }
         }.sortedWith(compareBy<Candidate> { it.maxAbsoluteErrorKm }.thenBy { it.route.ordinal }
             .thenBy { it.did }.thenBy { it.scale.ordinal })
@@ -273,7 +274,7 @@ object MileageAuditEngine {
                 it.status=="POSITIVE" && vinFromContext(it)!=plan.vin }||
             attempts.any { it.did==0xF190&&it.status==ReplyStatus.POSITIVE_62&&vinFromAttempt(it)!=plan.vin }
         val capture get()=OdometerCapture(plan.vin,startedAtMs,plan.displayedKm,
-            candidateObservations(this))
+            candidateObservations(this),vinRechecked)
         val remainingDids get():List<Int> {
             val groups=attempts.groupBy { it.did }
             return plan.dids.filter { terminalAttempt(groups[it].orEmpty())==null }
@@ -806,7 +807,7 @@ object MileageAuditEngine {
 
     // A single row model feeds CSV and JSONL. Keep the entire pass identity,
     // including unsupported routes, cancelled passes and raw fault records.
-    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales,fault_history_requested,identity_only,comparison_outcome,comparison_review_before_width".split(',')
+    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales,fault_history_requested,identity_only,comparison_outcome,comparison_review_before_width,comparison_vin_rechecked".split(',')
     private fun exportRows(report:Exploration,history:List<Exploration>):List<List<Any?>> {
         val p=report.plan
         val comparisons=reviewHistory(history,report).associateBy { it.did }
@@ -857,7 +858,8 @@ object MileageAuditEngine {
             val candidates=review?.candidates.orEmpty()
             values+listOf(index+1,review?.beforeTimestampMs,review?.beforeRaw,review?.afterRaw,
                 review?.displayDeltaKm,candidates.takeIf { it.isNotEmpty() }?.joinToString("|"){it.scale.name},
-                p.includeFaultHistory,p.identityOnly,review?.outcome?.name,review?.beforeWidth)
+                p.includeFaultHistory,p.identityOnly,review?.outcome?.name,review?.beforeWidth,
+                candidates.takeIf{it.isNotEmpty()}?.all{it.vinRecheckedAtBothCaptures})
         }
     }
     fun explorationCsv(report:Exploration):String=explorationsCsv(listOf(report))

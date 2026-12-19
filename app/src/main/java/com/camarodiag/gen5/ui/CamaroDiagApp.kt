@@ -4781,6 +4781,11 @@ fun MileageScreen(
                     candidates.take(30).forEach { c->
                         Text("%s %04X %s : %.1f → %.1f km".format(c.route.name,c.did,c.scale.name,c.beforeKm,c.afterKm),
                             color=CamaroAmber,fontSize=12.sp)
+                        Text(if(c.vinRecheckedAtBothCaptures)
+                            tr("VIN relu aux deux relevés","VIN rechecked at both captures")
+                        else tr("VIN non revalidé aux deux relevés : hypothèse uniquement",
+                            "VIN not rechecked at both captures: hypothesis only"),
+                            color=if(c.vinRecheckedAtBothCaptures)TextMuted else CamaroAmber,fontSize=10.sp)
                         if(c.beforeTimestampMs!=null && c.afterTimestampMs!=null) {
                             val format=java.text.DateFormat.getDateTimeInstance(
                                 java.text.DateFormat.SHORT,java.text.DateFormat.MEDIUM)

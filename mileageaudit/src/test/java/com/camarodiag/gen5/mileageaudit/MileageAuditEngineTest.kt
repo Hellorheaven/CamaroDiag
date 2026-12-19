@@ -812,6 +812,31 @@ class MileageAuditEngineTest {
         assertFalse(report.copy(context=listOf(nrc.copy(responseHex="7F1A00"))).linkResponseObserved)
     }
 
+    @Test fun comparisonAndExportExposeWhetherBothCaptureVinsWereRechecked() {
+        val p=plan(0x1234)
+        val vin=MileageAuditEngine.ContextObservation(1,MileageAuditEngine.ContextKind.VIN,
+            "1A90","5A90"+p.vin.map { "%02X".format(it.code) }.joinToString(""),"POSITIVE",p.vin)
+        val context=listOf(vin,vin.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN))
+        fun pass(time:Long,km:Int,verified:Boolean):MileageAuditEngine.Exploration {
+            val row=MileageAuditEngine.classifyAttempt(0x1234,1,time,
+                data(0x62,0x12,0x34,km shr 16,(km shr 8) and 255,km and 255))
+            return MileageAuditEngine.Exploration(p.copy(displayedKm=km.toDouble()),time,
+                listOf(row),true,null,if(verified)context else emptyList())
+        }
+        for(verified in listOf(false,true)){
+            val before=pass(1,100000,verified)
+            val after=pass(2,100010,verified)
+            val candidate=MileageAuditEngine.correlateHistory(listOf(before),after)
+                .single{it.scale==MileageAuditEngine.CandidateScale.KM}
+            assertEquals(verified,candidate.vinRecheckedAtBothCaptures)
+            val json=MileageAuditEngine.explorationsJsonl(listOf(before,after))
+            assertTrue(json.contains("\"comparison_vin_rechecked\":$verified"))
+        }
+        val mixed=MileageAuditEngine.correlateOdometer(pass(1,100000,true).capture,pass(2,100010,false).capture)
+        assertTrue(mixed.isNotEmpty())
+        assertTrue(mixed.none{it.vinRecheckedAtBothCaptures})
+    }
+
     @Test fun comparisonReviewExplainsEveryEligibleCounterWithoutCherryPicking() {
         fun pass(time:Long,km:Double,did:Int,value:Int,width:Int=3):MileageAuditEngine.Exploration {
             val p=plan(did).copy(displayedKm=km)
