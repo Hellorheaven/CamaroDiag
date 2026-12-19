@@ -140,6 +140,10 @@ struct FlexFuelResult {
     std::vector<CalibrationObservation> memory_observations;
     bool boot_part_transport_available{};
     std::optional<BootPartObservation> boot_part_before,boot_part_after;
+    bool boot_part_changed() const {
+        const auto terminal=[](const auto& row){return row&&(row->status=="POSITIVE"||row->status=="NEGATIVE");};
+        return terminal(boot_part_before)&&terminal(boot_part_after)&&boot_part_before!=boot_part_after;
+    }
     bool boot_part_stable() const {
         return completed&&boot_part_before&&boot_part_after&&boot_part_before->status=="POSITIVE"&&
             boot_part_before==boot_part_after;

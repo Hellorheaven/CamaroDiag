@@ -26,6 +26,9 @@ internal static class NativeFlexFuelVatProbe
         public bool memoryTransportAvailable => memoryObservations is not null;
         public bool bootPartStable => completed && bootPartBefore?.status=="POSITIVE" && bootPartBefore==bootPartAfter;
         public bool? bootPartMatchesReference => bootPartStable ? bootPartBefore?.partNumber==NativeE39BootPartRead.ReferencePart : null;
+        public bool bootPartChanged => bootPartBefore is not null && bootPartAfter is not null &&
+            (bootPartBefore.status is "POSITIVE" or "NEGATIVE") &&
+            (bootPartAfter.status is "POSITIVE" or "NEGATIVE") && bootPartBefore!=bootPartAfter;
         public bool readOnly => true;
         public bool parameterSemanticsVerified => false;
         public bool permitsWriting => false;
@@ -198,6 +201,7 @@ internal static class NativeFlexFuelVatProbe
                 });
             string? expected=mode switch {0 or 1 or 2=>null,3=>"PENDING",4=>"MALFORMED",5=>"BOOT_PART_CHANGED",_=>"OTHER_OS"};
             if(result.stopReason!=expected||result.completed!=(expected is null)||!result.bootPartTransportAvailable||
+                result.bootPartChanged!=(mode==5) ||
                 result.bootPartStable!=(mode==0||mode==1)||
                 result.bootPartMatchesReference!=(mode==0?(bool?)true:mode==1?(bool?)false:null)||
                 calls!=(mode==6?0:mode is 3 or 4?1:2)||vatReads!=(mode is 3 or 4 or 6?0:2)||

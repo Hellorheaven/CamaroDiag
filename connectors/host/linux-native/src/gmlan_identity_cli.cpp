@@ -134,6 +134,7 @@ std::string flexfuel_report(const FlexFuelResult& r,const char* iface,unsigned t
     };
     out<<",\"boot_part_before\":";boot_row(r.boot_part_before);
     out<<",\"boot_part_after\":";boot_row(r.boot_part_after);
+    out<<",\"boot_part_changed\":"<<(r.boot_part_changed()?"true":"false");
     out<<",\"boot_part_stable\":"<<(r.boot_part_stable()?"true":"false")<<",\"boot_part_matches_reference\":";
     if(r.boot_part_stable())out<<(r.boot_part_before->part_number==reference_boot_part?"true":"false");
     else out<<"null";

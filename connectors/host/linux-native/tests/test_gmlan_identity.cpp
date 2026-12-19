@@ -128,6 +128,7 @@ void boot_part_tests(){
         const std::string expected=mode<3?"":mode==3?"PENDING":mode==4?"MALFORMED":mode==5?"BOOT_PART_CHANGED":"OTHER_OS";
         assert(result.boot_part_transport_available&&result.stop_reason==expected);
         assert(result.completed==(mode<3));
+        assert(result.boot_part_changed()==(mode==5));
         assert(result.boot_part_stable()==(mode<2));
         if(result.boot_part_stable())assert((result.boot_part_before->part_number==reference_boot_part)==(mode==0));
         assert(boot_calls==(mode==6?0u:mode==3||mode==4?1u:2u));

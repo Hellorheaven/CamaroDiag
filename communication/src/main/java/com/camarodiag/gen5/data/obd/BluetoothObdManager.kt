@@ -2873,6 +2873,8 @@ class BluetoothObdManager(context: Context) {
                 observed
             }
             guard()
+            // Retire the channel after a changed C0 while retaining the partial report.
+            if (report.bootPartChanged) disconnectIfCurrent(epoch)
             report
         }
     }
