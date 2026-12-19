@@ -1,0 +1,18 @@
+name: Validation ponctuelle CamaroDiag 2.1.2
+
+# One-time, explicitly requested validation. This workflow never publishes.
+on:
+  push:
+    branches: [chore/unified-ci]
+    paths:
+      - '.github/workflows/validate-212-once.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validation:
+    if: github.event.head_commit.message == 'test: one-time CamaroDiag 2.1.2 validation'
+    uses: ./.github/workflows/pr-unit-tests.yml
+    with:
+      include_optional_simulator: false
