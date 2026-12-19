@@ -17,7 +17,7 @@ class DpsArchiveTemplateReviewTest {
     @Test fun allFiftyOneSpatTemplateLayoutsHaveOnlyDocumentaryEvidence() {
         for (i in 0..50) {
             val report = requireNotNull(DpsArchiveTemplateReview.inspect(
-                "calfil0$i.DTM", template(i+1)))
+                "calfil${i.toString().padStart(2, '0')}.DTM", template(i+1)))
             assertEquals(2159, report.fileSizeBytes)
             assertEquals(i+1, report.declaredArchiveEntries)
             assertEquals(1, report.utilityFileDescriptionCount)

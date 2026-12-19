@@ -41,7 +41,18 @@ class DpsConfigurationSchemaReviewTest {
             b.append("</xs:restriction></xs:simpleType>")
         }
         b.append("</xs:schema>")
-        return b.toString().toByteArray(Charsets.UTF_8)
+        // Keep only the schema's actual top-level elements. Other declarations
+        // are nested so the fixture matches the inspected structural contract.
+        var xml = b.toString()
+        for (name in listOf("DidList", "SecurityAlgoTableNo", "TxMessage", "WaitAfter", "NotFound")) {
+            val declaration = """<xs:element name="$name"/>"""
+            if (xml.contains(declaration)) {
+                xml = xml.replace(declaration, "")
+                xml = xml.replaceFirst("</xs:complexType>",
+                    "<xs:sequence>$declaration</xs:sequence></xs:complexType>")
+            }
+        }
+        return xml.toByteArray(Charsets.UTF_8)
     }
 
     @Test fun recognizesFiveVersionsWithoutPromotingAnyCommands() {

@@ -36,3 +36,10 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - https://github.com/Hellorheaven/CamaroDiag/actions/runs/50506734824 : téléchargement Maven interrompu par HTTP 429. Les tests Android n’ont pas pu être confirmés sur cette tentative.
 - Le test natif des commandes de bureau déclarait deux variables capture. Renommage de l’invocation passive, vérifié par compilation locale -Werror.
 - Nouvelle validation du commit corrigé. Les autres composants déjà terminés ont réussi.
+
+## Tests DPS et VAT
+
+- https://github.com/Hellorheaven/CamaroDiag/actions/runs/50507883674 : compilation et tests Knowledge réussis, quatre tests Android DPS/VAT échouent.
+- Corrigé : noms des fixtures SPAT à deux chiffres, structure des éléments XSD de test. Une étiquette VAT inconnue reste non qualifiée tout en conservant les lignes de libellés.
+- Lint : conservation du numéro officiel de bulletin GM avec une suppression locale de TypographyDashes pour les deux traductions.
+- Validation complète requise. Les résultats des tâches natives longues restent à vérifier.
