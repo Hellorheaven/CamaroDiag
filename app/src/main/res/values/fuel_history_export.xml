@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fuel_history_export_reading">A fuel survey is in progress. Try exporting after it finishes.</string>
+    <string name="fuel_history_export_empty">No fuel history is available for this export.</string>
+    <string name="fuel_history_export_unverified">Export requires fuel surveys with verified physical VIN and responder.</string>
+    <string name="fuel_history_export_changed">The fuel history changed. Select the export again.</string>
+</resources>

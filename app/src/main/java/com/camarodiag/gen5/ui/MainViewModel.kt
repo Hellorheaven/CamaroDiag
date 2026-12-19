@@ -3330,6 +3330,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val profile = currentSimulationProfile
         fun selectedSamples()=if(pinnedComparison)fuelHistory.copyPinnedPair()else fuelHistory.copySamples()
         val observed = selectedSamples()
+        val decision = Lfx2012FuelHistoryExportPolicy.evaluate(
+            observed, selectedSamples(), _calibrationWorkspace.value.isFuelSnapshotReading
+        )
+        if (decision != Lfx2012FuelHistoryExportPolicy.Decision.READY) {
+            val message = when (decision) {
+                Lfx2012FuelHistoryExportPolicy.Decision.READING -> R.string.fuel_history_export_reading
+                Lfx2012FuelHistoryExportPolicy.Decision.EMPTY -> R.string.fuel_history_export_empty
+                Lfx2012FuelHistoryExportPolicy.Decision.UNVERIFIED -> R.string.fuel_history_export_unverified
+                Lfx2012FuelHistoryExportPolicy.Decision.CHANGED -> R.string.fuel_history_export_changed
+                else -> R.string.flexfuel_lfx2012_history_failed
+            }
+            _calibrationWorkspace.update { it.copy(message = localizedContext.getString(message)) }
+            return
+        }
         fun current() = isCurrentAccountGeneration(account) &&
             currentSimulationProfile == profile && !obdManager.isSimulationActive &&
             connectionAttemptGeneration == connection &&
