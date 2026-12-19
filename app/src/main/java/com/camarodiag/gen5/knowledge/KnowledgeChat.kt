@@ -25,7 +25,7 @@ internal object KnowledgeChat {
         val flexFuelWriteMethod:E39FlexFuelCandidateInventory.WriteMethodEvidence?=null)
     private val codes=Regex("\\b[PBCU][0-3][0-9A-F]{3}\\b",RegexOption.IGNORE_CASE)
     private val privateText=Regex("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b|@|https?://|[\\p{Cntrl}]")
-    private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|activate|desactiver|deactivate|bypass|contourner)\\b")
+    private val operation=Regex("\\b(flash|flasher|reprogrammer|reprogram|ecrire|write|effacer|clear|activer|active|activate|desactiver|desactive|deactivate|bypass|contourner)\\b")
     private val identity=Regex("\\b(firmware|micrologiciel|osid|calid|cvn|identification ecu|ecu identity|identite ecu)\\b")
     private val identityIntent=Regex("\\b(identification|identite|identity|osid|calid|cvn|connu|known|reconnu)\\b")
     private val stop="bonjour salut hello hi merci thanks pourquoi comment quoi quel quelle quels quelles est ce que je mon ma mes le la les des de du un une et ou sur pour avec dans au aux what why how is are the a an my of to in on for with please peux tu peut vous me expliquer explain tell moi probleme problem".split(" ").toSet()
@@ -77,6 +77,13 @@ internal object KnowledgeChat {
             Regex("""^(comment|quelle|quelles|quel|how|what|methode|method|expliquer)\b""").containsMatchIn(q)
         if(flexFuelMethodQuestion)
             return Question(Intent.FLEXFUEL_WRITE_METHOD)
+        // A short status question in French can contain a participle that
+        // normalizes to the same token as an imperative (active/desactive).
+        // Match only the entire subject-first question, not mixed instructions.
+        val shortActivationStatus = input.trim().endsWith("?") && mentioned.isEmpty() &&
+            Regex("""^(?:flex ?fuel|e85|ethanol|bioethanol) (?:active|activee|desactive|desactivee)$""").matches(q)
+        if(shortActivationStatus)return Question(Intent.DIAGNOSE,
+            fuelTopics=setOf("flexfuel","pid:01:51","pid:01:52"),fuelActivationQuestion=true)
         if(operation.containsMatchIn(q)||mapEdit)return Question(Intent.EXECUTION_UNAVAILABLE)
         if(q=="guide"||q.startsWith("guide "))return Question(Intent.DIAGNOSE,
             terms=q.removePrefix("guide").trim().ifBlank{"guide"}.take(256),applicationHelpOnly=true)

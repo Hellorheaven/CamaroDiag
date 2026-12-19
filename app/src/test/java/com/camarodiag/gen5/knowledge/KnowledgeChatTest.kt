@@ -194,7 +194,9 @@ class KnowledgeChatTest {
             assertTrue(result.queryCodes.isEmpty())
             assertTrue(result.hits.all{!it.conditionMet})
         }
-        assertEquals(KnowledgeChat.Intent.EXECUTION_UNAVAILABLE,KnowledgeChat.parse("Activer FlexFuel").intent)
+        for (command in listOf("Activer FlexFuel", "Désactive FlexFuel", "FlexFuel actif ? puis active FlexFuel")) {
+            assertEquals(command, KnowledgeChat.Intent.EXECUTION_UNAVAILABLE, KnowledgeChat.parse(command).intent)
+        }
         assertEquals(KnowledgeChat.Intent.CALIBRATION,KnowledgeChat.parse("Quelles cartographies E85 ?").intent)
         assertFalse(KnowledgeChat.parse("E85 ?").fuelActivationQuestion)
     }

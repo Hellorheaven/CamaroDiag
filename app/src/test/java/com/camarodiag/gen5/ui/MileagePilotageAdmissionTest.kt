@@ -38,7 +38,8 @@ class MileagePilotageAdmissionTest {
         assertTrue(model.contains("VehicleVinMatcher.modelYearFromVin(selected.vin) != 2012"))
         assertTrue(model.contains("return rejected(localizedContext.getString(R.string.control_body_profile_mismatch))"))
         // Standard OBD is still available independently of proprietary route scope.
-        assertTrue(screen.contains("onRefreshAudit,enabled=standardReadAvailable&&!exploring&&!externalBusy"))
+        assertTrue(screen.contains("onClick = onRefreshAudit"))
+        assertTrue(screen.contains("enabled = !exploring && !externalBusy"))
     }
 
     @Test fun odometerInputsAreVinScopedAndRouteConsentIsRevokedWhenBusy() {
@@ -142,9 +143,18 @@ class MileagePilotageAdmissionTest {
         assertTrue(screen.contains("enabled=report!=null&&!standardAuditBusy&&!exploring"))
     }
 
-    @Test fun refreshRequiresReadChannelAndPilotageExposesStopDuringStartup() {
+    @Test fun refreshReportsUnavailableReadChannelAndPilotageExposesStopDuringStartup() {
         val mileage=source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
-        assertTrue(mileage.contains("onRefreshAudit,enabled=standardReadAvailable&&!exploring&&!externalBusy"))
+        assertTrue(mileage.contains("OutlinedButton(onClick = onRefreshAudit,"))
+        assertTrue(mileage.contains("enabled = !exploring && !externalBusy"))
+        val model=File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val audit=model.substringAfter("fun runMileageAudit(): Boolean").substringBefore("/** Executes a complete")
+        val admission=audit.substringAfter("val unavailable = MileageAuditEngine.unavailableStandardReading(")
+            .substringBefore("val observation =")
+        assertTrue(admission.contains("obdManager.isStandardObdReadAvailable()"))
+        assertTrue(admission.contains("if (unavailable != null)"))
+        assertTrue(admission.contains("readings += unavailable"))
+        assertTrue(admission.contains("else {"))
         val controls=source.substringAfter("fun VehicleControlsScreen(").substringBefore("\n@Composable")
         assertTrue(controls.contains("LaunchedEffect(evapAvailable, busy, ownerAllowed, validVin)"))
         assertTrue(controls.contains("if (!evapAvailable || busy || !ownerAllowed || !validVin) pendingEvap = null"))

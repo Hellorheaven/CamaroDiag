@@ -13,7 +13,6 @@ import com.camarodiag.gen5.data.db.SavedSessionEntity
 import com.camarodiag.gen5.data.obd.BluetoothObdManager
 import com.camarodiag.gen5.data.obd.DoIpDirectRead
 import com.camarodiag.gen5.data.obd.DoIpMemoryBackup
-import com.camarodiag.gen5.data.obd.DiagnosticRouteSelector
 import com.camarodiag.gen5.data.obd.Lfx2012ControllerReferences
 import com.google.firebase.auth.FirebaseAuth
 import com.camarodiag.gen5.auth.AccountAccessSnapshot
@@ -50,35 +49,20 @@ import com.camarodiag.gen5.data.obd.DecodedUdsDtcRecord
 import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdScanReport
 import com.camarodiag.gen5.data.obd.ObdTransportFailurePolicy
-import com.camarodiag.gen5.data.obd.ObdTransportDisconnectedException
 import com.camarodiag.gen5.data.obd.ObdSupersededSessionException
 import com.camarodiag.gen5.data.obd.CanTraceAnalyzer
-import com.camarodiag.gen5.data.obd.CanTraceAnalysisReport
-import com.camarodiag.gen5.data.obd.SafeObdRequestPolicy
-import com.camarodiag.gen5.data.obd.RawCanFrameParser
-import com.camarodiag.gen5.data.obd.SafeRawCanTransmitPolicy
-import com.camarodiag.gen5.data.obd.CanConsoleRecordParser
-import com.camarodiag.gen5.data.obd.CanConsoleCapabilityPolicy
 import com.camarodiag.gen5.data.obd.EcuWriteConsentFlow
 import com.camarodiag.gen5.data.obd.DoIpClientTls
 import com.camarodiag.gen5.data.obd.DoIpClientCertificateSelection
 import com.camarodiag.gen5.data.obd.DoIpClientCertificateException
-import com.camarodiag.gen5.data.obd.CanConsoleDiagnosticStatus
 import com.camarodiag.gen5.data.obd.CanAdapterRestorationException
-import com.camarodiag.gen5.data.obd.CanConsoleDisplayFilter
-import com.camarodiag.gen5.data.obd.CanConsoleStreamFramer
-import com.camarodiag.gen5.data.obd.CanCaptureArchiveWriteException
-import com.camarodiag.gen5.data.obd.CanConsoleRawArchiveWriter
 import com.camarodiag.gen5.data.obd.J2534BridgeConnectionForm
 import com.camarodiag.gen5.data.obd.AdapterEndpointPreflight
 import com.camarodiag.gen5.data.obd.AdapterConnectionFailurePolicy
 import com.camarodiag.gen5.data.obd.UsbPermissionResultBus
 import com.camarodiag.gen5.data.obd.UsbPermissionReconnectPolicy
 import com.camarodiag.gen5.data.obd.CanConsolePhysicalExchangeException
-import com.camarodiag.gen5.data.obd.CanConsolePhysicalExchangeCancelled
 import com.camarodiag.gen5.data.obd.CanConsoleExportPolicy
-import com.camarodiag.gen5.data.obd.ObservedCanId
-import com.camarodiag.gen5.data.obd.ParsedCanConsoleRecord
 import com.camarodiag.gen5.mileageaudit.MileageAuditEngine
 import com.camarodiag.gen5.mileageaudit.MileageHistoryCodec
 import com.camarodiag.gen5.domain.model.*
@@ -115,14 +99,6 @@ data class SavedVehicleProfile(
     val requiresReview: Boolean = false
 )
 
-data class CanConsoleHistoryEntry(
-    val id: Long,
-    val direction: String,
-    val timestampMillis: Long,
-    val content: String,
-    val succeeded: Boolean = true
-)
-
 /** Identity-verified samples; completion describes the run, not sample validity. */
 data class DoIpMonitorReport(val vin: String, val gateway: Int, val tester: Int, val ecu: Int,
     val did: Int, val tls: Boolean, val completedAtUtcMillis: Long,
@@ -140,42 +116,13 @@ data class DoIpMonitorValue(val did: Int, val payloadHex: String)
 data class DoIpMonitorRow(val index: Int, val elapsedMs: Long, val payloadHex: String,
     val values: List<DoIpMonitorValue> = emptyList())
 
-enum class CanCapturePhase { PREPARING, MONITORING, RESTORING }
-
-data class LiveCanMonitorState(
-    val isCapturing: Boolean = false,
-    val isDoIpActive: Boolean = false,
-    val bitrate: Int = 500_000,
-    /** Explicit passive CAN framing selection, not inferred from bitrate alone. */
-    val monitorCan29Bit: Boolean = false,
-    val autoCanProfile: Boolean = true,
-    val autoCanProfileFailed: Boolean = false,
-    /** A failed automatic probe stays disabled until the connection context is reset. */
-    val autoCanProfileLocked: Boolean = false,
-    val autoCanProfileConfirmed: Boolean = false,
-    val rawText: String = "",
-    /** Number of physically parsed frames in this capture, independent of the
-     * bounded 300-event UI window and truncated raw trace preview. */
-    val receivedFrameCount: Long = 0L,
-    val report: CanTraceAnalysisReport? = null,
-    val isSendingRequest: Boolean = false,
-    val consoleHistory: List<CanConsoleHistoryEntry> = emptyList(),
-    val observedCanIds: Set<ObservedCanId> = emptySet(),
-    val rawArchiveFailed: Boolean = false,
-    val captureArchiveRequired: Boolean = false,
-    /** Definitive monitor refusal for this capture only; not cumulative journal history. */
-    val passiveMonitorCommandRejected: Boolean = false,
-    /** Invalidates any CAN TX confirmation opened under an older adapter or vehicle. */
-    val consoleContextGeneration: Long = 0L,
-    val message: String? = null,
-    val capturePhase: CanCapturePhase = CanCapturePhase.PREPARING
-)
-
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val settingsPreferences = application.getSharedPreferences("camarodiag_settings", Context.MODE_PRIVATE)
-    private val obdManager = BluetoothObdManager(application)
-    @Volatile private var authenticatedAccountUid: String? = FirebaseAuth.getInstance().currentUser?.uid
+    internal val obdManager = BluetoothObdManager(application)
+    // Initialize the console owner before init starts any session observers.
+    private val canConsoleViewModel = CanConsoleViewModel(application.cacheDir, this)
+    @Volatile internal var authenticatedAccountUid: String? = FirebaseAuth.getInstance().currentUser?.uid
     @Volatile private var accessSnapshot = AccountAccessSnapshot()
 
     private fun currentAccess(): AccountAccessSnapshot =
@@ -246,7 +193,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
     private val currentLicenseLevel: LicenseLevel get() = currentAccess().level
-    private val currentSimulationProfile get() = currentAccess().profile
+    internal val currentSimulationProfile get() = currentAccess().profile
 
     /**
      * Only CamaroAuthGate supplies this tier, from a signed Firebase token
@@ -298,10 +245,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun hasPremiumLicense(): Boolean =
+    internal fun hasPremiumLicense(): Boolean =
         currentAccess().permitsPremium(LicenseRolloutConfig.ENABLED)
 
-    private fun requirePremiumLicense(): Boolean {
+    internal fun requirePremiumLicense(): Boolean {
         if (hasPremiumLicense()) return true
         val access = currentAccess()
         val status = com.camarodiag.gen5.auth.LicensePresentationPolicy.resolve(
@@ -325,8 +272,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return false
     }
 
-    @Volatile private var accountSessionGeneration: Long = 0L
-    private fun isCurrentAccountGeneration(started: Long): Boolean =
+    @Volatile internal var accountSessionGeneration: Long = 0L
+    internal fun isCurrentAccountGeneration(started: Long): Boolean =
         started == accountSessionGeneration && authenticatedAccountUid != null
 
     /** A pending folder-picker action is valid only in the original login session. */
@@ -459,7 +406,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?: AppLanguage.fromLocale(application.resources.configuration.locales[0])
     )
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
-    private val localizedContext: Context
+    internal val localizedContext: Context
         get() = getApplication<Application>().forAppLanguage(_language.value)
     // No saved manual override means follow the device language.
     private val _followSystemLanguage = MutableStateFlow(
@@ -473,10 +420,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
     val unitSystem: StateFlow<UnitSystem> = _unitSystem.asStateFlow()
 
-    private val _vehicle = MutableStateFlow(loadVehicleProfile())
+    internal val _vehicle = MutableStateFlow(loadVehicleProfile())
     val vehicle: StateFlow<VehicleProfile> = _vehicle.asStateFlow()
 
-    private val _adapter = MutableStateFlow(AdapterCapabilities())
+    internal val _adapter = MutableStateFlow(AdapterCapabilities())
     val adapter: StateFlow<AdapterCapabilities> = _adapter.asStateFlow()
 
     private val _lastConnectionProfile = MutableStateFlow(loadLastConnectionProfile())
@@ -610,7 +557,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _connectionLossMessage.value = null
     }
 
-    private fun reportConnectionLoss(error: Throwable) {
+    internal fun reportConnectionLoss(error: Throwable) {
         // An operation from an earlier connection may fail after a new one
         // succeeds. Never tear down the replacement adapter for that old error.
         if (error is ObdSupersededSessionException) return
@@ -668,7 +615,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Completion can occur after restoration and after the last visible result.
     private val _diagnosticAdmissionRevision = MutableStateFlow(0L)
     val diagnosticAdmissionRevision = _diagnosticAdmissionRevision.asStateFlow()
-    private fun admissionChanged(job:Job?) {
+    internal fun admissionChanged(job:Job?) {
         _diagnosticAdmissionRevision.update { it+1L }
         if(job!=null) job.invokeOnCompletion { _diagnosticAdmissionRevision.update { it+1L } }
     }
@@ -689,14 +636,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _functionalTestState = MutableStateFlow(FunctionalTestState())
     val functionalTestState: StateFlow<FunctionalTestState> = _functionalTestState.asStateFlow()
-    @Volatile private var functionalTestJob: Job? = null
+    @Volatile internal var functionalTestJob: Job? = null
         set(value) {
             if(field===value)return
             field=value
             admissionChanged(value)
         }
     @Volatile private var functionalTestGeneration: Long = 0L
-    @Volatile private var nativeFunctionalCleanup: Job? = null
+    @Volatile internal var nativeFunctionalCleanup: Job? = null
         set(value) {
             if(field===value)return
             field=value
@@ -753,7 +700,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mileageAuditBusy=_mileageAuditBusy.asStateFlow()
     private val _mileageAuditMessage = MutableStateFlow<String?>(null)
     val mileageAuditMessage = _mileageAuditMessage.asStateFlow()
-    @Volatile private var mileageAuditJob: Job? = null
+    @Volatile internal var mileageAuditJob: Job? = null
         set(value) {
             if(field===value)return
             field=value
@@ -784,7 +731,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isObdScanning = MutableStateFlow(false)
     val isObdScanning: StateFlow<Boolean> = _isObdScanning.asStateFlow()
-    @Volatile private var fullObdScanJob: Job? = null
+    @Volatile internal var fullObdScanJob: Job? = null
         set(value) {
             if(field===value)return
             field=value
@@ -1164,21 +1111,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var traceAnalysisJob: Job? = null
     @Volatile private var calibrationIdentityGeneration = 0L
-    @Volatile private var calibrationIdentityJob: Job? = null
+    @Volatile internal var calibrationIdentityJob: Job? = null
         set(value) {
             if(field===value)return
             field=value
             admissionChanged(value)
         }
     @Volatile private var gmlanIdentityGeneration = 0L
-    @Volatile private var gmlanIdentityJob: Job? = null
+    @Volatile internal var gmlanIdentityJob: Job? = null
         set(value) {
             if(field===value)return
             field=value
             admissionChanged(value)
         }
     @Volatile private var fuelSnapshotGeneration = 0L
-    @Volatile private var fuelSnapshotJob: Job? = null
+    @Volatile internal var fuelSnapshotJob: Job? = null
         set(value) {
             if(field===value)return
             field=value
@@ -1631,45 +1578,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _calibrationWorkspace = MutableStateFlow(CalibrationWorkspaceState())
     val calibrationWorkspace: StateFlow<CalibrationWorkspaceState> = _calibrationWorkspace.asStateFlow()
 
-    private val _liveCanMonitorState = MutableStateFlow(LiveCanMonitorState())
-    private var canConsoleContextGeneration = 0L
-    val liveCanMonitorState: StateFlow<LiveCanMonitorState> = _liveCanMonitorState.asStateFlow()
-    @Volatile private var canMonitorJob: Job? = null
-        set(value) {
-            if(field===value)return
-            field=value
-            admissionChanged(value)
-        }
-    /** Complete raw recording on private storage; rawText is only a bounded UI preview. */
-    @Volatile private var activeCanCaptureFile: File? = null
-    private val consoleEventIds = java.util.concurrent.atomic.AtomicLong()
-    private fun nextCanConsoleEventId():Long = consoleEventIds.incrementAndGet()
-    private val consoleEventJournal = CanConsoleEventJournalStore(application.cacheDir)
-    private val consoleEventJournalFailed get() = consoleEventJournal.hasFailed()
-
-    /** Persistence failures affect export completeness, never adapter communications.
-     * The journal itself latches failures under the same lock as append/reset. */
-    private fun recordConsoleEvents(events: List<CanConsoleHistoryEntry>,
-        journalToken:Long=consoleEventJournal.sessionToken()) {
-        if(events.isEmpty())return
-        try {
-            consoleEventJournal.appendForSession(journalToken,events)
-        } catch (_: Exception) {
-            // The store has already invalidated this journal; do not mark
-            // a replacement session failed because an old callback threw.
-        }
-    }
-
-    private fun resetConsoleEventJournal() {
-        consoleEventJournal.reset()
-    }
-    @Volatile private var canRequestJob: Job? = null
-        set(value) {
-            if(field===value)return
-            field=value
-            admissionChanged(value)
-        }
-
+    internal val _liveCanMonitorState get() = canConsoleViewModel.mutableState
+    internal var canConsoleContextGeneration: Long
+        get() = canConsoleViewModel.canConsoleContextGeneration
+        set(value) { canConsoleViewModel.canConsoleContextGeneration = value }
+    val liveCanMonitorState: StateFlow<LiveCanMonitorState> get() = canConsoleViewModel.state
+    private val canMonitorJob get() = canConsoleViewModel.canMonitorJob
+    private val canRequestJob get() = canConsoleViewModel.canRequestJob
+    private val detachedCanMonitorJob get() = canConsoleViewModel.detachedCanMonitorJob
+    private val detachedCanRequestJob get() = canConsoleViewModel.detachedCanRequestJob
+    internal fun nextCanConsoleEventId(): Long = canConsoleViewModel.nextCanConsoleEventId()
+    internal val consoleEventJournal get() = canConsoleViewModel.journal
+    internal val consoleEventJournalFailed get() = canConsoleViewModel.journalFailed
+    internal fun recordConsoleEvents(events: List<CanConsoleHistoryEntry>,
+        journalToken: Long = consoleEventJournal.sessionToken()) =
+        canConsoleViewModel.recordConsoleEvents(events, journalToken)
+    internal fun resetConsoleEventJournal() = canConsoleViewModel.resetConsoleEventJournal()
     private fun loadNativeCamaroSignalCatalog() {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -1746,7 +1670,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    @Volatile private var enhancedUdsJob: Job? = null
+    @Volatile internal var enhancedUdsJob: Job? = null
         set(value) {
             if(field===value)return
             field=value
@@ -2790,7 +2714,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * must independently authorize the target VIN, channel and address map.
      */
     @Volatile private var memoryCaptureGeneration = 0L
-    @Volatile private var memoryCaptureJob: Job? = null
+    @Volatile internal var memoryCaptureJob: Job? = null
         set(value) {
             if(field===value)return
             field=value
@@ -3787,62 +3711,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun availableRawCanProfiles(): Set<Int> = obdManager.availableRawCanProfiles()
-
-    fun availableMonitorCanProfiles(): Set<Int> = obdManager.availableMonitorCanProfiles()
-
-    fun canMonitorAvailable(): Boolean = availableMonitorCanProfiles().isNotEmpty()
-
-    /** The capture button may be disabled before startCanMonitor() is called.
-     * Explain the real admission reason in the screen as well as the journal. */
-    fun canMonitorUnavailableReason(): Int? = when {
-        !obdManager.isObdCommandChannelAvailable -> R.string.can_monitor_no_physical_channel
-        !_adapter.value.supportsCanHeaders -> R.string.can_monitor_no_header_capability
-        obdManager.passiveCanMonitorExplicitlyRefused -> R.string.can_monitor_command_rejected
-        availableMonitorCanProfiles().isEmpty() -> R.string.can_monitor_profile_not_admitted
-        else -> null
-    }
-
-    /**
-     * Explain why a connected ELM/STN adapter can read standard OBD but cannot
-     * enter raw CAN monitor mode. Reading the last negotiation snapshot is safe
-     * even if the capture action is disabled. This sends NO AT or ECU command.
-     */
-    fun inspectCanConsoleConnection() {
-        val adapter = _adapter.value
-        val profiles = availableMonitorCanProfiles().sorted()
-        val channelAvailable = obdManager.isObdCommandChannelAvailable
-        appendCanConsoleSystemEvent(localizedContext.getString(
-            R.string.can_console_connection_snapshot,
-            channelAvailable.toString(),
-            adapter.supportsCanHeaders.toString(),
-            if (profiles.isEmpty()) "—" else profiles.joinToString(", ")
-        ))
-        val failure = canMonitorUnavailableReason()
-        appendCanConsoleSystemEvent(localizedContext.getString(
-            failure ?: R.string.can_console_connection_candidates_only
-        ), succeeded = failure == null)
-        // An ELM handshake may have failed before capabilities could be published.
-        // Include the current connection error rather than showing only an empty log.
-        _connectionMessage.value?.takeIf { it.isNotBlank() }?.let { problem ->
-            appendCanConsoleSystemEvent(problem.take(384), succeeded = false)
-        }
-        // The adapter's discovery replies were already acquired during connect.
-        // Never retry ATTP / 0100 merely to show diagnostics; do not reveal MAC,
-        // Firebase identity or any vehicle VIN in these bounded preview lines.
-        val prior = adapter.rawProbeLog
-        if (prior.isEmpty()) {
-            appendCanConsoleSystemEvent(
-                localizedContext.getString(R.string.can_console_connection_no_probe),
-                succeeded = false
-            )
-        } else {
-            prior.take(32).forEach { line ->
-                appendCanConsoleSystemEvent("ELM/STN " + line.take(384))
-            }
-        }
-    }
-
     /** Current software capability only. Never infer a live ECU from a reference route. */
     private fun mileageRouteAvailability(route:MileageAuditEngine.Route):MileageAuditEngine.RouteAvailability {
         return when {
@@ -3855,6 +3723,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else->MileageAuditEngine.RouteAvailability.HARDWARE_UNSUPPORTED
         }
     }
+
+    fun availableRawCanProfiles(): Set<Int> = canConsoleViewModel.availableRawCanProfiles()
+    fun availableMonitorCanProfiles(): Set<Int> = canConsoleViewModel.availableMonitorCanProfiles()
+    fun canMonitorAvailable(): Boolean = canConsoleViewModel.canMonitorAvailable()
+    fun canMonitorUnavailableReason(): Int? = canConsoleViewModel.canMonitorUnavailableReason()
+    fun inspectCanConsoleConnection() = canConsoleViewModel.inspectCanConsoleConnection()
+    fun canConsoleReadObd(): Boolean = canConsoleViewModel.canConsoleReadObd()
+    internal fun appendCanConsoleSystemEvent(message: String, succeeded: Boolean = true) =
+        canConsoleViewModel.appendCanConsoleSystemEvent(message, succeeded)
 
     fun mileageRouteInventory():List<MileageAuditEngine.RouteInventoryEntry> {
         val vin=_vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
@@ -3876,76 +3753,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return obdManager.availableUdsReadProfiles(request, response)
     }
 
-    private fun appendCanConsoleSystemEvent(message: String, succeeded: Boolean = true) {
-        val event = CanConsoleHistoryEntry(
-            id = nextCanConsoleEventId(),
-            direction = "SYSTEM",
-            timestampMillis = System.currentTimeMillis(),
-            content = message,
-            succeeded = succeeded
-        )
-        recordConsoleEvents(listOf(event))
-        // CAN RX and setup/restore diagnostics can arrive from different callbacks.
-        // Never publish a snapshot captured before another event was appended.
-        _liveCanMonitorState.update { live ->
-            live.copy(consoleHistory = (live.consoleHistory + event).takeLast(300))
-        }
-    }
-
-    /**
-     * Converts adapter monitor output into truthful console events. Only validated
-     * arbitration-ID/DLC/data records are RX; prompts, status text and malformed
-     * records remain SYSTEM entries instead of being presented as ECU traffic.
-     */
-    private fun parseCanConsoleReceiveEvents(
-        output: String, dlcVerified: Boolean = true
-    ): List<CanConsoleHistoryEntry> =
-        CanConsoleRecordParser.parse(output, dlcVerified = dlcVerified).map { record ->
-            CanConsoleHistoryEntry(
-                id = nextCanConsoleEventId(),
-                direction = record.direction,
-                timestampMillis = System.currentTimeMillis(),
-                content = record.content,
-                succeeded = record.succeeded
-            )
-        }
-
-    private fun retainObservedCanIds(
-        known: Set<ObservedCanId>,
-        events: List<CanConsoleHistoryEntry>
-    ): Set<ObservedCanId> = CanConsoleDisplayFilter.accumulateObserved(
-        known,
-        events.map { ParsedCanConsoleRecord(it.direction, it.content, it.succeeded) }
-    )
-
     /** Changing the physical network invalidates outstanding raw TX consent and
      * observed-ID attribution, while preserving the global event history.
      */
-    fun setCanConsoleMonitorProfile(can29Bit: Boolean, bitrate: Int) {
-        if (bitrate !in setOf(250_000, 500_000, DiagnosticRouteSelector.SW_CAN_BITRATE) ||
-            DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) !in
-                (availableMonitorCanProfiles() + availableRawCanProfiles())) return
-        val state = _liveCanMonitorState.value
-        if (state.isDoIpActive || state.isCapturing || state.isSendingRequest ||
-            (!state.autoCanProfile && state.bitrate == bitrate && state.monitorCan29Bit == can29Bit) ||
-            canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
-            detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
-        // An archive or RAW preview from the previous CAN bus must not be
-        // offered as evidence for the newly selected 11/29-bit network.
-        // The global console journal remains available with a profile-change event.
-        activeCanCaptureFile?.delete()
-        activeCanCaptureFile = null
-        _liveCanMonitorState.value = state.copy(
-            bitrate = bitrate, monitorCan29Bit = can29Bit,
-            autoCanProfile = false, autoCanProfileFailed = false, autoCanProfileConfirmed = false,
-            consoleContextGeneration = ++canConsoleContextGeneration,
-            rawText = "", captureArchiveRequired = false, rawArchiveFailed = false,
-            passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
-            observedCanIds = emptySet(), report = null, receivedFrameCount = 0L
-        )
-        appendCanConsoleSystemEvent(if (bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
-            localizedContext.getString(R.string.can_console_swcan_profile, if (can29Bit) 29 else 11)
-            else localizedContext.getString(R.string.can_console_capture_profile, bitrate / 1000, if (can29Bit) 29 else 11))
+    fun setCanConsoleMonitorProfile(can29Bit: Boolean, bitrate: Int) { return canConsoleViewModel.setCanConsoleMonitorProfile(can29Bit, bitrate)
     }
 
     /** Legacy bitrate-only callers retain the currently selected ID width. */
@@ -3954,535 +3765,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** UI starts only the profile that survived the current session's admission
      * checks, not an outdated Compose callback captured before recomposition. */
-    fun selectAutomaticCanProfile() {
-        val state = _liveCanMonitorState.value
-        if (state.autoCanProfileLocked || state.isCapturing || state.isSendingRequest || state.isDoIpActive ||
-            canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
-            detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
-        // Auto selection is a new, unconfirmed capture context, just like
-        // a manual bus change. Keep the global journal, not the old capture
-        // or its RX attribution under the newly selected profile.
-        activeCanCaptureFile?.delete()
-        activeCanCaptureFile = null
-        _liveCanMonitorState.value = state.copy(autoCanProfile = true, autoCanProfileFailed = false,
-            autoCanProfileConfirmed = false, consoleContextGeneration = ++canConsoleContextGeneration,
-            rawText = "", captureArchiveRequired = false, rawArchiveFailed = false,
-            passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
-            observedCanIds = emptySet(), report = null, receivedFrameCount = 0L,
-            message = null)
-        appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_auto_profile))
+    fun selectAutomaticCanProfile() { return canConsoleViewModel.selectAutomaticCanProfile()
     }
 
-    fun startSelectedCanMonitor() {
-        startCanMonitor(can29Bit = _liveCanMonitorState.value.monitorCan29Bit,
-            automatic = _liveCanMonitorState.value.autoCanProfile)
+    fun startSelectedCanMonitor() { return canConsoleViewModel.startSelectedCanMonitor()
     }
 
     /** One bounded probe used by both the actual Auto console and Run All.
      * Each candidate completes the driver's restoration before another can start. */
-    private suspend fun probeAutoCanCandidate(candidate:AutoCanProbePolicy.Candidate,
-        guard:()->Unit,onDiagnostic:(String,Boolean)->Unit):AutoCanProbePolicy.Observation {
-        val framer = CanConsoleStreamFramer()
-        var dlcVerified = true
-        var matchingRecord: String? = null
-        var monitorRejected = false
-        fun observe(lines:String) {
-            if (!dlcVerified) return
-            if (matchingRecord == null) matchingRecord = CanConsoleRecordParser.parse(lines).firstOrNull {
-                isMatchingAutoCanFrame(it.direction,it.succeeded,it.content,candidate.extended)
-            }?.content
-        }
-        fun observeBatch(batch:CanConsoleStreamFramer.Batch) {
-            if(batch.discardedLines>0)monitorRejected=true
-            observe(batch.completeLines)
-        }
-        try {
-            guard()
-            obdManager.captureCanMonitor(4_000L,candidate.extended,candidate.bitrate,
-                onDiagnostic=onDiagnostic,onUnparsedMonitor={dlcVerified=false},
-                onMonitorFailure={monitorRejected=true}) { chunk ->
-                observeBatch(framer.append(chunk))
-            }
-            observeBatch(framer.drainTrailing())
-        } catch (cancelled:CancellationException) { throw cancelled }
-        catch (failure:IllegalStateException) {
-            // A restoration failure or a lost transport is terminal, not a
-            // candidate mismatch. Never probe another bus after that.
-            if (failure is CanAdapterRestorationException || !obdManager.isObdCommandChannelAvailable) throw failure
-            guard()
-            monitorRejected=true
-            onDiagnostic(failure.javaClass.simpleName,false)
-        }
-        guard()
-        return AutoCanProbePolicy.Observation(candidate,matchingRecord!=null,dlcVerified,
-            monitorRejected,obdManager.passiveCanMonitorExplicitlyRefused,matchingRecord)
+    internal suspend fun probeAutoCanCandidate(candidate:AutoCanProbePolicy.Candidate,
+        guard:()->Unit,onDiagnostic:(String,Boolean)->Unit):AutoCanProbePolicy.Observation { return canConsoleViewModel.probeAutoCanCandidate(candidate, guard, onDiagnostic)
     }
 
     /** Starts passive monitoring until Stop, disconnect, adapter exit or an explicit timeout. */
-    fun startCanMonitor(durationMs: Long = Long.MAX_VALUE, can29Bit: Boolean = false, automatic: Boolean = false) {
-        if (!requirePremiumLicense()) {
-            val message = localizedContext.getString(R.string.license_required_for_feature)
-            appendCanConsoleSystemEvent(message, succeeded = false)
-            _liveCanMonitorState.update { it.copy(message = message) }
-            return
-        }
-        if (_liveCanMonitorState.value.let { it.isDoIpActive || it.isCapturing || it.isSendingRequest } ||
-            canMonitorJob != null || detachedCanMonitorJob?.isCompleted == false ||
-            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
-            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
-            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
-            nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false
-        ) {
-            reportConsoleBusy()
-            return
-        }
-        if (_liveCanMonitorState.value.isSendingRequest) {
-            reportConsoleBusy()
-            return
-        }
-        if (automatic && _liveCanMonitorState.value.autoCanProfileLocked) {
-            val message = localizedContext.getString(R.string.can_auto_profile_failed)
-            appendCanConsoleSystemEvent(message, succeeded = false)
-            _liveCanMonitorState.update { it.copy(message = message) }
-            return
-        }
-        val autoCandidates = if (automatic) {
-            val admitted = availableMonitorCanProfiles()
-            AutoCanProbePolicy.candidates(obdManager.negotiatedMonitorCanProfile(),admitted)
-        } else emptyList()
-        val autoProfile = autoCandidates.firstOrNull()
-        if (automatic && autoCandidates.isEmpty()) {
-            val message = localizedContext.getString(when {
-                !obdManager.isObdCommandChannelAvailable -> R.string.can_monitor_no_physical_channel
-                !_adapter.value.supportsCanHeaders -> R.string.can_monitor_no_header_capability
-                obdManager.passiveCanMonitorExplicitlyRefused -> R.string.can_monitor_command_rejected
-                else -> R.string.can_auto_profile_failed
-            })
-            _liveCanMonitorState.update { it.copy(autoCanProfileFailed = true, autoCanProfileLocked = false,
-                autoCanProfileConfirmed = false,
-                passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
-                message = message) }
-            appendCanConsoleSystemEvent(message, succeeded = false)
-            return
-        }
-        val captureExtended = autoProfile?.extended ?: can29Bit
-        val captureBitrate = autoProfile?.bitrate
-            ?: _liveCanMonitorState.value.bitrate
-        if (DiagnosticRouteSelector.rawCanProfile(captureExtended, captureBitrate) !in availableMonitorCanProfiles()) {
-            val unavailable = when {
-                !obdManager.isObdCommandChannelAvailable ->
-                    localizedContext.getString(R.string.can_monitor_no_physical_channel)
-                !_adapter.value.supportsCanHeaders ->
-                    localizedContext.getString(R.string.can_monitor_no_header_capability)
-                obdManager.passiveCanMonitorExplicitlyRefused ->
-                    localizedContext.getString(R.string.can_monitor_command_rejected)
-                else -> localizedContext.getString(R.string.can_monitor_profile_not_admitted)
-            }
-            appendCanConsoleSystemEvent(unavailable, succeeded = false)
-            _liveCanMonitorState.update {
-                it.copy(message = unavailable,
-                    passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused)
-            }
-            return
-        }
-        if (_liveCanMonitorState.value.isSendingRequest) {
-            reportConsoleBusy()
-            return
-        }
-        // A cancelled-before-start session must not leave an earlier session's
-        // archive exportable as if it belonged to this recording.
-        activeCanCaptureFile?.delete()
-        activeCanCaptureFile = null
-        val previousState = _liveCanMonitorState.value.copy(bitrate = captureBitrate, monitorCan29Bit = captureExtended)
-        val startEvent = CanConsoleHistoryEntry(
-            id = nextCanConsoleEventId(),
-            direction = "SYSTEM",
-            timestampMillis = System.currentTimeMillis(),
-            content = if (automatic) localizedContext.getString(R.string.can_auto_profile)
-                else if (previousState.bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
-                localizedContext.getString(R.string.can_console_swcan_profile, if (captureExtended) 29 else 11)
-                else localizedContext.getString(R.string.can_console_capture_profile, previousState.bitrate / 1000, if (captureExtended) 29 else 11)
-        )
-        _liveCanMonitorState.value = previousState.copy(
-            consoleContextGeneration = ++canConsoleContextGeneration,
-            isCapturing = true,
-            autoCanProfileFailed = false, autoCanProfileConfirmed = false,
-            capturePhase = CanCapturePhase.PREPARING,
-            rawArchiveFailed = false,
-            passiveMonitorCommandRejected = false,
-            captureArchiveRequired = true,
-            rawText = "",
-            receivedFrameCount = 0L,
-            observedCanIds = emptySet(),
-            report = null,
-            message = null,
-            consoleHistory = (previousState.consoleHistory + startEvent).takeLast(300)
-        )
-        val journalToken=consoleEventJournal.sessionToken()
-        recordConsoleEvents(listOf(startEvent),journalToken)
-        val captureGeneration = _liveCanMonitorState.value.consoleContextGeneration
-        // Install the job reference before it can execute. A lazy start also lets the
-        // finally block compare its identity, so an older cancelled capture cannot clear
-        // or overwrite the state of a newer capture started immediately afterward.
-        lateinit var monitorJob: Job
-        monitorJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-            val framer = CanConsoleStreamFramer()
-            val preview = CanConsolePreviewAccumulator()
-            val autoTrafficSeen = java.util.concurrent.atomic.AtomicBoolean(false)
-            val autoTimedOut = java.util.concurrent.atomic.AtomicBoolean(false)
-            val unparsedDlc = java.util.concurrent.atomic.AtomicBoolean(false)
-            val monitorAttempted = java.util.concurrent.atomic.AtomicBoolean(false)
-            val monitorFailed = java.util.concurrent.atomic.AtomicBoolean(false)
-            // The physical bus can be silent for minutes. Show progress after
-            // an initial quiet period, but do NOT stop the capture or invent RX.
-            val validatedRxSeen = java.util.concurrent.atomic.AtomicBoolean(false)
-            var monitorSilenceNotice: Job? = null
-            var autoProbeTimeout: Job? = null
-            fun ownsCapture(live:LiveCanMonitorState):Boolean =
-                canMonitorJob===monitorJob&&live.isCapturing&&live.consoleContextGeneration==captureGeneration
-            fun publishCaptureDiagnostic(message:String,accepted:Boolean){
-                if(!ownsCapture(_liveCanMonitorState.value))return
-                val event=CanConsoleHistoryEntry(nextCanConsoleEventId(),"SYSTEM",System.currentTimeMillis(),message,accepted)
-                recordConsoleEvents(listOf(event),journalToken)
-                _liveCanMonitorState.update{live->
-                    if(!ownsCapture(live))live else live.copy(consoleHistory=(live.consoleHistory+event).takeLast(300))
-                }
-            }
-            fun publishPreview(batch:CanConsolePreviewAccumulator.Batch) {
-                _liveCanMonitorState.update { live ->
-                    if (!ownsCapture(live)) live
-                    else live.copy(
-                        rawText = (live.rawText + batch.rawText).takeLast(131_072),
-                        consoleHistory = (live.consoleHistory + batch.events).takeLast(300),
-                        receivedFrameCount = live.receivedFrameCount + batch.received,
-                        autoCanProfileConfirmed = automatic && autoTrafficSeen.get() &&
-                            !unparsedDlc.get() && !monitorFailed.get(),
-                        observedCanIds = (live.observedCanIds.asSequence()+batch.observedIds.asSequence())
-                            .distinct().take(4_096).toSet()
-                    )
-                }
-            }
-            val previewPublisher=launch {
-                while(isActive) {
-                    delay(100L)
-                    preview.drain(::publishPreview)
-                }
-            }
-            fun finishPreview() {
-                previewPublisher.cancel()
-                autoProbeTimeout?.cancel()
-                monitorSilenceNotice?.cancel()
-                preview.close(::publishPreview)
-            }
-            fun invalidateAutoConfirmation() {
-                _liveCanMonitorState.update { live ->
-                    if(!ownsCapture(live))live else live.copy(autoCanProfileConfirmed=false)
-                }
-            }
-            fun setCapturePhase(phase: CanCapturePhase) {
-                _liveCanMonitorState.update { live ->
-                    if (canMonitorJob !== monitorJob || !live.isCapturing ||
-                        live.consoleContextGeneration != captureGeneration ||
-                        (live.capturePhase == CanCapturePhase.RESTORING && phase != CanCapturePhase.RESTORING)) live
-                    else live.copy(capturePhase = phase)
-                }
-            }
-            fun framedEvents(batch: CanConsoleStreamFramer.Batch): List<CanConsoleHistoryEntry> {
-                val frames = parseCanConsoleReceiveEvents(batch.completeLines, dlcVerified = !unparsedDlc.get())
-                if (frames.any { it.direction == "RX" }) validatedRxSeen.set(true)
-                if (batch.discardedLines == 0) return frames
-                return frames + CanConsoleHistoryEntry(
-                    id = nextCanConsoleEventId(),
-                    direction = "SYSTEM",
-                    timestampMillis = System.currentTimeMillis(),
-                    content = localizedContext.getString(
-                        R.string.can_console_oversized_line, batch.discardedLines
-                    ),
-                    succeeded = false
-                )
-            }
-            var captureArchive: CanConsoleRawArchiveWriter? = null
-            try {
-                // A quickly cancelled or superseded session must not create or claim a new archive.
-                if (canMonitorJob !== monitorJob || !currentCoroutineContext().isActive) return@launch
-                var selectedExtended = captureExtended
-                var selectedBitrate = previousState.bitrate
-                if (automatic) {
-                    // Each candidate has a bounded passive monitor window. The transport
-                    // restores and verifies the original OBD configuration before returning.
-                    // Probe traffic is not mixed into the final capture archive or RX count.
-                    val probeContext = currentCoroutineContext()
-                    fun guardProbe() {
-                        probeContext.ensureActive()
-                        if (!ownsCapture(_liveCanMonitorState.value))
-                            throw CancellationException("CAN discovery context changed")
-                    }
-                    val detection = AutoCanProbePolicy.detect(autoCandidates,
-                        admitted=::availableMonitorCanProfiles,guard=::guardProbe) { candidate ->
-                        val width = if (candidate.extended) 29 else 11
-                        val label = if (candidate.bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
-                            localizedContext.getString(R.string.can_console_swcan_profile, width)
-                        else localizedContext.getString(R.string.can_console_capture_profile, candidate.bitrate / 1000, width)
-                        publishCaptureDiagnostic(label,true)
-                        probeAutoCanCandidate(candidate,::guardProbe,::publishCaptureDiagnostic)
-                    }
-                    val selected = detection.selected
-                    if (!ownsCapture(_liveCanMonitorState.value)) return@launch
-                    if (selected == null) {
-                        val refused = obdManager.passiveCanMonitorExplicitlyRefused
-                        val disconnected = !obdManager.isObdCommandChannelAvailable
-                        val message = localizedContext.getString(when {
-                            disconnected -> R.string.can_monitor_no_physical_channel
-                            refused -> R.string.can_monitor_command_rejected
-                            else -> R.string.can_auto_profile_failed
-                        })
-                        publishCaptureDiagnostic(message, false)
-                        _liveCanMonitorState.update { live ->
-                            if (!ownsCapture(live)) live else live.copy(
-                                isCapturing = false, autoCanProfileFailed = true,
-                                autoCanProfileLocked = detection.exhaustiveFailure && !refused && !disconnected,
-                                autoCanProfileConfirmed = false, captureArchiveRequired = false,
-                                passiveMonitorCommandRejected = refused,
-                                message = message
-                            )
-                        }
-                        return@launch
-                    }
-                    selectedExtended = selected.extended
-                    selectedBitrate = selected.bitrate
-                    _liveCanMonitorState.update { live ->
-                        if (!ownsCapture(live)) live else live.copy(
-                            bitrate = selectedBitrate, monitorCan29Bit = selectedExtended
-                        )
-                    }
-                }
-                val archive = try {
-                    File.createTempFile("camarodiag-can-", ".log", getApplication<Application>().cacheDir)
-                } catch (error: java.io.IOException) {
-                    throw CanCaptureArchiveWriteException(error)
-                }
-                val previousArchive = activeCanCaptureFile
-                activeCanCaptureFile = archive
-                previousArchive?.delete()
-                val archiveStream = try {
-                    CanConsoleRawArchiveWriter(archive.bufferedWriter(Charsets.US_ASCII))
-                } catch (error: java.io.IOException) {
-                    throw CanCaptureArchiveWriteException(error)
-                }
-                captureArchive = archiveStream
-                val captured = archiveStream.use { writer ->
-                    obdManager.captureCanMonitor(durationMs, selectedExtended, selectedBitrate,
-                        onDiagnostic = { message, accepted ->
-                            preview.drain(::publishPreview)
-                            publishCaptureDiagnostic(message,accepted)
-                        },
-                        onUnparsedMonitor = {
-                            preview.drain(::publishPreview)
-                            unparsedDlc.set(true)
-                            invalidateAutoConfirmation()
-                            publishCaptureDiagnostic(localizedContext.getString(R.string.can_sniffer_dlc_unavailable),false)
-                        }, onMonitorAttempt = {
-                            monitorAttempted.set(true)
-                            setCapturePhase(CanCapturePhase.MONITORING)
-                            if (!automatic) monitorSilenceNotice = launch {
-                                delay(6_000L)
-                                val live = _liveCanMonitorState.value
-                                if (ownsCapture(live) &&
-                                    live.capturePhase == CanCapturePhase.MONITORING &&
-                                    !monitorFailed.get() && !validatedRxSeen.get()) {
-                                    val notice = localizedContext.getString(
-                                        R.string.can_monitor_silent_bus_notice)
-                                    publishCaptureDiagnostic(notice, false)
-                                    _liveCanMonitorState.update { state ->
-                                        if (!ownsCapture(state) || state.capturePhase !=
-                                            CanCapturePhase.MONITORING || validatedRxSeen.get())
-                                            state else state.copy(message = notice)
-                                    }
-                                }
-                            }
-                            if (automatic) autoProbeTimeout = launch {
-                                delay(4_000L)
-                                val live = _liveCanMonitorState.value
-                                if (ownsCapture(live) && live.capturePhase == CanCapturePhase.MONITORING &&
-                                    !monitorFailed.get() && !autoTrafficSeen.get()) {
-                                    autoTimedOut.set(true)
-                                    monitorJob.cancel()
-                                }
-                            }
-                        }, onMonitorFailure = {
-                            monitorFailed.set(true)
-                            invalidateAutoConfirmation()
-                        },
-                        onRestoring = {
-                            // Discovery silence applies to streaming only, not to
-                            // the bounded adapter cleanup after a reply or Stop.
-                            setCapturePhase(CanCapturePhase.RESTORING)
-                            monitorSilenceNotice?.cancel()
-                            autoProbeTimeout?.cancel()
-                        }) { chunk ->
-                    if (ownsCapture(_liveCanMonitorState.value)) {
-                        writer.append(chunk)
-                        // Keep the raw stream unchanged, but decode only complete lines:
-                        // Bluetooth/USB reads may split a CAN record at any character.
-                        // Parse complete lines before enforcing the incomplete-line limit.
-                        // The raw archive always receives the original unmodified chunk.
-                        val receiveEvents = framedEvents(framer.append(chunk))
-                        if (automatic && receiveEvents.any { isMatchingAutoCanFrame(it.direction, it.succeeded, it.content, selectedExtended) }) autoTrafficSeen.set(true)
-                        recordConsoleEvents(receiveEvents,journalToken)
-                        preview.append(chunk,receiveEvents)
-                    }
-                    }
-                }
-                finishPreview()
-                // Publication of a complete CAN capture requires successful
-                // final flush and close, not merely a returned transport string.
-                check(archiveStream.isComplete) {
-                    "CAN capture archive did not finish writing successfully"
-                }
-                if (ownsCapture(_liveCanMonitorState.value)) {
-                    val raw = captured.takeLast(131_072)
-                    val trailingEvents = framedEvents(framer.drainTrailing())
-                    val archiveFailed = !monitorAttempted.get() || monitorFailed.get() ||
-                        obdManager.passiveCanMonitorExplicitlyRefused
-                    val autoConfirmed = automatic && !unparsedDlc.get() && !archiveFailed &&
-                        (autoTrafficSeen.get() || trailingEvents.any {
-                            isMatchingAutoCanFrame(it.direction, it.succeeded, it.content, selectedExtended)
-                        })
-                    val report = if (unparsedDlc.get() || archiveFailed) null else CanTraceAnalyzer.analyze(
-                        CanConsoleTracePreview.canonicalText(raw),
-                        "live-can-monitor.txt"
-                    )
-                    if(!ownsCapture(_liveCanMonitorState.value))return@launch
-                    val completeEvent = CanConsoleHistoryEntry(
-                        id = nextCanConsoleEventId(),
-                        direction = "SYSTEM",
-                        timestampMillis = System.currentTimeMillis(),
-                        content = localizedContext.getString(when {
-                            automatic && !autoConfirmed -> R.string.can_auto_profile_failed
-                            archiveFailed -> R.string.can_sniffer_capture_failed
-                            else -> R.string.can_sniffer_capture_complete
-                        }),
-                        succeeded = !archiveFailed && (!automatic || autoConfirmed)
-                    )
-                    recordConsoleEvents(trailingEvents+completeEvent,journalToken)
-                    _liveCanMonitorState.update { live ->
-                        if(!ownsCapture(live))live else live.copy(
-                            isCapturing = false,rawText = raw,report = report,
-                            autoCanProfileConfirmed = autoConfirmed,
-                            autoCanProfileFailed = automatic && !autoConfirmed,
-                            receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
-                            message = completeEvent.content,rawArchiveFailed=archiveFailed,
-                            passiveMonitorCommandRejected=obdManager.passiveCanMonitorExplicitlyRefused,
-                            consoleHistory = (live.consoleHistory + trailingEvents + completeEvent).takeLast(300),
-                            observedCanIds = retainObservedCanIds(live.observedCanIds,trailingEvents)
-                        )
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                finishPreview()
-                // Stop during automatic discovery is not an exhausted search
-                // or a failed recording: no capture archive has started yet.
-                if (automatic && captureArchive == null && !autoTimedOut.get() &&
-                    ownsCapture(_liveCanMonitorState.value)) {
-                    val message = localizedContext.getString(R.string.can_sniffer_stop)
-                    publishCaptureDiagnostic(message, true)
-                    _liveCanMonitorState.update { live ->
-                        if (!ownsCapture(live)) live else live.copy(
-                            isCapturing = false, autoCanProfileFailed = false,
-                            autoCanProfileConfirmed = false, captureArchiveRequired = false,
-                            message = message
-                        )
-                    }
-                    throw cancelled
-                }
-                if (ownsCapture(_liveCanMonitorState.value)) {
-                    val current = _liveCanMonitorState.value
-                    // Raw chunks were archived before parsing. Drain only the
-                    // unframed final line; do not append it to rawText a second time.
-                    val raw = current.rawText.takeLast(131_072)
-                    val trailingEvents = framedEvents(framer.drainTrailing())
-                    val archiveFailed = CanConsoleExportPolicy.archiveFailedAfterStop(
-                        current.rawArchiveFailed,
-                        captureArchive?.isComplete == true && monitorAttempted.get() &&
-                            !monitorFailed.get() && !obdManager.passiveCanMonitorExplicitlyRefused
-                    )
-                    val stoppedEvent = CanConsoleHistoryEntry(
-                        id = nextCanConsoleEventId(),
-                        direction = "SYSTEM",
-                        timestampMillis = System.currentTimeMillis(),
-                        content = localizedContext.getString(
-                            if (automatic && autoTimedOut.get()) R.string.can_auto_profile_failed
-                            else if (archiveFailed) R.string.can_sniffer_capture_failed
-                            else R.string.can_sniffer_stop
-                        ),
-                        succeeded = !archiveFailed && !(automatic && autoTimedOut.get())
-                    )
-                    val report = if (unparsedDlc.get() || archiveFailed) null else runCatching {
-                        CanTraceAnalyzer.analyze(
-                            CanConsoleTracePreview.canonicalText(raw),
-                            "live-can-monitor.txt"
-                        )
-                    }.getOrNull()
-                    if(ownsCapture(_liveCanMonitorState.value)){
-                        recordConsoleEvents(trailingEvents + stoppedEvent,journalToken)
-                        _liveCanMonitorState.update { live ->
-                            if(!ownsCapture(live))live else live.copy(
-                                isCapturing = false,rawText = raw,report = report,
-                                receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
-                                autoCanProfileFailed = automatic && (autoTimedOut.get() || archiveFailed),
-                                autoCanProfileConfirmed = automatic && !archiveFailed && !autoTimedOut.get() && !unparsedDlc.get() &&
-                                    (autoTrafficSeen.get() || trailingEvents.any {
-                                        isMatchingAutoCanFrame(it.direction,it.succeeded,it.content,current.monitorCan29Bit)
-                                    }),
-                                message = stoppedEvent.content,rawArchiveFailed = archiveFailed,
-                                passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
-                                consoleHistory = (live.consoleHistory + trailingEvents + stoppedEvent).takeLast(300),
-                                observedCanIds = retainObservedCanIds(live.observedCanIds, trailingEvents)
-                            )
-                        }
-                    }
-                }
-                throw cancelled
-            } catch (error: Exception) {
-                finishPreview()
-                if (ownsCapture(_liveCanMonitorState.value)) {
-                    val current = _liveCanMonitorState.value
-                    // Raw chunks were archived before parsing. Drain only the
-                    // unframed final line; do not append it to rawText a second time.
-                    val raw = current.rawText.takeLast(131_072)
-                    val trailingEvents = framedEvents(framer.drainTrailing())
-                    val failureMessage = localizedContext.getString(R.string.can_sniffer_capture_failed) +
-                        (error.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(256) } ?: "")
-                    val failureEvent = CanConsoleHistoryEntry(
-                        id = nextCanConsoleEventId(),
-                        direction = "SYSTEM",
-                        timestampMillis = System.currentTimeMillis(),
-                        content = failureMessage,
-                        succeeded = false
-                    )
-                    recordConsoleEvents(trailingEvents + failureEvent,journalToken)
-                    _liveCanMonitorState.update { live ->
-                        if(!ownsCapture(live))live else live.copy(
-                            isCapturing = false,rawText = raw,
-                            receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
-                            autoCanProfileFailed = automatic, autoCanProfileConfirmed = false,
-                            message = failureMessage,rawArchiveFailed = true,
-                            passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
-                            consoleHistory = (live.consoleHistory + trailingEvents + failureEvent).takeLast(300),
-                            observedCanIds = retainObservedCanIds(live.observedCanIds, trailingEvents)
-                        )
-                    }
-                    // An old transport failure must not disconnect a replacement session.
-                    if(canMonitorJob===monitorJob&&_liveCanMonitorState.value.consoleContextGeneration==captureGeneration)
-                        reportConnectionLoss(error)
-                }
-            } finally {
-                finishPreview()
-                if (canMonitorJob === monitorJob) canMonitorJob = null
-            }
-        }
-        canMonitorJob = monitorJob
-        monitorJob.start()
+    fun startCanMonitor(durationMs: Long = Long.MAX_VALUE, can29Bit: Boolean = false, automatic: Boolean = false) { return canConsoleViewModel.startCanMonitor(durationMs, can29Bit, automatic)
     }
 
     /**
@@ -4492,130 +3788,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     // Detached jobs no longer own the console UI, but their transport cleanup
     // must finish before a new adapter or CAN command can use the channel.
-    @Volatile private var detachedCanMonitorJob: Job? = null
-        set(value) {
-            if(field===value)return
-            field=value
-            admissionChanged(value)
-        }
-    @Volatile private var detachedCanRequestJob: Job? = null
-        set(value) {
-            if(field===value)return
-            field=value
-            admissionChanged(value)
-        }
-
-    private fun discardCanMonitor(deleteArchive: Boolean = true) {
-        // Vehicle/VIN changes delete old evidence; link disconnects retain it.
-        if (deleteArchive) {
-            activeCanCaptureFile?.delete()
-            activeCanCaptureFile = null
-        }
-        val activeJob = canMonitorJob ?: return
-        canMonitorJob = null
-        detachedCanMonitorJob = activeJob
-        activeJob.cancel()
+    private fun discardCanMonitor(deleteArchive: Boolean = true) { return canConsoleViewModel.discardCanMonitor(deleteArchive)
     }
 
     /** Detaches and cancels a manual console request so its result cannot leak into a new vehicle context. */
-    private fun detachCanRequest(): Job? {
-        val activeJob = canRequestJob ?: return null
-        canRequestJob = null
-        detachedCanRequestJob = activeJob
-        activeJob.cancel()
-        return activeJob
+    private fun detachCanRequest(): Job? { return canConsoleViewModel.detachCanRequest()
     }
 
     /** Clears the single chronological console history and its raw capture buffer. */
-    fun clearCanConsoleHistory() {
-        val current = _liveCanMonitorState.value
-        // Keep an in-flight TX paired with its eventual RX/SYSTEM result.
-        // The UI disables Clear while sending; this guard protects other callers too.
-        if (current.isDoIpActive || current.isSendingRequest || current.isCapturing ||
-            canMonitorJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
-            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
-        activeCanCaptureFile?.delete()
-        activeCanCaptureFile = null
-        resetConsoleEventJournal()
-        _liveCanMonitorState.value = current.copy(
-            consoleContextGeneration = ++canConsoleContextGeneration,
-            rawText = "",
-            receivedFrameCount = 0L,
-            report = null,
-            consoleHistory = emptyList(),
-            observedCanIds = emptySet(),
-            rawArchiveFailed = false,
-            passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
-            captureArchiveRequired = false
-        )
+    fun clearCanConsoleHistory() { return canConsoleViewModel.clearCanConsoleHistory()
     }
 
     /** Explicit cross-screen stop, bound to the exact console generation.
      * Never stop a replacement capture or an unrelated diagnostic job. */
-    fun stopConsoleFromOtherScreen(expectedGeneration:Long) {
-        val state=_liveCanMonitorState.value
-        if(state.consoleContextGeneration!=expectedGeneration)return
-        if(state.isDoIpActive) cancelDirectDoIp()
-        else if(state.isCapturing && state.capturePhase!=CanCapturePhase.RESTORING) stopCanMonitor()
+    fun stopConsoleFromOtherScreen(expectedGeneration:Long) { return canConsoleViewModel.stopConsoleFromOtherScreen(expectedGeneration)
     }
 
     /** Cancels monitor capture; the transport sends ESC in a non-cancellable cleanup block. */
-    fun stopCanMonitor() {
-        val activeJob = canMonitorJob ?: return
-        val stoppedGeneration=_liveCanMonitorState.value.consoleContextGeneration
-        val journalToken=consoleEventJournal.sessionToken()
-        _liveCanMonitorState.update { live ->
-            if (live.isCapturing && canMonitorJob === activeJob)
-                live.copy(capturePhase = CanCapturePhase.RESTORING) else live
-        }
-        activeJob.cancel()
-        // Leave capture marked active until ESC cleanup and the file writer have closed.
-        // If the lazy job was cancelled before entering its body, no finally block runs:
-        // the join fallback clears that case without enabling export too early.
-        viewModelScope.launch {
-            activeJob.join()
-            if(canMonitorJob===activeJob){
-                // A LAZY coroutine cancelled before its first instruction never
-                // executes its use/finally cleanup or appends a Stop event.
-                // Treat that case as an aborted capture, not a successful one.
-                val current=_liveCanMonitorState.value
-                if(current.consoleContextGeneration!=stoppedGeneration||!current.isCapturing){
-                    if(canMonitorJob===activeJob)canMonitorJob=null
-                    return@launch
-                }
-                val failureMessage = localizedContext.getString(R.string.can_sniffer_capture_failed)
-                val event = CanConsoleHistoryEntry(
-                    id = nextCanConsoleEventId(),
-                    direction = "SYSTEM",
-                    timestampMillis = System.currentTimeMillis(),
-                    content = failureMessage,
-                    succeeded = false
-                )
-                recordConsoleEvents(listOf(event),journalToken)
-                _liveCanMonitorState.update{live->
-                    if(canMonitorJob!==activeJob||live.consoleContextGeneration!=stoppedGeneration||!live.isCapturing)live
-                    else live.copy(isCapturing=false,
-                        rawArchiveFailed=CanConsoleExportPolicy.archiveFailedAfterStop(live.rawArchiveFailed,writerCompleted=false),
-                        message=failureMessage,consoleHistory=(live.consoleHistory+event).takeLast(300))
-                }
-                // Release the operation slot only after the terminal state.
-                if(canMonitorJob===activeJob)canMonitorJob=null
-            }
-        }
-        // Do not detach: a later request must not overtake the adapter cleanup.
+    fun stopCanMonitor() { return canConsoleViewModel.stopCanMonitor()
     }
 
-    /** Standard OBD read availability is distinct from raw CAN monitor/transmit support. */
-    fun canConsoleReadObd(): Boolean = obdManager.isStandardObdReadAvailable()
-
     /** Cancellation is not completion: session restoration may still own the bus. */
-    private fun diagnosticCampaignPending(): Boolean =
+    internal fun diagnosticCampaignPending(): Boolean =
         fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
             enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
             nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false ||
             fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false
 
-    private fun functionalCampaignBlocked(): Boolean = diagnosticCampaignPending() ||
+    internal fun functionalCampaignBlocked(): Boolean = diagnosticCampaignPending() ||
         canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
         detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
         _liveCanMonitorState.value.let { it.isCapturing || it.isSendingRequest || it.isDoIpActive }
@@ -4623,10 +3823,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** UI-only snapshot, re-evaluated on diagnosticAdmissionRevision changes. */
     fun diagnosticAdmissionBlocked():Boolean = functionalCampaignBlocked()
 
-    private fun reportConsoleBusy() {
-        val message = localizedContext.getString(R.string.can_sniffer_busy)
-        appendCanConsoleSystemEvent(message, succeeded = false)
-        _liveCanMonitorState.update { it.copy(message = message) }
+    internal fun reportConsoleBusy() { return canConsoleViewModel.reportConsoleBusy()
     }
 
     /**
@@ -4634,22 +3831,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * never transmitted here: it must pass through the session-bound explicit
      * confirmation entry point, even if another UI caller invokes this method.
      */
-    fun sendCanConsoleInput(input: String) {
-        if (!requirePremiumLicense()) {
-            appendCanConsoleSystemEvent(localizedContext.getString(R.string.license_required_for_feature), succeeded = false)
-            return
-        }
-        if (_liveCanMonitorState.value.isDoIpActive) {
-            appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
-            return
-        }
-        if (RawCanFrameParser.parse(input) != null) {
-            val message = localizedContext.getString(R.string.can_console_raw_tx_confirm_title)
-            appendCanConsoleSystemEvent(message, succeeded = false)
-            _liveCanMonitorState.value = _liveCanMonitorState.value.copy(message = message)
-            return
-        }
-        sendSafeObdRequest(input)
+    fun sendCanConsoleInput(input: String) { return canConsoleViewModel.sendCanConsoleInput(input)
     }
 
     /**
@@ -4660,593 +3842,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         input: String,
         expectedContextGeneration: Long,
         approval: EcuWriteConsentFlow.Approval
-    ) {
-        if (!requirePremiumLicense()) return
-        val state = _liveCanMonitorState.value
-        val frame = RawCanFrameParser.parse(input)
-        if (!CanConsoleCapabilityPolicy.canConfirmPhysicalTx(
-                frame = frame,
-                pendingContextGeneration = expectedContextGeneration,
-                currentContextGeneration = state.consoleContextGeneration,
-                monitorAvailable = frame != null && (!state.autoCanProfile || state.autoCanProfileConfirmed) && state.bitrate in setOf(250_000, 500_000) &&
-                    DiagnosticRouteSelector.rawCanProfile(frame.isExtended, state.bitrate) in availableRawCanProfiles(),
-                canTransmit = _adapter.value.supportsCanTransmit,
-                busy = functionalCampaignBlocked()
-            )) {
-            if (functionalCampaignBlocked()) reportConsoleBusy()
-            return
-        }
-        sendRawCanConsoleFrame(input, requireNotNull(frame), expectedContextGeneration, approval)
+    ) { return canConsoleViewModel.confirmRawCanConsoleFrame(input, expectedContextGeneration, approval)
     }
 
-    private fun sendRawCanConsoleFrame(
+    internal fun sendRawCanConsoleFrame(
         input: String,
         frame: com.camarodiag.gen5.data.obd.RawCanFrame,
         confirmedConsoleGeneration: Long,
         approval: EcuWriteConsentFlow.Approval
-    ) {
-        if (!SafeRawCanTransmitPolicy.allows(frame)) {
-            val message = localizedContext.getString(R.string.can_console_unsafe_can_payload)
-            appendCanConsoleSystemEvent(message, succeeded = false)
-            _liveCanMonitorState.value = _liveCanMonitorState.value.copy(message = message)
-            return
-        }
-        val currentState = _liveCanMonitorState.value
-        if (diagnosticCampaignPending() || currentState.isDoIpActive || currentState.isSendingRequest ||
-            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false
-        ) {
-            reportConsoleBusy()
-            return
-        }
-        // Raw CAN transmission requires a verified header-capable adapter, not
-        // merely an open OBD command channel (which may support OBD only).
-        if (!obdManager.isObdCommandChannelAvailable || !_adapter.value.supportsCanHeaders ||
-            currentState.isCapturing || canMonitorJob?.isCompleted == false ||
-            detachedCanMonitorJob?.isCompleted == false
-        ) {
-            val message = localizedContext.getString(R.string.can_sniffer_unavailable)
-            appendCanConsoleSystemEvent(message, succeeded = false)
-            _liveCanMonitorState.value = _liveCanMonitorState.value.copy(message = message)
-            return
-        }
-        val confirmedAccountGeneration = accountSessionGeneration
-        val confirmedAdapterGeneration = connectionAttemptGeneration
-        val confirmedVehicle = _vehicle.value
-        val confirmedProfile=currentSimulationProfile
-        val journalToken=consoleEventJournal.sessionToken()
-        val txEvent = CanConsoleHistoryEntry(
-            id = nextCanConsoleEventId(),
-            direction = "TX",
-            timestampMillis = System.currentTimeMillis(),
-            content = input.trim(),
-            succeeded = false // Pending until the adapter operation completes.
-        )
-        _liveCanMonitorState.value = currentState.copy(
-            isSendingRequest = true,
-            message = null,
-            consoleHistory = (currentState.consoleHistory + txEvent).takeLast(300)
-        )
-        recordConsoleEvents(listOf(txEvent),journalToken)
-        lateinit var requestJob: Job
-        requestJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-            val rawRxStream = CanConsoleRawRxStream()
-            var rxStreamFinished = false
-            fun ownsRequest(live:LiveCanMonitorState):Boolean =
-                canRequestJob===requestJob&&confirmedConsoleGeneration==live.consoleContextGeneration&&
-                    isCurrentAccountGeneration(confirmedAccountGeneration)&&
-                    confirmedAdapterGeneration==connectionAttemptGeneration&&confirmedVehicle==_vehicle.value&&
-                    confirmedProfile==currentSimulationProfile&&hasPremiumLicense()
-            fun persistResponseBatch(batch: CanConsoleRawRxStream.Batch) {
-                if(!ownsRequest(_liveCanMonitorState.value))return
-                val records = batch.records.map { received ->
-                    CanConsoleHistoryEntry(
-                        id = nextCanConsoleEventId(),
-                        direction = received.direction,
-                        timestampMillis = batch.receivedAtMillis,
-                        content = received.content,
-                        succeeded = received.succeeded
-                    )
-                }
-                val discarded = if (batch.discardedOversizedLines > 0) {
-                    listOf(CanConsoleHistoryEntry(
-                        id = nextCanConsoleEventId(),
-                        direction = "SYSTEM",
-                        timestampMillis = batch.receivedAtMillis,
-                        content = localizedContext.getString(
-                            R.string.can_console_oversized_line, batch.discardedOversizedLines
-                        ),
-                        succeeded = false
-                    ))
-                } else emptyList()
-                // Persist the complete journal first, then publish the same
-                // physical RX immediately to the bounded on-screen history.
-                // Terminal success/error must not append these events a second time.
-                val arriving = records + discarded
-                recordConsoleEvents(arriving,journalToken)
-                if (arriving.isNotEmpty()) _liveCanMonitorState.update { live ->
-                    if (!ownsRequest(live)) live
-                    else live.copy(
-                        consoleHistory = (live.consoleHistory + arriving).takeLast(300),
-                        observedCanIds = retainObservedCanIds(live.observedCanIds, records)
-                    )
-                }
-            }
-            fun drainResponseStream() {
-                if (!rxStreamFinished) {
-                    rxStreamFinished = true
-                    persistResponseBatch(rawRxStream.finish())
-                }
-            }
-            try {
-                if(!ownsRequest(_liveCanMonitorState.value))return@launch
-                val transmission = obdManager.sendRawCanFrameWithStatus(
-                    frame, approval,
-                    bitrate = currentState.bitrate,
-                    onPhysicalResponseChunk = { chunk, receivedAtMillis ->
-                        persistResponseBatch(rawRxStream.append(chunk, receivedAtMillis))
-                    }
-                ) {
-                    ownsRequest(_liveCanMonitorState.value)&&currentState.bitrate==_liveCanMonitorState.value.bitrate
-                }
-                drainResponseStream()
-                val response = transmission.adapterOutput
-                if (ownsRequest(_liveCanMonitorState.value)) {
-                    val diagnosticStatus = transmission.diagnosticStatus
-                    val streamedRecords = transmission.receivedRecords
-                    // Only frames observed through the physical receive callback
-                    // have a trustworthy RX provenance and reception timestamp.
-                    // Adapter output alone can contain echoes, prompts or truncated
-                    // text; never reconstruct ECU RX from that fallback string.
-                    val receivedEvents = streamedRecords.map { timed ->
-                        CanConsoleHistoryEntry(
-                            id = nextCanConsoleEventId(),
-                            direction = timed.record.direction,
-                            timestampMillis = timed.timestampMillis,
-                            content = timed.record.content,
-                            succeeded = timed.record.succeeded
-                        )
-                    }
-                    val displayedReceivedEvents = receivedEvents.ifEmpty {
-                        listOf(CanConsoleHistoryEntry(
-                            id = nextCanConsoleEventId(),
-                            direction = "SYSTEM",
-                            timestampMillis = System.currentTimeMillis(),
-                            content = localizedContext.getString(
-                                R.string.can_console_adapter_ack,
-                                response.ifBlank {
-                                    localizedContext.getString(R.string.can_console_no_adapter_text)
-                                }
-                            )
-                        ))
-                    }
-                    // Callback RX is already visible and journaled; append
-                    // only the fallback result when the physical stream was empty.
-                    val terminalEvents = if (rawRxStream.recordCount == 0L) displayedReceivedEvents else emptyList()
-                    if (terminalEvents.isNotEmpty()) recordConsoleEvents(terminalEvents,journalToken)
-                    _liveCanMonitorState.update{live->
-                        if(!ownsRequest(live))live else live.copy(
-                            isSendingRequest = false,
-                            consoleHistory = (live.consoleHistory.map{
-                                if(it.id==txEvent.id)it.copy(succeeded=true)else it
-                            }+terminalEvents).takeLast(300),
-                            observedCanIds=retainObservedCanIds(live.observedCanIds,terminalEvents),
-                            message=localizedContext.getString(when(diagnosticStatus){
-                                CanConsoleDiagnosticStatus.POSITIVE->R.string.can_sniffer_request_complete
-                                CanConsoleDiagnosticStatus.NEGATIVE->R.string.can_console_negative_ecu_response
-                                CanConsoleDiagnosticStatus.NONE->R.string.can_console_tx_ack_only
-                            })
-                        )
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                drainResponseStream()
-                if (ownsRequest(_liveCanMonitorState.value)) {
-                    val receivedEvents = (cancelled as? CanConsolePhysicalExchangeCancelled)
-                        ?.receivedRecords.orEmpty().map { timed ->
-                            CanConsoleHistoryEntry(
-                                id = nextCanConsoleEventId(),
-                                direction = timed.record.direction,
-                                timestampMillis = timed.timestampMillis,
-                                content = timed.record.content,
-                                succeeded = timed.record.succeeded
-                            )
-                        }
-                    val terminalEvents = if (rawRxStream.recordCount == 0L) receivedEvents else emptyList()
-                    if (terminalEvents.isNotEmpty()) recordConsoleEvents(terminalEvents,journalToken)
-                    // A cancelled TX stays unsuccessful. Do not lose concurrent journal events.
-                    _liveCanMonitorState.update{live->
-                        if(!ownsRequest(live))live else live.copy(isSendingRequest=false,
-                            consoleHistory=(live.consoleHistory+terminalEvents).takeLast(300),
-                            observedCanIds=retainObservedCanIds(live.observedCanIds,terminalEvents))
-                    }
-                }
-                throw cancelled
-            } catch (error: Exception) {
-                drainResponseStream()
-                if (ownsRequest(_liveCanMonitorState.value)) {
-                    val receivedEvents = (error as? CanConsolePhysicalExchangeException)
-                        ?.receivedRecords.orEmpty().map { timed ->
-                            CanConsoleHistoryEntry(
-                                id = nextCanConsoleEventId(),
-                                direction = timed.record.direction,
-                                timestampMillis = timed.timestampMillis,
-                                content = timed.record.content,
-                                succeeded = timed.record.succeeded
-                            )
-                        }
-                    val errorMessage = localizedContext.getString(
-                        if ((error as? CanConsolePhysicalExchangeException)?.isResponseTimeout() == true ||
-                            error is java.net.SocketTimeoutException
-                        ) R.string.can_console_response_timeout
-                        else R.string.can_sniffer_request_failed
-                    ) + (error.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(256) } ?: "")
-                    val errorEvent = CanConsoleHistoryEntry(
-                        id = nextCanConsoleEventId(),
-                        direction = "SYSTEM",
-                        timestampMillis = System.currentTimeMillis(),
-                        content = errorMessage,
-                        succeeded = false
-                    )
-                    // Physical RX was published as it arrived; only a
-                    // missing fallback and the terminal error are new.
-                    val terminalEvents = if (rawRxStream.recordCount == 0L) receivedEvents else emptyList()
-                    recordConsoleEvents(terminalEvents+errorEvent,journalToken)
-                    _liveCanMonitorState.update{live->
-                        if(!ownsRequest(live))live else live.copy(
-                            isSendingRequest=false,
-                            consoleHistory=(live.consoleHistory.map{
-                                if(it.id==txEvent.id)it.copy(succeeded=false)else it
-                            }+terminalEvents+errorEvent).takeLast(300),
-                            observedCanIds=retainObservedCanIds(live.observedCanIds,terminalEvents),
-                            message=errorMessage
-                        )
-                    }
-                    if(ownsRequest(_liveCanMonitorState.value))reportConnectionLoss(error)
-                }
-            } finally {
-                if(canRequestJob===requestJob){
-                    _liveCanMonitorState.update{live->
-                        if(live.consoleContextGeneration!=confirmedConsoleGeneration)live else live.copy(isSendingRequest=false)
-                    }
-                    canRequestJob=null
-                }
-            }
-        }
-        canRequestJob = requestJob
-        requestJob.start()
+    ) { return canConsoleViewModel.sendRawCanConsoleFrame(input, frame, confirmedConsoleGeneration, approval)
     }
 
     /** Sends only a whitelisted, read-only SAE J1979 request; arbitrary CAN/UDS payloads are rejected. */
-    fun sendSafeObdRequest(input: String) {
-        if (!requirePremiumLicense()) return
-        if (_liveCanMonitorState.value.isDoIpActive) {
-            reportConsoleBusy()
-            return
-        }
-        val request = SafeObdRequestPolicy.parse(input)
-        if (request == null) {
-            val message = localizedContext.getString(R.string.can_sniffer_invalid_request)
-            // Invalid input is still part of the operator's console session: retain it
-            // as a failed SYSTEM event rather than silently dropping it from the history.
-            appendCanConsoleSystemEvent("$message — ${input.trim().take(120)}", succeeded = false)
-            _liveCanMonitorState.value = _liveCanMonitorState.value.copy(message = message)
-            return
-        }
-        val currentState = _liveCanMonitorState.value
-        if (diagnosticCampaignPending() || currentState.isDoIpActive || currentState.isSendingRequest ||
-            canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false
-        ) {
-            reportConsoleBusy()
-            return
-        }
-        if (!obdManager.isStandardObdReadAvailable() ||
-            currentState.isCapturing ||
-            canMonitorJob?.isCompleted == false ||
-            detachedCanMonitorJob?.isCompleted == false
-        ) {
-            val message = localizedContext.getString(R.string.can_sniffer_unavailable)
-            appendCanConsoleSystemEvent(message, succeeded = false)
-            _liveCanMonitorState.value = _liveCanMonitorState.value.copy(message = message)
-            return
-        }
-        // Claim the request slot synchronously before dispatching to IO. A lazy job lets
-        // us install its identity before it can complete, preventing duplicate sends and
-        // stale results from a request cancelled during vehicle/adapter changes.
-        val requestGeneration=currentState.consoleContextGeneration
-        val requestAccount=accountSessionGeneration
-        val requestConnection=connectionAttemptGeneration
-        val requestVehicle=_vehicle.value
-        val requestProfile=currentSimulationProfile
-        val journalToken=consoleEventJournal.sessionToken()
-        val txEvent = CanConsoleHistoryEntry(
-            id = nextCanConsoleEventId(),
-            direction = "TX",
-            timestampMillis = System.currentTimeMillis(),
-            content = request.elmCommand,
-            succeeded = false // Pending until a response is received.
-        )
-        _liveCanMonitorState.value = currentState.copy(
-            isSendingRequest = true,
-            message = null,
-            consoleHistory = (currentState.consoleHistory + txEvent).takeLast(300)
-        )
-        recordConsoleEvents(listOf(txEvent),journalToken)
-        lateinit var requestJob: Job
-        requestJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-            fun ownsRequest(live:LiveCanMonitorState):Boolean =
-                canRequestJob===requestJob&&live.consoleContextGeneration==requestGeneration&&
-                    requestAccount==accountSessionGeneration&&requestConnection==connectionAttemptGeneration&&
-                    requestVehicle==_vehicle.value&&requestProfile==currentSimulationProfile&&hasPremiumLicense()
-            try {
-                if(!ownsRequest(_liveCanMonitorState.value))return@launch
-                val response = obdManager.sendReadOnlyConsoleCommand(request)
-                if (ownsRequest(_liveCanMonitorState.value)) {
-                    val kind = SafeObdRequestPolicy.classifyResponse(request, response)
-                    val hasEcuResponse = kind == SafeObdRequestPolicy.ReadResponseKind.POSITIVE_ECU
-                    // An ECU negative response proves the TX was delivered,
-                    // although the requested diagnostic read was refused.
-                    val isEcuTraffic = kind != SafeObdRequestPolicy.ReadResponseKind.UNMATCHED_OR_ADAPTER
-                    val responseEvent = CanConsoleHistoryEntry(
-                        id = nextCanConsoleEventId(),
-                        direction = if (isEcuTraffic) "RX" else "SYSTEM",
-                        timestampMillis = System.currentTimeMillis(),
-                        content = if (isEcuTraffic) {
-                            response
-                        } else {
-                            localizedContext.getString(
-                                R.string.can_console_adapter_ack,
-                                response.ifBlank { localizedContext.getString(R.string.can_console_no_adapter_text) }
-                            )
-                        },
-                        succeeded = hasEcuResponse
-                    )
-                    recordConsoleEvents(listOf(responseEvent),journalToken)
-                    _liveCanMonitorState.update{live->
-                        if(!ownsRequest(live))live else live.copy(
-                            isSendingRequest = false,
-                            consoleHistory = (live.consoleHistory.map {
-                                if (it.id == txEvent.id) it.copy(succeeded = isEcuTraffic) else it
-                            }+responseEvent).takeLast(300),
-                            message = localizedContext.getString(when(kind){
-                                SafeObdRequestPolicy.ReadResponseKind.POSITIVE_ECU->R.string.can_sniffer_request_complete
-                                SafeObdRequestPolicy.ReadResponseKind.UNMATCHED_OR_ADAPTER->R.string.can_sniffer_request_failed
-                                else->R.string.can_console_negative_ecu_response
-                            })
-                        )
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                _liveCanMonitorState.update{live->if(!ownsRequest(live))live else live.copy(isSendingRequest=false)}
-                throw cancelled
-            } catch (error: Exception) {
-                if (ownsRequest(_liveCanMonitorState.value)) {
-                    val errorEvent = CanConsoleHistoryEntry(
-                        id = nextCanConsoleEventId(),
-                        direction = "SYSTEM",
-                        timestampMillis = System.currentTimeMillis(),
-                        content = localizedContext.getString(R.string.can_sniffer_request_failed) +
-                            (error.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(256) } ?: ""),
-                        succeeded = false
-                    )
-                    recordConsoleEvents(listOf(errorEvent),journalToken)
-                    _liveCanMonitorState.update{live->
-                        if(!ownsRequest(live))live else live.copy(
-                            isSendingRequest=false,
-                            consoleHistory=(live.consoleHistory.map{
-                                if(it.id==txEvent.id)it.copy(succeeded=false)else it
-                            }+errorEvent).takeLast(300),
-                            message=errorEvent.content
-                        )
-                    }
-                    if(ownsRequest(_liveCanMonitorState.value))reportConnectionLoss(error)
-                }
-            } finally {
-                if(canRequestJob===requestJob){
-                    _liveCanMonitorState.update{live->
-                        if(live.consoleContextGeneration!=requestGeneration)live else live.copy(isSendingRequest=false)
-                    }
-                    canRequestJob=null
-                }
-            }
-        }
-        canRequestJob = requestJob
-        requestJob.start()
+    fun sendSafeObdRequest(input: String) { return canConsoleViewModel.sendSafeObdRequest(input)
     }
 
     /** The console button and the export worker must enforce identical archive rules. */
-    fun canExportCanCapture(): Boolean {
-        val state = _liveCanMonitorState.value
-        val archive = activeCanCaptureFile?.takeIf { it.isFile }
-        return !state.isDoIpActive && !consoleEventJournalFailed && !consoleEventJournal.hasFailed() &&
-            (state.consoleHistory.isEmpty() || consoleEventJournal.isAvailable()) &&
-            CanConsoleExportPolicy.canExport(
-            isCapturing = state.isCapturing,
-            archiveFailed = state.rawArchiveFailed,
-            hasHistory = state.consoleHistory.isNotEmpty(),
-            hasRawData = state.rawText.isNotBlank() || (archive?.length() ?: 0L) > 0L,
-            isSendingRequest = state.isSendingRequest,
-            requiresRawArchive = state.captureArchiveRequired,
-            hasRawArchive = archive != null
-        )
+    fun canExportCanCapture(): Boolean { return canConsoleViewModel.canExportCanCapture()
     }
 
     /** A failed capture is still useful to debug an adapter. This deliberately
      * exports only the bounded visible journal, not a purported complete archive. */
-    fun exportRecentCanDiagnostics(snapshot: LiveCanMonitorState, epoch: Long) {
-        if (!requirePremiumLicense()) return
-        val owner = authenticatedAccountUid ?: return
-        val account = accountSessionGeneration
-        val profile = _vehicle.value
-        fun current(): Boolean {
-            val state = _liveCanMonitorState.value
-            return canResumeExport(account, owner) && hasPremiumLicense() &&
-                _connectionGeneration.value == epoch && _vehicle.value == profile &&
-                state.consoleContextGeneration == snapshot.consoleContextGeneration &&
-                !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive &&
-                state.consoleHistory == snapshot.consoleHistory && state.rawText == snapshot.rawText
-        }
-        if (!current() || (snapshot.consoleHistory.isEmpty() && snapshot.rawText.isBlank())) return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                check(current())
-                val json = JSONObject().apply {
-                    put("schema", "camarodiag-can-recent-diagnostics-v1")
-                    put("exportedAtMillis", System.currentTimeMillis())
-                    put("completeCapture", false)
-                    put("scope", "bounded-recent-memory-window")
-                    put("rawArchiveFailed", snapshot.rawArchiveFailed)
-                    // A failed monitor does not prove a disk-write failure or a silent vehicle bus.
-                    put("passiveMonitorCommandRejected", snapshot.passiveMonitorCommandRejected)
-                    put("captureCompletenessVerified", false)
-                    put("captureArchiveRequired", snapshot.captureArchiveRequired)
-                    put("bitrate", snapshot.bitrate)
-                    put("canIdBits", if (snapshot.monitorCan29Bit) 29 else 11)
-                    put("selectedCanProfile", DiagnosticRouteSelector.rawCanProfile(
-                        snapshot.monitorCan29Bit, snapshot.bitrate
-                    ))
-                    put("decodedPhysicalRxFrames", snapshot.receivedFrameCount)
-                    put("contextGeneration", snapshot.consoleContextGeneration)
-                    put("events", JSONArray(snapshot.consoleHistory.map { event ->
-                        JSONObject().apply {
-                            put("timestampMillis", event.timestampMillis)
-                            put("direction", event.direction)
-                            put("content", event.content)
-                            put("succeeded", event.succeeded)
-                        }
-                    }))
-                    put("recentRawRx", snapshot.rawText)
-                }
-                val path = CamaroDiagExportStorage.write(getApplication<Application>(),
-                    "CamaroDiag_CAN_recent_${System.currentTimeMillis()}.json", "application/json",
-                    category = CamaroDiagExportStorage.Category.CONSOLE, beforePublish = { check(current()) }) {
-                    it.write(json.toString(2).toByteArray(Charsets.UTF_8))
-                }
-                if (current()) _liveCanMonitorState.update {
-                    it.copy(message = localizedContext.getString(R.string.export_folder_success) + "\n" + path)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                if (current()) _liveCanMonitorState.update {
-                    it.copy(message = localizedContext.getString(R.string.export_folder_failed))
-                }
-            }
-        }
+    fun exportRecentCanDiagnostics(snapshot: LiveCanMonitorState, epoch: Long) { return canConsoleViewModel.exportRecentCanDiagnostics(snapshot, epoch)
     }
 
     /** Export the latest raw CAN capture without transforming adapter output. */
-    fun exportCanCapture(fileName: String) {
-        if (!requirePremiumLicense()) return
-        val owner = authenticatedAccountUid ?: return
-        val exportGeneration = accountSessionGeneration
-        val profile = _vehicle.value
-        val snapshot = _liveCanMonitorState.value
-        val history = snapshot.consoleHistory.toList()
-        val selectedArchive = activeCanCaptureFile
-        // The UI must never flush and SHA-256 hash a multi-hour event archive.
-        // Capture only a cheap journal revision; the worker reads and hashes
-        // the actual bytes on Dispatchers.IO before publishing the export.
-        val journalRevisionAtClick = consoleEventJournal.revision()
-        var expectedJournalSnapshot: CanConsoleEventJournalStore.Snapshot? = null
-        var expectedRawArchiveSnapshot: CanConsoleRawArchiveIntegrity.Snapshot? = null
-        // Do not publish an old snapshot after Clear, a new recording, or a
-        // new physical TX has changed the active console since export started.
-        fun sameConsoleContext() = canResumeExport(exportGeneration, owner) &&
-            _vehicle.value == profile && hasPremiumLicense() &&
-            activeCanCaptureFile == selectedArchive &&
-            _liveCanMonitorState.value.consoleContextGeneration == snapshot.consoleContextGeneration
-        fun current() = sameConsoleContext() &&
-            (expectedRawArchiveSnapshot?.let { CanConsoleRawArchiveIntegrity.isCurrent(it) } != false) &&
-            !consoleEventJournalFailed && !consoleEventJournal.hasFailed() &&
-            consoleEventJournal.revision() == journalRevisionAtClick &&
-            (expectedJournalSnapshot?.let { consoleEventJournal.isCurrent(it) } != false) &&
-            !_liveCanMonitorState.value.isDoIpActive &&
-            !_liveCanMonitorState.value.isCapturing &&
-            !_liveCanMonitorState.value.isSendingRequest &&
-            !_liveCanMonitorState.value.rawArchiveFailed &&
-            _liveCanMonitorState.value.captureArchiveRequired == snapshot.captureArchiveRequired &&
-            _liveCanMonitorState.value.consoleContextGeneration == snapshot.consoleContextGeneration &&
-            _liveCanMonitorState.value.consoleHistory == history &&
-            _liveCanMonitorState.value.rawText == snapshot.rawText
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                if (!current()) return@launch
-                val journalSnapshot = consoleEventJournal.snapshot()
-                expectedJournalSnapshot = journalSnapshot
-                check(current()) { "Console event journal changed before export" }
-                val archive = selectedArchive?.takeIf { it.isFile }
-                check(selectedArchive == null || archive != null) {
-                    "The selected complete CAN raw archive disappeared before export"
-                }
-                check(history.isEmpty() || journalSnapshot != null) {
-                    "Complete console event journal is unavailable"
-                }
-                check(CanConsoleExportPolicy.canExport(
-                    isCapturing = snapshot.isCapturing,
-                    archiveFailed = snapshot.rawArchiveFailed,
-                    hasHistory = history.isNotEmpty(),
-                    hasRawData = snapshot.rawText.isNotBlank() || (archive?.length() ?: 0L) > 0L,
-                    isSendingRequest = snapshot.isSendingRequest,
-                    requiresRawArchive = snapshot.captureArchiveRequired,
-                    hasRawArchive = archive != null
-                )) {
-                    "CAN capture export is not available."
-                }
-                // The raw capture must have the same exact bytes at export
-                // completion as it had at the start. This hashes on IO only;
-                // no entire CAN archive is loaded into RAM.
-                expectedRawArchiveSnapshot = archive?.let {
-                    CanConsoleRawArchiveIntegrity.capture(it)
-                }
-                check(current()) { "CAN raw archive changed before export" }
-                val outputText = buildString {
-                    appendLine(localizedContext.getString(R.string.can_console_export_header))
-                    appendLine(localizedContext.getString(R.string.can_console_export_active_profile,
-                        snapshot.bitrate, if (snapshot.monitorCan29Bit) 29 else 11,
-                        snapshot.receivedFrameCount))
-                    appendLine(localizedContext.getString(
-                        if (journalSnapshot != null) R.string.can_console_export_events_full
-                        else R.string.can_console_export_events_limited
-                    ))
-                    appendLine(localizedContext.getString(R.string.can_console_export_direction_legend))
-                }
-                val savedPath = CamaroDiagExportStorage.write(getApplication<Application>(), fileName, "text/plain",
-                    category = CamaroDiagExportStorage.Category.CONSOLE, beforePublish = { check(current()) }
-                ) { sink ->
-                    sink.write(outputText.toByteArray(Charsets.UTF_8))
-                    if (journalSnapshot != null) {
-                        journalSnapshot.file.inputStream().use { source -> source.copyTo(sink) }
-                    }
-                    if (archive != null || snapshot.rawText.isNotBlank()) {
-                        val rawHeader = "\n" + localizedContext.getString(
-                            if (archive != null) R.string.can_console_export_full_raw_rx
-                            else R.string.can_console_export_recent_raw_rx
-                        ) + "\n"
-                        sink.write(rawHeader.toByteArray(Charsets.UTF_8))
-                    }
-                    if (archive != null) {
-                        archive.inputStream().use { source -> source.copyTo(sink) }
-                    } else if (snapshot.rawText.isNotBlank()) {
-                        sink.write(snapshot.rawText.toByteArray(Charsets.UTF_8))
-                    }
-                }
-                if (current()) _liveCanMonitorState.update {
-                    it.copy(message = localizedContext.getString(R.string.can_sniffer_capture_complete) + "\n" + savedPath)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                // A corrupted journal or changed raw archive intentionally
-                // makes current() false. Still tell the user that this export
-                // failed, but never overwrite a new account/vehicle/session.
-                if (sameConsoleContext() &&
-                    !_liveCanMonitorState.value.isCapturing &&
-                    !_liveCanMonitorState.value.isSendingRequest
-                ) _liveCanMonitorState.update {
-                    it.copy(message = localizedContext.getString(R.string.can_sniffer_capture_failed))
-                }
-            }
-        }
+    fun exportCanCapture(fileName: String) { return canConsoleViewModel.exportCanCapture(fileName)
     }
 
     private fun localizedCanTraceError(message: String): String {
@@ -6380,8 +5001,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isObdScanning.value = false
     }
 
-    @Volatile private var connectionAttemptGeneration: Long = 0L
-    private val _connectionGeneration = MutableStateFlow(0L)
+    @Volatile internal var connectionAttemptGeneration: Long = 0L
+    internal val _connectionGeneration = MutableStateFlow(0L)
     private var pendingUsbPermissionRetry: UsbPermissionReconnectPolicy.Pending? = null
     val connectionGeneration: StateFlow<Long> = _connectionGeneration.asStateFlow()
 
@@ -6415,7 +5036,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _connectionGeneration.value = next
         return next
     }
-    @Volatile private var connectionAttemptJob: Job? = null
+    @Volatile internal var connectionAttemptJob: Job? = null
         set(value) {
             if(field===value)return
             field=value
@@ -10957,15 +9578,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         OwnerObdServiceGate.cancel(ownerObdSimulator,clear=true)
         nextConnectionGeneration()
-        val activeJobs = listOfNotNull(
-            canMonitorJob, canRequestJob, detachedCanMonitorJob,
-            detachedCanRequestJob, connectionAttemptJob, bluetoothDiscoveryJob
-        )
-            .distinct()
-        canMonitorJob = null
-        canRequestJob = null
-        detachedCanMonitorJob = null
-        detachedCanRequestJob = null
+        val activeJobs = (canConsoleViewModel.takeJobsForShutdown() +
+            listOfNotNull(connectionAttemptJob, bluetoothDiscoveryJob)).distinct()
         connectionAttemptJob = null
         bluetoothDiscoveryJob = null
         activeJobs.forEach(Job::cancel)

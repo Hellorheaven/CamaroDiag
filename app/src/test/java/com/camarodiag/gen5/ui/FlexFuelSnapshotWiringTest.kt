@@ -10,10 +10,10 @@ class FlexFuelSnapshotWiringTest {
         val flow = model.substringAfter("fun readFlexFuelIdentification()")
             .substringBefore("fun readCalibrationIdentification()")
         assertTrue(flow.indexOf("readCalibrationIdentification()") < flow.indexOf("job.join()"))
-        val fallback = flow.substringAfter("// Preserve the generic identification path")
+        val fallback = flow.substring(flow.indexOf("if (!Lfx2012FuelReadOnly.isTargetProfile"))
             .substringBefore("val account = accountSessionGeneration")
         assertTrue(fallback.contains("!obdManager.isPhysicalFuelSurveyAvailable()"))
-        assertTrue(fallback.contains("!obdManager.isJ2534BridgeConnected()"))
+        assertTrue(fallback.contains("!Lfx2012FuelReadOnly.isTargetProfile"))
         assertTrue(fallback.contains("readCalibrationIdentification()"))
         assertFalse(fallback.contains("readGmlanIdentification()"))
         assertTrue(fallback.contains("return"))
@@ -21,7 +21,7 @@ class FlexFuelSnapshotWiringTest {
         for (guard in listOf("request != calibrationIdentityGeneration", "connection != connectionAttemptGeneration",
             "isCurrentAccountGeneration(account)", "selected != _vehicle.value", "job.isCancelled",
             "state.ecuVinResponse != expectedVin", "state.vinComparison?.matches != true",
-            "obdManager.isJ2534BridgeConnected()", "hasMatchingPhysicalCamaro()"))
+            "canReadGmlanIdentification()", "hasMatchingPhysicalCamaro()"))
             assertTrue(guard, flow.contains(guard))
         val fresh = model.substringAfter("fun readCalibrationIdentification()")
             .substringBefore("fun pinFlexFuelIdentityBaseline()")
@@ -66,7 +66,7 @@ class FlexFuelSnapshotWiringTest {
         }
         assertTrue(panel.contains("val canPin = physicalMatch && !acquisitionBusy"))
         assertTrue(panel.contains("enabled = canPin && current != baseline"))
-        assertTrue(panel.contains("enabled = canPin && state.isJ2534BridgeConnected && it != osBaseline"))
+        assertTrue(panel.contains("enabled = canPin && gmlanPhysicalRouteAvailable && it != osBaseline"))
     }
 
     @Test fun cancellationRetainsOnlyThePreviousScopedObservationAndNotAFailedNewRead() {

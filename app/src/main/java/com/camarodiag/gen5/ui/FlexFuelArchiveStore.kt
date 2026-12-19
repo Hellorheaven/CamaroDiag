@@ -64,7 +64,7 @@ internal class FlexFuelArchiveStore(private val root: File) {
     companion object {
         const val MAX_FILE_BYTES = 32 * 1024 * 1024
         const val MAX_ENTRIES = 12
-        private val filename = Regex("([A-Z]+)_([a-f0-9]{64})\\.bin")
+        private val filename = Regex("([A-Z0-9]+)_([a-f0-9]{64})\\.bin")
         private fun sha(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
             .digest(bytes).joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xFF) }
     }

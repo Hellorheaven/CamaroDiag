@@ -66,3 +66,38 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - https://github.com/Hellorheaven/CamaroDiag/actions/runs/50511537813 : compilation des tests app en échec.
 - Corrigés : import assertNull, appel JSON length(), parenthèses d’une fixture FlexFuel et écriture de fichier compatible Android.
 - Nouvelle vérification Android ciblée. Le contrôle natif du correctif précédent reste en cours.
+
+## Découpage CAN Console
+
+- État, génération de contexte et journal CAN déplacés dans CanConsoleViewModel. La façade conserve les propriétés existantes.
+- Correction des assertions de câblage périmées et des alias de commandes natives.
+- Validation ciblée Android et native demandée avant tout passage au menu suivant.
+
+## Découpage CAN — validation non verte
+
+- https://github.com/Hellorheaven/CamaroDiag/actions/runs/50514420831 : compilation réussie, tests Android en échec.
+- Échecs observés dans les tests de console, de pilotage, de métadonnées DPS, de comparaison FlexFuel et de connaissances.
+- https://github.com/Hellorheaven/CamaroDiag/actions/runs/50513113408 : suite native réussie sur la version précédant la dernière adaptation des tests.
+- État et journal CAN extraits. Les fonctions de capture, d’envoi et d’export restent dans la façade. Découpage du premier menu incomplet.
+- Aucun menu suivant commencé. Le déclencheur temporaire est retiré.
+
+## Reprise du soir — propriétaire unique de la console CAN
+
+- Base examinée : `59a016353085664c6e1334a51af2314b370e3472`, PR #139, `chore/unified-ci`. Exécution Android `50521821563`, compilation réussie ; 1 281 tests, 9 échecs, 1 ignoré. Les fonctions de capture, d'envoi et d'export étaient déjà déplacées au commit `1e4e166` mais utilisaient encore `with(host)` et les réservations de jobs de la façade.
+- `CanConsoleViewModel` possède désormais les modèles d'état CAN, les quatre réservations de capture/requête et de nettoyage détaché, le fichier privé de capture, le journal et l'inspection de capacité. Sa dépendance au parent se limite aux services/session partagés et à leur scope. Élimination des implémentations doublées de journalisation et des délégations circulaires. Le parent conserve les jointures du transport et les invalidations compte/véhicule/DoIP ; lecture seule des réservations et barrière d'arrêt explicite. Initialisation du propriétaire CAN avant `init`.
+- Régression IA : désambiguïser une question courte sur l'état FlexFuel en français (participe normalisé en impératif) sans autoriser une commande, y compris une instruction composée. Plusieurs tests-source suivaient des ancres/spaces obsolètes : contrôle des mêmes garanties de capture physique, suivi de journal, consentement, séquence Mode 09/GM et cycle de vie GDS. Le bouton de lecture odomètre reste accessible sans canal standard pour afficher le résultat explicite indisponible : la garde de transport précède toute lecture. Le commit concurrent `a10900d7865077f994afc0471ece94b65270e81b` a été pris en compte ; ses adaptations de tests ont été rapprochées des assertions plus précises et son changement de bouton annulé pour préserver ce comportement.
+- Nouveau test-source de propriété exclusive des jobs et de la barrière de fermeture. `git diff --check` réussi. Pas de SDK Android/Gradle local ; la compilation et les tests du présent lot restent à confirmer par la validation ponctuelle. L'exécution `50522864239` concernait uniquement le commit précédent `a10900d`.
+- Aucune branche nouvelle, aucun changement Firebase, aucune publication ni fusion, aucune preuve physique nouvelle. Calibration reste le prochain découpage après validation du menu CAN.
+
+### Vérification du propriétaire CAN
+
+- Code publié : `bfa44ac5ef05163e5a884b26c631024a217882d8`. Intégrité : blobs et arbre GitHub identiques au clone local. Validation antérieure `50522864239` (`a10900d`) : 1 281 tests, 5 échecs, 1 ignoré ; les deux régressions du bouton Odomètre confirmaient qu'il devait rester accessible pour produire le diagnostic indisponible.
+- Validation ponctuelle `50523417704`, SHA `ae9fb88e4fa0f466f2b0381aa9c896da096a6927` : compilation Android réussie, 1 282 tests, **1 échec**, 1 ignoré. Le seul échec est `CanConsolePrimaryActionsTest.consoleTransmissionCannotOvertakeOtherDiagnosticCampaigns`, dont la chaîne `private fun diagnosticCampaignPending()` sélectionnait maintenant le délégataire CAN au lieu de l'implémentation `internal` du parent.
+- Correction groupée des trois ancres (console, pilotage, guide) vers la garde réelle dans `MainViewModel`, sans suppression d'assertions ni modification du code d'exécution. Vérification statique locale : 18/18 méthodes CAN identiques après normalisation de la suppression de `with(host)` et de l'accès au scope ; 6/6 contrôles ciblés des ancres, du verrou d'admission partagé, des résultats RX et de l'odomètre réussis. Une dernière campagne Android doit confirmer la correction ; aucune nouvelle modification applicative avant ce résultat.
+
+### Clôture logicielle de la console CAN — 19/12/2026 19:37 (Paris)
+
+- SHA validé : `bf0c090c9087091bb8c8ded79ec5bf3a44122d96`, campagne [50524168841](https://github.com/Hellorheaven/CamaroDiag/actions/runs/50524168841). Job `compile` réussi, `testDebugUnitTest --continue --warning-mode=fail` : BUILD SUCCESSFUL, aucun test en échec. La campagne précédente comptait 1 282 tests dont un ignoré ; le dernier commit ne modifie que les assertions existantes, le journal et le déclencheur. La recette physique reste distincte.
+- Suppression du déclencheur temporaire `validate-can-once.yml` après le gate. Pas de nouvelle branche, pas de tests systématiques au fil des commits, pas de déploiement. Console CAN : découpage logiciel validé. Prochaine extraction : Calibration (identification, cartographie, sauvegardes, fichiers), avec les dépendances partagées FlexFuel conservées sans dupliquer les acquisitions.
+
+- Consolidation du lot CAN en un commit unique après validation de la campagne 50524168841. Les déclencheurs temporaires sont retirés.

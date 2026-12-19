@@ -55,7 +55,7 @@ class KnowledgeIndexTest {
     @Test fun accentInsensitiveSearchAndUnknownScope() {
         val corpus=KnowledgeCorpus(1,listOf(entry("valid")))
         assertEquals(1,KnowledgeIndex.search(corpus,"préssion",profile).size)
-        val restricted=entry("fw").let { it.copy(scope=it.scope+("firmware" to "test-1")) }
+        val restricted=entry("fw").let { val scope=it.scope+("firmware" to "test-1"); it.copy(scope=scope, variants=listOf(scope)) }
         assertEquals(KnowledgeApplicability.UNKNOWN,KnowledgeIndex.applicability(restricted,profile))
     }
     @Test fun coverageUsesCompleteCandidateInventoryAndRetainsUncoveredCodeAnalogies(){

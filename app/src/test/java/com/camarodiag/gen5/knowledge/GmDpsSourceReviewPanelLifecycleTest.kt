@@ -67,7 +67,7 @@ class GmDpsSourceReviewPanelLifecycleTest {
 
     @Test fun staleCancelledDocumentReadCannotClearSuccessorJob() {
         assertTrue(source.contains("inspectionJob === currentCoroutineContext()[Job]"))
-        assertTrue(source.contains("if (enabled)failed=true"))
+        assertTrue(source.contains("if(enabled)failed=true"))
         assertTrue(source.contains("bytes.fill(0)"))
         assertTrue(source.contains("scratch.fill(0)"))
         assertTrue(source.contains("require(size<=limit)"))

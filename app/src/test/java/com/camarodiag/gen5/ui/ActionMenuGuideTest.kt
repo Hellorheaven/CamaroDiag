@@ -54,7 +54,7 @@ class ActionMenuGuideTest {
         assertTrue(fuel.contains("Lfx2012FuelReadOnly.inspectVerified(survey, expectedVin"))
         assertTrue(fuel.contains("fuelSnapshotJob?.cancel()"))
         assertFalse(fuel.contains("fuelSnapshotJob = null"))
-        val gate = model.substringAfter("private fun diagnosticCampaignPending()").substringBefore("private fun functionalCampaignBlocked()")
+        val gate = model.substringAfter("internal fun diagnosticCampaignPending()").substringBefore("internal fun functionalCampaignBlocked()")
         assertTrue(gate.contains("fuelSnapshotJob?.isCompleted == false"))
         assertTrue(gate.contains("calibrationIdentityJob?.isCompleted == false"))
         val identity = model.substringAfter("fun readCalibrationIdentification()").substringBefore("/** Imports and analyzes")

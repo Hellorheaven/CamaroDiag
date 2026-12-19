@@ -6,7 +6,7 @@ import org.junit.Test
 
 class MileageRecoveryWiringTest {
     private val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
-    private val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+    private val model = viewModelSources()
 
     @Test fun automaticAuditWaitsForIdleAndRestoresHistoryWithoutProprietaryScan() {
         val page = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")

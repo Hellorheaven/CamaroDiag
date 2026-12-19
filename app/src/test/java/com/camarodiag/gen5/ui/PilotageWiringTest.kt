@@ -6,7 +6,7 @@ import org.junit.Test
 
 class PilotageWiringTest {
     private val app = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
-    private val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+    private val model = viewModelSources()
     private val screen = app.substringAfter("fun VehicleControlsScreen(").substringBefore("fun ModulesScreen(")
 
     @Test fun openingPilotageRestoresScopedHistoryWithoutStartingAProbe() {
@@ -145,7 +145,7 @@ class PilotageWiringTest {
         assertTrue(screen.contains("OutlinedButton(onClick = onStopBodyProbe"))
         assertFalse(screen.contains("if (bodyProbeBusy && currentBody != null)"))
         assertTrue(screen.contains("Last retained observation — not a new read."))
-        val scoped = screen.substringAfter("val currentBody =").substringBefore("val capabilities =")
+        val scoped = screen.substringAfter("val currentBody =").substringBefore("val remoteStartAssessment")
         assertTrue(scoped.contains("probe.plan.identityOnly"))
         assertTrue(scoped.contains("probe.plan.route == MileageAuditEngine.Route.BCM"))
         assertTrue(scoped.contains("probe.plan.vin == vehicle.vin.trim()"))
@@ -153,8 +153,9 @@ class PilotageWiringTest {
     }
 
     @Test fun allFunctionalCampaignsRespectConsoleAndDiagnosticCleanup() {
-        val gate = model.substringAfter("private fun functionalCampaignBlocked()")
-            .substringBefore("private fun reportConsoleBusy()")
+        val coordinator = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val gate = coordinator.substringAfter("internal fun functionalCampaignBlocked()")
+            .substringBefore("internal fun reportConsoleBusy()")
         assertTrue(gate.contains("diagnosticCampaignPending()"))
         for (job in listOf("canMonitorJob", "canRequestJob", "detachedCanMonitorJob", "detachedCanRequestJob")) {
             assertTrue(gate.contains("$job?.isCompleted == false"))
@@ -180,7 +181,7 @@ class PilotageWiringTest {
     }
 
     @Test fun unavailableBodyCommandsAreNotPromotedByIdentityProbe() {
-        assertTrue(screen.contains("VehicleControlCatalog().forVehicle(vehicle)"))
+        assertTrue(screen.contains("VehicleControlCatalog().forVehicle(vehicle, admittedClimateActions)"))
         assertTrue(screen.contains("ControlAvailability.NOT_IMPLEMENTED"))
         assertFalse(screen.contains("inputOutputControlByIdentifier("))
     }

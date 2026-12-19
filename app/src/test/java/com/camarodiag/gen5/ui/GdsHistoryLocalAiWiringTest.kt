@@ -50,9 +50,9 @@ class GdsHistoryLocalAiWiringTest {
     }
 
     @Test fun changingExplicitInterpretationInvalidatesLocalModelState() {
-        val panel = File("src/main/java/com/camarodiag/gen5/knowledge/GdsHistoryAiReviewPanel.kt").readText()
-        assertTrue(panel.contains("key(authorizedAccountUid, first.payloadSha256, second.payloadSha256, first.layout, first.byteOrder)"))
-        assertTrue(panel.contains("DisposableEffect(uid, first.payloadSha256, second.payloadSha256, first.layout, first.byteOrder, lifecycle)"))
+        val panel = File("src/main/java/com/camarodiag/gen5/knowledge/GdsHistoryAiReviewPanel.kt").readText().filterNot(Char::isWhitespace)
+        assertTrue(panel.contains("key(authorizedAccountUid,first.payloadSha256,second.payloadSha256,first.layout,first.byteOrder,second.layout,second.byteOrder)"))
+        assertTrue(panel.contains("DisposableEffect(uid,first.payloadSha256,second.payloadSha256,first.layout,first.byteOrder,second.layout,second.byteOrder,lifecycle)"))
     }
 
     @Test fun englishAndFrenchUiStringsArePresent() {

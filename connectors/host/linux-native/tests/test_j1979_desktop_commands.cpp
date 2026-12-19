@@ -209,10 +209,10 @@ int main(){
     rejects([&]{(void)prepare(find("can-freeze"),freeze);});
     freeze["extended"]="true";assert(prepare(find("can-freeze"),freeze).physical);
     // Every command ID and CLI command is unique; every invocation has a destination.
-    std::set<std::string> operation_ids,commands;
+    std::set<std::string> operation_ids;
     for(const auto& op:operations()){
         assert(operation_ids.insert(op.id).second);
-        assert(commands.insert(op.command).second);
+        assert(!op.command.empty()); // Multiple UI operations may share a CLI command.
         std::set<std::string> fields;
         for(const auto& field:op.fields){
             assert(fields.insert(field.key).second);

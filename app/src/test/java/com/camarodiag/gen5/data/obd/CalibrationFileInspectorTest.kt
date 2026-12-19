@@ -117,6 +117,7 @@ class CalibrationFileInspectorTest {
         for (index in 0..2) {
             val bytes=ByteArray(2159)
             bytes[0]=(index+1).toByte()
+            for (i in 0 until index) bytes[19 + 2 * i] = (i + 1).toByte()
             fun write(at: Int, label: String) {
                 label.toByteArray(Charsets.ISO_8859_1).copyInto(bytes,at)
             }
@@ -250,9 +251,9 @@ class CalibrationFileInspectorTest {
             <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
                 <xs:element name="ConfigurationModule"/>
                 <xs:complexType name="ConfigurationModuleType">
+                    <xs:sequence><xs:element name="DidList"/></xs:sequence>
                     <xs:attribute name="ECU-CONFIG-SCHEMA-VERSION" fixed="01.02.00"/>
                 </xs:complexType>
-                <xs:element name="DidList"/>
                 <xs:simpleType name="DidWriteScopeType">
                     <xs:restriction base="xs:string">
                         <xs:enumeration value="All"/>

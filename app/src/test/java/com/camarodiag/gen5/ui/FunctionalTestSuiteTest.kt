@@ -47,7 +47,7 @@ class FunctionalTestSuiteTest {
         assertTrue(rows.any { it.key == "release:hvac-controls" })
         assertEquals(rows.size, rows.map { it.key }.distinct().size)
         assertTrue(rows.all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
-        val vm = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm = viewModelSources()
         val campaign = vm.substringAfter("fun runFunctionalTests(")
             .substringBefore("/** Pilotage and owner recipes")
         assertTrue(campaign.contains("FunctionalTestPlanner.releaseReadChecks()"))
@@ -84,7 +84,7 @@ class FunctionalTestSuiteTest {
     }
 
     @Test fun releaseExportIsBoundToExactReportAndChecksStagedBytes() {
-        val vm=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm=viewModelSources()
         val export=vm.substringAfter("fun currentExport() =").substringBefore("private var functionalCatalogueJob")
         assertTrue(export.contains("confirmFunctionalTestOwner(accountUid)"))
         assertTrue(export.contains("_functionalTestState.value === snapshot"))
@@ -97,7 +97,7 @@ class FunctionalTestSuiteTest {
     }
 
     @Test fun transportLossStopsReleasePhysicalReadsButNotLocalStorageFailures() {
-        val vm=java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm=viewModelSources()
         val campaign=vm.substringAfter("fun runFunctionalTests(").substringBefore("/** Pilotage and owner recipes")
         assertTrue(campaign.contains("if(!offline && protocol!=FunctionalProtocol.DOIP"))
         assertTrue(campaign.contains("ObdTransportFailurePolicy.isConnectionLoss(failure)"))

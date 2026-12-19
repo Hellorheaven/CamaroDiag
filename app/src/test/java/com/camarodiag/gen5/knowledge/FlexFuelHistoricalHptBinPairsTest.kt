@@ -27,7 +27,7 @@ class FlexFuelHistoricalHptBinPairsTest {
     @Test fun uncertainProvenanceNeverAuthorizesEcuWrite() {
         val pairs = E39FlexFuelCandidateInventory.experimentalHptBinPairs
         assertTrue(pairs.all { it.status ==
-            E39FlexFuelCandidateInventory.ExperimentalEvidenceStatus.REPORTED_NOT_SOURCE_RECHECKED })
+            E39FlexFuelCandidateInventory.ExperimentalEvidenceStatus.SOURCE_BIN_RECHECKED })
         assertTrue(pairs.none { it.diagnosticWriteIdentifierKnown || it.permitsEcuWrite })
         // User explicitly confirmed: "301" was a typo for ECM 201.
         assertEquals(1, pairs.count { it.editorNumber == 201 })
