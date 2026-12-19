@@ -214,8 +214,11 @@ int main(){
         assert(operation_ids.insert(op.id).second);
         assert(commands.insert(op.command).second);
         std::set<std::string> fields;
-        for(const auto& field:op.fields)assert(fields.insert(field.key).second);
-        assert(fields.contains("output"));
+        for(const auto& field:op.fields){
+            assert(fields.insert(field.key).second);
+            if(field.key=="output")assert(field.kind==FieldKind::output_file);
+        }
+        // Some read-only inspection commands return their result on stdout.
         if(!op.physical)assert(op.confirmation.empty());
     }
     const auto capture=directory+"/native.cl";

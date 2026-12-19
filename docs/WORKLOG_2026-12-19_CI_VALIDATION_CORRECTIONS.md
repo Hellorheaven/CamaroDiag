@@ -55,3 +55,8 @@ Campagne demandée par l’utilisateur, sans publication de release.
 
 - https://github.com/Hellorheaven/CamaroDiag/actions/runs/50510148954 : APK debug, lint, Windows et compilations Linux amd64/arm64 réussis.
 - Corrigé un littéral Byte dans ElmUdsPayloadTransportTest. La prochaine exécution cible Android et les tests natifs après correction de la liaison.
+
+## Test natif des commandes
+
+- Le test de catalogue exigeait un fichier de sortie même pour les inspections qui retournent leurs résultats sur stdout. L’invariant vérifie désormais le type du champ de sortie lorsqu’il existe.
+- Le test Android ciblé est en cours sur le commit précédent. La validation native ciblée porte sur le correctif suivant.
