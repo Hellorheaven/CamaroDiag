@@ -141,6 +141,43 @@ class FlexFuelObdParameterTransactionTest {
         }
     }
 
+    @Test fun identityChangeDuringFinalOriginalReadRefusesWrite() = runBlocking {
+        val session = Session()
+        session.wire.onRead = {
+            if (session.wire.requests.size == 2)
+                session.identityNow = UdsEcuIdentity("E39", "HW-TEST", "12648908", "CAL-TEST", "AB12", vin)
+        }
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+        assertTrue(result.originalBackupPersisted)
+        assertFalse(result.writeAttempted)
+        assertEquals(2, session.wire.requests.size)
+        assertEquals(0, session.wire.value)
+    }
+
+    @Test fun identityChangeDuringReadbackCannotVerifyWrite() = runBlocking {
+        val session = Session()
+        session.wire.onRead = {
+            if (session.wire.requests.size == 4)
+                session.identityNow = UdsEcuIdentity("E39", "HW-TEST", "12648908", "CAL-TEST", "AB12", vin)
+        }
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.READBACK_UNCONFIRMED, result.outcome)
+        assertTrue(result.writeAttempted)
+        assertTrue(result.writeAcknowledged)
+        assertFalse(result.parameterReadbackVerified)
+        assertEquals(1, session.wire.requests.count { it.first() == 0x3B })
+    }
+
+    @Test fun changedCvnAfterWriteDoesNotInvalidateOtherwiseIdenticalEndpoint() = runBlocking {
+        val session = Session()
+        session.wire.onWrite = {
+            session.identityNow = UdsEcuIdentity("E39", "HW-TEST", "12648907", "CAL-TEST", "CD34", vin)
+        }
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REQUESTED_VALUE_OBSERVED, result.outcome)
+    }
+
     @Test fun staleOriginalOrFailedBackupNeverSendsWrite() = runBlocking {
         val stale = Session()
         val changed = FlexFuelObdParameterTransaction.execute(definition(), bytes(1), bytes(0), true, stale)

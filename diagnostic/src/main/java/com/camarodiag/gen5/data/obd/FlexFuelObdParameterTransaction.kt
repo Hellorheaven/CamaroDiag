@@ -186,7 +186,9 @@ object FlexFuelObdParameterTransaction {
                         beforeWrite.fill(0)
                     }
 
-                    if (!current()) return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
+                    // The value read itself can take time. Revalidate the ECU
+                    // identity after it, immediately before sending any write.
+                    if (!identityMatches()) return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
                     // Exactly one parameter write, no automatic retry or rollback.
                     val acknowledged = try {
                         when (definition.service) {
@@ -201,11 +203,20 @@ object FlexFuelObdParameterTransaction {
                     }
                     if (!current()) return@exclusive Result(Outcome.READBACK_UNCONFIRMED, true, acknowledged, true)
 
+                    suspend fun readbackIdentityMatches(): Boolean =
+                        current() && sameEndpointIdentity(definition.identity, session.readIdentity()) && current()
                     val observed = try {
-                        // CVN may legitimately change; physical endpoint/VIN/HW/OS/CAL must still agree.
-                        if (sameEndpointIdentity(definition.identity, session.readIdentity()) && current())
-                            client.readDataByIdentifier(definition.readDid)
-                        else null
+                        // CVN may legitimately change. Check the endpoint on
+                        // both sides of the read so a mid-read ECU change
+                        // cannot be reported as a verified parameter value.
+                        if (readbackIdentityMatches()) {
+                            val value = client.readDataByIdentifier(definition.readDid)
+                            try {
+                                if (readbackIdentityMatches()) value.copyOf() else null
+                            } finally {
+                                value.fill(0)
+                            }
+                        } else null
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
