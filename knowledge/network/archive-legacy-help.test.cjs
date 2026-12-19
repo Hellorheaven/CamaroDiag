@@ -11,7 +11,7 @@ function fixture(){
  const app=application({revision,english:'<string name="guide_connect_step_body">Connect</string>',
   french:'<string name="guide_connect_step_body">Connexion</string>',
   mapping:'Resource("guide_connect_step_body",R.string.guide_connect_step_body)'});
- return {app,inputs:{'legacy-help.json':raw,'legacy-help-review.json':{...legacy(raw),intake:{privateReceipt:'not-archived'}},
+ return {app,inputs:{'legacy-help.json':raw,'legacy-help-review.json':{...structuredClone(legacy(raw)),intake:{privateReceipt:'not-archived'}},
   'application-help-review.json':structuredClone(app)}};
 }
 function unpack(bytes){

@@ -9,3 +9,10 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Corrigé : construction de la requête dans qualified_transactions.hpp pour éviter le diagnostic GCC 14 stringop-overflow. Compilation locale du test concerné réussie avec -O2 et -Werror.
 - La première campagne n’a pas atteint les tests Android et la vérification interhôtes. Une nouvelle validation des corrections est déclenchée explicitement sur le commit suivant.
 - La tâche Linux arm/v7 était encore en cours au dernier relevé. Aucun déploiement effectué.
+
+## Vérification des premières corrections
+
+- https://github.com/Hellorheaven/CamaroDiag/actions/runs/50504330717 : Windows, Linux amd64 et arm64, ECU natif, ESP32, STM32, découverte Windows et rejeu interhôtes réussis au dernier relevé.
+- Le contrôle Knowledge a révélé deux modules absents du dépôt : migrate-corpus-snapshot et restore-corpus-snapshot. Réintégration de leurs versions locales.
+- Corrigé : partage de références dans la fixture legacy, libellé d’entropie et révision précédente de deux fixtures de chiffrement. Les 27 tests ciblés passent localement.
+- La validation Android reste à exécuter. Linux arm/v7 et analyseur natif étaient encore en cours au dernier relevé.

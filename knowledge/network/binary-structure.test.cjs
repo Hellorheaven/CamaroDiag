@@ -40,7 +40,7 @@ test('chat detaches aggregate statistics, rejects inconsistent reports and attri
  assert(!JSON.stringify(evidence).includes('private.bin'));
  assert(!Object.hasOwn(evidence,'raw'));
  const explanation=explainAssetEvidence(evidence,'fr');
- assert(explanation.message.includes('Entropie élevée : 0'));
+ assert(explanation.message.includes('Entropie élevée: '+report.counts.highEntropy));
  assert.equal(explanation.executionAuthorized,false);assert.equal(explanation.publicationAuthorized,false);
  for(const bad of [{...report,blockCount:3},{...report,zeroBytes:1},{...report,layoutVerified:true},
   {...report,counts:{...report.counts,shortTail:0}}]){

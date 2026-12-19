@@ -146,7 +146,7 @@ test('reviewed pair is reversible without redefining axes, scales or units',asyn
 
 test('unknown image attaches raw identity hints through signed reader without promoting table semantics',async()=>{
  const f=await fixture(),corpus=applyReviewedChange(f.corpus,f.change).corpus;
- const files=await f.codec.seal(corpus,f.previous);
+ const files=await f.codec.seal(corpus,{...f.previous,corpus_revision:f.corpus.revision});
  const reader=await openAssetReader(files,{...f.options,fetchImpl:async()=>{throw Error('offline');}});
  const object=f.corpus.ecu_binary_objects.find(x=>x.id==='object.'+hash(f.a));
  const local=Buffer.from(f.a);local[0]^=1;
@@ -231,7 +231,7 @@ test('local chat distinguishes unchanged raw payload from a verified table and r
 
 test('signed reader corroboration selects reviewed assets and reports incomplete evidence without leaking local data',async()=>{
  const f=await fixture(),corpus=applyReviewedChange(f.corpus,f.change).corpus;
- const files=await f.codec.seal(corpus,f.previous);
+ const files=await f.codec.seal(corpus,{...f.previous,corpus_revision:f.corpus.revision});
  const calls=[];
  const reader=await openAssetReader(files,{...f.options,fetchImpl:async(url,opts)=>{
   calls.push(url);assert.equal(opts.method,'GET');assert.equal(opts.body,undefined);
