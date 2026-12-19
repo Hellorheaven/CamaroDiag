@@ -440,7 +440,17 @@ internal fun KnowledgeAssetDialog(corpus:KnowledgeCorpus,initial:KnowledgeContex
                         val reference=corpus.assets.references.find{it.id==row.lead.referenceId}
                         Text(listOfNotNull(reference?.family,reference?.module,reference?.software,row.lead.bindingId.takeLast(12)).joinToString(" · "),fontSize=12.sp)
                         val compared=row.comparison
-                        Text(if(compared==null)tr("Référence indisponible ou trop grande","Reference unavailable or too large") else {
+                        Text(if(compared==null)when(row.unavailableReason){
+                            KnowledgeAssetCandidates.UnavailableReason.MOBILE_SIZE_LIMIT ->
+                                tr("Taille supérieure à la limite mobile","Exceeds mobile size limit")
+                            KnowledgeAssetCandidates.UnavailableReason.LOAD_FAILED ->
+                                tr("Chargement impossible. Vérifiez la connexion et l’accès à la référence.",
+                                    "Could not load. Check the connection and reference access.")
+                            KnowledgeAssetCandidates.UnavailableReason.INVALID_COMPARISON ->
+                                tr("Résultat de comparaison incohérent, classement refusé.",
+                                    "Inconsistent comparison result, excluded from ranking.")
+                            null -> tr("Comparaison indisponible","Comparison unavailable")
+                        } else {
                             val detail=compared.changedBytes.toString()+" / "+minOf(compared.referenceSize,compared.observedSize)+" B"
                             if(row.lead.sameSize)detail else detail+" · "+tr("Taille différente, non classée","Different size, unranked")
                         },fontSize=11.sp)

@@ -63,6 +63,16 @@ class KnowledgeAssetAnalysisTest {
         assertEquals(1,KnowledgeAssetAnalysis.identify(duplicate,different,context,"gasoline").comparisonCandidateCount)
     }
 
+    @Test fun duplicateBindingsDoNotInflateExactReferenceCount(){
+        val base=catalog()
+        val alias=base.bindings.single().copy(id="asset-ref."+"e".repeat(64))
+        val r=KnowledgeAssetAnalysis.identify(base.copy(bindings=listOf(alias)+base.bindings),bytes,context,"gasoline")
+        assertEquals(1,r.matchedReferenceCount)
+        assertEquals(bindingId,r.matches.single().bindingId)
+        val reversed=KnowledgeAssetAnalysis.identify(base.copy(bindings=base.bindings+alias),bytes,context,"gasoline")
+        assertEquals(r.matches,reversed.matches)
+    }
+
     @Test fun reviewedSelectionFiltersBeforeCapAndPrioritizesComparableGroups(){
         val base=catalog()
         val objects=(0 until 20).map{i->

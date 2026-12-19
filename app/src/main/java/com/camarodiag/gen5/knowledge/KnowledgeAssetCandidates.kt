@@ -4,7 +4,9 @@ import kotlinx.coroutines.CancellationException
 
 /** Aggregate positional distance only; never grants compatibility or execution. */
 internal object KnowledgeAssetCandidates {
-    data class Row(val lead:KnowledgeAssetAnalysis.ComparisonCandidate,val comparison:AssetComparison?)
+    enum class UnavailableReason { MOBILE_SIZE_LIMIT, LOAD_FAILED, INVALID_COMPARISON }
+    data class Row(val lead:KnowledgeAssetAnalysis.ComparisonCandidate,val comparison:AssetComparison?,
+        val unavailableReason:UnavailableReason? = null)
     data class Group(val kind:String,val ranked:List<Row>,val closestCount:Int,val unranked:List<Row>)
     data class Report(val identification:KnowledgeAssetAnalysis.Identification,val groups:List<Group>) {
         val attemptedCount get()=groups.sumOf{it.ranked.size+it.unranked.size}
@@ -38,20 +40,27 @@ internal object KnowledgeAssetCandidates {
         require(leads.map{it.bindingId}.distinct().size==leads.size)
         val rows=leads.map{lead->
             guard()
-            val comparison=if(lead.referenceSize>KnowledgeAssetDownload.MOBILE_MAX)null else try {
-                load(lead).also{
-                    require(it.referenceSize==lead.referenceSize&&it.observedSize==identification.localSize)
-                    val common=minOf(it.referenceSize,it.observedSize)
-                    require(it.changedBytes in 0..common)
-                    require(it.changedRanges in 0..minOf(it.changedBytes,common-it.changedBytes+1))
-                    require((it.changedBytes==0)==(it.changedRanges==0))
-                    require(it.identical==(it.referenceSize==it.observedSize&&it.changedBytes==0))
-                }
-            }catch(e:CancellationException){throw e}
-            catch(_:Exception){guard();null}
+            var failure:UnavailableReason?=null
+            val loaded=if(lead.referenceSize>KnowledgeAssetDownload.MOBILE_MAX){
+                failure=UnavailableReason.MOBILE_SIZE_LIMIT
+                null
+            }else try { load(lead) }
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){guard();failure=UnavailableReason.LOAD_FAILED;null}
             guard()
-            // Only detached numeric summaries are retained in the batch.
-            Row(lead,comparison?.let{AssetComparison(it.referenceSize,it.observedSize,it.changedBytes,it.changedRanges,it.identical)})
+            val comparison=loaded?.let{
+                val common=minOf(it.referenceSize,it.observedSize)
+                val valid=it.referenceSize==lead.referenceSize&&it.observedSize==identification.localSize&&
+                    it.changedBytes in 0..common&&
+                    it.changedRanges in 0..minOf(it.changedBytes,common-it.changedBytes+1)&&
+                    (it.changedBytes==0)==(it.changedRanges==0)&&
+                    it.identical==(it.referenceSize==it.observedSize&&it.changedBytes==0)
+                if(valid) AssetComparison(it.referenceSize,it.observedSize,it.changedBytes,it.changedRanges,it.identical)
+                else { failure=UnavailableReason.INVALID_COMPARISON;null }
+            }
+            guard()
+            // Retain only detached numbers and a bounded failure category.
+            Row(lead,comparison,failure)
         }
         val groups=listOf("firmware","calibration").map{kind->
             val candidates=rows.filter{it.lead.kind==kind}

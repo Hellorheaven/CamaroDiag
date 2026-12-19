@@ -50,7 +50,7 @@ internal object KnowledgeAssetAnalysis {
         val key=try{"object."+hash.joinToString(""){"%02x".format(Locale.ROOT,it.toInt() and 255)}}finally{hash.fill(0)}
         val objects=catalog.objects.associateBy{it.id}
         val refs=catalog.references.associateBy{it.id}
-        val matched=mutableListOf<Match>();var matchedCount=0;val same=mutableSetOf<String>();val other=mutableSetOf<String>()
+        val matched=mutableListOf<Match>();val matchedReferences=mutableSetOf<String>();val same=mutableSetOf<String>();val other=mutableSetOf<String>()
         val scopeByRef=mutableMapOf<String,Scope>()
         val order=compareBy<Match>{it.scope.ordinal}.thenBy{it.reference.id}.thenBy{it.bindingId}
         val candidates=mutableMapOf<String,ComparisonCandidate>()
@@ -87,19 +87,26 @@ internal object KnowledgeAssetAnalysis {
                     }
                 }
                 if(obj.id==key&&obj.size==bytes.size){
-                    matchedCount++;matched+=Match(binding.id,ref,scope);matched.sortWith(order)
+                    matchedReferences.add(ref.id)
+                    // Several bindings may point to the same reference.
+                    // Count it once and retain the deterministic best binding.
+                    val match=Match(binding.id,ref,scope)
+                    val index=matched.indexOfFirst{it.reference.id==ref.id}
+                    if(index<0)matched+=match
+                    else if(order.compare(match,matched[index])<0)matched[index]=match
+                    matched.sortWith(order)
                     if(matched.size>30)matched.removeAt(matched.lastIndex)
                 }
             }
         }
         guard()
-        val shortlist=if(matchedCount>0)emptyList()else if(candidateGroup==null)candidates.values.sortedWith(candidateOrder).take(12)else{
+        val shortlist=if(matchedReferences.isNotEmpty())emptyList()else if(candidateGroup==null)candidates.values.sortedWith(candidateOrder).take(12)else{
             val groups=candidates.entries.groupBy({groupByObject.getValue(it.key)},{it.value}).map{(key,members)->key to members.sortedWith(candidateOrder)}
             groups.sortedWith(compareByDescending<Pair<String,List<ComparisonCandidate>>>{minOf(4,it.second.size)}
                 .thenByDescending{minOf(4,it.second.count{lead->lead.sameSize})}.thenBy{it.first})
                 .flatMap{it.second}.take(12)
         }
-        return Identification(bytes.size,matched.toList(),matchedCount,same.size,other.size,shortlist,if(matchedCount==0)candidates.size else 0)
+        return Identification(bytes.size,matched.toList(),matchedReferences.size,same.size,other.size,shortlist,if(matchedReferences.isEmpty())candidates.size else 0)
     }
 
     data class Region(val kind:String,val offset:Int,val length:Int)

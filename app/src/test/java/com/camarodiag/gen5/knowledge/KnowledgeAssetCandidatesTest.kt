@@ -62,6 +62,22 @@ class KnowledgeAssetCandidatesTest {
         assertEquals("valid",report.groups.first().ranked.single().lead.bindingId)
         assertEquals(3,report.groups.first().unranked.count{it.comparison==null})
     }
+    @Test fun unavailableReferencesKeepSafeDistinctReasons(){
+        val rows=listOf(lead("large",size=KnowledgeAssetDownload.MOBILE_MAX+1),lead("offline"),lead("invalid"))
+        val report=KnowledgeAssetCandidates.compare(identification(rows),{}){
+            when(it.bindingId){
+                "large"->error("Oversized reference must not be loaded")
+                "offline"->error("Private transport details must not be retained")
+                else->AssetComparison(16,16,0,1,false)
+            }
+        }
+        val reasons=report.groups.first().unranked.associate{it.lead.bindingId to it.unavailableReason}
+        assertEquals(KnowledgeAssetCandidates.UnavailableReason.MOBILE_SIZE_LIMIT,reasons["large"])
+        assertEquals(KnowledgeAssetCandidates.UnavailableReason.LOAD_FAILED,reasons["offline"])
+        assertEquals(KnowledgeAssetCandidates.UnavailableReason.INVALID_COMPARISON,reasons["invalid"])
+        assertEquals(0,report.comparedCount)
+    }
+
     @Test fun invalidLeadsAreRejectedBeforeLoadingAndSelectionIsFrozen(){
         val a=lead("a")
         for(rows in listOf(listOf(a,a),listOf(a.copy(kind="unknown")),
