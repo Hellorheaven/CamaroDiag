@@ -699,7 +699,7 @@ class CanConsolePrimaryActionsTest {
         assertTrue(console.contains("private val consoleScope get() = host.viewModelScope"))
         for (reservation in listOf("canMonitorJob", "canRequestJob", "detachedCanMonitorJob", "detachedCanRequestJob")) {
             assertTrue(console.contains("internal var $reservation: Job? = null\n        private set(value)"))
-            assertTrue(main.contains("private val $reservation get() = canConsoleViewModel.$reservation"))
+            assertTrue(main.contains("internal val $reservation get() = canConsoleViewModel.$reservation"))
         }
         assertTrue(console.contains("private var activeCanCaptureFile: File? = null"))
         assertFalse(main.contains("var activeCanCaptureFile"))

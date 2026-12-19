@@ -32,7 +32,7 @@ class V211ReportedScreensRecoverySourceTest {
         assertFalse(mileageScreen.contains(
             "OutlinedButton(onClick = onRefreshAudit,enabled=standardReadAvailable"
         ))
-        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm = viewModelSources()
         assertTrue(vm.contains("MileageAuditEngine.unavailableStandardReading("))
         assertTrue(vm.contains("fun runMileageAudit(): Boolean"))
         assertTrue(vm.contains("MileageAuditEngine.standardVinStatus(selectedVin, auditVin)"))

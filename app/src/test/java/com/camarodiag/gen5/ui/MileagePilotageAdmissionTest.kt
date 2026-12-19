@@ -31,8 +31,8 @@ class MileagePilotageAdmissionTest {
         assertTrue(screen.contains("routeVinMatchesCamaro && selectedAvailability"))
         assertTrue(screen.contains("R.string.control_body_profile_mismatch"))
         assertTrue(screen.contains("onOpenVehicle?.let"))
-        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
-            .substringAfter("private fun runMileageExploration(")
+        val model = viewModelSources()
+            .substringAfter("internal fun runMileageExploration(")
             .substringBefore("val plan=runCatching")
         assertTrue(model.contains("!VehicleVinMatcher.isCamaroCandidate(selected.vin)"))
         assertTrue(model.contains("VehicleVinMatcher.modelYearFromVin(selected.vin) != 2012"))
@@ -84,7 +84,7 @@ class MileagePilotageAdmissionTest {
         assertTrue(source.contains("autoAuditRequested = viewModel.runMileageAudit()"))
         val screen = source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
         assertTrue(screen.contains("auditMessage?.let { Text(it"))
-        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val model = viewModelSources()
             .substringAfter("fun runMileageAudit(): Boolean")
             .substringBefore("/** Executes a complete, standards-based read-only OBD-II scan")
         assertTrue(model.contains("return false"))
@@ -98,8 +98,8 @@ class MileagePilotageAdmissionTest {
     }
 
     @Test fun interruptedMileageEvidenceIsSavedBeforeConnectionInvalidation() {
-        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
-            .substringAfter("private fun runMileageExploration(")
+        val model = viewModelSources()
+            .substringAfter("internal fun runMileageExploration(")
             .substringBefore("fun stopMileageExploration()")
         val deferred = model.indexOf("connectionFailure = error")
         val save = model.indexOf("mileageHistoryStore.append(owner,report,next,::guard)")
@@ -130,8 +130,8 @@ class MileagePilotageAdmissionTest {
     }
 
     @Test fun lastVerifiedMileageIsSeparateFromCurrentAuditAndClearedOnInvalidation(){
-        val vm=File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
-        assertTrue(vm.contains("private val _lastVerifiedMileageReport=MutableStateFlow<MileageAuditReport?>(null)"))
+        val vm=viewModelSources()
+        assertTrue(vm.contains("internal val _lastVerifiedMileageReport=MutableStateFlow<MileageAuditReport?>(null)"))
         val audit=vm.substringAfter("fun runMileageAudit(): Boolean").substringBefore("/** Executes a complete")
         assertTrue(audit.contains("evaluated.readings.any{it.moduleId==\"OBD_A6\"&&it.usableKmValue!=null}"))
         assertTrue(audit.contains("_lastVerifiedMileageReport.value=evaluated"))
@@ -147,7 +147,7 @@ class MileagePilotageAdmissionTest {
         val mileage=source.substringAfter("fun MileageScreen(").substringBefore("\n@Composable")
         assertTrue(mileage.contains("OutlinedButton(onClick = onRefreshAudit,"))
         assertTrue(mileage.contains("enabled = !exploring && !externalBusy"))
-        val model=File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val model=viewModelSources()
         val audit=model.substringAfter("fun runMileageAudit(): Boolean").substringBefore("/** Executes a complete")
         val admission=audit.substringAfter("val unavailable = MileageAuditEngine.unavailableStandardReading(")
             .substringBefore("val observation =")

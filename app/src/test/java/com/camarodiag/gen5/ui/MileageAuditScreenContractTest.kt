@@ -20,14 +20,14 @@ class MileageAuditScreenContractTest {
         val entry = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")
         assertTrue(entry.contains("LaunchedEffect(accountUid, connectionGeneration, vehicle, licenseLevel, licenseConfirmed,"))
         assertTrue(entry.contains("simulationProfile, diagnosticAdmissionRevision, mileageExploreBusy)"))
-        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm = viewModelSources()
         val restore = vm.substringAfter("fun restoreMileageExploration()").substringBefore("fun selectMileageHistoryCapture(")
         assertTrue(restore.contains("if(!hasPremiumLicense()"))
         org.junit.Assert.assertFalse(restore.contains("requirePremiumLicense()"))
     }
 
     @Test fun deniedAuditPublishesItsErrorOnTheOdometerPage() {
-        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm = viewModelSources()
         val admission = vm.substringAfter("fun runMileageAudit(): Boolean {")
             .substringBefore("val generation=")
         assertTrue(admission.contains("if (!requirePremiumLicense())"))
@@ -45,7 +45,7 @@ class MileageAuditScreenContractTest {
     }
 
     @Test fun sessionExportPreservesSourceEvidenceAndVinQualification() {
-        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm = viewModelSources()
         val export = vm.substringAfter("fun saveCurrentSession()").substringBefore("fun deleteSavedSession(")
         assertTrue(export.contains("MileageSessionEvidenceJson.encode(v.vin, it)"))
         val evidence = File("src/main/java/com/camarodiag/gen5/ui/MileageSessionEvidenceJson.kt").readText()
@@ -71,7 +71,7 @@ class MileageAuditScreenContractTest {
             .substringAfter("\"OBD_A6\" ->").substringBefore("\"OBD_D3\" ->")
         assertTrue(caveat.contains("if (french) item.caveatFr else item.caveatEn"))
         assertTrue(caveat.contains(".ifBlank"))
-        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm = viewModelSources()
         val audit = vm.substringAfter("fun runMileageAudit(): Boolean").substringBefore("fun canRunFirebaseTests(")
         for (status in listOf("NOT_ADVERTISED", "INVENTORY_INCOMPLETE", "VIN_UNVERIFIED",
             "OTHER_RESPONDER", "INCOMPLETE_RESPONSE", "CONFLICTING_VALUES", "NO_VALID_RESPONSE"))
@@ -80,7 +80,7 @@ class MileageAuditScreenContractTest {
     }
 
     @Test fun existingReleaseMileageCheckExportsIncompleteInventoryAndSeparateAttempts() {
-        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm = viewModelSources()
         val check = vm.substringAfter("checkRead(\"release:odometer\"").substringBefore("checkRead(\"release:flex-identity\"")
         assertTrue(check.contains("raw.rawPidAttempts.toSortedMap()"))
         assertTrue(check.contains("firstUnresolvedPid"))
@@ -90,7 +90,7 @@ class MileageAuditScreenContractTest {
     }
 
     @Test fun savedMileageSummaryIsProjectedButRawEvidenceIsRetained() {
-        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val model = viewModelSources()
         val save = model.substringAfter("fun saveCurrentSession()").substringBefore("fun deleteSavedSession")
         assertTrue(save.contains("MileageAuditEngine.forSelectedVehicle(v.vin, it)"))
         assertTrue(save.contains("mileageSummary = selectedReport?.let"))
@@ -100,7 +100,7 @@ class MileageAuditScreenContractTest {
     }
 
     @Test fun mileageAdmissionAlsoRespectsPublishedConsoleOwnership() {
-        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm = viewModelSources()
         val admission = vm.substringAfter("fun runMileageAudit(): Boolean").substringBefore("val generation=")
         assertTrue(admission.contains("it.isDoIpActive || it.isCapturing || it.isSendingRequest"))
         val json = File("src/main/java/com/camarodiag/gen5/ui/MileageSessionEvidenceJson.kt").readText()
@@ -122,7 +122,7 @@ class MileageAuditScreenContractTest {
         assertTrue(read.contains("if (!reply.accepted) invalidReplies.add(pid)"))
         assertTrue(read.contains("reply.rawHex.takeIf { reply.accepted }"))
         assertTrue(read.contains("J2534StandardObd.stableOdometerVin(before, after)"))
-        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm = viewModelSources()
         assertTrue(vm.contains("0xA6 in physical.invalidPidReplies -> Obd2FeatureEngine.OdometerEvidenceStatus.INCOMPLETE_RESPONSE"))
         assertTrue(vm.contains("rawPidAttempts=physical.rawPidAttempts"))
         assertTrue(vm.contains("return raw ?: attempts.singleOrNull() ?: when"))

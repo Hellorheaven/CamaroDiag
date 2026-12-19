@@ -506,12 +506,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
     private var activeBusyOperations = 0
 
-    private fun beginBusyOperation() {
+    internal fun beginBusyOperation() {
         activeBusyOperations += 1
         _isBusy.value = true
     }
 
-    private fun endBusyOperation() {
+    internal fun endBusyOperation() {
         activeBusyOperations = (activeBusyOperations - 1).coerceAtLeast(0)
         _isBusy.value = activeBusyOperations > 0
     }
@@ -575,38 +575,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _liveRecordingState = MutableStateFlow(LiveRecordingState())
     val liveRecordingState: StateFlow<LiveRecordingState> = _liveRecordingState.asStateFlow()
 
-    private val _mileageReport = MutableStateFlow<MileageAuditReport?>(null)
-    val mileageReport: StateFlow<MileageAuditReport?> = _mileageReport.asStateFlow()
-    // One dated observation in the same live context, separate from a
-    // failed/current audit. Never used as the current result or export.
-    private val _lastVerifiedMileageReport=MutableStateFlow<MileageAuditReport?>(null)
-    val lastVerifiedMileageReport=_lastVerifiedMileageReport.asStateFlow()
-    private val _mileageAuditBusy=MutableStateFlow(false)
-    val mileageAuditBusy=_mileageAuditBusy.asStateFlow()
-    private val _mileageAuditMessage = MutableStateFlow<String?>(null)
-    val mileageAuditMessage = _mileageAuditMessage.asStateFlow()
-    @Volatile internal var mileageAuditJob: Job? = null
-        set(value) {
-            if(field===value)return
-            field=value
-            admissionChanged(value)
-        }
-    @Volatile private var mileageAuditGeneration=0L
-    private val _mileageExploration=MutableStateFlow<MileageAuditEngine.Exploration?>(null)
-    val mileageExploration=_mileageExploration.asStateFlow()
-    private val _mileageExploreBusy=MutableStateFlow(false)
-    val mileageExploreBusy=_mileageExploreBusy.asStateFlow()
-    private val _mileageExploreMessage=MutableStateFlow("")
-    val mileageExploreMessage=_mileageExploreMessage.asStateFlow()
-    private val _mileageExploreHistory=MutableStateFlow<List<MileageAuditEngine.Exploration>>(emptyList())
-    val mileageExploreHistory=_mileageExploreHistory.asStateFlow()
-    // Bounded to one lightweight status per route in the current session.
-    // No-reply attempts are not stored as historical physical evidence.
-    private var mileageRouteAttempts=emptyMap<MileageAuditEngine.Route,MileageAuditEngine.RouteAttemptSummary>()
-    private val mileageHistoryStore=MileageHistoryStore(application)
-    private var mileageHistoryRestoreJob:Job?=null
-    private val _mileageCandidates=MutableStateFlow<List<MileageAuditEngine.Candidate>>(emptyList())
-    val mileageCandidates=_mileageCandidates.asStateFlow()
+    private val mileageViewModel = MileageViewModel(application, this)
+    internal val _mileageReport get() = mileageViewModel._mileageReport
+    val mileageReport: StateFlow<MileageAuditReport?> get() = mileageViewModel.mileageReport
+    internal val _lastVerifiedMileageReport get() = mileageViewModel._lastVerifiedMileageReport
+    val lastVerifiedMileageReport get() = mileageViewModel.lastVerifiedMileageReport
+    internal val _mileageAuditBusy get() = mileageViewModel._mileageAuditBusy
+    val mileageAuditBusy get() = mileageViewModel.mileageAuditBusy
+    internal val _mileageAuditMessage get() = mileageViewModel._mileageAuditMessage
+    val mileageAuditMessage get() = mileageViewModel.mileageAuditMessage
+    internal var mileageAuditJob: Job?
+        get() = mileageViewModel.mileageAuditJob
+        set(value) { mileageViewModel.mileageAuditJob = value }
+    internal var mileageAuditGeneration: Long
+        get() = mileageViewModel.mileageAuditGeneration
+        set(value) { mileageViewModel.mileageAuditGeneration = value }
+    internal val _mileageExploration get() = mileageViewModel._mileageExploration
+    val mileageExploration get() = mileageViewModel.mileageExploration
+    internal val _mileageExploreBusy get() = mileageViewModel._mileageExploreBusy
+    val mileageExploreBusy get() = mileageViewModel.mileageExploreBusy
+    internal val _mileageExploreMessage get() = mileageViewModel._mileageExploreMessage
+    val mileageExploreMessage get() = mileageViewModel.mileageExploreMessage
+    internal val _mileageExploreHistory get() = mileageViewModel._mileageExploreHistory
+    val mileageExploreHistory get() = mileageViewModel.mileageExploreHistory
+    internal var mileageRouteAttempts
+        get() = mileageViewModel.mileageRouteAttempts
+        set(value) { mileageViewModel.mileageRouteAttempts = value }
+    internal val mileageHistoryStore get() = mileageViewModel.mileageHistoryStore
+    internal var mileageHistoryRestoreJob: Job?
+        get() = mileageViewModel.mileageHistoryRestoreJob
+        set(value) { mileageViewModel.mileageHistoryRestoreJob = value }
+    internal val _mileageCandidates get() = mileageViewModel._mileageCandidates
+    val mileageCandidates get() = mileageViewModel.mileageCandidates
 
     private val _obdScanReport = MutableStateFlow<ObdScanReport?>(null)
     val obdScanReport: StateFlow<ObdScanReport?> = _obdScanReport.asStateFlow()
@@ -750,11 +750,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun localizedMileageSummaryForStorage(report: com.camarodiag.gen5.domain.model.MileageAuditReport): String {
-        // Preserve the exact engine verdict, including exclusions for
-        // conflicting or unverified readings. Do not recalculate it here.
-        return if (localizedContext.resources.configuration.locales[0].language == "fr")
-            report.summaryFr else report.summaryEn
+    internal fun localizedMileageSummaryForStorage(report: com.camarodiag.gen5.domain.model.MileageAuditReport): String { return mileageViewModel.localizedMileageSummaryForStorage(report)
     }
 
     private fun isSystemFrench(): Boolean =
@@ -965,10 +961,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         get() = canConsoleViewModel.canConsoleContextGeneration
         set(value) { canConsoleViewModel.canConsoleContextGeneration = value }
     val liveCanMonitorState: StateFlow<LiveCanMonitorState> get() = canConsoleViewModel.state
-    private val canMonitorJob get() = canConsoleViewModel.canMonitorJob
-    private val canRequestJob get() = canConsoleViewModel.canRequestJob
-    private val detachedCanMonitorJob get() = canConsoleViewModel.detachedCanMonitorJob
-    private val detachedCanRequestJob get() = canConsoleViewModel.detachedCanRequestJob
+    internal val canMonitorJob get() = canConsoleViewModel.canMonitorJob
+    internal val canRequestJob get() = canConsoleViewModel.canRequestJob
+    internal val detachedCanMonitorJob get() = canConsoleViewModel.detachedCanMonitorJob
+    internal val detachedCanRequestJob get() = canConsoleViewModel.detachedCanRequestJob
     internal fun nextCanConsoleEventId(): Long = canConsoleViewModel.nextCanConsoleEventId()
     internal val consoleEventJournal get() = canConsoleViewModel.journal
     internal val consoleEventJournalFailed get() = canConsoleViewModel.journalFailed
@@ -1444,16 +1440,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun analyzeCanTrace(uri: Uri) = calibrationViewModel.analyzeCanTrace(uri)
 
     /** Current software capability only. Never infer a live ECU from a reference route. */
-    private fun mileageRouteAvailability(route:MileageAuditEngine.Route):MileageAuditEngine.RouteAvailability {
-        return when {
-            obdManager.isSimulationActive->MileageAuditEngine.RouteAvailability.SIMULATION
-            obdManager.isDemoMode||!(obdManager.isObdCommandChannelAvailable||obdManager.isJ2534BridgeConnected())->
-                MileageAuditEngine.RouteAvailability.DISCONNECTED
-            route.stnProtocol in obdManager.availableUdsReadProfiles(route.tx,route.rx)->
-                MileageAuditEngine.RouteAvailability.AVAILABLE
-            obdManager.isJ2534BridgeConnected()->MileageAuditEngine.RouteAvailability.RECONFIGURE_BRIDGE
-            else->MileageAuditEngine.RouteAvailability.HARDWARE_UNSUPPORTED
-        }
+    internal fun mileageRouteAvailability(route:MileageAuditEngine.Route):MileageAuditEngine.RouteAvailability { return mileageViewModel.mileageRouteAvailability(route)
     }
 
     fun availableRawCanProfiles(): Set<Int> = canConsoleViewModel.availableRawCanProfiles()
@@ -1465,12 +1452,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal fun appendCanConsoleSystemEvent(message: String, succeeded: Boolean = true) =
         canConsoleViewModel.appendCanConsoleSystemEvent(message, succeeded)
 
-    fun mileageRouteInventory():List<MileageAuditEngine.RouteInventoryEntry> {
-        val vin=_vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
-        val observations=(listOfNotNull(_mileageExploration.value)+_mileageExploreHistory.value)
-            .distinctBy { it.startedAtMs to it.plan.route }
-        return MileageAuditEngine.routeInventory(vin,observations,
-            MileageAuditEngine.Route.entries.associateWith(::mileageRouteAvailability),mileageRouteAttempts)
+    fun mileageRouteInventory():List<MileageAuditEngine.RouteInventoryEntry> { return mileageViewModel.mileageRouteInventory()
     }
 
     /** Read-only UDS transport candidates; physical target responses remain authoritative. */
@@ -2539,246 +2521,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Explicit single-route identity probe. Only the already implemented
      * VIN services may run, with no arbitrary DID or fault-history request. */
-    fun probeMileageRoute(route:MileageAuditEngine.Route,confirmed:Boolean) {
-        runMileageExploration(route,"","","","100",confirmed,false,true)
+    fun probeMileageRoute(route:MileageAuditEngine.Route,confirmed:Boolean) { return mileageViewModel.probeMileageRoute(route, confirmed)
     }
 
     /** Explicit, single-ECU read-only GMLAN candidate pass. The existing
      * enhanced diagnostic job owns the connection epoch and transport lock. */
     fun exploreMileageDids(route:MileageAuditEngine.Route,didText:String,
         displayedKm:String,notes:String,intervalText:String,confirmed:Boolean,
-        includeFaultHistory:Boolean=true) {
-        runMileageExploration(route,didText,displayedKm,notes,intervalText,confirmed,includeFaultHistory,false)
+        includeFaultHistory:Boolean=true) { return mileageViewModel.exploreMileageDids(route, didText, displayedKm, notes, intervalText, confirmed, includeFaultHistory)
     }
 
-    private fun runMileageExploration(route:MileageAuditEngine.Route,didText:String,
+    internal fun runMileageExploration(route:MileageAuditEngine.Route,didText:String,
         displayedKm:String,notes:String,intervalText:String,confirmed:Boolean,
-        includeFaultHistory:Boolean,identityOnly:Boolean):String? {
-        fun rejected(message:String):String {
-            _mileageExploreMessage.value=message
-            return message
-        }
-        if(!requirePremiumLicense())return rejected(_connectionMessage.value.orEmpty().ifBlank{
-            localizedContext.getString(R.string.control_body_route_unavailable)
-        })
-        if(!confirmed)return rejected(localizedContext.getString(R.string.control_body_route_unavailable))
-        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || _mileageExploreBusy.value || mileageAuditJob?.isCompleted == false ||
-            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
-            fullObdScanJob?.isCompleted == false || nativeFunctionalCleanup?.isCompleted == false ||
-            connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
-            canRequestJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
-            detachedCanRequestJob?.isCompleted == false || _liveCanMonitorState.value.isDoIpActive) {
-            return rejected(localizedContext.getString(R.string.can_sniffer_busy))
-        }
-        val selected=_vehicle.value
-        // Model-year selection alone does not establish that the entered VIN
-        // belongs to the Camaro 2012 route table. Same scope as Pilotage.
-        if (selected.modelYear != 2012 || !VehicleVinMatcher.isCamaroCandidate(selected.vin) ||
-            VehicleVinMatcher.modelYearFromVin(selected.vin) != 2012)
-            return rejected(localizedContext.getString(R.string.control_body_profile_mismatch))
-        val plan=runCatching {
-            MileageAuditEngine.ExplorePlan(selected.vin.trim().uppercase(),route,
-                if(identityOnly)emptyList()else MileageAuditEngine.parseDidList(didText),
-                if(identityOnly)0.0 else displayedKm.trim().replace(',','.').toDouble(),notes.take(256),
-                intervalText.toLong(),includeFaultHistory=includeFaultHistory,identityOnly=identityOnly)
-                .also { require(it.valid&&selected.modelYear==2012) }
-        }.getOrElse {
-            return rejected("INVALID_PLAN (Camaro 2012 / VIN / DID / km / interval)")
-        }
-        val owner=authenticatedAccountUid?:return rejected(localizedContext.getString(R.string.control_body_route_unavailable))
-        mileageHistoryRestoreJob?.cancel()
-        val admitted=launchEnhancedUdsRead { current->
-            _mileageExploreBusy.value=true
-            _mileageExploreMessage.value=""
-            _mileageExploration.value=null
-            _mileageCandidates.value=emptyList()
-            beginBusyOperation()
-            fun guard(){if(!current())throw CancellationException("Diagnostic context changed")}
-            val started=System.currentTimeMillis()
-            var contextRows=emptyList<MileageAuditEngine.ContextObservation>()
-            var connectionFailure: Exception? = null
-            fun retain(report:MileageAuditEngine.Exploration,running:Boolean=true){
-                if(current()){
-                    val scoped=report.copy(plan=plan,context=contextRows,startedAtMs=started)
-                    mileageRouteAttempts=mileageRouteAttempts+
-                        (route to MileageAuditEngine.summarizeRouteAttempt(scoped,running))
-                    _mileageExploration.value=scoped
-                }
-            }
-            retain(MileageAuditEngine.Exploration(plan,started,emptyList(),false,null))
-            val deadline=System.nanoTime()/1000000+plan.budgetMs
-            fun remainingPlan():MileageAuditEngine.ExplorePlan? {
-                val left=deadline-System.nanoTime()/1000000
-                return if(left<1000)null else plan.copy(budgetMs=minOf(plan.budgetMs,left))
-            }
-            suspend fun pass(available:Boolean,
-                unavailable:MileageAuditEngine.ReplyStatus=MileageAuditEngine.ReplyStatus.HW_UNSUPPORTED,
-                read:suspend (Int,Long)->ByteArray):MileageAuditEngine.Exploration {
-                val scoped=if(available)remainingPlan() else plan
-                if(scoped==null)return MileageAuditEngine.Exploration(plan,started,emptyList(),false,"BUDGET_EXHAUSTED")
-                return MileageAuditEngine.explore(scoped,available,read,wait={delay(it)},requireCurrent=::guard,
-                    clock={System.nanoTime()/1000000},wallClock={System.currentTimeMillis()},
-                    onUpdate={retain(it)},unavailableStatus=unavailable)
-            }
-            try{
-                guard()
-                // Recover a stationary before-drive baseline even if the
-                // connector was disconnected or Android restarted meanwhile.
-                val previous=try {
-                    withContext(Dispatchers.IO) { mileageHistoryStore.load(owner,plan.vin) }
-                } catch(cancelled:CancellationException){throw cancelled}
-                catch(_:Exception){emptyList()}
-                guard()
-                val retained=_mileageExploreHistory.value.filter { it.plan.vin==plan.vin }
-                _mileageExploreHistory.value=MileageHistoryCodec.merge(plan.vin,retained,previous)
-                val availability=mileageRouteAvailability(route)
-                val available=availability==MileageAuditEngine.RouteAvailability.AVAILABLE
-                val unavailable=when(availability) {
-                    MileageAuditEngine.RouteAvailability.DISCONNECTED,MileageAuditEngine.RouteAvailability.SIMULATION->
-                        MileageAuditEngine.ReplyStatus.NO_PHYSICAL_CONNECTION
-                    MileageAuditEngine.RouteAvailability.RECONFIGURE_BRIDGE->
-                        MileageAuditEngine.ReplyStatus.ROUTE_RECONFIGURATION_REQUIRED
-                    else->MileageAuditEngine.ReplyStatus.HW_UNSUPPORTED
-                }
-                val result=if(!available)pass(false,unavailable){_,_->error("No physical route")}
-                else obdManager.withSelectedUdsReadSession(route.tx,route.rx,route.stnProtocol,
-                    plan.timeoutMs,plan.dids.toSet()+0xF190) { client->
-                    val initialPlan=remainingPlan()
-                        ?:return@withSelectedUdsReadSession MileageAuditEngine.Exploration(plan,started,emptyList(),false,"BUDGET_EXHAUSTED")
-                    val context=MileageAuditEngine.collectContext(initialPlan,true,
-                        exchange={payload,timeout->
-                            guard()
-                            kotlinx.coroutines.withTimeoutOrNull(timeout){
-                                if(payload.contentEquals(byteArrayOf(0x22,0xF1.toByte(),0x90.toByte())))
-                                    client.observeDataByIdentifier(0xF190,timeout)
-                                else client.observeMileageContext(payload,timeout)
-                            }?:throw java.util.concurrent.TimeoutException("Context exchange deadline")
-                        },wait={delay(it)},guard=::guard,clock={System.nanoTime()/1000000},
-                        wallClock={System.currentTimeMillis()},onUpdate={rows->
-                            contextRows=rows
-                            retain(MileageAuditEngine.Exploration(plan,started,emptyList(),false,null))
-                        })
-                    contextRows=context.rows
-                    if(context.stopReason!=null){
-                        MileageAuditEngine.Exploration(plan,started,emptyList(),false,context.stopReason,contextRows)
-                    }else{
-                    guard()
-                    delay(plan.intervalMs)
-                    pass(true){did,timeout->
-                        // A timeout may leave a late response in the adapter.
-                        // Cancel this pass, never proceed to a different DID.
-                        kotlinx.coroutines.withTimeoutOrNull(timeout){client.observeDataByIdentifier(did,timeout)}
-                            ?:throw java.util.concurrent.TimeoutException("DID exchange deadline")
-                    }.copy(context=contextRows,startedAtMs=started).also { scan ->
-                        // Completion is not publishable until the final VIN exchange finishes.
-                        retain(if(scan.completed)scan.copy(completed=false) else scan)
-                    }.let { scan->
-                        if(!scan.completed)scan else {
-                            guard()
-                            delay(plan.intervalMs)
-                            val initialRows=contextRows
-                            val finalPlan=remainingPlan()
-                                ?:return@withSelectedUdsReadSession scan.copy(completed=false,stopReason="BUDGET_EXHAUSTED")
-                            val final=MileageAuditEngine.collectContext(finalPlan,false,
-                                exchange={payload,timeout->
-                                    guard()
-                                    kotlinx.coroutines.withTimeoutOrNull(timeout){
-                                        if(payload.contentEquals(byteArrayOf(0x22,0xF1.toByte(),0x90.toByte())))
-                                            client.observeDataByIdentifier(0xF190,timeout)
-                                        else client.observeMileageContext(payload,timeout)
-                                    }?:throw java.util.concurrent.TimeoutException("Final VIN deadline")
-                                },wait={delay(it)},guard=::guard,clock={System.nanoTime()/1000000},
-                                wallClock={System.currentTimeMillis()},onUpdate={rows->
-                                    contextRows=initialRows+rows.map { it.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN) }
-                                    retain(scan.copy(completed=false))
-                                })
-                            contextRows=initialRows+final.rows.map { it.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN) }
-                            val reason=final.stopReason?.let { "FINAL_"+it }?:
-                                if(final.rows.none { it.vin==plan.vin&&it.status=="POSITIVE" })
-                                    "FINAL_VIN_UNVERIFIED" else if(scan.initialVin!=plan.vin)
-                                    "INITIAL_VIN_UNVERIFIED" else null
-                            scan.copy(context=contextRows,completed=reason==null,stopReason=reason)
-                        }
-                    }
-                    }
-                }
-                guard()
-                retain(result,running=false)
-                _mileageExploreMessage.value=result.stopReason?:"COMPLETE"
-            }catch(cancelled:CancellationException){
-                if(current()){
-                    val prefix=_mileageExploration.value
-                    val reason=if(cancelled is kotlinx.coroutines.TimeoutCancellationException)"TIMEOUT"else "CANCELLED"
-                    retain(prefix?.copy(completed=false,stopReason=reason)
-                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,reason),running=false)
-                    _mileageExploreMessage.value=reason
-                }
-                throw cancelled
-            }catch(error:Exception){
-                if(current()){
-                    val prefix=_mileageExploration.value
-                    retain(prefix?.copy(completed=false,stopReason=prefix.stopReason?:"TRANSPORT_ERROR")
-                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,"TRANSPORT_ERROR"),running=false)
-                    _mileageExploreMessage.value=error.javaClass.simpleName
-                    // Save already captured wire evidence before connection-loss
-                    // cleanup invalidates the session and clears live reports.
-                    if (ObdTransportFailurePolicy.isConnectionLoss(error))
-                        connectionFailure = error
-                }
-            }finally{
-                try {
-                    if(current())_mileageExploration.value?.let { report->
-                        val history=_mileageExploreHistory.value.filter { it.plan.vin==report.plan.vin }
-                        _mileageCandidates.value=emptyList()
-                        fun publishCandidates(retained:List<MileageAuditEngine.Exploration>){
-                            _mileageCandidates.value=runCatching {
-                                MileageAuditEngine.correlateHistory(retained.filter { it.startedAtMs<report.startedAtMs },report)
-                            }.getOrDefault(emptyList())
-                        }
-                        // Do not fill the history with attempts made without any
-                        // physical exchange. Store actual raw or wire evidence,
-                        // including incomplete/cancelled passes.
-                        val observed=report.context.any { it.responseHex!=null || it.wireEvidence!=null } ||
-                            report.attempts.any { it.rawHex!=null || it.wireEvidence!=null }
-                        if(observed) {
-                            val next=MileageHistoryCodec.append(report.plan.vin,history,report)
-                            _mileageExploreHistory.value=next
-                            publishCandidates(next)
-                            val stored=withContext(kotlinx.coroutines.NonCancellable) {
-                                withContext(Dispatchers.IO) {
-                                    mileageHistoryStore.append(owner,report,next,::guard)
-                                }
-                            }
-                            if(current()){
-                                _mileageExploreHistory.value=stored
-                                publishCandidates(stored)
-                            }
-                        }
-                    }
-                } catch(error:Exception) {
-                    if(current())_mileageExploreMessage.value=localizedContext.getString(
-                        R.string.mileage_history_save_failed,error.javaClass.simpleName)
-                } finally {
-                    if(current())_mileageExploreBusy.value=false
-                    endBusyOperation()
-                    connectionFailure?.let { failure ->
-                        if (current()) {
-                            val message = _mileageExploreMessage.value
-                            reportConnectionLoss(failure)
-                            // Retain the diagnostic explanation, not a stale live
-                            // measurement. Saved captures are recoverable as history.
-                            if (authenticatedAccountUid == owner && _vehicle.value == selected)
-                                _mileageExploreMessage.value = message
-                        }
-                    }
-                }
-            }
-        }
-        return if(admitted)null else rejected(localizedContext.getString(R.string.can_sniffer_busy))
+        includeFaultHistory:Boolean,identityOnly:Boolean):String? { return mileageViewModel.runMileageExploration(route, didText, displayedKm, notes, intervalText, confirmed, includeFaultHistory, identityOnly)
     }
 
-    fun stopMileageExploration(){
-        if(_mileageExploreBusy.value)enhancedUdsJob?.cancel()
+    fun stopMileageExploration() { return mileageViewModel.stopMileageExploration()
     }
 
     /** Only the active BCM identity probe can be stopped from Pilotage. */
@@ -2793,339 +2551,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Local history is a past observation, never a new ECU exchange.
      * The account and vehicle scope are independent of OBD availability. */
-    fun restoreMileageExploration() {
-        if(!hasPremiumLicense() || _mileageExploreBusy.value ||
-            mileageHistoryRestoreJob?.isActive==true)return
-        val owner=authenticatedAccountUid?:return
-        val generation=accountSessionGeneration
-        val vin=_vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
-        if(!vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))) {
-            _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_vin_required)
-            return
-        }
-        val original=_mileageExploration.value
-        val profile=currentSimulationProfile
-        val connection=connectionAttemptGeneration
-        fun current()=canResumeExport(generation,owner)&&hasPremiumLicense()&&
-            connection==connectionAttemptGeneration&&
-            profile==currentSimulationProfile&&!_mileageExploreBusy.value&&
-            _vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)==vin&&
-            _mileageExploration.value===original
-        mileageHistoryRestoreJob=viewModelScope.launch {
-            try {
-                val reports=withContext(Dispatchers.IO){mileageHistoryStore.load(owner,vin)}
-                if(!current())return@launch
-                val retained=_mileageExploreHistory.value.filter { it.plan.vin==vin }
-                val merged=MileageHistoryCodec.merge(vin,retained,reports)
-                val latest=merged.lastOrNull()
-                if(latest==null) {
-                    _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_empty)
-                    return@launch
-                }
-                _mileageExploreHistory.value=merged
-                _mileageCandidates.value=MileageAuditEngine.correlateHistory(merged.dropLast(1),latest)
-                _mileageExploration.value=latest
-                _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_restored,merged.size)
-            } catch(cancelled:CancellationException){throw cancelled}
-            catch(error:Exception){
-                if(current())_mileageExploreMessage.value=localizedContext.getString(
-                    R.string.mileage_history_load_failed,error.javaClass.simpleName)
-            }
-        }
+    fun restoreMileageExploration() { return mileageViewModel.restoreMileageExploration()
     }
 
     /** Select a past route before preparing its after-drive DID capture.
      * The selected pass does not create any live transport activity. */
-    fun selectMileageHistoryCapture(startedAtMs:Long,route:MileageAuditEngine.Route) {
-        if(!requirePremiumLicense()||_mileageExploreBusy.value)return
-        val vin=_vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
-        val history=_mileageExploreHistory.value.filter { it.plan.vin==vin }
-        val report=history.singleOrNull { it.startedAtMs==startedAtMs&&it.plan.route==route }?:return
-        mileageHistoryRestoreJob?.cancel()
-        _mileageCandidates.value=MileageAuditEngine.correlateHistory(
-            history.filter { it.startedAtMs<report.startedAtMs },report)
-        _mileageExploration.value=report
-        _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_selected)
+    fun selectMileageHistoryCapture(startedAtMs:Long,route:MileageAuditEngine.Route) { return mileageViewModel.selectMileageHistoryCapture(startedAtMs, route)
     }
 
     /** Snapshot export, not a scan: include unavailable routes and old evidence
      * even if no diagnostic adapter is currently attached. */
-    fun exportMileageRouteInventory(){
-        if(!requirePremiumLicense()||_mileageExploreBusy.value||_mileageAuditBusy.value)return
-        val owner=authenticatedAccountUid?:return
-        val generation=accountSessionGeneration
-        val connection=connectionAttemptGeneration
-        val selected=_vehicle.value
-        val profile=currentSimulationProfile
-        val vin=selected.vin.trim().uppercase(java.util.Locale.ROOT)
-        if(!vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))||selected.modelYear!=2012){
-            _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_vin_required)
-            return
-        }
-        val stamp=System.currentTimeMillis()
-        val snapshot=mileageRouteInventory()
-        fun current()=canResumeExport(generation,owner)&&hasPremiumLicense()&&
-            profile==currentSimulationProfile&&connection==connectionAttemptGeneration&&selected==_vehicle.value&&
-            !_mileageExploreBusy.value&&!_mileageAuditBusy.value
-        viewModelScope.launch(Dispatchers.IO){
-            try{
-                check(current())
-                val encoded=MileageAuditEngine.routeInventoryJson(vin,stamp,snapshot)
-                val path=CamaroDiagExportStorage.write(getApplication<Application>(),
-                    "CamaroDiag_Mileage_Routes_$stamp.json","application/json",
-                    category=CamaroDiagExportStorage.Category.REPORTS,beforePublish={check(current())}){
-                    it.write(encoded.toByteArray(Charsets.UTF_8))
-                }
-                if(current())_mileageExploreMessage.value=path
-            }catch(cancelled:CancellationException){throw cancelled}
-            catch(error:Exception){if(current())_mileageExploreMessage.value=error.javaClass.simpleName}
-        }
+    fun exportMileageRouteInventory() { return mileageViewModel.exportMileageRouteInventory()
     }
 
-    fun exportMileageExploration(jsonl:Boolean=false){
-        if(!requirePremiumLicense()||_mileageExploreBusy.value)return
-        val report=_mileageExploration.value?:return
-        val reports=(listOf(report)+_mileageExploreHistory.value.filter { it.plan.vin==report.plan.vin })
-            .distinctBy { it.startedAtMs to it.plan.route }.sortedBy { it.startedAtMs }
-        val owner=authenticatedAccountUid?:return
-        val generation=accountSessionGeneration
-        fun current()=canResumeExport(generation,owner)&&hasPremiumLicense()&&
-            _mileageExploration.value===report&&_vehicle.value.vin.trim().uppercase()==report.plan.vin
-        viewModelScope.launch(Dispatchers.IO){
-            try{
-                check(current())
-                val path=CamaroDiagExportStorage.write(getApplication<Application>(),
-                    "CamaroDiag_DID_${report.startedAtMs}."+(if(jsonl)"jsonl"else "csv"),
-                    if(jsonl)"application/x-ndjson"else "text/csv",
-                    category=CamaroDiagExportStorage.Category.REPORTS,beforePublish={check(current())}){
-                    val encoded=if(jsonl)MileageAuditEngine.explorationsJsonl(reports)
-                        else MileageAuditEngine.explorationsCsv(reports)
-                    it.write(encoded.toByteArray(Charsets.UTF_8))
-                }
-                if(current())_mileageExploreMessage.value=path
-            }catch(cancelled:CancellationException){throw cancelled}
-            catch(error:Exception){if(current())_mileageExploreMessage.value=error.javaClass.simpleName}
-        }
+    fun exportMileageExploration(jsonl:Boolean=false) { return mileageViewModel.exportMileageExploration(jsonl)
     }
 
-    fun stopMileageAudit() {
-        if (_mileageAuditBusy.value) mileageAuditJob?.cancel()
+    fun stopMileageAudit() { return mileageViewModel.stopMileageAudit()
     }
 
-    fun runMileageAudit(): Boolean {
-        if (!requirePremiumLicense()) {
-            // A refused fresh audit must not leave the previous report on
-            // screen as current. Verified history is retained independently.
-            _mileageReport.value = null
-            // The odometer page owns its error presentation. Do not leave it
-            // empty when account rights are still loading or unavailable.
-            _mileageAuditMessage.value = _connectionMessage.value
-                ?.takeIf { it.isNotBlank() }
-                ?: localizedContext.getString(R.string.license_required_for_feature)
-            return false
-        }
-        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
-            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
-            fullObdScanJob?.isCompleted==false || nativeFunctionalCleanup?.isCompleted == false ||
-            connectionAttemptJob?.isCompleted == false || canMonitorJob?.isCompleted == false ||
-            canRequestJob?.isCompleted == false || detachedCanMonitorJob?.isCompleted == false ||
-            detachedCanRequestJob?.isCompleted == false ||
-            _liveCanMonitorState.value.let { it.isDoIpActive || it.isCapturing || it.isSendingRequest }) {
-            // No current result was acquired: keep only separately dated
-            // verified history instead of displaying an old report as fresh.
-            _mileageReport.value = null
-            _mileageAuditMessage.value = localizedContext.getString(R.string.can_sniffer_busy)
-            return false
-        }
-        val generation=++mileageAuditGeneration
-        val startedGeneration = accountSessionGeneration
-        val connection = connectionAttemptGeneration
-        val selectedVehicle = _vehicle.value
-        val selectedVin = selectedVehicle.vin
-        val startedProfile = currentSimulationProfile
-        fun current() = generation==mileageAuditGeneration &&
-            isCurrentAccountGeneration(startedGeneration) && hasPremiumLicense() &&
-            startedProfile == currentSimulationProfile &&
-            connection == connectionAttemptGeneration && selectedVehicle == _vehicle.value
-        fun guard() {
-            if (!current()) throw CancellationException("Mileage audit context changed")
-        }
-        mileageAuditJob=viewModelScope.launch {
-            if (!current()) return@launch
-            _mileageAuditBusy.value=true
-            _mileageAuditMessage.value=null
-            beginBusyOperation()
-            _mileageReport.value = null
-            val readings = mutableListOf<MileageSourceReading>()
-            var auditVin: String? = null
-            try {
-                val unavailable = MileageAuditEngine.unavailableStandardReading(
-                    obdManager.isSimulationActive, obdManager.isStandardObdReadAvailable(),
-                    obdManager.isJ2534BridgeConnected())
-                if (unavailable != null) {
-                    readings += unavailable
-                } else {
-                    guard()
-                    val observation = if (obdManager.isJ2534StandardObdAvailable()) {
-                        val physical = obdManager.readJ2534OdometerObservation(::guard)
-                        val km = physical.a6?.let { CamaroUdsProtocol.parseOdometerPidA6(it) }
-                            ?.takeIf { physical.verifiedVin != null && physical.responder != null }
-                        Obd2FeatureEngine.StandardOdometerObservation(
-                            physical.a6, physical.d3, physical.verifiedVin, km,
-                            if (km != null) setOfNotNull(physical.responder) else emptySet(),
-                            physical.supportedPids, inventoryComplete = physical.inventoryComplete,
-                            a6Status=when {
-                                km!=null -> Obd2FeatureEngine.OdometerEvidenceStatus.VERIFIED
-                                0xA6 !in physical.supportedPids -> if(physical.inventoryComplete)
-                                    Obd2FeatureEngine.OdometerEvidenceStatus.NOT_ADVERTISED
-                                    else Obd2FeatureEngine.OdometerEvidenceStatus.INVENTORY_INCOMPLETE
-                                0xA6 in physical.invalidPidReplies -> Obd2FeatureEngine.OdometerEvidenceStatus.INCOMPLETE_RESPONSE
-                                physical.verifiedVin==null -> Obd2FeatureEngine.OdometerEvidenceStatus.VIN_UNVERIFIED
-                                else -> Obd2FeatureEngine.OdometerEvidenceStatus.NO_VALID_RESPONSE
-                            },advertisedA6Responders=if(0xA6 in physical.supportedPids) setOfNotNull(physical.responder) else emptySet(),
-                            firstUnresolvedPid=physical.firstUnresolvedPid,rawPidAttempts=physical.rawPidAttempts)
-                    } else obdManager.withScopedObdCommandSession(::guard) { engine ->
-                        engine.readStandardOdometerObservation(::guard)
-                    }
-                    guard()
-                    auditVin = observation.verifiedVin
-                    val vinMatchesSelection = MileageAuditEngine.standardVinStatus(selectedVin, auditVin) ==
-                        MileageAuditEngine.StandardVinStatus.MATCHED
-                    val a6Km = observation.a6Km
-                    val responderText = observation.a6Responders.sorted().joinToString(", ")
-                    // Keep the reason for an empty row distinct from a
-                    // supported PID with a missing response or incomplete inventory.
-                    fun pidDetail(pid: Int, raw: String?): String {
-                        val attempts = observation.rawPidAttempts[pid].orEmpty()
-                        if (attempts.size > 1) return attempts.mapIndexed { index, reply ->
-                            "${index + 1}: $reply"
-                        }.joinToString("\n")
-                        return raw ?: attempts.singleOrNull() ?: when {
-                            observation.notAdvertised(pid) -> "not advertised by ECU"
-                            pid in observation.supportedPids -> "advertised PID without response"
-                            else -> "PID inventory incomplete"
-                        }
-                    }
-                    val evidenceReason=when {
-                        a6Km!=null && !vinMatchesSelection ->
-                            "The physically read VIN does not match the selected valid VIN." to
-                            "Le VIN lu ne correspond pas au VIN valide du véhicule sélectionné."
-                        else -> when(observation.a6Status) {
-                            Obd2FeatureEngine.OdometerEvidenceStatus.VERIFIED ->
-                                "ECU-reported value from VIN-corroborated, PID-advertising responder(s). Not an independent cross-module check." to
-                                "Valeur déclarée par le ou les répondants ayant annoncé le PID et corroboré le VIN. Pas de comparaison intermodules indépendante."
-                            Obd2FeatureEngine.OdometerEvidenceStatus.NOT_ADVERTISED ->
-                                "The completed standard PID inventory does not advertise A6. No unadvertised PID was queried." to
-                                "L’inventaire complet des PID standard n’annonce pas A6. Aucun PID non annoncé n’a été interrogé."
-                            Obd2FeatureEngine.OdometerEvidenceStatus.INVENTORY_INCOMPLETE ->
-                                "Incomplete PID inventory; A6 support could not be established." to
-                                "Inventaire des PID incomplet ; prise en charge d’A6 non établie."
-                            Obd2FeatureEngine.OdometerEvidenceStatus.VIN_UNVERIFIED ->
-                                "The VIN could not be corroborated before and after the read." to
-                                "Le VIN n’a pas pu être corroboré avant et après la lecture."
-                            Obd2FeatureEngine.OdometerEvidenceStatus.OTHER_RESPONDER ->
-                                "A6 was advertised by a different responder from the VIN-corroborated ECU." to
-                                "A6 a été annoncé par un autre répondant que le calculateur ayant corroboré le VIN."
-                            Obd2FeatureEngine.OdometerEvidenceStatus.INCOMPLETE_RESPONSE ->
-                                "The A6 exchange was incomplete or contained unresolved responder evidence." to
-                                "L’échange A6 est incomplet ou contient des réponses dont la provenance reste incertaine."
-                            Obd2FeatureEngine.OdometerEvidenceStatus.CONFLICTING_VALUES ->
-                                "Corroborated A6 replies contain conflicting mileage values." to
-                                "Les réponses A6 corroborées contiennent des valeurs kilométriques contradictoires."
-                            Obd2FeatureEngine.OdometerEvidenceStatus.NO_VALID_RESPONSE ->
-                                "No valid A6 response could be decoded. Raw replies are retained." to
-                                "Aucune réponse A6 valide n’a pu être décodée. Les réponses brutes sont conservées."
-                        }
-                    }
-                    val advertising=observation.advertisedA6Responders.sorted().joinToString(", ")
-                    val unresolved=observation.firstUnresolvedPid?.let { "%02X".format(java.util.Locale.ROOT,it) }
-                    readings += MileageSourceReading(
-                        "OBD_A6", "OBD odometer (PID A6)", "Odomètre OBD (PID A6)",
-                        "Mode 01 PID A6 • ${pidDetail(0xA6, observation.a6)}" +
-                            (if (responderText.isNotEmpty()) " • CAN $responderText" else "") +
-                            (if (advertising.isNotEmpty()) " • A6 support CAN $advertising" else "") +
-                            (unresolved?.let { " • PID $it ?" } ?: ""),
-                        a6Km,
-                        if (a6Km != null && vinMatchesSelection) ConfidenceLevel.MODERATE else ConfidenceLevel.UNAVAILABLE,
-                        evidenceReason.first,evidenceReason.second
-                    )
-                    // A four-byte D3 response alone does not establish a GM
-                    // lifetime odometer definition or its scaling for this VIN.
-                    readings += MileageSourceReading(
-                        "OBD_D3", "PID D3 (raw observation)", "PID D3 (observation brute)",
-                        "Mode 01 PID D3 • ${pidDetail(0xD3, observation.d3)}", null, ConfidenceLevel.UNAVAILABLE,
-                        "Raw response only; no verified vehicle-specific lifetime odometer definition and scale.",
-                        "Réponse brute uniquement ; définition et échelle kilométriques constructeur non vérifiées pour ce véhicule."
-                    )
-                    // Explicitly report unavailable module sources instead of implying they were read.
-                    readings += MileageSourceReading(
-                        "BCM", "Body Control Module", "Calculateur habitacle (BCM)",
-                        "Non lu : adressage/DID GM validé requis", null, ConfidenceLevel.UNAVAILABLE,
-                        "BCM odometer data was not queried: no verified VIN-specific address/DID profile is installed.",
-                        "Donnée BCM non interrogée : aucun profil VIN avec adresse/DID vérifié n'est installé."
-                    )
-                    readings += MileageSourceReading(
-                        "IPC", "Instrument Panel Cluster", "Combiné d'instruments (IPC)",
-                        "Non lu : adressage/DID GM validé requis", null, ConfidenceLevel.UNAVAILABLE,
-                        "IPC odometer data was not queried: no verified VIN-specific address/DID profile is installed.",
-                        "Donnée IPC non interrogée : aucun profil VIN avec adresse/DID vérifié n'est installé."
-                    )
-                }
-                if (!current()) return@launch
-                val evaluated=MileageAuditEngine.evaluate(auditVin.orEmpty(),readings)
-                _mileageReport.value=evaluated
-                if(!obdManager.isSimulationActive&&
-                    MileageAuditEngine.standardVinStatus(selectedVin,evaluated.vin)==MileageAuditEngine.StandardVinStatus.MATCHED&&
-                    evaluated.readings.any{it.moduleId=="OBD_A6"&&it.usableKmValue!=null})
-                    _lastVerifiedMileageReport.value=evaluated
-                auditVin?.let { vin ->
-                    _observedStandardVin.value = vin
-                    // A different Camaro VIN is a conflict too. Do not retain
-                    // the earlier ECM Mode09 proof merely because the WMI/model fits.
-                    if (!VehicleVinMatcher.admitsCamaroSpecificRead(selectedVin, vin)) {
-                        _modules.value = emptyList()
-                        _calibrationWorkspace.update { it.copy(ecuVinResponse = vin,
-                            physicalEcmVinMode09Matched = false,
-                            ecuIdentityFromSimulation = false,
-                            vinComparison = VehicleVinMatcher.compare(selectedVin, vin),
-                            vinModelYear = VehicleVinMatcher.modelYearFromVin(vin)) }
-                    }
-                }
-                _connectionMessage.value = null
-            } catch (cancelled: CancellationException) {
-                // Keep the separately dated last verified observation, not
-                // a stale report presented as the current audit.
-                if(current()){
-                    _mileageReport.value=null
-                    _mileageAuditMessage.value=localizedContext.getString(R.string.mileage_attempt_cancelled)
-                }
-                throw cancelled
-            } catch (error: Exception) {
-                if (current()) {
-                    reportConnectionLoss(error)
-                    // Connection-loss cleanup invalidates this generation and clears
-                    // evidence. Never publish an old report into that replacement context.
-                    if (!current()) {
-                        if (isCurrentAccountGeneration(startedGeneration) && selectedVehicle == _vehicle.value)
-                            _mileageAuditMessage.value = localizedContext.getString(R.string.msg_mileage_audit_failed)
-                        return@launch
-                    }
-                    if (readings.isEmpty()) readings += MileageSourceReading(
-                        "AUDIT_FAILED", "Odometer read failed", "Lecture kilométrique en échec",
-                        "No verified odometer observation", null, ConfidenceLevel.UNAVAILABLE,
-                        "The diagnostic exchange failed before a mileage result could be established. Check the adapter and try again.",
-                        "L'échange diagnostique a échoué avant l'établissement d'une valeur kilométrique. Vérifiez l'adaptateur puis relancez la lecture."
-                    )
-                    _mileageReport.value = MileageAuditEngine.evaluate(auditVin.orEmpty(), readings)
-                    _mileageAuditMessage.value = localizedContext.getString(R.string.msg_mileage_audit_failed)
-                    _connectionMessage.value = _mileageAuditMessage.value
-                }
-            } finally {
-                if(generation==mileageAuditGeneration)_mileageAuditBusy.value=false
-                endBusyOperation()
-            }
-        }
-        return true
+    fun runMileageAudit(): Boolean { return mileageViewModel.runMileageAudit()
     }
 
     /** Executes a complete, standards-based read-only OBD-II scan on the connected Camaro. */

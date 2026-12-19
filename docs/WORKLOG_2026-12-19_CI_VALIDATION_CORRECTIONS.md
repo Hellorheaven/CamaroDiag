@@ -137,3 +137,11 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Gate final Calibration : campagne 50528114503 réussie. Déclencheur temporaire retiré et lot consolidé.
 
 - Véhicule : profils, garage, import historique et sélection déplacés dans VehicleViewModel. États chargés à la demande pour préserver l’ordre d’initialisation. Suite Android réussie, campagne 50531648264. Déclencheur temporaire retiré.
+
+## Découpage Odomètre — correction de validation
+- Commit a44d118, [validation Android 50532620430](https://github.com/Hellorheaven/CamaroDiag/actions/runs/50532620430) : compilation réussie, 13 échecs de tests de lecture des sources sur 1 284 tests.
+- Références des tests adaptées à MileageViewModel et à la visibilité des réservations CAN partagées.
+- Nouvelle validation ponctuelle demandée. Scan OBD attend la réussite de cette validation.
+- Validation 08527f6, [50533344113](https://github.com/Hellorheaven/CamaroDiag/actions/runs/50533344113) : 1 échec sur 1 284 tests, comptage Mode 09 sur sources réunies. Le comptage vérifie désormais chaque parcours séparément.
+
+- Kilométrage : campagne 50534069904 réussie. État, audit, exploration et historique dans MileageViewModel. Déclencheur temporaire retiré, lot consolidé.
