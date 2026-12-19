@@ -43,7 +43,7 @@ internal fun OwnerObdSimulatorScreen(viewModel:MainViewModel){
     val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ }
     val bluetoothPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ }
     val scope=rememberCoroutineScope()
-    var pending by remember{mutableStateOf<MainViewModel.OwnerSimulatorExportTicket?>(null)}
+    var pending by remember{mutableStateOf<OwnerSimulatorViewModel.OwnerSimulatorExportTicket?>(null)}
     var saving by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf<Int?>(null)}
     val saveDocument=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/tab-separated-values")){uri->

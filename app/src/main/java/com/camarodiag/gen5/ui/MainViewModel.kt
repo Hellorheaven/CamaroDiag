@@ -108,69 +108,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal fun currentAccess(): AccountAccessSnapshot =
         accessSnapshot.forAccount(authenticatedAccountUid, FirebaseAuth.getInstance().currentUser?.uid)
 
-    private val ownerObdSimulator = OwnerObdSimulator()
-    internal val ownerObdSimulatorState = ownerObdSimulator.state
+    private val ownerSimulatorViewModel = OwnerSimulatorViewModel(this)
+    internal val ownerObdSimulatorState get() = ownerSimulatorViewModel.ownerObdSimulatorState
     internal fun startOwnerObdSimulator(diesel:Boolean,mode:OwnerSimTransportMode=OwnerSimTransportMode.LOOPBACK,
-        interfaceProfile:OwnerSimInterface=OwnerSimInterface.ELM327,bus:OwnerSimBus=OwnerSimBus.AUTO):Boolean{
-        if(!interfaceProfile.permits(mode,bus))return false
-        val uid=authenticatedAccountUid ?: return false
-        val generation=accountSessionGeneration
-        if(!confirmFunctionalTestOwner(uid))return false
-        val app=getApplication<Application>()
-        val transport=when(mode){
-            OwnerSimTransportMode.LOOPBACK->OwnerSimTcpTransport.loopback()
-            OwnerSimTransportMode.WIFI->OwnerObdAndroidTransport.wifi(app)
-            OwnerSimTransportMode.BLUETOOTH->OwnerObdAndroidTransport.bluetooth(app)
-        }?:return false
-        return OwnerObdServiceGate.request(app,ownerObdSimulator,diesel,transport,interfaceProfile,bus){
-            isCurrentAccountGeneration(generation)&&confirmFunctionalTestOwner(uid)
-        }
-    }
-    internal fun updateOwnerSimulatorParameters(parameters:OwnerSimParameters):Boolean{
-        val uid=authenticatedAccountUid ?: return false
-        val generation=accountSessionGeneration
-        return ownerObdSimulator.updateParameters(parameters){
-            isCurrentAccountGeneration(generation)&&confirmFunctionalTestOwner(uid)
-        }
-    }
-    internal fun stopOwnerObdSimulator(){OwnerObdServiceGate.cancel(ownerObdSimulator,clear=false)}
-    internal fun ownerObdSimulatorCapture():String? =
-        ownerObdSimulator.exportText{currentAccess().permitsOwnerTests()&&
-            ownerObdSimulator.state.value.captureChars<=64*1024}
-    internal data class OwnerSimulatorExportTicket(val uid:String,val accountGeneration:Long,val captureId:String)
-    internal fun prepareOwnerSimulatorExport():OwnerSimulatorExportTicket?{
-        val uid=authenticatedAccountUid ?: return null
-        val s=ownerObdSimulator.state.value
-        val id=s.captureId ?: return null
-        if(!confirmFunctionalTestOwner(uid)||s.active||s.recordCount==0)return null
-        return OwnerSimulatorExportTicket(uid,accountSessionGeneration,id)
-    }
-    internal suspend fun saveOwnerSimulatorExport(ticket:OwnerSimulatorExportTicket,uri:Uri):Boolean =
-        withContext(Dispatchers.IO){
-            fun allowed():Boolean =
-                canResumeExport(ticket.accountGeneration,ticket.uid)&&confirmFunctionalTestOwner(ticket.uid)&&
-                    !ownerObdSimulator.state.value.active&&ownerObdSimulator.state.value.captureId==ticket.captureId
-            if(uri.scheme!="content"||!allowed())return@withContext false
-            val data=ownerObdSimulator.exportText(ticket.captureId,::allowed)?.toByteArray(Charsets.UTF_8)
-                ?:return@withContext false
-            try{
-                if(!allowed())return@withContext false
-                val resolver=getApplication<Application>().contentResolver
-                val output=resolver.openOutputStream(uri,"wt") ?: return@withContext false
-                output.use{
-                    var offset=0
-                    while(offset<data.size){
-                        currentCoroutineContext().ensureActive()
-                        if(!allowed())return@withContext false
-                        val n=minOf(64*1024,data.size-offset)
-                        it.write(data,offset,n);offset+=n
-                    }
-                    it.flush()
-                }
-                allowed()
-            }catch(e:CancellationException){throw e}
-            catch(_:Exception){false}
-        }
+        interfaceProfile:OwnerSimInterface=OwnerSimInterface.ELM327,bus:OwnerSimBus=OwnerSimBus.AUTO):Boolean =
+        ownerSimulatorViewModel.startOwnerObdSimulator(diesel,mode,interfaceProfile,bus)
+    internal fun updateOwnerSimulatorParameters(parameters:OwnerSimParameters):Boolean =
+        ownerSimulatorViewModel.updateOwnerSimulatorParameters(parameters)
+    internal fun stopOwnerObdSimulator() = ownerSimulatorViewModel.stopOwnerObdSimulator()
+    internal fun ownerObdSimulatorCapture():String? = ownerSimulatorViewModel.ownerObdSimulatorCapture()
+    internal fun prepareOwnerSimulatorExport() = ownerSimulatorViewModel.prepareOwnerSimulatorExport()
+    internal suspend fun saveOwnerSimulatorExport(ticket:OwnerSimulatorViewModel.OwnerSimulatorExportTicket,uri:Uri):Boolean =
+        ownerSimulatorViewModel.saveOwnerSimulatorExport(ticket,uri)
 
     internal val currentLicenseLevel: LicenseLevel get() = currentAccess().level
     internal val currentSimulationProfile get() = currentAccess().profile
@@ -189,7 +138,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val previous = accessSnapshot
         if (previous == next) return
         accessSnapshot = next
-        if (!next.permitsOwnerTests()) OwnerObdServiceGate.cancel(ownerObdSimulator,clear=true)
+        if (!next.permitsOwnerTests()) ownerSimulatorViewModel.clear()
         if (previous.level == next.level && previous.profile == next.profile && previous.uid == next.uid) return
         if (previous.permitsOwnerTests() && !next.permitsOwnerTests()) {
             functionalTestGeneration++
@@ -280,7 +229,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (authenticatedAccountUid == accountUid) return
         authenticatedAccountUid = accountUid
         accessSnapshot = AccountAccessSnapshot()
-        OwnerObdServiceGate.cancel(ownerObdSimulator,clear=true)
+        ownerSimulatorViewModel.clear()
         accountSessionGeneration++
         calibrationViewModel.cancelTraceAnalysis()
         functionalTestGeneration++
@@ -2185,7 +2134,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        OwnerObdServiceGate.cancel(ownerObdSimulator,clear=true)
+        ownerSimulatorViewModel.clear()
         nextConnectionGeneration()
         val activeJobs = (canConsoleViewModel.takeJobsForShutdown() +
             listOfNotNull(connectionAttemptJob, bluetoothDiscoveryJob)).distinct()

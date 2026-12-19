@@ -195,3 +195,10 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 ## Tests fonctionnels — extraction complémentaire
 - Le volume des campagnes et de leurs résultats justifie FunctionalTestsViewModel. État et suivi du catalogue déplacés ; campagnes USB partagées et contrôles d’accès conservés dans le coordinateur.
 - Corrigé le test de câblage FlexFuel pour lire le nouveau propriétaire du contrôle. Tests Android réussis, exécution 50547615119. Déclencheur ponctuel retiré. Aucun essai physique.
+
+## Simulateur OBD — extraction
+- Sources examinées : MainViewModel, OwnerObdSimulatorScreen, OwnerObdSimulator, service et tests associés. L’état, le démarrage, les paramètres et l’export sont déplacés dans OwnerSimulatorViewModel.
+- Les contrôles de compte et de génération restent partagés. La révocation des droits, le changement de compte et la fermeture appellent toujours l’arrêt avec effacement.
+- Vérification statique git diff --check réussie. SDK Android absent localement. Validation Android groupée à effectuer sur ce lot. Aucun essai physique ni changement Firebase.
+
+- Simulateur OBD : validation Android réussie, exécution 50549742547. Déclencheur ponctuel retiré.
