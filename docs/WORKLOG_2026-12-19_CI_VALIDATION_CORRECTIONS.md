@@ -178,3 +178,16 @@ Lecture de `DiagTab` et du routage de `CamaroDiagApp.kt` à la fin du découpage
 - Réglages : SettingsScreen dédié ; langue, unités et sessions utilisent les services partagés.
 - FlexFuel, également présent dans DiagTab : carte LFX et panneau de recommandation dédiés, opérations de diagnostic et d’archives dans CalibrationViewModel.
 Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés sont les tests unitaires Android existants ; aucun essai sur véhicule physique n’a été réalisé.
+
+
+## Vérification des autres menus après découpage
+- Les dix ViewModels demandés sont présents. Les contrôles Android ponctuels ont réussi pour chacun. Le déclencheur temporaire a été retiré.
+- Tests fonctionnels : écran dédié. Les campagnes physiques, la validation des preuves et leur annulation restent dans le coordinateur partagé avec Pilotage et les outils natifs. Cette partie contient encore une quantité importante de logique.
+- Tests Firebase : écran dédié, autorisation locale partagée avec les contrôles du compte.
+- Simulateur OBD : écran dédié et service de simulation dédié. Le coordinateur conserve les contrôles d’accès et le cycle de vie.
+- Versions Debug : écran dédié accessible depuis À propos, ancien onglet redirigé.
+- Licence : écran dédié, état fourni par la porte d’authentification.
+- Mises à jour : écran et gestionnaire dédiés. Les opérations USB du micrologiciel restent coordonnées avec l’état de connexion.
+- Guide et À propos : écrans ou cartes dédiés, navigation assurée par l’application.
+- Réglages : écran dédié. Les préférences de langue et d’unités restent dans le coordinateur et sont utilisées par les autres menus.
+- Aucun ViewModel vide ajouté pour ces écrans. La séparation éventuelle des campagnes fonctionnelles partagées reste un chantier distinct. Aucun essai sur véhicule ni déploiement Firebase.
