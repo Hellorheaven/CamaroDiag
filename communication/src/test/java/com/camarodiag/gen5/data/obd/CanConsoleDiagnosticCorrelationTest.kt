@@ -202,6 +202,28 @@ class CanConsoleDiagnosticCorrelationTest {
             correlation.accept(frame("7E8 04 62 F1 90 01"), 2))
     }
 
+    @Test fun writeAcknowledgementsEchoOnlyTheExactIdentifier() {
+        val uds = CanConsoleDiagnosticCorrelation(frame("7E0 05 2E 12 34 00 01"))
+        assertNull(uds.accept(frame("7E8 03 6E 12 35"), 1))
+        assertNull(uds.accept(frame("7E8 04 6E 12 34 01"), 2))
+        assertArrayEquals(byteArrayOf(0x6E, 0x12, 0x34),
+            uds.accept(frame("7E8 03 6E 12 34"), 3))
+
+        val gm = CanConsoleDiagnosticCorrelation(frame("7E0 03 3B A1 01"))
+        assertNull(gm.accept(frame("7E9 02 7B A1"), 1))
+        assertNull(gm.accept(frame("7E8 02 7B A2"), 2))
+        assertNull(gm.accept(frame("7E8 03 7B A1 01"), 3))
+        assertArrayEquals(byteArrayOf(0x7B, 0xA1.toByte()),
+            gm.accept(frame("7E8 02 7B A1"), 4))
+    }
+
+    @Test fun malformedWriteRequestCannotAcquireAcknowledgement() {
+        val uds = CanConsoleDiagnosticCorrelation(frame("7E0 01 2E"))
+        assertNull(uds.accept(frame("7E8 03 6E 12 34"), 1))
+        val gm = CanConsoleDiagnosticCorrelation(frame("7E0 02 3B A1"))
+        assertNull(gm.accept(frame("7E8 02 7B A1"), 1))
+    }
+
     @Test fun unknownOrFunctionalPhysicalContextCannotAcquireOtherEcu() {
         for (request in listOf("7DF 02 01 0C", "123 02 01 0C", "18DAF110 03 22 F1 90")) {
             try {

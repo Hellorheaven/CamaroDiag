@@ -100,6 +100,16 @@ class CanConsoleDiagnosticCorrelation(
     }
 
     private fun matchesPositiveEcho(service: Int, response: ByteArray): Boolean {
+        // WriteDataByIdentifier acknowledgements echo the identifier only.
+        // Parameter bytes are never echoed and an ACK is not a readback.
+        if (service == 0x2E) {
+            return requestPayload.size >= 4 && response.size == 3 &&
+                response[1] == requestPayload[1] && response[2] == requestPayload[2]
+        }
+        if (service == 0x3B) {
+            return requestPayload.size >= 3 && response.size == 2 &&
+                response[1] == requestPayload[1]
+        }
         if (requestPayload.size == 1) return true
         // UDS ReadDTCInformation subfunctions 01/02 answer with the ECU's
         // statusAvailabilityMask, NOT an echo of the request's statusMask.
