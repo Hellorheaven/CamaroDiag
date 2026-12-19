@@ -259,7 +259,10 @@ public:
             process_->start(executable_,{"--inspect-vat-numeric",path_->text()});
         });
         connect(cancel_,&QPushButton::clicked,this,[this]{
-            if(!running_)return;cancelled_=true;controls();process_->kill();
+            if(!running_) return;
+            cancelled_=true;
+            controls();
+            process_->kill();
         });
         connect(process_,&QProcess::readyReadStandardOutput,this,[this]{consume();});
         connect(process_,&QProcess::readyReadStandardError,this,[this]{(void)process_->readAllStandardError();});

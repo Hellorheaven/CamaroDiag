@@ -97,9 +97,17 @@ public:
     Data read_request()const{return {0x22,static_cast<std::uint8_t>(read_did_>>8),static_cast<std::uint8_t>(read_did_)};}
     Data write_request(Bytes target)const{
         if(!allows(target))throw std::invalid_argument("Value outside qualified contract");
-        auto result=service_==Dialect::gmlan3b?Data{0x3b,static_cast<std::uint8_t>(write_did_)}:
-            Data{0x2e,static_cast<std::uint8_t>(write_did_>>8),static_cast<std::uint8_t>(write_did_)};
-        result.insert(result.end(),target.begin(),target.end());return result;
+        Data result;
+        result.reserve(3 + target.size());
+        if(service_==Dialect::gmlan3b){
+            result.push_back(0x3b);
+        }else{
+            result.push_back(0x2e);
+            result.push_back(static_cast<std::uint8_t>(write_did_>>8));
+        }
+        result.push_back(static_cast<std::uint8_t>(write_did_));
+        for(auto byte:target) result.push_back(byte);
+        return result;
     }
     Data ack()const{
         auto r=service_==Dialect::gmlan3b?Data{0x7b,static_cast<std::uint8_t>(write_did_)}:

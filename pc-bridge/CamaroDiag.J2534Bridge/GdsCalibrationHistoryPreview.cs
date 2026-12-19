@@ -199,7 +199,7 @@ internal static class GdsCalibrationHistoryPreview
         edited[6] = 0xAA;
         edited[19] = 5;
         var revised = Decode(Convert.ToHexString(edited), "per-slot", "be");
-        var diff = revised is null || be is null ? null : Compare(be, revised);
+        var diff = revised is null ? null : Compare(be, revised);
         if (diff is null || !diff.header_changed || diff.identical_raw_layout ||
             !diff.changed_calibration_slots.SequenceEqual(new[] { 1 }) ||
             !diff.changed_cvn_slots.SequenceEqual(new[] { 1 }) ||
@@ -227,7 +227,7 @@ internal static class GdsCalibrationHistoryPreview
         Array.Copy(Convert.FromHexString(data), 11, reordered, 2, 9);
         Array.Copy(Convert.FromHexString(data), 2, reordered, 11, 9);
         var moved = Decode(Convert.ToHexString(reordered), "per-slot", "be");
-        var movement = moved is null || be is null ? null : Compare(be, moved);
+        var movement = moved is null ? null : Compare(be, moved);
         if (movement is null || !movement.same_slot_records_regardless_of_order ||
             !movement.reordered_records_only || movement.identical_raw_layout ||
             diff?.reordered_records_only != false)

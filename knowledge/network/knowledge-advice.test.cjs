@@ -39,7 +39,7 @@ test('Gemini refuses blocked, truncated, tool-bearing, invented or excessive out
  const bodies=[
   {promptFeedback:{blockReason:'SAFETY'}},
   {candidates:[{finishReason:'MAX_TOKENS'}]},
-  {candidates:[{finishReason:'STOP',content:{role:'model',parts:[{functionCall:{name:'execute'}},{text:JSON.stringify(selected)}]}}}]},
+  {candidates:[{finishReason:'STOP',content:{role:'model',parts:[{functionCall:{name:'execute'}},{text:JSON.stringify(selected)}]}}]},
   geminiResponse({selected:['E1','E9'],checks:['read_freeze_frame']}),
   geminiResponse({selected:['E1','E2'],checks:['flash']}),
   geminiResponse({...selected,executionAuthorized:true}),
