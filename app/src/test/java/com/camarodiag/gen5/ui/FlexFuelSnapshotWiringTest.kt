@@ -146,9 +146,9 @@ class FlexFuelSnapshotWiringTest {
     }
 
     @Test fun connectionRevisionClearsBothAttributedAndAggregatedCurrentIdentityBeforeReconnect(){
-        val model=File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
-        val transition=model.substringAfter("private fun nextConnectionGeneration(): Long")
-            .substringBefore("private var bluetoothDiscoveryJob")
+        val model=File("src/main/java/com/camarodiag/gen5/ui/ConnectionViewModel.kt").readText()
+        val transition=model.substringAfter("internal fun nextConnectionGeneration(): Long")
+            .substringBefore("private fun connectWithResult(")
         for (field in listOf("fuelIdentityCurrent = null","fuelOsIdentityCurrent = null",
             "ecuVinResponse = \"\"","ecuNameResponse = \"\"","calibrationIdResponse = \"\"",
             "cvnResponse = \"\"","respondingEcuAddresses = emptyList()","vinComparison = null")){

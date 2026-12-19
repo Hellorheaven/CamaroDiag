@@ -101,7 +101,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val obdManager = BluetoothObdManager(application)
     // Initialize the console owner before init starts any session observers.
     private val canConsoleViewModel = CanConsoleViewModel(application.cacheDir, this)
-    private val calibrationViewModel = CalibrationViewModel(application.noBackupFilesDir, this)
+    internal val calibrationViewModel = CalibrationViewModel(application.noBackupFilesDir, this)
     @Volatile internal var authenticatedAccountUid: String? = FirebaseAuth.getInstance().currentUser?.uid
     @Volatile private var accessSnapshot = AccountAccessSnapshot()
 
@@ -397,8 +397,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val _vehicle get() = vehicleViewModel.mutableVehicle
     val vehicle: StateFlow<VehicleProfile> get() = vehicleViewModel.vehicle
 
-    internal val _adapter = MutableStateFlow(AdapterCapabilities())
-    val adapter: StateFlow<AdapterCapabilities> = _adapter.asStateFlow()
+    private val connectionViewModel = ConnectionViewModel(this)
+    internal val _adapter get() = connectionViewModel._adapter
+    val adapter get() = connectionViewModel.adapter
 
     private val _lastConnectionProfile = MutableStateFlow(loadLastConnectionProfile())
     val lastConnectionProfile: StateFlow<SavedObdConnectionProfile?> = _lastConnectionProfile.asStateFlow()
@@ -424,13 +425,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun importLegacyVehicles() { return vehicleViewModel.importLegacyVehicles()
     }
 
-    private val _pairedDevices = MutableStateFlow<List<Pair<String, String>>>(emptyList())
-    val pairedDevices: StateFlow<List<Pair<String, String>>> = _pairedDevices.asStateFlow()
-    private val _usbDevices = MutableStateFlow<List<String>>(emptyList())
-    val usbDevices: StateFlow<List<String>> = _usbDevices.asStateFlow()
-
-    internal val _connectionMessage = MutableStateFlow<String?>(null)
-    val connectionMessage: StateFlow<String?> = _connectionMessage.asStateFlow()
+    internal val _pairedDevices get() = connectionViewModel._pairedDevices
+    val pairedDevices get() = connectionViewModel.pairedDevices
+    internal val _usbDevices get() = connectionViewModel._usbDevices
+    val usbDevices get() = connectionViewModel.usbDevices
+    internal val _connectionMessage get() = connectionViewModel._connectionMessage
+    val connectionMessage get() = connectionViewModel.connectionMessage
 
     private val _connectionLossMessage = MutableStateFlow<String?>(null)
     val connectionLossMessage: StateFlow<String?> = _connectionLossMessage.asStateFlow()
@@ -554,7 +554,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val _observedObdResponders = MutableStateFlow<List<String>>(emptyList())
     val observedObdResponders: StateFlow<List<String>> = _observedObdResponders.asStateFlow()
 
-    private fun resetLiveAndDtcEvidence() {
+    internal fun resetLiveAndDtcEvidence() {
         _observedStandardVin.value = null
         _observedObdResponders.value = emptyList()
         liveEvidenceGeneration++
@@ -563,7 +563,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _dtcScanNotice.value = null
     }
 
-    private val _isStreamingLive = MutableStateFlow(true)
+    internal val _isStreamingLive = MutableStateFlow(true)
     val isStreamingLive: StateFlow<Boolean> = _isStreamingLive.asStateFlow()
     private val _liveTelemetryMessage = MutableStateFlow<String?>(null)
     val liveTelemetryMessage: StateFlow<String?> = _liveTelemetryMessage.asStateFlow()
@@ -718,7 +718,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun createVehicleFromEcuVin(ecuVin: String) { return vehicleViewModel.createVehicleFromEcuVin(ecuVin)
     }
 
-    private fun rememberConnectionProfile(transport: String, capabilities: AdapterCapabilities, endpoint: String) {
+    internal fun rememberConnectionProfile(transport: String, capabilities: AdapterCapabilities, endpoint: String) {
         val profile = SavedObdConnectionProfile(transport, capabilities.deviceName, endpoint)
         _lastConnectionProfile.value = profile
         accountVehiclePreferences().edit {
@@ -797,7 +797,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val fuelSnapshotJob get() = calibrationViewModel.fuelSnapshotJob
 
     /** Drop observations immediately when the authenticated/transport context changes. */
-    private fun invalidateFuelHistoryForConnectionChange() {
+    internal fun invalidateFuelHistoryForConnectionChange() {
         calibrationViewModel.clearFuelAcquisition()
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
             isFuelSnapshotReading = false,
@@ -1054,7 +1054,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     @Volatile private var enhancedUdsGeneration = 0L
 
-    private fun invalidateEnhancedUdsReads() {
+    internal fun invalidateEnhancedUdsReads() {
         synchronized(consoleEventJournal) {
             enhancedUdsGeneration++
             _liveCanMonitorState.update { it.copy(isDoIpActive = false) }
@@ -1205,153 +1205,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         calibrationViewModel.readObdbSignal(signalId, protocolNumberText)
 
     /** Opens the Windows J2534 PC bridge for a real VXDIAG PassThru provider. */
-    fun connectJ2534Bridge(
-        host: String,
-        portText: String,
-        pairingToken: String,
-        requestCanIdHex: String,
-        responseCanIdHex: String,
-        protocolNumberText: String
-    ) {
-        if (!requirePremiumLicense()) return
-        // Validate all form fields BEFORE invalidating an active OBD/J2534
-        // session; malformed input must not disconnect a working adapter.
-        val connectionForm = try {
-            J2534BridgeConnectionForm.parse(
-                host, portText, pairingToken,
-                requestCanIdHex, responseCanIdHex, protocolNumberText
-            )
-        } catch (_: IllegalArgumentException) {
-            _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                j2534BridgeMessage = localizedContext.getString(
-                    R.string.msg_j2534_bridge_invalid_form
-                )
-            )
-            return
-        }
-        val attempt = nextConnectionGeneration()
-        invalidateFuelHistoryForConnectionChange()
-        val previousAttempt = connectionAttemptJob
-        previousAttempt?.cancel()
-        connectionAttemptJob = viewModelScope.launch {
-            beginBusyOperation()
-            try {
-                try {
-                    previousAttempt?.join()
-                    if (attempt != connectionAttemptGeneration) return@launch
-                    val activeMonitor = canMonitorJob
-                    val activeRequest = detachCanRequest()
-                    markAdapterDisconnected()
-                    val detachedMonitor = detachedCanMonitorJob
-                    val detachedRequest = detachedCanRequestJob
-                    activeMonitor?.join()
-                    activeRequest?.join()
-                    detachedMonitor?.join()
-                    detachedRequest?.join()
-                    if (attempt != connectionAttemptGeneration) return@launch
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                }
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    isJ2534BridgeConnecting = true,
-                    isJ2534BridgeConnected = false,
-                    isJ2534MemoryReadAvailable = false,
-                    j2534BridgeMessage = ""
-                )
-                try {
-                    val result = obdManager.connectJ2534Bridge(
-                        host = connectionForm.host,
-                        port = connectionForm.port,
-                        pairingToken = connectionForm.pairingCode,
-                        requestCanId = connectionForm.requestCanId,
-                        responseCanId = connectionForm.responseCanId,
-                        can29Bit = connectionForm.can29Bit,
-                        protocolNumber = connectionForm.protocolNumber
-                    ).getOrThrow()
-                    if (attempt != connectionAttemptGeneration) {
-                        obdManager.disconnect()
-                        return@launch
-                    }
-                    _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                        isJ2534BridgeConnecting = false,
-                        isJ2534BridgeConnected = true,
-                        isJ2534MemoryReadAvailable = obdManager.isJ2534MemoryReadAvailable(),
-                        j2534BridgeMessage = localizedContext.getString(R.string.vm_j2534_connected, result)
-                    )
-                    _isStreamingLive.value = obdManager.isStandardObdReadAvailable()
-                } catch (cancelled: CancellationException) {
-                    if (attempt == connectionAttemptGeneration) {
-                        _calibrationWorkspace.value = _calibrationWorkspace.value.copy(isJ2534BridgeConnecting = false)
-                    }
-                    throw cancelled
-                } catch (error: Exception) {
-                    if (attempt == connectionAttemptGeneration) {
-                        _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                            isJ2534BridgeConnecting = false,
-                            isJ2534BridgeConnected = false,
-                            isJ2534MemoryReadAvailable = false,
-                            j2534BridgeMessage = localizedContext.getString(R.string.msg_j2534_bridge_connect_failed)
-                        )
-                    }
-                } finally {
-                    if (attempt == connectionAttemptGeneration) {
-                        connectionAttemptJob = null
-                    }
-                }
-            } finally {
-                endBusyOperation()
-            }
-        }
-    }
-
-    /** Disconnect any selected adapter (USB, BLE, Wi-Fi, J2534 or simulation).
-     * Obsolete connection attempts and console jobs must complete teardown
-     * before the manager socket/USB handle can be closed.
-     */
-    fun disconnectSelectedAdapter() {
-        val nativeCleanup = nativeFunctionalCleanup
-        nativeCleanup?.cancel()
-        val attempt = nextConnectionGeneration()
-        invalidateFuelHistoryForConnectionChange()
-        val previousAttempt = connectionAttemptJob
-        previousAttempt?.cancel()
-        // Register the disconnect itself as the active transition. A subsequent
-        // connection must cancel/join this cleanup before opening new hardware.
-        connectionAttemptJob = viewModelScope.launch {
-            beginBusyOperation()
-            try {
-                previousAttempt?.join()
-                nativeCleanup?.join()
-                if (attempt != connectionAttemptGeneration) return@launch
-                val activeMonitor = canMonitorJob
-                val activeRequest = detachCanRequest()
-                stopCanMonitor()
-                val detachedMonitor = detachedCanMonitorJob
-                val detachedRequest = detachedCanRequestJob
-                activeMonitor?.join()
-                activeRequest?.join()
-                detachedMonitor?.join()
-                detachedRequest?.join()
-                if (attempt != connectionAttemptGeneration) return@launch
-                obdManager.disconnect()
-                markAdapterDisconnected()
-                _connectionMessage.value = null
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    isJ2534BridgeConnecting = false,
-                    isJ2534BridgeConnected = false,
-                    isJ2534MemoryReadAvailable = false,
-                    j2534BridgeMessage = localizedContext.getString(R.string.vm_pc_bridge_disconnected)
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } finally {
-                if (attempt == connectionAttemptGeneration) connectionAttemptJob = null
-                endBusyOperation()
-            }
-        }
-    }
-
-    /** The bridge uses the same serialized teardown as USB, BLE and Wi-Fi. */
+    fun connectJ2534Bridge(host: String, portText: String, pairingToken: String,
+        requestCanIdHex: String, responseCanIdHex: String, protocolNumberText: String) =
+        connectionViewModel.connectJ2534Bridge(host, portText, pairingToken, requestCanIdHex, responseCanIdHex, protocolNumberText)
+    fun disconnectSelectedAdapter() = connectionViewModel.disconnectSelectedAdapter()
     fun disconnectJ2534Bridge() = disconnectSelectedAdapter()
 
     internal val memoryCaptureJob get() = calibrationViewModel.memoryCaptureJob
@@ -1504,7 +1361,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Detaches and cancels a manual console request so its result cannot leak into a new vehicle context. */
-    private fun detachCanRequest(): Job? { return canConsoleViewModel.detachCanRequest()
+    internal fun detachCanRequest(): Job? { return canConsoleViewModel.detachCanRequest()
     }
 
     /** Clears the single chronological console history and its raw capture buffer. */
@@ -1652,230 +1509,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exportCalibrationFile(fileName: String) { return calibrationViewModel.exportCalibrationFile(fileName)
     }
 
-    private fun markAdapterDisconnected() {
-        // Capture the active state *before* Stop can complete asynchronously.
-        // Otherwise a partially archived monitor session could be exported as complete.
-        val wasCapturing = canMonitorJob != null || _liveCanMonitorState.value.isCapturing
-        stopCanMonitor()
-        // Keep RX/TX history and the raw archive across adapter disconnects;
-        // explicit vehicle/VIN changes still clear both to prevent data mixing.
-        _liveCanMonitorState.value = _liveCanMonitorState.value.copy(
-            isCapturing = false,
-            isSendingRequest = false,
-            rawArchiveFailed = CanConsoleExportPolicy.archiveFailedAfterDisconnect(
-                _liveCanMonitorState.value.rawArchiveFailed, wasCapturing
-            )
-        )
-        _adapter.value = AdapterCapabilities()
-        _modules.value = CamaroUdsProtocol.buildTopology(_vehicle.value, _adapter.value)
-        _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-            isJ2534BridgeConnecting = false,
-            isJ2534BridgeConnected = false,
-            isJ2534MemoryReadAvailable = false
-        )
-        clearVehicleEvidence(preserveCanConsole = true)
-        _isObdScanning.value = false
-    }
-
-    @Volatile internal var connectionAttemptGeneration: Long = 0L
-    internal val _connectionGeneration = MutableStateFlow(0L)
-    private var pendingUsbPermissionRetry: UsbPermissionReconnectPolicy.Pending? = null
-    val connectionGeneration: StateFlow<Long> = _connectionGeneration.asStateFlow()
-
-    /** Shared revision for all physical/simulated adapter transitions.
-     * A consent dialog from an older revision can never authorize a write.
-     */
-    private fun nextConnectionGeneration(): Long {
-        if(_obdScanReport.value?.nativeUsbEvidence!=null) {
-            _obdScanReport.value=null
-            _obdScanMessage.value=null
-        }
-        resetLiveAndDtcEvidence()
-        invalidateEnhancedUdsReads()
-        val next = ++connectionAttemptGeneration
-        calibrationViewModel.invalidateCalibrationIdentity()
-        calibrationViewModel.invalidateGmlanIdentity()
-        calibrationViewModel.invalidateMemoryCapture()
-        // Clear generic Mode 09 fields at the same revision boundary as
-        // attributed evidence, before asynchronous disconnect/reconnect work.
-        // Otherwise an export begun during the transition can copy old IDs
-        // under the new connection generation.
-        _calibrationWorkspace.update { it.copy(fuelIdentityCurrent = null, isReading = false, isJ2534MemoryCapturing = false,
-            gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false, isGmlanReading = false, gmlanIdentityFailed = false,
-            fuelOsIdentityCurrent = null, ecuVinResponse = "", physicalEcmVinMode09Matched = false, ecuIdentityFromSimulation = false,
-            vinComparison = null, vinModelYear = null, ecuNameResponse = "",
-            respondingEcuAddresses = emptyList(), calibrationIdResponse = "", cvnResponse = "") }
-        pendingUsbPermissionRetry = null
-        _connectionGeneration.value = next
-        return next
-    }
-    @Volatile internal var connectionAttemptJob: Job? = null
-        set(value) {
-            if(field===value)return
-            field=value
-            admissionChanged(value)
-        }
-    private var bluetoothDiscoveryJob: Job? = null
-
-    private fun connectWithResult(
-        connect: suspend () -> Result<AdapterCapabilities>,
-        fallbackMessage: String,
-        transport: String,
-        endpoint: String,
-        discoveryOnly: Boolean = false
-    ) {
-        val nativeCleanup = nativeFunctionalCleanup
-        nativeCleanup?.cancel()
-        val attempt = nextConnectionGeneration()
-        pendingUsbPermissionRetry = UsbPermissionReconnectPolicy.forSelection(
-            transport, endpoint, attempt
-        )
-        invalidateFuelHistoryForConnectionChange()
-        val previousAttempt = connectionAttemptJob
-        val previousDiscovery = bluetoothDiscoveryJob
-        previousDiscovery?.cancel()
-        previousAttempt?.cancel()
-        connectionAttemptJob = viewModelScope.launch {
-            beginBusyOperation()
-            try {
-                // Stop any previously requested BLE scan before opening the socket.
-                previousDiscovery?.join()
-                nativeCleanup?.join()
-                // A cancelled transport handshake may still be closing its
-                // socket. Wait for that cleanup before opening the replacement.
-                previousAttempt?.join()
-                if (attempt != connectionAttemptGeneration) return@launch
-                _connectionMessage.value = null
-                val activeMonitor = canMonitorJob
-                val activeRequest = detachCanRequest()
-                markAdapterDisconnected()
-                val detachedMonitor = detachedCanMonitorJob
-                val detachedRequest = detachedCanRequestJob
-                activeMonitor?.join()
-                activeRequest?.join()
-                detachedMonitor?.join()
-                detachedRequest?.join()
-                if (attempt != connectionAttemptGeneration) return@launch
-                val logCanHandshake = !discoveryOnly && transport.uppercase(java.util.Locale.ROOT) in
-                    setOf("BLUETOOTH", "BLE", "USB", "WIFI")
-                if (logCanHandshake) appendCanConsoleSystemEvent("Adapter connection: $transport")
-                connect()
-                    .onSuccess { capabilities ->
-                        if (attempt == connectionAttemptGeneration) {
-                            pendingUsbPermissionRetry = null
-                            _adapter.value = capabilities
-                            if (logCanHandshake) {
-                                // Adapter acknowledgments and negotiated capability evidence
-                                // are SYSTEM records, never vehicle RX or proof of raw CAN.
-                                capabilities.rawProbeLog.forEach { line ->
-                                    appendCanConsoleSystemEvent(line.take(2048))
-                                }
-                                val monitorProfiles = availableMonitorCanProfiles().sorted()
-                                appendCanConsoleSystemEvent(
-                                    "CAN monitor profiles: ${monitorProfiles.joinToString(", ").ifBlank { "none" }} (candidates only; streaming not verified); " +
-                                        "CAN headers: ${capabilities.supportsCanHeaders}; " +
-                                        "ELM protocol: ${capabilities.reportedElmProtocol ?: "unknown"}",
-                                    succeeded = monitorProfiles.isNotEmpty()
-                                )
-                            }
-                            if (!discoveryOnly) {
-                                // A new explicitly selected connection begins
-                                // a new read-only live session, even after
-                                // account change or previous link loss.
-                                _isStreamingLive.value = obdManager.isStandardObdReadAvailable()
-                                rememberConnectionProfile(transport, capabilities, endpoint)
-                                refreshTopologyAndDefaults(runInitialScans = true)
-                            }
-                        }
-                    }
-                    .onFailure { error ->
-                        if (attempt == connectionAttemptGeneration) {
-                            val permissionRequired = AdapterConnectionFailurePolicy.classify(error) ==
-                                AdapterConnectionFailurePolicy.Kind.USB_PERMISSION_REQUIRED
-                            if (!permissionRequired) pendingUsbPermissionRetry = null
-                            if (logCanHandshake) appendCanConsoleSystemEvent(
-                                "Adapter connection: ${AdapterConnectionFailurePolicy.classify(error).name}", succeeded = false)
-                            _connectionMessage.value = if (permissionRequired) {
-                                localizedContext.getString(R.string.msg_usb_permission_pending)
-                            } else fallbackMessage
-                        }
-                    }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (attempt == connectionAttemptGeneration) {
-                    pendingUsbPermissionRetry = null
-                    _connectionMessage.value = fallbackMessage
-                }
-            } finally {
-                if (attempt == connectionAttemptGeneration) {
-                    connectionAttemptJob = null
-                }
-                endBusyOperation()
-            }
-        }
-    }
-
-    /** USB discovery does not require Bluetooth or location permissions. */
-    fun refreshUsbDevices() {
-        viewModelScope.launch {
-            try {
-                _usbDevices.value = obdManager.getUsbDevices()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _connectionMessage.value = localizedContext.getString(R.string.msg_refresh_adapters_failed)
-            }
-        }
-    }
-
-    fun refreshPairedDevices() {
-        if (bluetoothDiscoveryJob?.isActive == true || connectionAttemptJob?.isActive == true) return
-        val account = accountSessionGeneration
-        val connection = connectionAttemptGeneration
-        fun current() = account == accountSessionGeneration && connection == connectionAttemptGeneration
-        // Use LAZY so the handle is installed before a fast completion.
-        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
-            try {
-                val paired = withContext(Dispatchers.IO) { obdManager.getPairedDevices() }
-                val usb = withContext(Dispatchers.IO) { obdManager.getUsbDevices() }
-                if (!current()) return@launch
-                _pairedDevices.value = paired
-                _usbDevices.value = usb
-                val nearbyBle = obdManager.scanNearbyBleDevices()
-                if (!current()) return@launch
-                _pairedDevices.value = (paired + nearbyBle)
-                    .distinctBy { it.second }
-                    .sortedByDescending {
-                        it.first.contains("OBD", true) ||
-                            it.first.contains("ELM", true) ||
-                            it.first.contains("vLinker", true)
-                    }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (current()) _connectionMessage.value =
-                    localizedContext.getString(R.string.msg_refresh_adapters_failed)
-            }
-        }
-        bluetoothDiscoveryJob = job
-        job.start()
-    }
-
-    fun connectWifi(host: String, port: Int) {
-        val endpoint = try {
-            AdapterEndpointPreflight.wifi(host, port)
-        } catch (_: IllegalArgumentException) {
-            _connectionMessage.value = localizedContext.getString(R.string.msg_wifi_connection_failed)
-            return
-        }
-        connectWithResult(
-            connect = { obdManager.connectWifi(endpoint.host, endpoint.port) },
-            fallbackMessage = localizedContext.getString(R.string.msg_wifi_connection_failed),
-            transport = "wifi",
-            endpoint = "${endpoint.host}:${endpoint.port}"
-        )
-    }
+    internal fun markAdapterDisconnected() = connectionViewModel.markAdapterDisconnected()
+    internal var connectionAttemptGeneration: Long
+        get() = connectionViewModel.connectionAttemptGeneration
+        set(value) { connectionViewModel.connectionAttemptGeneration = value }
+    internal val _connectionGeneration get() = connectionViewModel._connectionGeneration
+    val connectionGeneration get() = connectionViewModel.connectionGeneration
+    internal var pendingUsbPermissionRetry: UsbPermissionReconnectPolicy.Pending?
+        get() = connectionViewModel.pendingUsbPermissionRetry
+        set(value) { connectionViewModel.pendingUsbPermissionRetry = value }
+    internal fun nextConnectionGeneration(): Long = connectionViewModel.nextConnectionGeneration()
+    internal var connectionAttemptJob: Job?
+        get() = connectionViewModel.connectionAttemptJob
+        set(value) { connectionViewModel.connectionAttemptJob = value }
+    internal var bluetoothDiscoveryJob: Job?
+        get() = connectionViewModel.bluetoothDiscoveryJob
+        set(value) { connectionViewModel.bluetoothDiscoveryJob = value }
+    fun refreshUsbDevices() = connectionViewModel.refreshUsbDevices()
+    fun refreshPairedDevices() = connectionViewModel.refreshPairedDevices()
+    fun connectWifi(host: String, port: Int) = connectionViewModel.connectWifi(host, port)
 
     /** Read-only ROM inspection of a native ESP32-S3, including a blank board
      * which has no CamaroDiag product name. No vehicle adapter or flash command. */
@@ -2066,129 +1718,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }finally{endBusyOperation()}
     }
 
-    fun discoverCamaroDiagConnector(deviceLabel: String, binary: Boolean = false) {
-        val id = com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery.deviceIdFromLabel(deviceLabel)
-        if (id == null || !com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery
-                .allowsDedicatedUsbDiscovery(id, _usbDevices.value)) {
-            // Reject a mismatched/stale UI entry without switching away from
-            // an active OBD/J2534 adapter. Manager rechecks the live USB list.
-            _connectionMessage.value = localizedContext.getString(R.string.msg_usb_identifier_unavailable)
-            return
-        }
-        connectWithResult(
-            connect = { obdManager.discoverCamaroDiagConnector(id, binary) },
-            fallbackMessage = localizedContext.getString(R.string.msg_usb_connection_failed),
-            transport = if (binary) "connector_usb_binary" else "connector_usb",
-            endpoint = deviceLabel,
-            discoveryOnly = true
-        )
-    }
-
-    /** CDJ/1 physical acquisition is not implemented in the connector
-     * firmware. Do not switch transports or produce a placeholder backup.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    fun captureConnectorCheckpoint(deviceLabel: String) {
-        _connectionMessage.value = localizedContext.getString(R.string.status_not_verified)
-    }
-
-    fun connectUsb(deviceLabel: String) {
-        val enumerated = _usbDevices.value
-        if (deviceLabel !in enumerated) {
-            _connectionMessage.value = localizedContext.getString(R.string.msg_usb_identifier_unavailable)
-            return
-        }
-        if (com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery.isLegacyKklUsbLabel(deviceLabel)) {
-            _connectionMessage.value = localizedContext.getString(R.string.status_not_verified)
-            return
-        }
-        if (deviceLabel.contains("CamaroDiagConnectors", ignoreCase = true)) {
-            discoverCamaroDiagConnector(deviceLabel)
-            return
-        }
-        val id = com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery.deviceIdFromLabel(deviceLabel)
-        if (id == null) {
-            _connectionMessage.value = localizedContext.getString(R.string.msg_usb_identifier_unavailable)
-            return
-        }
-        val baudRate = if (deviceLabel.contains("OBDLink", true)) 115200 else 38400
-        connectWithResult(
-            connect = { obdManager.connectUsb(id, baudRate) },
-            fallbackMessage = localizedContext.getString(R.string.msg_usb_connection_failed),
-            transport = "usb",
-            endpoint = deviceLabel
-        )
-    }
-
-    fun selectSimulatedAdapter(preset: String) {
-        val attempt = nextConnectionGeneration()
-        invalidateFuelHistoryForConnectionChange()
-        val previousAttempt = connectionAttemptJob
-        previousAttempt?.cancel()
-        connectionAttemptJob = viewModelScope.launch {
-            beginBusyOperation()
-            try {
-                // Do not activate the simulator while a cancelled physical
-                // handshake is still closing its transport.
-                previousAttempt?.join()
-                if (attempt != connectionAttemptGeneration) return@launch
-                val activeMonitor = canMonitorJob
-                val activeRequest = detachCanRequest()
-                markAdapterDisconnected()
-                val detachedMonitor = detachedCanMonitorJob
-                val detachedRequest = detachedCanRequestJob
-                activeMonitor?.join()
-                activeRequest?.join()
-                detachedMonitor?.join()
-                detachedRequest?.join()
-                if (attempt != connectionAttemptGeneration) return@launch
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    ecuVinResponse = "", physicalEcmVinMode09Matched = false,
-                    ecuIdentityFromSimulation = false,
-                    calibrationIdResponse = "",
-                    cvnResponse = ""
-                )
-                val caps = obdManager.activateSimulatedAdapter(preset)
-                if (attempt != connectionAttemptGeneration) return@launch
-                _adapter.value = caps
-                _isStreamingLive.value = true
-                _connectionMessage.value = null
-                refreshTopologyAndDefaults()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (attempt == connectionAttemptGeneration) {
-                    _connectionMessage.value = localizedContext.getString(R.string.msg_simulation_activation_failed)
-                }
-            } finally {
-                if (attempt == connectionAttemptGeneration) {
-                    connectionAttemptJob = null
-                }
-                endBusyOperation()
-            }
-        }
-    }
-
-    fun connectRealBluetooth(macAddress: String) {
-        val selectedAddress = try {
-            AdapterEndpointPreflight.bluetoothMac(macAddress)
-        } catch (_: IllegalArgumentException) {
-            _connectionMessage.value = localizedContext.getString(R.string.msg_bluetooth_connection_failed)
-            return
-        }
-        val selectedName = _pairedDevices.value.firstOrNull {
-            it.second.equals(selectedAddress, ignoreCase = true)
-        }?.first.orEmpty()
-        // An OBDLink CX may support standard OBD over its BLE UART even when
-        // GM enhanced services are unavailable. Let the physical BLE probe
-        // determine capabilities instead of refusing the adapter by product name.
-        connectWithResult(
-            connect = { obdManager.connectAndProbe(selectedAddress) },
-            fallbackMessage = localizedContext.getString(R.string.msg_bluetooth_connection_failed),
-            transport = "bluetooth",
-            endpoint = "$selectedName ($selectedAddress)"
-        )
-    }
+    fun discoverCamaroDiagConnector(deviceLabel: String, binary: Boolean = false) =
+        connectionViewModel.discoverCamaroDiagConnector(deviceLabel, binary)
+    fun captureConnectorCheckpoint(deviceLabel: String) = connectionViewModel.captureConnectorCheckpoint(deviceLabel)
+    fun connectUsb(deviceLabel: String) = connectionViewModel.connectUsb(deviceLabel)
+    fun selectSimulatedAdapter(preset: String) = connectionViewModel.selectSimulatedAdapter(preset)
+    fun connectRealBluetooth(macAddress: String) = connectionViewModel.connectRealBluetooth(macAddress)
 
     fun toggleLiveStream() {
         _isStreamingLive.value = !_isStreamingLive.value

@@ -147,3 +147,12 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Kilométrage : campagne 50534069904 réussie. État, audit, exploration et historique dans MileageViewModel. Déclencheur temporaire retiré, lot consolidé.
 
 - Scan OBD : campagne 50535385092 réussie. État et opérations déplacés dans ObdScanViewModel, campagne USB partagée conservée. Déclencheur temporaire retiré.
+
+## Connexion — extraction
+- Reprise du Scan OBD validé par 50535385092.
+- ConnectionViewModel prend en charge les adaptateurs, la découverte USB/Bluetooth, les transitions et le pont J2534.
+- Les contrôles d’identité et de génération restent partagés. Les outils de micrologiciel restent dans leur parcours dédié.
+- Tests de source adaptés. Validation Android ponctuelle demandée. Aucun essai véhicule.
+- Suite après validation : Modules.
+
+- Connexion : campagne 50536197941 réussie. Déclencheur temporaire retiré, lot consolidé.
