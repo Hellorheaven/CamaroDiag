@@ -29,6 +29,7 @@ object Lfx2012FuelHistoryCsv {
         }
         // Validates VIN/session/source, strict chronology and size before
         // streaming any bytes into a destination file.
+        require(frozen.all { it.physicallyVerified }) { "Fuel export requires verified physical identity." }
         Lfx2012FuelSessionHistory.summarize(frozen)
         require(frozen.size <= MAX_ROWS)
         output.write(
@@ -76,6 +77,7 @@ object Lfx2012FuelHistoryCsv {
         require(samples.size in 1..MAX_ROWS)
         val frozen=samples.map{s->s.copy(snapshot=s.snapshot.copy(
             readings=s.snapshot.readings.toList(),operatingContext=s.snapshot.operatingContext.toList()))}
+        require(frozen.all { it.physicallyVerified }) { "Fuel export requires verified physical identity." }
         Lfx2012FuelSessionHistory.summarize(frozen)
         output.write("schema,vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,value,unit,raw_hex,fuel_system_1,fuel_system_2\n")
         for(s in frozen){

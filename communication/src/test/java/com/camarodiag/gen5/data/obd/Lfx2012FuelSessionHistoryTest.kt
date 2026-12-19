@@ -9,7 +9,7 @@ import org.junit.Test
 class Lfx2012FuelSessionHistoryTest {
     private val vin = "1G1FA1RXXR0123456"
     private val source = Lfx2012FuelReadOnly.Source.ELM
-    private val identity = Lfx2012FuelSessionHistory.SessionIdentity(vin, "session-1", source)
+    private val identity = Lfx2012FuelSessionHistory.SessionIdentity(vin, "session-1", source, "7E8")
 
     private fun sample(
         time: Long,
@@ -27,7 +27,8 @@ class Lfx2012FuelSessionHistoryTest {
             data?.let { intArrayOf(it) }
         }
         return Lfx2012FuelSessionHistory.Sample(
-            target, Lfx2012FuelReadOnly.inspect(survey, raw, time)
+            target, Lfx2012FuelReadOnly.inspect(survey, raw, time).copy(
+                verifiedVin = target.vin, verifiedResponder = target.responder)
         )
     }
 
@@ -125,6 +126,25 @@ class Lfx2012FuelSessionHistoryTest {
         assertTrue(requireNotNull(changed.readings.single { it.pid==0x52 }.deltaPercentagePoints)>0)
         assertNull(Lfx2012FuelSessionHistory.compareEndpoints(middle,first))
         assertNull(Lfx2012FuelSessionHistory.compareEndpoints(first,last.copy(identity=scope.copy(sessionId="different"))))
-        assertNull(Lfx2012FuelSessionHistory.compareEndpoints(sample(1L,0),sample(2L,128)))
+        val unverified = identity.copy(responder = null)
+        assertNull(Lfx2012FuelSessionHistory.compareEndpoints(
+            sample(1L, 0).copy(identity = unverified, snapshot = sample(1L, 0).snapshot.copy(verifiedVin = null, verifiedResponder = null)),
+            sample(2L, 128).copy(identity = unverified, snapshot = sample(2L, 128).snapshot.copy(verifiedVin = null, verifiedResponder = null))))
     }
+    @Test fun unverifiedRawReadingsCannotEnterVehicleStatisticsOrExport() {
+        val raw = sample(100, 255)
+        val unverified = raw.copy(identity = identity.copy(responder = null),
+            snapshot = raw.snapshot.copy(verifiedVin = null, verifiedResponder = null))
+        val row = Lfx2012FuelSessionHistory.summarize(listOf(unverified))
+            .readings.first { it.pid == Lfx2012FuelReadOnly.ETHANOL }
+        assertEquals(0, row.reportedCount)
+        assertEquals(1, row.unverifiedCount)
+        assertEquals(0, row.noResponseCount)
+        assertNull(row.currentSnapshotPercent)
+        val writer = java.io.StringWriter()
+        assertTrue(runCatching { Lfx2012FuelHistoryCsv.export(listOf(unverified), writer) }.isFailure)
+        assertEquals("", writer.toString())
+        assertFalse(Lfx2012FuelHistoryExportPolicy.canPublish(listOf(unverified), listOf(unverified), false))
+    }
+
 }

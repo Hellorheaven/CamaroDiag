@@ -41,6 +41,10 @@ object Lfx2012FuelSessionHistory {
                 "Fuel observation VIN must match its physical session"
             }
         }
+        /** Raw inspections without physical VIN/responder attribution cannot
+         * contribute to a vehicle's measured fuel history. */
+        val physicallyVerified: Boolean get() = identity.responder != null &&
+            snapshot.verifiedVin == identity.vin && snapshot.verifiedResponder == identity.responder
     }
 
     data class PidSummary(
@@ -56,7 +60,8 @@ object Lfx2012FuelSessionHistory {
         /** Null when the very last physical survey did not report this PID. */
         val currentSnapshotPercent: Double?,
         /** Timestamp of the last actual measurement, not the survey timestamp. */
-        val lastReportedAtUtcMillis: Long?
+        val lastReportedAtUtcMillis: Long?,
+        val unverifiedCount: Int = 0
     )
 
     /** Exact endpoints, never substitute a stale measurement from the middle of the session. */
@@ -122,32 +127,33 @@ object Lfx2012FuelSessionHistory {
         }) { "Fuel history timestamps must increase strictly" }
 
         val readings = Lfx2012FuelReadOnly.PIDS.map { pid ->
-            val values = samples.map { it.snapshot.reading(pid) }
+            val values = samples.map { if (it.physicallyVerified) it.snapshot.reading(pid) else null }
             val reported = values.filter {
-                it.availability == Lfx2012FuelReadOnly.Availability.REPORTED
-            }.map { checkNotNull(it.percent) }
+                it?.availability == Lfx2012FuelReadOnly.Availability.REPORTED
+            }.map { checkNotNull(it?.percent) }
             val mostRecentReportedIndex = values.indexOfLast {
-                it.availability == Lfx2012FuelReadOnly.Availability.REPORTED
+                it?.availability == Lfx2012FuelReadOnly.Availability.REPORTED
             }
             PidSummary(
                 pid = pid,
                 reportedCount = reported.size,
                 unsupportedCount = values.count {
-                    it.availability == Lfx2012FuelReadOnly.Availability.UNSUPPORTED
+                    it?.availability == Lfx2012FuelReadOnly.Availability.UNSUPPORTED
                 },
                 noResponseCount = values.count {
-                    it.availability == Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE
+                    it?.availability == Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE
                 },
                 firstReported = reported.firstOrNull(),
                 lastReported = reported.lastOrNull(),
                 minimum = reported.minOrNull(),
                 maximum = reported.maxOrNull(),
                 delta = if (reported.size >= 2) reported.last() - reported.first() else null,
-                currentSnapshotPercent = values.last().takeIf {
+                currentSnapshotPercent = values.last()?.takeIf {
                     it.availability == Lfx2012FuelReadOnly.Availability.REPORTED
                 }?.percent,
                 lastReportedAtUtcMillis = if (mostRecentReportedIndex >= 0)
-                    samples[mostRecentReportedIndex].snapshot.observedAtUtcMillis else null
+                    samples[mostRecentReportedIndex].snapshot.observedAtUtcMillis else null,
+                unverifiedCount = values.count { it == null }
             )
         }
         return Report(

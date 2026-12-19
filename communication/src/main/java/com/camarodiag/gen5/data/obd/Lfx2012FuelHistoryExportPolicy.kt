@@ -11,7 +11,7 @@ object Lfx2012FuelHistoryExportPolicy {
         active: List<Lfx2012FuelSessionHistory.Sample>,
         readingInProgress: Boolean
     ): Boolean = !readingInProgress && captured.isNotEmpty() &&
-        captured == active && runCatching {
+        captured == active && captured.all { it.physicallyVerified } && runCatching {
             Lfx2012FuelSessionHistory.summarize(captured)
         }.isSuccess
 }

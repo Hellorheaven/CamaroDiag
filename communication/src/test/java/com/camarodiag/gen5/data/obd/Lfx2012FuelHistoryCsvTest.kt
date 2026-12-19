@@ -9,7 +9,7 @@ import org.junit.Test
 class Lfx2012FuelHistoryCsvTest {
     private val pids = Lfx2012FuelReadOnly.PIDS
     private val identity = Lfx2012FuelSessionHistory.SessionIdentity(
-        "1G1FA1RXXR0123456", "session-1", Lfx2012FuelReadOnly.Source.J2534
+        "1G1FA1RXXR0123456", "session-1", Lfx2012FuelReadOnly.Source.J2534, "7E8"
     )
 
     private fun sample(
@@ -27,7 +27,8 @@ class Lfx2012FuelHistoryCsvTest {
             }
         }
         return Lfx2012FuelSessionHistory.Sample(
-            identity, Lfx2012FuelReadOnly.inspect(survey, bytes, time)
+            identity, Lfx2012FuelReadOnly.inspect(survey, bytes, time).copy(
+                verifiedVin = identity.vin, verifiedResponder = identity.responder)
         )
     }
 

@@ -8,7 +8,7 @@ import org.junit.Test
 class Lfx2012FuelHistoryWindowTest {
     private val vin = "1G1FA1RXXR0123456"
     private val source = Lfx2012FuelReadOnly.Source.ELM
-    private val identity = Lfx2012FuelSessionHistory.SessionIdentity(vin, "session-1", source)
+    private val identity = Lfx2012FuelSessionHistory.SessionIdentity(vin, "session-1", source, "7E8")
 
     private fun observation(time: Long, rawEthanol: Int?): Lfx2012FuelReadOnly.Snapshot {
         val pids = Lfx2012FuelReadOnly.PIDS
@@ -19,7 +19,7 @@ class Lfx2012FuelHistoryWindowTest {
             if (pid == Lfx2012FuelReadOnly.ETHANOL) rawEthanol?.let { intArrayOf(it) }
             else intArrayOf(128)
         }
-        return Lfx2012FuelReadOnly.inspect(survey, bytes, time)
+        return Lfx2012FuelReadOnly.inspect(survey, bytes, time).copy(verifiedVin = vin, verifiedResponder = "7E8")
     }
 
     @Test fun preservesRealZeroAndMissingPidWithoutInventingAZero() {
@@ -168,8 +168,9 @@ class Lfx2012FuelHistoryWindowTest {
 
     @Test fun staleUnverifiedAndEmptySurveysCannotPinOrOverwriteReference(){
         val window=Lfx2012FuelHistoryWindow()
-        window.append(identity,observation(1,0))
-        assertNull(window.pinLatest(identity,1))
+        val unverified = identity.copy(responder = null)
+        window.append(unverified, observation(1,0).copy(verifiedVin = null, verifiedResponder = null))
+        assertNull(window.pinLatest(unverified,1))
         window.append(verifiedIdentity,verified(2,0))
         assertNull(window.pinLatest(verifiedIdentity,1))
         assertNull(window.pinLatest(verifiedIdentity.copy(sessionId="other"),2))
