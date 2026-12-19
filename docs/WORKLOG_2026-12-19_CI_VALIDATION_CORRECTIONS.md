@@ -145,3 +145,5 @@ Campagne demandée par l’utilisateur, sans publication de release.
 - Validation 08527f6, [50533344113](https://github.com/Hellorheaven/CamaroDiag/actions/runs/50533344113) : 1 échec sur 1 284 tests, comptage Mode 09 sur sources réunies. Le comptage vérifie désormais chaque parcours séparément.
 
 - Kilométrage : campagne 50534069904 réussie. État, audit, exploration et historique dans MileageViewModel. Déclencheur temporaire retiré, lot consolidé.
+
+- Scan OBD : campagne 50535385092 réussie. État et opérations déplacés dans ObdScanViewModel, campagne USB partagée conservée. Déclencheur temporaire retiré.

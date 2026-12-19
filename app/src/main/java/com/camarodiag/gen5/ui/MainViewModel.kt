@@ -535,7 +535,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val _modules = MutableStateFlow<List<EcuModule>>(emptyList())
     val modules: StateFlow<List<EcuModule>> = _modules.asStateFlow()
 
-    private val _dtcs = MutableStateFlow<List<DiagnosticDtc>>(emptyList())
+    internal val _dtcs = MutableStateFlow<List<DiagnosticDtc>>(emptyList())
     internal fun replaceScopedUdsDtcs(moduleId: String, records: List<DiagnosticDtc>, current: () -> Boolean) {
         _dtcs.update { old -> if (current()) old.filterNot { it.module == moduleId } + records else old }
     }
@@ -546,12 +546,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _detectedLiveSensors = MutableStateFlow<List<LiveSensorDefinition>>(emptyList())
     val detectedLiveSensors: StateFlow<List<LiveSensorDefinition>> = _detectedLiveSensors.asStateFlow()
     // null = no complete scan, empty = all requested modes positively answered.
-    private val _dtcScanNotice = MutableStateFlow<String?>(null)
+    internal val _dtcScanNotice = MutableStateFlow<String?>(null)
     val dtcScanNotice: StateFlow<String?> = _dtcScanNotice.asStateFlow()
     private var liveEvidenceGeneration = 0L
     internal val _observedStandardVin = MutableStateFlow<String?>(null)
     val observedStandardVin: StateFlow<String?> = _observedStandardVin.asStateFlow()
-    private val _observedObdResponders = MutableStateFlow<List<String>>(emptyList())
+    internal val _observedObdResponders = MutableStateFlow<List<String>>(emptyList())
     val observedObdResponders: StateFlow<List<String>> = _observedObdResponders.asStateFlow()
 
     private fun resetLiveAndDtcEvidence() {
@@ -608,21 +608,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     internal val _mileageCandidates get() = mileageViewModel._mileageCandidates
     val mileageCandidates get() = mileageViewModel.mileageCandidates
 
-    private val _obdScanReport = MutableStateFlow<ObdScanReport?>(null)
-    val obdScanReport: StateFlow<ObdScanReport?> = _obdScanReport.asStateFlow()
-
-    private val _obdScanMessage = MutableStateFlow<String?>(null)
-    val obdScanMessage: StateFlow<String?> = _obdScanMessage.asStateFlow()
-
-    private val _isObdScanning = MutableStateFlow(false)
-    val isObdScanning: StateFlow<Boolean> = _isObdScanning.asStateFlow()
-    @Volatile internal var fullObdScanJob: Job? = null
-        set(value) {
-            if(field===value)return
-            field=value
-            admissionChanged(value)
-        }
-    @Volatile private var fullObdScanGeneration=0L
+    private val obdScanViewModel = ObdScanViewModel(this)
+    internal val _obdScanReport get() = obdScanViewModel._obdScanReport
+    val obdScanReport: StateFlow<ObdScanReport?> get() = obdScanViewModel.obdScanReport
+    internal val _obdScanMessage get() = obdScanViewModel._obdScanMessage
+    val obdScanMessage get() = obdScanViewModel.obdScanMessage
+    internal val _isObdScanning get() = obdScanViewModel._isObdScanning
+    val isObdScanning: StateFlow<Boolean> get() = obdScanViewModel.isObdScanning
+    internal var fullObdScanJob: Job?
+        get() = obdScanViewModel.fullObdScanJob
+        set(value) { obdScanViewModel.fullObdScanJob = value }
+    internal var fullObdScanGeneration: Long
+        get() = obdScanViewModel.fullObdScanGeneration
+        set(value) { obdScanViewModel.fullObdScanGeneration = value }
 
     private val _savedSessions = MutableStateFlow<List<SavedSessionEntity>>(emptyList())
     val savedSessions: StateFlow<List<SavedSessionEntity>> = _savedSessions.asStateFlow()
@@ -2366,19 +2364,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Keep the prior records for an explicitly unavailable optional read mode. */
-    private fun replaceStandardDtcRecords(records: List<ObdDtc>, unavailableModes: Set<Int>) {
+    internal fun replaceStandardDtcRecords(records: List<ObdDtc>, unavailableModes: Set<Int>) {
         val module = obdManager.standardObdDtcModule()
         _dtcs.value = StandardObdDtcInventory.replace(_dtcs.value, mapObdDtcs(records), module, unavailableModes)
     }
 
-    private fun unavailableDtcNotice(modes: Set<Int>): String? =
+    internal fun unavailableDtcNotice(modes: Set<Int>): String? =
         modes.takeIf { it.isNotEmpty() }?.let {
             localizedContext.getString(R.string.obd_data_unavailable) + ": OBD " +
                 it.sorted().joinToString(" / ") { mode -> "%02X".format(java.util.Locale.ROOT, mode) }
         }
 
     /** Converts standard OBD DTC records once for both the quick and full scan screens. */
-    private fun mapObdDtcs(records: List<ObdDtc>): List<DiagnosticDtc> =
+    internal fun mapObdDtcs(records: List<ObdDtc>): List<DiagnosticDtc> =
         records.distinctBy { it.code to it.status }.map { dtc ->
             DiagnosticDtc(
                 code = dtc.code,
@@ -2871,12 +2869,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         device: android.hardware.usb.UsbDevice,
         target: com.camarodiag.gen5.data.obd.CamaroDiagConnectorNativeCampaign.Target,
         keyUri: Uri, confirmedConnection: Long, confirmedVehicle: VehicleProfile
-    ) {
-        if (!requirePremiumLicense()) return
-        runNativeUsbCampaign(device,target,keyUri,confirmedConnection,confirmedVehicle,true)
+    ) { return obdScanViewModel.runNativeUsbObdScan(device, target, keyUri, confirmedConnection, confirmedVehicle)
     }
 
-    private fun runNativeUsbCampaign(
+    internal fun runNativeUsbCampaign(
         device: android.hardware.usb.UsbDevice,
         target: com.camarodiag.gen5.data.obd.CamaroDiagConnectorNativeCampaign.Target,
         keyUri: Uri, confirmedConnection: Long, confirmedVehicle: VehicleProfile, publishScan:Boolean
@@ -5100,149 +5096,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun exportFullObdScan(report: ObdScanReport) {
-        if (!requirePremiumLicense() || _obdScanReport.value !== report) return
-        val owner = authenticatedAccountUid ?: return
-        val account = accountSessionGeneration
-        val connection = connectionAttemptGeneration
-        fun current() = canResumeExport(account, owner) && hasPremiumLicense() &&
-            connection == connectionAttemptGeneration && _obdScanReport.value === report && !_isObdScanning.value
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                check(current())
-                val json = ObdScanJsonExport.encode(report, System.currentTimeMillis())
-                val path = CamaroDiagExportStorage.write(getApplication<Application>(),
-                    "CamaroDiag_OBD_scan_${System.currentTimeMillis()}.json", "application/json",
-                    category = CamaroDiagExportStorage.Category.REPORTS, beforePublish = { check(current()) }) {
-                    it.write(json.toByteArray(Charsets.UTF_8))
-                }
-                if (current()) _obdScanMessage.value = localizedContext.getString(R.string.obd_export_full_scan_success, path)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                if (current()) _obdScanMessage.value = localizedContext.getString(R.string.obd_export_full_scan_failed)
-            }
-        }
+    fun exportFullObdScan(report: ObdScanReport) { return obdScanViewModel.exportFullObdScan(report)
     }
 
-    fun canStopFullObdScan(): Boolean =
-        _isObdScanning.value && fullObdScanJob?.isActive == true
+    fun canStopFullObdScan(): Boolean = obdScanViewModel.canStopFullObdScan()
 
     /** Cancel only the standard OBD scan. Keep the job reservation until the
      * adapter/session cleanup has finished; never cancel a different campaign. */
-    fun stopFullObdScan() {
-        val job = fullObdScanJob ?: return
-        if (!_isObdScanning.value || !job.isActive) return
-        _obdScanMessage.value = localizedContext.getString(R.string.control_scan_cancelled)
-        job.cancel()
+    fun stopFullObdScan() { return obdScanViewModel.stopFullObdScan()
     }
 
-    fun runFullObdScan() {
-        if (!requirePremiumLicense()) {
-            _obdScanMessage.value = _connectionMessage.value
-            return
-        }
-        if (fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false || _isObdScanning.value || fullObdScanJob?.isCompleted==false ||
-            nativeFunctionalCleanup?.isCompleted==false || functionalTestJob?.isCompleted==false ||
-            enhancedUdsJob?.isCompleted==false || mileageAuditJob?.isCompleted==false ||
-            connectionAttemptJob?.isCompleted==false || canMonitorJob?.isCompleted==false ||
-            canRequestJob?.isCompleted==false || detachedCanMonitorJob?.isCompleted==false ||
-            detachedCanRequestJob?.isCompleted==false || _liveCanMonitorState.value.isDoIpActive) {
-            _obdScanMessage.value=localizedContext.getString(R.string.can_sniffer_busy)
-            return
-        }
-        val generation=++fullObdScanGeneration
-        val startedGeneration = accountSessionGeneration
-        val connection = connectionAttemptGeneration
-        val selectedVehicle = _vehicle.value
-        val selectedVin = selectedVehicle.vin
-        val profile=currentSimulationProfile
-        fun current() = generation==fullObdScanGeneration &&
-            isCurrentAccountGeneration(startedGeneration) && hasPremiumLicense() &&
-            connection == connectionAttemptGeneration && selectedVehicle == _vehicle.value &&
-            profile==currentSimulationProfile
-        fun guard(){if(!current())throw CancellationException("OBD scan context changed")}
-        fullObdScanJob=viewModelScope.launch {
-            if (!current()) return@launch
-            if (!obdManager.isSimulationActive && !obdManager.isStandardObdReadAvailable()) {
-                _obdScanReport.value = null
-                _obdScanMessage.value = if (obdManager.isJ2534BridgeConnected())
-                    localizedContext.getString(R.string.msg_full_scan_j2534_only)
-                else localizedContext.getString(R.string.msg_full_scan_adapter_required)
-                return@launch
-            }
-            if (_isObdScanning.value) return@launch
-            _isObdScanning.value = true
-            _obdScanReport.value = null
-            _obdScanMessage.value = null
-            try {
-                val report = if (obdManager.isSimulationActive) {
-                    obdManager.createSimulatedObd2FeatureEngine().fullReadOnlyScan()
-                } else if (obdManager.isJ2534StandardObdAvailable()) {
-                    obdManager.fullJ2534StandardObdScan(::guard)
-                } else {
-                    obdManager.withScopedObdCommandSession(::guard) { engine ->
-                        engine.fullReadOnlyScan()
-                    }
-                }
-                if (!current()) return@launch
-                _obdScanReport.value = report
-                if (!obdManager.isSimulationActive && !obdManager.isDemoMode) {
-                    _observedStandardVin.value = VehicleVinMatcher.normalize(report.vin)
-                    _observedObdResponders.value = report.respondingEcuAddresses.distinct().sorted()
-                    if (!VehicleVinMatcher.admitsCamaroSpecificRead(selectedVin, report.vin))
-                        _modules.value = emptyList()
-                }
-                if (!obdManager.isSimulationActive && !obdManager.isDemoMode && report.vin != null &&
-                    !VehicleVinMatcher.admitsCamaroSpecificRead(selectedVin, report.vin)) {
-                    _modules.value = emptyList()
-                    _calibrationWorkspace.value = _calibrationWorkspace.value.copy(ecuVinResponse = report.vin.orEmpty(),
-                        physicalEcmVinMode09Matched = false,
-                        ecuIdentityFromSimulation = false, vinComparison = VehicleVinMatcher.compare(selectedVin, report.vin),
-                        vinModelYear = VehicleVinMatcher.modelYearFromVin(report.vin))
-                }
-                if (report.physicalCanResponder == null &&
-                    com.camarodiag.gen5.domain.model.VehicleVinMatcher.isCamaroCandidate(report.vin) &&
-                    com.camarodiag.gen5.domain.model.VehicleVinMatcher.normalize(selectedVin) == report.vin) {
-                    _modules.value = CamaroUdsProtocol.applyStandardObdDiscovery(
-                        topology = _modules.value,
-                        respondingAddresses = report.respondingEcuAddresses
-                    )
-                }
-                val allDtcs = report.confirmedDtcs + report.pendingDtcs + report.permanentDtcs
-                if (obdManager.isSimulationActive) {
-                    _dtcs.value = mapObdDtcs(allDtcs)
-                } else {
-                    replaceStandardDtcRecords(allDtcs, report.unavailableDtcModes)
-                }
-                _dtcScanNotice.value = if (obdManager.isSimulationActive)
-                    localizedContext.getString(R.string.msg_dtc_simulated_lfx)
-                else unavailableDtcNotice(report.unavailableDtcModes).orEmpty()
-                _obdScanMessage.value = if (obdManager.isSimulationActive) {
-                    localizedContext.getString(R.string.msg_full_scan_simulation_complete, report.supportedPids.size, allDtcs.size)
-                } else {
-                    listOfNotNull(
-                        localizedContext.getString(R.string.msg_full_scan_complete, report.supportedPids.size, allDtcs.size),
-                        unavailableDtcNotice(report.unavailableDtcModes)
-                    ).joinToString("\n")
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (current()) {
-                    reportConnectionLoss(error)
-                    // A transport failure may replace the diagnostic context itself.
-                    // Do not publish a stale scan error in the replacement session.
-                    if (current()) _obdScanMessage.value = localizedContext.getString(R.string.msg_full_scan_failed)
-                }
-            } finally {
-                // An old scan finishing after account switch must not reset
-                // the busy state of a new scan already started for that user.
-                if (generation==fullObdScanGeneration) {
-                    _isObdScanning.value = false
-                }
-            }
-        }
+    fun runFullObdScan() { return obdScanViewModel.runFullObdScan()
     }
 
     fun saveCurrentSession() {
