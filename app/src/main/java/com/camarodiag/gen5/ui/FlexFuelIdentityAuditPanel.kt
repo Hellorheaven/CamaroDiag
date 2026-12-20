@@ -156,7 +156,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                     if(frenchGmlan) "invalide" else "invalid"
                             }
                             Text("ECM "+row.field.editorNumber+" · "+detail,fontSize=12.sp)
-                            Text((if(frenchGmlan) "TX " else "TX ")+(row.requestHex ?: "—")+
+                            Text("TX "+(row.requestHex ?: "—")+
                                 "  /  RX "+(row.responseHex ?: "—"),
                                 fontSize=10.sp,color=TextMuted)
                         }
