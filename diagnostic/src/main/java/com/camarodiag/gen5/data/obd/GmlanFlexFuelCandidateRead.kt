@@ -17,7 +17,8 @@ object GmlanFlexFuelCandidateRead {
     data class Observation(val did: Int, val status: Status,
         val bytesHex: String? = null, val negativeCode: Int? = null)
     data class MemoryObservation(val field: E39CalibrationReadTrace.Field, val status: Status,
-        val unsignedRaw: Long? = null, val negativeCode: Int? = null)
+        val unsignedRaw: Long? = null, val negativeCode: Int? = null,
+        val requestHex:String?=null, val responseHex:String?=null)
     data class BootPartObservation(val status:Status,val partNumber:Long?=null,val negativeCode:Int?=null)
     data class Report(val vin: String, val osid: Long, val observations: List<Observation>,
         val finalIdentityMatched: Boolean, val stoppedOnUnresolvedResponse: Boolean,
@@ -70,16 +71,24 @@ object GmlanFlexFuelCandidateRead {
     }
 
     private fun classifyMemory(field:E39CalibrationReadTrace.Field, reply:ByteArray):MemoryObservation {
+        val request=E39CalibrationReadTrace.requestPayload(field)
+        fun hex(bytes:ByteArray)=bytes.joinToString("") {
+            "%02X".format(java.util.Locale.ROOT,it.toInt() and 255)
+        }
+        val requestHex=hex(request)
+        val responseHex=hex(reply)
         if (reply.size==3 && reply[0]==0x7F.toByte() && reply[1]==0x23.toByte()) {
             val nrc=reply[2].toInt() and 255
-            if (nrc!=0) return MemoryObservation(field,if(nrc==0x78) Status.PENDING else Status.NEGATIVE,
-                negativeCode=nrc)
+            if (nrc!=0) return MemoryObservation(field,
+                if(nrc==0x78) Status.PENDING else Status.NEGATIVE,
+                negativeCode=nrc,requestHex=requestHex,responseHex=responseHex)
         }
         val projection=E39CalibrationReadTrace.compare(
-            E39CalibrationReadTrace.requestPayload(field).map{it.toInt() and 255},
-            reply.map{it.toInt() and 255})
-        return if(projection==null) MemoryObservation(field,Status.MALFORMED)
-        else MemoryObservation(field,Status.POSITIVE,unsignedRaw=projection.unsignedRaw)
+            request.map{it.toInt() and 255}, reply.map{it.toInt() and 255})
+        return if(projection==null) MemoryObservation(field,Status.MALFORMED,
+            requestHex=requestHex,responseHex=responseHex)
+        else MemoryObservation(field,Status.POSITIVE,unsignedRaw=projection.unsignedRaw,
+            requestHex=requestHex,responseHex=responseHex)
     }
 
     private fun classifyBootPart(reply:ByteArray):BootPartObservation {
