@@ -223,3 +223,8 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 - Un acquittement suivi d’un échec de relecture reste identifié comme tel. Aucun effacement automatique supplémentaire. Consigne ELM précisée, contact allumé et moteur arrêté.
 - Tests Android réussis, exécution 50590576599, avec tests de régression de relecture et annulation. Aucun essai physique. Déclencheur ponctuel retiré.
 - Cause exacte du cas signalé à confirmer avec le code défaut, l’interface et le message affiché.
+
+## Lisibilité des défauts — retour sur 2.1.1
+- Le tag 2.1.1 affiche les notices de couverture avant les codes et répète les avertissements d’identité dans chaque carte.
+- Sur la branche de développement, codes agrandis, statut et module sur une ligne séparée. Détails au toucher et informations complémentaires repliables. Aucune modification du moteur IA.
+- Tests Android réussis, exécution 50591658853. Déclencheur ponctuel retiré. Le tag 2.1.1 installé reste inchangé.

@@ -3901,6 +3901,8 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
         pendingClearVehicle = null
         clearConsentStep = EcuWriteConsentFlow.Step.WARNING
     }
+    var showDtcInformation by remember(vehicle) { mutableStateOf(false) }
+    var showScanNotice by remember(scanNotice) { mutableStateOf(false) }
     val isFrench = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
     var selectedDtc by remember(vehicle,connectionGeneration,knowledgeAccountUid) { mutableStateOf<DiagnosticDtc?>(null) }
     selectedDtc?.let { selected ->
@@ -3997,30 +3999,12 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
                 }
             }
         }
-        item {
-            Text(
-                stringResource(R.string.dtc_clear_warning),
-                color = TextMuted, fontSize = 11.sp
-            )
-        }
-        item {
-            val coverage = CamaroDtcCatalog.coverageNotice(vehicle)
-            Text(
-                if (isFrench) coverage.first else coverage.second,
-                color = CamaroAmber,
-                fontSize = 11.sp
-            )
-            if (dtcs.any { DtcCatalogRegistry.mayApplyVehicleSpecificDefinitions(vehicle, it.module, ecuVinComparison) }) {
-                Text(
-                    stringResource(R.string.dtc_gm_calibration_not_validated),
-                    color = CamaroAmber,
-                    fontSize = 11.sp
-                )
-            }
-        }
-        if (privateKnowledge != null) item { KnowledgePanel(privateKnowledge, vehicle, isFrench,knowledgeIdentity) }
         if (scanNotice != null && scanNotice.isNotEmpty()) {
-            item { Text(scanNotice, color = CamaroAmber) }
+            item {
+                Text(scanNotice, modifier = Modifier.clickable { showScanNotice = !showScanNotice },
+                    color = CamaroAmber, maxLines = if (showScanNotice) Int.MAX_VALUE else 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
         }
         if (dtcs.isEmpty()) {
             item {
@@ -4030,23 +4014,42 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
         } else {
             items(dtcs) { dtc ->
                 Card(modifier = Modifier.clickable { selectedDtc = dtc }, colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${dtc.code} (${dtc.module})", fontWeight = FontWeight.Bold, color = if (dtc.isPending) CamaroAmber else WarnRed, fontSize = 16.sp)
-                            Text(localizedDtcStatus(dtc), fontSize = 12.sp, color = TextMuted)
-                        }
-                        Text(localizedDtcDescription(dtc))
-                        val mayApplyVehicleSpecific =
-                            DtcCatalogRegistry.mayApplyVehicleSpecificDefinitions(
-                                vehicle, dtc.module, ecuVinComparison
-                            )
-                        if (!mayApplyVehicleSpecific) {
-                            Text(stringResource(R.string.dtc_vehicle_identity_required),
-                                color = TextMuted, fontSize = 11.sp)
-                        }
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(dtc.code, fontWeight = FontWeight.Bold,
+                            color = if (dtc.isPending) CamaroAmber else WarnRed, fontSize = 24.sp)
+                        Text("${dtc.module} · ${localizedDtcStatus(dtc)}", fontSize = 13.sp, color = TextMuted)
                     }
                 }
             }
+        }
+        item {
+            OutlinedButton(onClick = { showDtcInformation = !showDtcInformation }) {
+                Text(stringResource(R.string.dtc_display_information))
+            }
+        }
+        if (showDtcInformation) {
+            item {
+                Text(
+                    stringResource(R.string.dtc_clear_warning),
+                    color = TextMuted, fontSize = 11.sp
+                )
+            }
+            item {
+                val coverage = CamaroDtcCatalog.coverageNotice(vehicle)
+                Text(
+                    if (isFrench) coverage.first else coverage.second,
+                    color = CamaroAmber,
+                    fontSize = 11.sp
+                )
+                if (dtcs.any { DtcCatalogRegistry.mayApplyVehicleSpecificDefinitions(vehicle, it.module, ecuVinComparison) }) {
+                    Text(
+                        stringResource(R.string.dtc_gm_calibration_not_validated),
+                        color = CamaroAmber,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+            if (privateKnowledge != null) item { KnowledgePanel(privateKnowledge, vehicle, isFrench,knowledgeIdentity) }
         }
     }
 
@@ -4066,11 +4069,16 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
                 ))
             },
             text = {
-                Text(stringResource(
-                    if (clearConsentStep == EcuWriteConsentFlow.Step.WARNING)
-                        R.string.ecu_write_warning_message
-                    else R.string.dtc_clear_description
-                ))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(
+                        if (clearConsentStep == EcuWriteConsentFlow.Step.WARNING)
+                            R.string.ecu_write_warning_message
+                        else R.string.dtc_clear_description
+                    ))
+                    if (clearConsentStep == EcuWriteConsentFlow.Step.CONFIRMATION) {
+                        Text(stringResource(R.string.dtc_clear_warning), color = TextMuted, fontSize = 12.sp)
+                    }
+                }
             },
             confirmButton = {
                 Button(
