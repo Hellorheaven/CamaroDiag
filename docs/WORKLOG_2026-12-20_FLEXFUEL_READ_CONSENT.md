@@ -282,3 +282,12 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Test ajouté : `storedE39EvidenceRemainsVisibleAfterTransportDisconnect` vérifie le nouveau critère VIN, l'absence de dépendance à `physicalMatch` et les libellés historiques français/anglais.
 - Commits : `14cb4b5006c9b24b604e9ec72103a6bff0e79610` (UI), `88eed61774b8725c75f713680d9cd2a95f5ba5fb` (test).
 - Tests et compilation non exécutés ; pas de validation véhicule. Aucune permission d'écriture n'est créée par cette preuve.
+
+## Complément — conservation des observations si la vérification finale d'identité échoue
+
+- Défaut identifié dans `GmlanFlexFuelCandidateRead.acquire` : après acquisition des DID et des éventuelles fenêtres mémoire, l'échec de la seconde vérification VIN/OSID levait une exception et faisait perdre toutes les observations déjà obtenues.
+- Le modèle distingue maintenant `FinalIdentityStatus.MATCHED` et `UNCONFIRMED`. Si la dernière lecture stable d'identité échoue ou ne concorde pas, les observations antérieures sont conservées dans un rapport partiel (`finalIdentityMatched=false`, `stoppedOnUnresolvedResponse=true`). L'annulation coroutine reste propagée normalement ; aucune lecture supplémentaire ni écriture n'est tentée.
+- Le gestionnaire existant traite ce rapport comme incomplet, retire la connexion concernée pour sécurité et transmet le rapport typé à l'interface. L'écran explique que le VIN/OSID final n'a pas pu être relu ou a changé.
+- Fixture existante `changedFinalVin` réutilisée : le test vérifie désormais la conservation des deux DID et le statut non confirmé au lieu d'attendre la perte du rapport. Test UI ajouté pour le message explicite.
+- Commits : `e3ef316cf0170259a44be34cf52a01f2cd480864` (modèle/acquisition), `02d8fbc08651ed0421f3fd745238418c0ba2f6de` (fixture), `7493f8975adc52abcbcd6f56a28e1c9fcff163b7` (UI), `5d57eb6af6b4aa977534d0567c5b9a039a7c6abd` (compte de trames fixture), `975f87eec0abbc3ea208287dbe5bd4ceb3f25ac3` (test UI).
+- Tests et compilation non exécutés. Aucun essai physique ; aucune capacité d'écriture ou d'activation ajoutée.
