@@ -29,7 +29,10 @@ object GmlanFlexFuelCandidateRead {
         val bootPartTransportAvailable:Boolean=false,
         val bootPartBefore:BootPartObservation?=null,
         val bootPartAfter:BootPartObservation?=null,
-        val capturedAtEpochMillis:Long=System.currentTimeMillis()) {
+        val capturedAtEpochMillis:Long=System.currentTimeMillis(),
+        val requestCanId:Int?=null,
+        val responseCanId:Int?=null,
+        val protocolNumber:Int?=null) {
         val bootPartStable get() = finalIdentityMatched && bootPartBefore?.status==Status.POSITIVE &&
             bootPartBefore==bootPartAfter
         val bootPartMatchesReference:Boolean? get() =
