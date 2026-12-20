@@ -14,6 +14,7 @@ object GmlanFlexFuelCandidateRead {
     // observation separately, without assigning a source width or unit.
     private const val TABLE_DID = 0x20A3
     enum class Status { POSITIVE, NEGATIVE, MALFORMED, PENDING }
+    enum class FinalIdentityStatus { MATCHED, UNCONFIRMED }
     data class Observation(val did: Int, val status: Status,
         val bytesHex: String? = null, val negativeCode: Int? = null,
         val requestHex:String?=null, val responseHex:String?=null)
@@ -32,7 +33,9 @@ object GmlanFlexFuelCandidateRead {
         val capturedAtEpochMillis:Long=System.currentTimeMillis(),
         val requestCanId:Int?=null,
         val responseCanId:Int?=null,
-        val protocolNumber:Int?=null) {
+        val protocolNumber:Int?=null,
+        val finalIdentityStatus:FinalIdentityStatus=if(finalIdentityMatched)
+            FinalIdentityStatus.MATCHED else FinalIdentityStatus.UNCONFIRMED) {
         val bootPartStable get() = finalIdentityMatched && bootPartBefore?.status==Status.POSITIVE &&
             bootPartBefore==bootPartAfter
         val bootPartMatchesReference:Boolean? get() =
@@ -134,8 +137,11 @@ object GmlanFlexFuelCandidateRead {
         val bootAvailable=client.supportsE39BootPartRead
         var bootBefore:BootPartObservation?=null
         var bootAfter:BootPartObservation?=null
-        fun report(matched:Boolean,stopped:Boolean)=Report(before.vin,before.osid,
-            observations.toList(),matched,stopped,memoryAvailable,memory.toList(),bootAvailable,bootBefore,bootAfter)
+        fun report(matched:Boolean,stopped:Boolean,
+            identityStatus:FinalIdentityStatus=if(matched) FinalIdentityStatus.MATCHED
+                else FinalIdentityStatus.UNCONFIRMED)=Report(before.vin,before.osid,
+            observations.toList(),matched,stopped,memoryAvailable,memory.toList(),bootAvailable,
+            bootBefore,bootAfter,finalIdentityStatus=identityStatus)
         suspend fun readBoot():BootPartObservation {
             requireCurrent()
             val reply=client.observeE39BootPartRead(before.vin,5_000)
@@ -179,9 +185,18 @@ object GmlanFlexFuelCandidateRead {
             // Terminal but inconsistent boot part: stop and retain both values.
             if(bootBefore!=bootAfter)return report(false,false)
         }
-        val after=GmlanReadOnlyIdentity.readStable(client,expectedVin,requireCurrent)
-        requireCurrent()
-        require(after==before) { "ECU identity changed during candidate reads." }
+        val after=try {
+            GmlanReadOnlyIdentity.readStable(client,expectedVin,requireCurrent).also { requireCurrent() }
+        } catch (cancelled:kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_:Exception) {
+            // Keep already acquired TX/RX evidence when the final two-pass
+            // identity check cannot be completed. The caller retires the
+            // transport because this report is explicitly incomplete.
+            return report(false,true,FinalIdentityStatus.UNCONFIRMED)
+        }
+        if(after!=before)
+            return report(false,true,FinalIdentityStatus.UNCONFIRMED)
         return report(true,false)
     }
 }
