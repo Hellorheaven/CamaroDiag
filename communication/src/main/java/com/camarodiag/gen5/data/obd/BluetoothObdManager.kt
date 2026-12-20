@@ -2787,7 +2787,7 @@ class BluetoothObdManager(context: Context) {
                     suspend fun requireFreshStopped() {
                         requireConsent()
                         if (bridge != null) {
-                            val supported = bridge.discoverStandardObdPids()
+                            val supported = bridge.discoverStandardObdPids(::requireConsent)
                             requireConsent()
                             check(0x0C in supported && 0x0D in supported) {
                                 "Physical RPM and speed PIDs are not advertised"
@@ -2802,11 +2802,13 @@ class BluetoothObdManager(context: Context) {
                             }
                         } else {
                             val physicalTransport = checkNotNull(stn)
+                            requireConsent()
                             val support = physicalTransport.exchange(byteArrayOf(1, 0), 1800L)
                             requireConsent()
                             check(ObdStationaryEvidence.supportsStoppedRead(support)) {
                                 "Physical RPM and speed PIDs are not advertised"
                             }
+                            requireConsent()
                             val speed = physicalTransport.exchange(byteArrayOf(1, 0x0D), 1800L)
                             requireConsent()
                             val rpm = physicalTransport.exchange(byteArrayOf(1, 0x0C), 1800L)
