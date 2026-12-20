@@ -83,6 +83,8 @@ class GmlanFlexFuelCandidateReadTest {
         assertFalse(r.parameterSemanticsVerified)
         assertEquals("5A",r.observations.first().bytesHex)
         assertEquals(0x31,r.observations.last().negativeCode)
+        assertEquals(listOf("220020A3","22004D04"),r.observations.map { it.requestHex })
+        assertEquals(listOf("6220A390","7F2231"),r.observations.map { it.responseHex })
         assertEquals(10,wire.requests.size)
         assertFalse(r.bootPartTransportAvailable)
         assertNull(r.bootPartMatchesReference)
@@ -189,6 +191,8 @@ class GmlanFlexFuelCandidateReadTest {
             assertFalse(r.finalIdentityMatched)
             assertEquals(5,wire.requests.size)
             assertEquals(1,r.observations.size)
+            assertEquals("220020A3",r.observations.single().requestHex)
+            assertEquals("7F2278",r.observations.single().responseHex)
         }
     }
     @Test fun referenceProjectionRejectsUnconfirmedOrDifferentBootPart()=runBlocking {
