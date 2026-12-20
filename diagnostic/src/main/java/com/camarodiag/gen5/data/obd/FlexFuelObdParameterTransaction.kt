@@ -147,7 +147,10 @@ object FlexFuelObdParameterTransaction {
                 }
 
                 try {
-                    if (!current()) return@exclusive Result(Outcome.REFUSED)
+                    // The initial parameter read can outlive a reconnect or ECU swap.
+                    // Re-identify the endpoint before treating those bytes as the
+                    // reviewed original or persisting them as a recovery backup.
+                    if (!identityMatches()) return@exclusive Result(Outcome.REFUSED)
                     if (original.size != definition.byteCount)
                         return@exclusive Result(Outcome.READ_FAILED)
                     if (!original.contentEquals(expected))
