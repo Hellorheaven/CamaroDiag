@@ -685,6 +685,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     vehicle.vin.trim().uppercase(java.util.Locale.ROOT),::guard)
                 guard()
                 _calibrationWorkspace.update { it.copy(flexFuelVatRead=report) }
+            } catch (incomplete: com.camarodiag.gen5.data.obd.FlexFuelCandidateReadIncompleteException) {
+                // The manager has already retired the unsafe transport. Keep the
+                // bounded partial TX/RX report visible; do not misreport this
+                // intentional disconnect as an ordinary connection failure.
+                if(current()) _calibrationWorkspace.update {
+                    it.copy(flexFuelVatRead=incomplete.report,flexFuelVatReadFailed=true)
+                }
             } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
                 if(current()) _calibrationWorkspace.update { it.copy(flexFuelVatReadFailed=true) }
             } catch (cancelled: CancellationException) {
