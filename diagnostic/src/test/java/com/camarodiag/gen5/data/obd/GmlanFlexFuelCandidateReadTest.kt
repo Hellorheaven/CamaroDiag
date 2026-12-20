@@ -192,7 +192,11 @@ class GmlanFlexFuelCandidateReadTest {
             assertEquals(5,wire.requests.size)
             assertEquals(1,r.observations.size)
             assertEquals("220020A3",r.observations.single().requestHex)
-            assertEquals("7F2278",r.observations.single().responseHex)
+            assertEquals(when {
+                wire.pending -> "7F2278"
+                wire.wrongEcho -> "6220A490"
+                else -> "6220A39000"
+            },r.observations.single().responseHex)
         }
     }
     @Test fun referenceProjectionRejectsUnconfirmedOrDifferentBootPart()=runBlocking {
