@@ -100,6 +100,14 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         Text("1A C0 · "+(if(frenchGmlan) "Avant : " else "Before: ")+bootDetail(report.bootPartBefore)+
                             (if(frenchGmlan) " / après : " else " / after: ")+bootDetail(report.bootPartAfter),
                             fontSize=12.sp)
+                        report.bootPartBefore?.let { row ->
+                            Text("TX "+(row.requestHex ?: "—")+"  /  RX "+(row.responseHex ?: "—"),
+                                fontSize=10.sp,color=TextMuted)
+                        }
+                        report.bootPartAfter?.let { row ->
+                            Text("TX "+(row.requestHex ?: "—")+"  /  RX "+(row.responseHex ?: "—"),
+                                fontSize=10.sp,color=TextMuted)
+                        }
                         Text(when {
                             report.bootPartChanged -> if(frenchGmlan) "Réponse C0 différente : lecture interrompue."
                                 else "C0 reply changed: read stopped."
