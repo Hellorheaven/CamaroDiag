@@ -48,6 +48,20 @@ class FlexFuelObdParameterPlanTest {
                 originalValueBackupVerified = true, recoveryProcedureVerified = true)))
     }
 
+    @Test fun harmlessIdentityWhitespaceAndFamilyCaseAreNormalizedWithoutWeakeningOsValidation() {
+        val normalized = identity().copy(
+            engineRpo = " lfx ",
+            ecuFamily = " e39a ",
+            operatingSystemId = " 12648907 "
+        )
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_SERVICE_DEFINITION,
+            FlexFuelObdParameterPlan.assess(normalized))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            FlexFuelObdParameterPlan.assess(normalized.copy(operatingSystemId = "1264890")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            FlexFuelObdParameterPlan.assess(normalized.copy(operatingSystemId = "12648907x")))
+    }
+
     @Test fun unknownEcuAndAnotherEngineAreNotTreatedAsCompatible() {
         val plan = FlexFuelObdParameterPlan
         assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY, plan.assess(identity().copy(ecuFamily = null)))
