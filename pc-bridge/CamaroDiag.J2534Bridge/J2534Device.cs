@@ -500,7 +500,11 @@ internal sealed partial class J2534Device : IDisposable
     }
 
     internal bool IsE39CalibrationReadRoute =>
-        _requestCanId==0x7E0 && _responseCanId==0x7E8 && _protocolNumber==33 && !_can29Bit;
+        IsE39ReferenceReadRoute(_requestCanId,_responseCanId,_protocolNumber,_can29Bit);
+
+    internal static bool IsE39ReferenceReadRoute(int requestCanId,int responseCanId,
+        int protocolNumber,bool can29Bit) =>
+        !can29Bit && requestCanId==0x7E0 && responseCanId==0x7E8 && protocolNumber==33;
 
     // Server-side identity check as well as Android's independent before/after
     // passes. No session/security transition, generic memory reader or retry.
