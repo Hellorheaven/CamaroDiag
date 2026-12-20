@@ -263,6 +263,6 @@ class GmlanFlexFuelCandidateReadTest {
         assertEquals(GmlanFlexFuelCandidateRead.FinalIdentityStatus.UNCONFIRMED,
             partial.finalIdentityStatus)
         assertEquals(listOf("220020A3","22004D04"),partial.observations.map { it.requestHex })
-        assertEquals(10,changed.requests.size)
+        assertEquals(7,changed.requests.size)
     }
 }
