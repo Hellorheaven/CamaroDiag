@@ -326,3 +326,18 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Le diff PR complet est désormais inventorié. Les 3 214 commits d'avance correspondent à un historique de branche très long, tandis que le diff de contenu représente 737 fichiers. L'API de comparaison est tronquée à 300 entrées, d'où la pagination du endpoint PR pour obtenir l'inventaire complet.
 - Il reste à faire la revue ciblée des changements sensibles (notamment limites Firebase/licences, permissions CI, knowledge/community, transports et fichiers de release) et à comparer les comportements essentiels à la version main.
 - Aucun changement applicatif effectué dans ce lot ; aucun test, build, merge, release ou déploiement exécuté.
+
+
+## Vérification de la frontière Firebase — 20/12/2026
+
+Inspection ciblée des clients Knowledge/community, de l'administration des comptes, des tests Firebase et des fonctions serveur :
+- `AccountLicensePanel` appelle les fonctions d'administration de comptes et la réinitialisation de mot de passe Auth.
+- `license-status.js` limite explicitement les documents Firestore à `licenses/{firebaseUid}`.
+- `account-admin.js` effectue les lectures de diagnostic uniquement dans la collection `licenses` et les écritures de licence dans cette même collection.
+- `CommunityContributionClient` utilise toutefois `FirebaseAuth.getInstance().currentUser` pour identifier et authentifier l'auteur avant l'envoi vers son service communautaire ; il n'utilise pas Firestore ni une fonction Firebase communautaire.
+- `RemoteKnowledgeStore` et `PrivateKnowledgeStore` vérifient également le compte via Firebase Auth, mais ne lisent/écrivent pas Firestore.
+- `KnowledgeSyncClient` n'expose pas de référence Firebase dans le fichier inspecté ; les flux de synchronisation sont séparés des fonctions de licence.
+- `FirebaseTestsScreen` reste un outil de diagnostic explicite, non un appel automatique à l'ouverture du panneau de licence.
+
+### Point de conformité à arbitrer avant release
+La frontière Firestore semble rester limitée aux licences. En revanche, Firebase Authentication est aussi réutilisé comme identité de compte pour les fonctions communautaires et les stores Knowledge. Cela ne touche pas la base Firestore des licences, mais dépasse une interprétation stricte de « Firebase uniquement pour la gestion des licences ». Aucun changement n'a été apporté à ce comportement : le retirer ou remplacer l'identité communautaire serait une décision d'architecture et doit être demandé explicitement. Firebase n'a été ni déployé ni modifié.
