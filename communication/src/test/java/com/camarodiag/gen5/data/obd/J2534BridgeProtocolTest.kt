@@ -142,6 +142,26 @@ class J2534BridgeProtocolTest {
     }
 
     @Test
+    fun e39ReadCapabilitiesRequireExactClassicEcmRouteAndLiteralTrue() {
+        val admitted = J2534BridgeProtocol.supportsE39ReferenceRead(
+            false, 0x7E0, 0x7E8, 33, true
+        )
+        org.junit.Assert.assertTrue(admitted)
+        val rejected = listOf(
+            J2534BridgeProtocol.supportsE39ReferenceRead(true, 0x7E0, 0x7E8, 33, true),
+            J2534BridgeProtocol.supportsE39ReferenceRead(false, 0x7E0, 0x7E9, 33, true),
+            J2534BridgeProtocol.supportsE39ReferenceRead(false, 0x7E1, 0x7E8, 33, true),
+            J2534BridgeProtocol.supportsE39ReferenceRead(false, 0x7E0, 0x7E8, 34, true),
+            J2534BridgeProtocol.supportsE39ReferenceRead(false, 0x7E0, 0x7E8, 63, true),
+            J2534BridgeProtocol.supportsE39ReferenceRead(false, 0x7E0, 0x7E8, 33, false),
+            J2534BridgeProtocol.supportsE39ReferenceRead(false, 0x7E0, 0x7E8, 33, "true"),
+            J2534BridgeProtocol.supportsE39ReferenceRead(false, 0x7E0, 0x7E8, 33, 1),
+            J2534BridgeProtocol.supportsE39ReferenceRead(false, 0x7E0, 0x7E8, 33, null)
+        )
+        org.junit.Assert.assertTrue(rejected.none { it })
+    }
+
+    @Test
     fun clampsBridgeOperationTimeoutToSafeBounds() {
         assertEquals(100, J2534BridgeProtocol.boundedTimeoutMs(0))
         assertEquals(100, J2534BridgeProtocol.boundedTimeoutMs(25))
