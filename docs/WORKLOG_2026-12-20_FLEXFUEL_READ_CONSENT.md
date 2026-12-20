@@ -143,3 +143,12 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
   - `2a71fd64f976e4f8479893656f8c8f0e77ea4d3f` — refus de l'encodage avec perte.
   - `f32108439ac5fc9018a17170668163fcdd2b0064` — tests des valeurs non représentables.
 - Tests ajoutés mais non exécutés conformément à la campagne groupée prévue ; aucune compilation ni validation physique effectuée.
+
+
+## Revue des lectures physiques E39 — séparation des preuves
+- Relecture croisée de `GmlanFlexFuelCandidateRead`, `E39CalibrationReadTrace`, `E39BootProgrammingTrace`, `GmlanReadOnlyIdentity` et des entrées correspondantes de `UdsClient`.
+- Confirmé dans le code : l'acquisition exige deux passes VIN/OSID stables, limite les DID explorés à 20A3/4D04, n'enchaîne pas une requête après une réponse pending/malformée, et n'accepte les lectures mémoire qu'à partir des sept descripteurs de référence. Les réponses mémoire exigent le SID 0x63, l'écho exact des quatre octets d'adresse et la largeur attendue.
+- La lecture boot 1A/C0 encadre l'acquisition lorsqu'un transport qualifié l'expose ; le numéro de programme ne vaut ni état boot actif ni autorisation de programmation. Les chemins de transfert 34/36 restent des traces passives : aucun paquet de programmation n'est construit.
+- Vérification de cohérence : 20A3 est lu comme donnée brute à un octet ; sa projection vers l'intervalle de la variable runtime est une transformation observée dans le BIN, pas une fréquence FlexFuel mesurée. 4D04 reste une observation VAT distincte et absente de la table statique du BIN de référence.
+- Aucun raccordement de transport physique supplémentaire n'a été démontré par les sources relues : les capacités `supportsE39CalibrationRead` et `supportsE39BootPartRead` restent conditionnées aux transports qui les implémentent. Les recherches de code GitHub sur la branche par défaut ne constituent pas une preuve d'absence sur la branche PR ; ne pas conclure que les transports sont inexistants sur cette seule base.
+- Aucun DID FlexFuel OEM, service d'écriture E39 OS 12648907, loader ciblé, checksum complet ou procédure de récupération n'a été découvert dans ce lot. Pas de nouveau test lancé ; la qualification physique reste dans la campagne groupée.
