@@ -13,6 +13,7 @@ class GmlanFlexFuelCandidateReadTest {
         var wrongOs=false
         var wrongEcho=false
         var oversized=false
+        var vat4d04Positive=false
         var changedFinalVin=false
         var vinReads=0
         var memorySupport=false
@@ -56,7 +57,7 @@ class GmlanFlexFuelCandidateReadTest {
                     wrongEcho -> bytes(0x62,0x20,0xA4,90)
                     else -> bytes(0x62,0x20,0xA3,90)
                 }
-                listOf(0x22,0x4D,0x04) -> bytes(0x7F,0x22,0x31)
+                listOf(0x22,0x4D,0x04) -> if(vat4d04Positive) bytes(0x62,0x4D,0x04,0x11,0x22,0x33) else bytes(0x7F,0x22,0x31)
                 else -> error("Unexpected request")
             }
         }
@@ -91,6 +92,18 @@ class GmlanFlexFuelCandidateReadTest {
         assertFalse(r.memoryTransportAvailable)
         assertTrue(r.memoryObservations.isEmpty())
         assertTrue(wire.requests.all { it.first() in setOf(0x1A,0x22) })
+    }
+    @Test fun vatCandidatePositiveReplyPreservesUnknownWidthWithoutAssigningSemantics()=runBlocking {
+        val wire=Wire().apply{vat4d04Positive=true}
+        val report=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
+        val row=report.observations.single { it.did==0x4D04 }
+        assertEquals(GmlanFlexFuelCandidateRead.Status.POSITIVE,row.status)
+        assertEquals("112233",row.bytesHex)
+        assertEquals("22004D04",row.requestHex)
+        assertEquals("624D04112233",row.responseHex)
+        assertFalse(report.parameterSemanticsVerified)
+        assertFalse(report.permitsWriting)
+        assertEquals(10,wire.requests.size)
     }
     @Test fun scopedMemoryAcquisitionPreservesUnsignedRawAndIdentity()=runBlocking {
         val wire=Wire().apply{memorySupport=true}
