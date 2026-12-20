@@ -73,8 +73,10 @@ object GmlanFlexFuelCandidateRead {
         }
         if (sid==0x62 && reply.size in 4..67 && (did != TABLE_DID || reply.size == 4) &&
             (reply[1].toInt() and 255)==did ushr 8 && (reply[2].toInt() and 255)==(did and 255)) {
-            return Observation(did,Status.POSITIVE,
-                reply.copyOfRange(3,reply.size).joinToString("") { "%02X".format(java.util.Locale.ROOT,it.toInt() and 255) },
+            val dataHex=(3 until reply.size).joinToString("") {
+                "%02X".format(java.util.Locale.ROOT,reply[it].toInt() and 255)
+            }
+            return Observation(did,Status.POSITIVE,dataHex,
                 requestHex=requestHex,responseHex=responseHex)
         }
         return Observation(did,Status.MALFORMED,requestHex=requestHex,responseHex=responseHex)
