@@ -33,6 +33,12 @@ import java.util.UUID
 class GmlanIdentityReadTimeoutException :
     IllegalStateException("GM ECU identity read timed out after adapter restoration.")
 
+/** A bounded candidate read stopped on an unresolved PDU; the transport is retired,
+ * but its sanitized TX/RX evidence remains available for the operator audit. */
+class FlexFuelCandidateReadIncompleteException(
+    val report: GmlanFlexFuelCandidateRead.Report
+) : IllegalStateException("FlexFuel candidate response unresolved; reconnect required.")
+
 class ObdStationaryEvidenceRequiredException :
     IllegalStateException("Stop the vehicle and engine; fresh zero speed and RPM evidence required.")
 
@@ -2924,7 +2930,7 @@ class BluetoothObdManager(context: Context) {
                     // Retire this connection before releasing the diagnostic reservation.
                     // An eventual late PDU must not be consumed by normal telemetry.
                     disconnectIfCurrent(epoch)
-                    throw ObdTransportDisconnectedException("VAT candidate response unresolved; reconnect required")
+                    throw FlexFuelCandidateReadIncompleteException(observed)
                 }
                 observed
             }
