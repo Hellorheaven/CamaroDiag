@@ -106,25 +106,43 @@ jobs:
           fi
 
           PREFIX_PATTERN="${VERSION_PREFIX//./\\.}"
-          LAST_PATCH="$(git tag --list "v${VERSION_PREFIX}.*" | sed -nE "s/^v${PREFIX_PATTERN}\.([0-9]+)$/\1/p" | sort -n | tail -n 1)"
+          if [[ ! "$EXPECTED_VERSION" =~ ^${PREFIX_PATTERN}\\.([0-9]+)$ ]]; then
+            echo "Requested version must match VERSION_PREFIX.patch." >&2
+            exit 1
+          fi
+          REQUESTED_PATCH="${BASH_REMATCH[1]}"
+          TAG_NAME="v${EXPECTED_VERSION}"
 
-          if [[ -z "$LAST_PATCH" ]]; then
-            NEXT_PATCH=0
+          if git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
+            # Resume only the exact source revision; a published release is immutable.
+            TAG_SHA="$(git rev-list -n 1 "$TAG_NAME")"
+            if [[ "$TAG_SHA" != "$GITHUB_SHA" ]]; then
+              echo "Existing release tag points to another source revision." >&2
+              exit 1
+            fi
+            if RELEASE_JSON="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG_NAME" 2>/dev/null)"; then
+              if [[ "$(jq -r '.draft' <<< "$RELEASE_JSON")" != "true" ]]; then
+                echo "Refusing to resume an already published release." >&2
+                exit 1
+              fi
+            fi
+            NEXT_PATCH="$REQUESTED_PATCH"
           else
-            NEXT_PATCH=$((LAST_PATCH + 1))
+            LAST_PATCH="$(git tag --list "v${VERSION_PREFIX}.*" | sed -nE "s/^v${PREFIX_PATTERN}\\.([0-9]+)$/\\1/p" | sort -n | tail -n 1)"
+            if [[ -z "$LAST_PATCH" ]]; then
+              NEXT_PATCH=0
+            else
+              NEXT_PATCH=$((LAST_PATCH + 1))
+            fi
+            if [[ "$NEXT_PATCH" != "$REQUESTED_PATCH" ]]; then
+              echo "Computed version ${VERSION_PREFIX}.${NEXT_PATCH} differs from requested $EXPECTED_VERSION." >&2
+              exit 1
+            fi
           fi
 
           VERSION_CODE=$((VERSION_CODE_BASE + NEXT_PATCH))
           VERSION_NAME="${VERSION_PREFIX}.${NEXT_PATCH}"
           TAG_NAME="v${VERSION_NAME}"
-          if [[ "$VERSION_NAME" != "$EXPECTED_VERSION" ]]; then
-            echo "Computed version $VERSION_NAME differs from requested $EXPECTED_VERSION." >&2
-            exit 1
-          fi
-          if git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
-            echo "Tag already exists; refusing to overwrite." >&2
-            exit 1
-          fi
 
           echo "prefix=${VERSION_PREFIX}" >> "$GITHUB_OUTPUT"
           echo "patch=${NEXT_PATCH}" >> "$GITHUB_OUTPUT"
