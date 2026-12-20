@@ -95,6 +95,10 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         java.text.DateFormat.getDateTimeInstance().format(
                             java.util.Date(report.capturedAtEpochMillis)),
                         fontSize=11.sp,color=TextMuted)
+                    if(report.requestCanId!=null && report.responseCanId!=null && report.protocolNumber!=null)
+                        Text("CAN %03X → %03X · protocol %d".format(
+                            report.requestCanId,report.responseCanId,report.protocolNumber),
+                            fontSize=11.sp,color=TextMuted)
                     Text(if (report.finalIdentityMatched) {
                         if (frenchGmlan) "Identité ECM confirmée avant et après lecture." else "ECM identity confirmed before and after read."
                     } else {
