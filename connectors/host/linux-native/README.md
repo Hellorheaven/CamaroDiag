@@ -13,9 +13,7 @@ make
 ./camarodiag-native --help
 ~~~
 
-Le même code C++20 est prévu pour sur ARM et x64; **aucun paquet .deb ni binaire
-précompilé n'est encore livré**. L'utilisation ne requiert pas d'interpréteur
-Python ni de dépendance pyserial.
+Le même code C++20 est construit nativement pour les architectures Linux ciblées (amd64, arm64 et armhf) dans le workflow de release. Le paquet `.deb` de livraison est construit depuis le commit exact de la release ; le workflow vérifie son architecture, sa version, ses dépendances et le contenu installé avant de le joindre à la release. La présence d'un paquet ne constitue pas une qualification du transport ni des fonctions ECU. L'utilisation ne requiert pas d'interpréteur Python ni de dépendance pyserial.
 
 ## Commandes déjà implémentées
 
@@ -118,10 +116,7 @@ make deb
 # Fichier local : out/camarodiag-native-j1979_0.1.0_<arch>.deb
 ```
 
-Le paquet ne comporte qu'un exécutable C++20 natif et de la documentation. Les
-dépendances `libc` / `libcrypto` sont calculées sur le système cible par
-`dpkg-shlibdeps`. Il s'agit du **pont SAE J1979 partiel**, pas encore de
-l'interface graphique ni du paquet de livraison définitif.
+Le paquet CLI local ne comporte qu'un exécutable C++20 natif et de la documentation. Les dépendances des bibliothèques partagées sont calculées sur le système cible par `dpkg-shlibdeps`. Le workflow de release construit le paquet graphique `camarodiag-native-j1979-desktop` : il contient l'exécutable CLI, l'interface Qt, le lanceur `.desktop` et les mêmes dépendances calculées. Le paquet graphique remplace le paquet CLI autonome (les deux paquets sont déclarés en conflit car ils installent les mêmes chemins). Le paquet livré reste un **pont SAE J1979 partiel** ; il ne signifie pas que tous les protocoles, transports ou fonctions ECU sont qualifiés.
 
 ## SAE J1979 SocketCAN / ISO-TP directement en C++20 (sans Python)
 
