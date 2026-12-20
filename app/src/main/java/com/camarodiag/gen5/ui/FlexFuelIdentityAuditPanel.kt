@@ -144,6 +144,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         }
                         val detail = observation.bytesHex ?: observation.negativeCode?.let { "NRC %02X".format(it) } ?: "—"
                         Text("0x%04X — %s : %s".format(observation.did,status,detail),fontSize=12.sp)
+                        Text("TX "+(observation.requestHex ?: "—")+"  /  RX "+(observation.responseHex ?: "—"),
+                            fontSize=10.sp,color=TextMuted)
                     }
                     if(!report.memoryTransportAvailable) Text(if(frenchGmlan)
                         "Lecture mémoire GM 23 indisponible sur ce transport ; aucun essai effectué."
