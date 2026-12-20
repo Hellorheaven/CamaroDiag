@@ -1,0 +1,125 @@
+name: Encrypted Knowledge intake
+on:
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: Encrypted intake draft tag (empty for public key only)
+        type: string
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: knowledge-corpus-encryption
+  cancel-in-progress: false
+jobs:
+  encrypt:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BATCH: ${{ inputs.batch }}
+      REPO: Hellorheaven/CamaroDiag-Knowledge
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Show public recipient only
+        if: inputs.batch == ''
+        env:
+          KNOWLEDGE_QUEUE_KEY: ${{ secrets.KNOWLEDGE_QUEUE_KEY }}
+        run: node knowledge/network/corpus-intake.cjs public >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch encrypted snapshot and batch
+        if: inputs.batch != ''
+        env:
+          GH_TOKEN: ${{ secrets.KNOWLEDGE_REPO_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$BATCH" =~ ^intake-[0-9a-f]{64}$ ]]
+          mkdir "$RUNNER_TEMP/intake"
+          cd "$RUNNER_TEMP/intake"
+          mkdir current private.git proof.git next downloaded
+          gh release view "$BATCH" --repo "$REPO" --json tagName,isDraft,assets > draft.json
+          node <<'JS'
+          const d=require('./draft.json');
+          if(d.tagName!==process.env.BATCH||d.isDraft!==true||d.assets.length!==1||
+             d.assets[0].name!=='batch.enc'||!Number.isSafeInteger(d.assets[0].size)||
+             d.assets[0].size<77||d.assets[0].size>134217804)throw Error('draft');
+          JS
+          gh release download "$BATCH" --repo "$REPO" --pattern batch.enc
+          test "$(stat -c%s batch.enc)" -le 134217804
+          test "intake-$(sha256sum batch.enc | cut -d' ' -f1)" = "$BATCH"
+          gh api "repos/$REPO/contents/CORPUS.json?ref=main" > meta.json
+          node <<'JS'
+          const fs=require('node:fs'),m=require('./meta.json');
+          const p=JSON.parse(Buffer.from(m.content,'base64'));
+          if(!/^[a-f0-9]{40}$/.test(m.sha)||p.schema!=='camarodiag-encrypted-corpus-pointer-v1'||
+             !/^https:\/\/github\.com\/Hellorheaven\/CamaroDiag-Knowledge\/releases\/download\/encrypted-corpus-\d+-\d+\/corpus-snapshot\.tar$/.test(p.asset)||
+             !/^[a-f0-9]{64}$/.test(p.sha256)||!Number.isSafeInteger(p.size)||p.size<=0||p.size>=2147483648)throw Error('pointer');
+          fs.writeFileSync('pointer.json',JSON.stringify(p));
+          JS
+          tag=$(node -p "require('./pointer.json').asset.split('/').at(-2)")
+          gh release download "$tag" --repo "$REPO" --pattern corpus-snapshot.tar
+          file=corpus-snapshot.tar
+          test "$(stat -c%s "$file")" = "$(node -p "require('./pointer.json').size")"
+          test "$(sha256sum "$file" | cut -d' ' -f1)" = "$(node -p "require('./pointer.json').sha256")"
+          tar --quoting-style=escape -tf "$file" > members
+          node <<'JS'
+          const list=require('node:fs').readFileSync('members','utf8').trimEnd().split('\n');
+          if(new Set(list).size!==list.length||!list.includes('./receipt.json')||
+            list.some(n=>n!=='./'&&n!=='./receipt.json'&&!/^\.\/[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}\.enc$/.test(n)))throw Error('members');
+          JS
+          tar -tvf "$file" | awk '!/^-/ && !/^d.* \.\/$/ {exit 1}'
+          tar --no-same-owner --no-same-permissions -xf "$file" -C current
+          rm "$file"
+      - name: Authenticate, merge, encrypt and restore for comparison
+        if: inputs.batch != ''
+        env:
+          KNOWLEDGE_QUEUE_KEY: ${{ secrets.KNOWLEDGE_QUEUE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/intake"
+          node "$GITHUB_WORKSPACE/knowledge/network/corpus-intake.cjs" merge
+          rm -rf -- private.git proof.git
+          if test -f ready; then
+            tar -cf corpus-snapshot.tar -C next .
+            test "$(stat -c%s corpus-snapshot.tar)" -lt 2147483648
+          fi
+      - name: Verify uploaded bytes before changing the pointer
+        if: inputs.batch != ''
+        env:
+          GH_TOKEN: ${{ secrets.KNOWLEDGE_REPO_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/intake"
+          test -f ready || exit 0
+          tag="encrypted-corpus-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          file=corpus-snapshot.tar
+          gh release create "$tag" --repo "$REPO" --target main --draft --prerelease --title "$tag" --notes 'Encrypted Knowledge snapshot' "$file"
+          gh release download "$tag" --repo "$REPO" --pattern "$file" --dir downloaded
+          cmp "$file" "downloaded/$file"
+          gh release edit "$tag" --repo "$REPO" --draft=false --prerelease --latest=false
+          sum=$(sha256sum "$file" | cut -d' ' -f1)
+          node - "$tag" "$sum" > new.json <<'JS'
+          const p=require('./pointer.json');
+          p.asset=p.asset.replace(/encrypted-corpus-\d+-\d+/,process.argv[2]);
+          p.sha256=process.argv[3];
+          p.size=require('node:fs').statSync('corpus-snapshot.tar').size;
+          console.log(JSON.stringify(p,null,2));
+          JS
+          gh api --method PUT "repos/$REPO/contents/CORPUS.json" -f branch=main \
+            -f message="Update verified encrypted corpus $tag" -f sha="$(node -p "require('./meta.json').sha")" \
+            -f content="$(base64 -w0 new.json)" --silent
+          gh api "repos/$REPO/contents/CORPUS.json?ref=main" --jq .content | base64 -d | cmp - new.json
+      - name: Remove temporary private repositories
+        if: always() && inputs.batch != ''
+        run: rm -rf -- "$RUNNER_TEMP/intake"

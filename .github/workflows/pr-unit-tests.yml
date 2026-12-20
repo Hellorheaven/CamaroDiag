@@ -57,6 +57,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      - name: Verify encrypted Knowledge intake and local clone protection (offline)
+        run: node --test knowledge/network/corpus-intake.test.cjs knowledge/network/protect-knowledge.test.cjs
       - name: Verify Firebase account, license, owner and distribution policies (offline)
         run: |
           for f in functions/*.js; do node --check "$f"; done

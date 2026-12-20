@@ -1,0 +1,113 @@
+name: Activate encrypted Knowledge corpus
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: knowledge-corpus-encryption
+  cancel-in-progress: false
+jobs:
+  cutover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KNOWLEDGE_REPO: Hellorheaven/CamaroDiag-Knowledge
+      SOURCE_COMMIT: 2a3937433867a609d41e94e4e78de1e231790a26
+      ENCRYPTED_TAG: encrypted-corpus-50286998714-1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Fetch and authenticate the previously published encrypted snapshot
+        env:
+          GH_TOKEN: ${{ secrets.KNOWLEDGE_REPO_TOKEN }}
+          KNOWLEDGE_QUEUE_KEY: ${{ secrets.KNOWLEDGE_QUEUE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          git clone --no-checkout --depth 1 --branch main "https://github.com/${KNOWLEDGE_REPO}.git" "$RUNNER_TEMP/knowledge-cutover-source"
+          cd "$RUNNER_TEMP/knowledge-cutover-source"
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          cd "$GITHUB_WORKSPACE"
+          mkdir "$RUNNER_TEMP/knowledge-cutover-download" "$RUNNER_TEMP/knowledge-cutover-encrypted" "$RUNNER_TEMP/knowledge-cutover-restored"
+          gh release download "$ENCRYPTED_TAG" --repo "$KNOWLEDGE_REPO" --pattern corpus-snapshot.tar --dir "$RUNNER_TEMP/knowledge-cutover-download"
+          archive="$RUNNER_TEMP/knowledge-cutover-download/corpus-snapshot.tar"
+          tar -tf "$archive" > "$RUNNER_TEMP/knowledge-cutover-list"
+          if grep -Ev '^\./($|receipt\.json$|[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.enc$)' "$RUNNER_TEMP/knowledge-cutover-list"; then exit 1; fi
+          test -z "$(sort "$RUNNER_TEMP/knowledge-cutover-list" | uniq -d)"
+          tar -tvf "$archive" | awk 'substr($0,1,1)!="-" && substr($0,1,1)!="d" {exit 1}'
+          tar --no-same-owner --no-same-permissions -xf "$archive" -C "$RUNNER_TEMP/knowledge-cutover-encrypted"
+          node knowledge/network/migrate-corpus-snapshot.cjs verify "$RUNNER_TEMP/knowledge-cutover-source" "$RUNNER_TEMP/knowledge-cutover-encrypted"
+          node knowledge/network/restore-corpus-snapshot.cjs "$RUNNER_TEMP/knowledge-cutover-encrypted" "$RUNNER_TEMP/knowledge-cutover-restored" > "$RUNNER_TEMP/knowledge-cutover-proof.json"
+          export SOURCE_TREE="$(git -C "$RUNNER_TEMP/knowledge-cutover-source" rev-parse 'HEAD^{tree}')"
+          node -e 'const p=require(process.env.RUNNER_TEMP+"/knowledge-cutover-proof.json");if(p.snapshot!==process.env.SOURCE_COMMIT||p.tree!==process.env.SOURCE_TREE||p.count!==296||p.total!==235971985)process.exit(1);console.log("Restored Git tree verified; "+p.count+" files")'
+      - name: Replace plaintext active tree without rewriting history
+        env:
+          GH_TOKEN: ${{ secrets.KNOWLEDGE_REPO_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          archive="$RUNNER_TEMP/knowledge-cutover-download/corpus-snapshot.tar"
+          export ARCHIVE_SHA="$(sha256sum "$archive" | cut -d' ' -f1)"
+          export ARCHIVE_SIZE="$(stat -c%s "$archive")"
+          cd "$RUNNER_TEMP/knowledge-cutover-source"
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          git config user.name "CamaroDiag Knowledge migration"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # The verified snapshot covers the exact current commit. Preserve original
+          # root licensing notices; all corpus data moves behind the encrypted archive.
+          git read-tree --empty
+          for p in LICENSE LICENSE.md LICENSE.txt COPYING COPYING.md COPYING.txt; do
+            if git cat-file -e "HEAD:$p" 2>/dev/null; then
+              case "$(git ls-tree HEAD -- "$p")" in
+                100644\ blob\ *|100755\ blob\ *) git checkout HEAD -- "$p";;
+                *) echo "Unsupported license entry"; exit 1;;
+              esac
+            fi
+          done
+          cat > README.md <<'README'
+          # CamaroDiag Knowledge
+          
+          The technical corpus is distributed as authenticated encrypted data.
+          The public pointer in CORPUS.json identifies the current encrypted snapshot.
+          Never commit unencrypted technical files to this repository.
+          Use trusted CamaroDiag maintenance tooling and existing protected keys.
+          README
+          # A convenience guard for accidental local staging, not a security boundary.
+          cat > .gitignore <<'IGNORE'
+          /*
+          !/README.md
+          !/CORPUS.json
+          !/.gitignore
+          !/LICENSE
+          !/LICENSE.md
+          !/LICENSE.txt
+          !/COPYING
+          !/COPYING.md
+          !/COPYING.txt
+          !/.github/
+          /.github/*
+          !/.github/workflows/
+          /.github/workflows/*
+          !/.github/workflows/corpus-guard.yml
+          IGNORE
+          node -e 'const fs=require("node:fs");fs.writeFileSync("CORPUS.json",JSON.stringify({schema:"camarodiag-encrypted-corpus-pointer-v1",asset:"https://github.com/"+process.env.KNOWLEDGE_REPO+"/releases/download/"+process.env.ENCRYPTED_TAG+"/corpus-snapshot.tar",sha256:process.env.ARCHIVE_SHA,size:Number(process.env.ARCHIVE_SIZE)},null,2)+"\n")'
+          git add -- README.md .gitignore CORPUS.json
+          git ls-files -z | node -e 'let s=require("node:fs").readFileSync(0,"utf8").split("\0").filter(Boolean);let allowed=new Set(["README.md","CORPUS.json",".gitignore","LICENSE","LICENSE.md","LICENSE.txt","COPYING","COPYING.md","COPYING.txt"]);if(s.some(p=>!allowed.has(p))||!s.includes("CORPUS.json"))process.exit(1)'
+          git commit -m "Replace verified plaintext corpus with authenticated encrypted snapshot pointer"
+          # Normal fast-forward only: never overwrite concurrent additions.
+          gh auth setup-git
+          git push origin HEAD:refs/heads/main
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "Encrypted corpus pointer activated; historical refs not rewritten."
+      - name: Remove temporary private restoration
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/knowledge-cutover-source" "$RUNNER_TEMP/knowledge-cutover-download" "$RUNNER_TEMP/knowledge-cutover-encrypted" "$RUNNER_TEMP/knowledge-cutover-restored" "$RUNNER_TEMP/knowledge-cutover-list" "$RUNNER_TEMP/knowledge-cutover-proof.json"
