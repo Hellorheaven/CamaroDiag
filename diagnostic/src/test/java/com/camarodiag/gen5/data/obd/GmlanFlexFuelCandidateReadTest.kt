@@ -142,8 +142,11 @@ class GmlanFlexFuelCandidateReadTest {
             assertFalse(r.finalIdentityMatched)
             assertEquals(7,wire.requests.size)
             assertEquals(1,r.memoryObservations.size)
-            assertNotNull(r.memoryObservations.single().requestHex)
-            assertNotNull(r.memoryObservations.single().responseHex)
+            assertEquals("23000483280001",r.memoryObservations.single().requestHex)
+            assertEquals(if(wire.memoryPending) "7F2378" else "6300048329FF",
+                r.memoryObservations.single().responseHex)
+            assertEquals(if(wire.memoryPending) Status.PENDING else Status.MALFORMED,
+                r.memoryObservations.single().status)
         }
     }
     @Test fun pendingOrWrongEchoStopsBeforeSecondRequest()=runBlocking {
