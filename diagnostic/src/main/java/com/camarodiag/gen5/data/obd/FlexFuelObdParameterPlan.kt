@@ -43,14 +43,17 @@ object FlexFuelObdParameterPlan {
 
     /** Documentation-only gate; never sends bytes or grants permission. */
     fun assess(evidence: Evidence): Status {
+        val family = evidence.ecuFamily?.trim()?.uppercase(java.util.Locale.ROOT)
+        val osId = evidence.operatingSystemId?.trim()
         if (evidence.modelYear != 2012 ||
-            !evidence.engineRpo.equals("LFX", ignoreCase = true) ||
-            evidence.ecuFamily !in setOf("E39", "E39A") ||
+            !evidence.engineRpo.trim().equals("LFX", ignoreCase = true) ||
+            family !in setOf("E39", "E39A") ||
             // The currently supported 2012 E39/E39A documentary identity
             // reports an eight-digit GM OS ID. Placeholders and BIN offsets
-            // are not physical ECU identity evidence.
-            evidence.operatingSystemId?.matches(Regex("[0-9]{8}")) != true ||
-            evidence.operatingSystemId == "00000000" ||
+            // are not physical ECU identity evidence. Normalize harmless
+            // surrounding whitespace, but never parse/truncate a different form.
+            osId?.matches(Regex("[0-9]{8}")) != true ||
+            osId == "00000000" ||
             !evidence.vinCorroborated
         ) return Status.MISSING_ECU_IDENTITY
         // Vendor-documented calibration-area programming cannot be promoted
