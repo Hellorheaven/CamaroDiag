@@ -163,6 +163,21 @@ class FlexFuelObdParameterTransactionTest {
         }
     }
 
+    @Test fun identityChangeDuringInitialParameterReadCannotBePersistedAsOriginalBackup() = runBlocking {
+        val session = Session()
+        session.wire.onRead = {
+            if (session.wire.requests.size == 1)
+                session.identityNow = UdsEcuIdentity("E39", "HW-TEST", "12648908", "CAL-TEST", "AB12", vin)
+        }
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+        assertFalse(result.originalBackupPersisted)
+        assertFalse(result.writeAttempted)
+        assertNull(session.backup)
+        assertEquals(1, session.wire.requests.size)
+        assertEquals(0, session.wire.value)
+    }
+
     @Test fun identityChangeDuringFinalOriginalReadRefusesWrite() = runBlocking {
         val session = Session()
         session.wire.onRead = {
