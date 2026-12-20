@@ -107,7 +107,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     Text(if (report.finalIdentityMatched) {
                         if (frenchGmlan) "Identité ECM confirmée avant et après lecture." else "ECM identity confirmed before and after read."
                     } else {
-                        if (frenchGmlan) "Identité finale non confirmée ; résultat partiel." else "Final identity unconfirmed; partial result."
+                        if (frenchGmlan) "Identité finale non confirmée (VIN/OSID non relu ou différent) ; résultat partiel uniquement."
+                        else "Final identity unconfirmed (VIN/OSID not reread or changed); partial evidence only."
                     },fontSize=12.sp,color=if(report.finalIdentityMatched) TextMuted else WarnRed)
                     if(!report.bootPartTransportAvailable) Text(if(frenchGmlan)
                         "DID C0 indisponible sur ce transport ; aucun essai effectué."
