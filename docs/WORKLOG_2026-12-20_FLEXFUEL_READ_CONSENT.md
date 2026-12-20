@@ -22,6 +22,10 @@ Le parcours FlexFuel dans `BluetoothObdManager` appliquait le contrôle de conse
 - Confirmation de l'état fonctionnel : `FlexFuelObdParameterStatusPanel` ne propose actuellement aucune écriture. C'est volontaire tant que les identifiants/services OEM exacts E39/E39A, la lecture retour et la procédure de récupération ne sont pas qualifiés. Ne pas fabriquer une boîte de dialogue qui donnerait l'impression qu'une écriture réelle est disponible.
 - Commit additionnel : `1674d29af0d119d7a4b74ed4cd4b4ccc6424bc3b` — test de non-régression UI/transport pour les lectures physiques sans consentement.
 
+- Mise à jour des textes UI anglais/français : la lecture diagnostique est explicitement annoncée sans consentement ; avertissement et confirmation explicite sont exigés avant une écriture. L'écran indique toujours que l'écriture FlexFuel reste désactivée tant que les définitions OEM ne sont pas qualifiées.
+- Test de non-régression des deux ressources linguistiques ajouté dans `FlexFuelSnapshotWiringTest`.
+- Commits UI : `e2756d5e3a5174b2cd6c83c91ccf6aa18876789d` (EN), `bf5aa61b62d0aee7d3f22b0ed9a860c1a1271871` (FR), `f2a30cb16aa94a84a0374bcc14116db863ed89b3` (test bilingue).
+
 ## Vérification et limites
 - Relecture du code après modifications : les chemins de lecture et préflight utilisent `requirePhysical`; la voie d'écriture conserve `requireConsent` avant `writeAttempted=true`.
 - Tests Kotlin, compilation et CI non exécutés dans ce lot ; ils restent dans la campagne groupée de validation demandée.
