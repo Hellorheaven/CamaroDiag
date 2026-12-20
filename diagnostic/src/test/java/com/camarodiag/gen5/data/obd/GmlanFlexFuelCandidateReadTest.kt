@@ -18,6 +18,7 @@ class GmlanFlexFuelCandidateReadTest {
         var memorySupport=false
         var memoryPending=false
         var memoryNrc=false
+        var memoryCalls=0
         var memoryWrongEcho=false
         var bootSupport=false
         var bootMode=0
@@ -64,8 +65,9 @@ class GmlanFlexFuelCandidateReadTest {
             check(memorySupport && expectedVin==vin && E39CalibrationReadTrace.matchesRequest(payload))
             val p=payload.map{it.toInt() and 255}
             requests.add(p)
+            memoryCalls++
             if(memoryPending)return bytes(0x7F,0x23,0x78)
-            if(memoryNrc)return bytes(0x7F,0x23,0x31)
+            if(memoryNrc&&memoryCalls==1)return bytes(0x7F,0x23,0x31)
             val echo=payload.copyOfRange(1,5)
             if(memoryWrongEcho)echo[3]=(echo[3].toInt() xor 1).toByte()
             return bytes(0x63)+echo+ByteArray(p[6]){0xFF.toByte()}
@@ -162,7 +164,7 @@ class GmlanFlexFuelCandidateReadTest {
         assertEquals(0x31,first.negativeCode)
         assertEquals("23000483280001",first.requestHex)
         assertEquals("7F2331",first.responseHex)
-        assertEquals(GmlanFlexFuelCandidateRead.Status.NEGATIVE,report.memoryObservations[1].status)
+        assertEquals(GmlanFlexFuelCandidateRead.Status.POSITIVE,report.memoryObservations[1].status)
         assertEquals(17,wire.requests.size)
     }
     @Test fun pendingOrWrongEchoStopsBeforeSecondRequest()=runBlocking {
