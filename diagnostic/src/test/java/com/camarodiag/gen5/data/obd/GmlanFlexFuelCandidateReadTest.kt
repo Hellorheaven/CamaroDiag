@@ -93,10 +93,15 @@ class GmlanFlexFuelCandidateReadTest {
         assertTrue(r.memoryTransportAvailable)
         assertEquals(listOf(201,20220,330,3145,3146,3147,3148),r.memoryObservations.map{it.field.editorNumber})
         assertEquals(4294967295L,r.memoryObservations.last().unsignedRaw)
-        assertEquals("23000483280001",r.memoryObservations.first().requestHex)
-        assertEquals("6300048328FF",r.memoryObservations.first().responseHex)
-        assertEquals("23000483140004",r.memoryObservations.last().requestHex)
-        assertEquals("6300048314FFFFFFFF",r.memoryObservations.last().responseHex)
+        assertEquals(listOf(
+            "23000483280001","23000483290001","2300029B3E0001",
+            "230004831E0002","230004831C0002","23000483100004","23000483140004"
+        ),r.memoryObservations.map { it.requestHex })
+        assertEquals(listOf(
+            "6300048328FF","6300048329FF","6300029B3EFF",
+            "630004831EFFff".uppercase(java.util.Locale.ROOT),
+            "630004831CFFFF","6300048310FFFFFFFF","6300048314FFFFFFFF"
+        ),r.memoryObservations.map { it.responseHex })
         assertEquals(17,wire.requests.size)
         assertFalse(r.permitsWriting)
         assertFalse(r.parameterSemanticsVerified)
