@@ -2,6 +2,12 @@ name: Release CamaroDiag
 
 on:
   workflow_dispatch:
+    inputs:
+      expected_version:
+        description: "Exact version to publish"
+        required: true
+        type: string
+        default: "2.1.2"
 
 permissions:
   contents: read
@@ -82,6 +88,8 @@ jobs:
       - name: Determine next release version
         id: version
         shell: bash
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
         run: |
           set -euo pipefail
 
@@ -109,6 +117,10 @@ jobs:
           VERSION_CODE=$((VERSION_CODE_BASE + NEXT_PATCH))
           VERSION_NAME="${VERSION_PREFIX}.${NEXT_PATCH}"
           TAG_NAME="v${VERSION_NAME}"
+          if [[ "$VERSION_NAME" != "$EXPECTED_VERSION" ]]; then
+            echo "Computed version $VERSION_NAME differs from requested $EXPECTED_VERSION." >&2
+            exit 1
+          fi
           if git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
             echo "Tag already exists; refusing to overwrite." >&2
             exit 1
@@ -617,91 +629,3 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
         run: gh release edit "$env:RELEASE_TAG" --draft=false --repo "$env:GITHUB_REPOSITORY"
-
-  cleanup-debug-artifacts:
-    name: Remove obsolete Debug artifacts after verified complete publication
-    needs: [release, bridge-installers]
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - uses: actions/github-script@v8
-        env:
-          RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
-        with:
-          script: |
-            const {owner, repo} = context.repo;
-            const {data: release} = await github.rest.repos.getReleaseByTag({owner, repo, tag: process.env.RELEASE_TAG});
-            const {data: ref} = await github.rest.git.getRef({owner, repo, ref: 'tags/' + process.env.RELEASE_TAG});
-            if (release.draft || release.prerelease || ref.object.sha !== context.sha || release.assets.length !== 9)
-              throw Error('Complete publication not verified; preserve all Debug artifacts');
-            const {data: run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id: context.runId});
-            const cutoff = Date.parse(run.created_at);
-            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {owner, repo, per_page: 100});
-            const obsolete = artifacts.filter(a =>
-              (Date.parse(a.created_at) < cutoff &&
-                (/(^|[-_])debug([-_]|$)/i.test(a.name) ||
-                 /^CamaroDiagConnectors-(?:first-install-unsigned-|.*-bench$)/i.test(a.name) ||
-                 /^(android-release|connector-release|linux-release-(amd64|arm64|armhf))$/.test(a.name))) ||
-              (a.workflow_run?.id === context.runId && /^(android-release|connector-release|linux-release-(amd64|arm64|armhf))$/.test(a.name)));
-            for (const artifact of obsolete) {
-              try { await github.rest.actions.deleteArtifact({owner, repo, artifact_id: artifact.id}); }
-              catch (e) { if (e.status !== 404) throw e; }
-              core.info('Deleted obsolete or staged artifact: ' + artifact.name);
-            }
-            core.notice('Removed ' + obsolete.length + ' artifacts; newer runs and public Release assets preserved.');
-
-  cleanup-merged-pr-branch:
-    name: Delete merged branch only after successful main Release
-    needs: [windows-preflight, release, bridge-installers, cleanup-debug-artifacts]
-    if: ${{ github.ref == 'refs/heads/main' && needs.bridge-installers.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: read
-    steps:
-      - name: Delete reviewed source branch only if this release contains its merge
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const {owner, repo} = context.repo;
-            const commitSha = context.sha;
-            const result = await github.rest.repos.listPullRequestsAssociatedWithCommit({
-              owner, repo, commit_sha: commitSha, per_page: 100
-            });
-            const merged = result.data.filter(pr =>
-              pr.merged_at && pr.base.ref === 'main' &&
-              pr.head.repo?.full_name === owner + '/' + repo &&
-              pr.head.ref !== 'main' &&
-              pr.merge_commit_sha === commitSha
-            );
-            if (merged.length !== 1) {
-              core.notice('No unique merged PR for this Release SHA; branch preserved.');
-              return;
-            }
-            const pr = merged[0], branch = pr.head.ref;
-            const open = await github.paginate(github.rest.pulls.list, {
-              owner, repo, state: 'open', head: owner + ':' + branch, per_page: 100
-            });
-            if (open.length) {
-              core.notice('Branch is still in use by an open PR; preserved.');
-              return;
-            }
-            let current;
-            try {
-              current = await github.rest.git.getRef({owner, repo, ref: 'heads/' + branch});
-            } catch (error) {
-              if (error.status === 404) {
-                core.info('Merged branch already removed.');
-                return;
-              }
-              throw error;
-            }
-            if (current.data.object.sha !== pr.head.sha) {
-              core.notice('Branch advanced since merge; preserved for safety.');
-              return;
-            }
-            await github.rest.git.deleteRef({owner, repo, ref: 'heads/' + branch});
-            core.info('Successful Release for merge ' + commitSha + ': removed merged branch ' + branch);
-
