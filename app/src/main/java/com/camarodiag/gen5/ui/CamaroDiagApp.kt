@@ -3885,7 +3885,11 @@ private fun localizedDtcDescription(dtc: DiagnosticDtc): String? {
         it.isNotBlank() && !it.equals(code, ignoreCase = true) &&
             !it.startsWith("Description normalisée indisponible", ignoreCase = true) &&
             !it.startsWith("Generic description unavailable", ignoreCase = true) &&
-            !it.startsWith("Description non disponible", ignoreCase = true)
+            !it.startsWith("Description non disponible", ignoreCase = true) &&
+            !it.startsWith("Raw UDS DTC", ignoreCase = true) &&
+            !it.startsWith("DTC UDS brut", ignoreCase = true) &&
+            !it.startsWith("Raw OEM DTC", ignoreCase = true) &&
+            !it.startsWith("DTC constructeur brut", ignoreCase = true)
     }
 }
 
@@ -4028,6 +4032,7 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(dtc.code, fontWeight = FontWeight.Bold,
                             color = if (dtc.isPending) CamaroAmber else WarnRed, fontSize = 24.sp)
+                        localizedDtcDescription(dtc)?.let { Text(it, fontSize = 15.sp) }
                         Text("${dtc.module} · ${localizedDtcStatus(dtc)}", fontSize = 13.sp, color = TextMuted)
                     }
                 }

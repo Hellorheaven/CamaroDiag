@@ -14,7 +14,7 @@ class DtcScreenPresentationTest {
             .substringBefore("Text(stringResource(R.string.dtc_display_information))")
         assertTrue(cards.contains("Text(dtc.code,"))
         assertTrue(cards.contains("localizedDtcStatus(dtc)"))
-        assertFalse(cards.contains("localizedDtcDescription(dtc)"))
+        assertTrue(cards.contains("localizedDtcDescription(dtc)"))
         assertFalse(cards.contains("R.string.dtc_vehicle_identity_required"))
         assertTrue(ui.indexOf("items(dtcs)") < ui.indexOf("KnowledgePanel("))
         assertTrue(ui.indexOf("items(dtcs)") < ui.indexOf("CamaroDtcCatalog.coverageNotice"))

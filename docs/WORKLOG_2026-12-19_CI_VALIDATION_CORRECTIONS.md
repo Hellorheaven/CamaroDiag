@@ -238,3 +238,8 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 - Les interprétations du catalogue pour le profil identifié, causes possibles et contrôles sont affichés immédiatement. Les moniteurs GM et l’assistant documentaire restent consultables sur demande.
 - Les descriptions génériques de remplacement sont évitées ; un code sans définition locale affiche un message court. Aucune cause inventée pour les codes non documentés.
 - Tests Android réussis, exécution 50593698025. Déclencheur ponctuel retiré. Codes précis rencontrés sur véhicule encore inconnus.
+
+## Libellés DTC supplémentaires — 20 décembre
+- Ajout des descriptions bilingues de 25 codes de circuits sonde à oxygène, injecteurs et EVAP. Sources documentaires NHTSA : GM 25-NA-095 (injecteurs), MC-10073696-2280 et SB-10062541-7690 (oxygène), SB-10072627-3639 (EVAP). Les descriptions génériques ne confirment aucune pièce défectueuse.
+- Libellé disponible affiché sous le code ; les descriptions UDS brutes et messages de dictionnaire absent ne sont pas présentés comme une définition.
+- Tests de catalogue et de présentation ajoutés ou adaptés. Validation Android groupée demandée. Aucun essai véhicule.
