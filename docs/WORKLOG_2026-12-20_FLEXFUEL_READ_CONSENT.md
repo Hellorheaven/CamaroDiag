@@ -71,3 +71,8 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - GitHub rapporte PR #139 ouverte, brouillon, base `main`, HEAD `55dfc28fbfe8752ce7a8c8822fe0a097a3ba31b6` au moment de la consultation initiale ; l'indicateur `mergeable` est maintenant `true` (il était `false` lors du contrôle précédent).
 - Les métadonnées indiquent 3 116 commits, 734 fichiers, 88 324 ajouts et 9 443 suppressions. Ce volume reste à examiner avant toute fusion ; le statut mergeable ne suffit pas à démontrer que le contenu du lot 2.1.2 est isolé et cohérent.
 - Aucun merge, release, compilation, test Kotlin ou lancement CI effectué.
+
+## Actualisation après les commits de durcissement
+- HEAD confirmé sur `chore/unified-ci` : `44b5e690ccc0d52295af1d4f0a706d66be7ce924`.
+- PR #139 : 3 119 commits en avance, 0 en retard selon `main...chore/unified-ci`; comparaison `status=ahead`. L'API PR indique à nouveau `mergeable=false` (l'indicateur avait brièvement renvoyé `true` juste avant les deux derniers commits). La valeur est donc instable et aucune fusion n'est tentée.
+- La comparaison expose un périmètre très large (734 fichiers sur les métadonnées PR), bien au-delà des deux fichiers FlexFuel modifiés dans ce dernier correctif. Le travail de séparation/qualification du contenu de PR reste nécessaire avant release.
