@@ -197,3 +197,12 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Les tests vérifient également que le rapport reste non autorisant et que le nombre d'échanges correspond au chemin attendu.
 - Commits : `baaa65d` (sept enveloppes), `ce3d341` (pending/écho erroné), `6cc8b68` (qualification des statuts), `db4f97c` et `fdc1828` (NRC terminal isolé sur la première fenêtre).
 - Non exécuté : tests Gradle/Kotlin, compilation bridge, campagne fonctionnelle groupée et validation physique. Les tests sont ajoutés au dépôt mais leur passage n'est pas revendiqué.
+
+
+## 2026-12-20 — Traçabilité de l'identifiant boot E39
+
+- Étendu `BootPartObservation` pour conserver la requête fixe `1A C0` et la réponse RX exacte, qu'elle soit positive, NRC, pending ou mal formée.
+- L'écran d'audit affiche séparément les échanges avant et après les lectures candidates. Les deux réponses restent visibles lorsqu'elles divergent ; aucune interprétation n'en fait une preuve de mode boot actif ou une autorisation de programmation.
+- Tests ajoutés sur les huit profils de réponse de la fixture (positif de référence, valeur différente, NRC terminal, pending, mauvais SID/echo, valeurs nulles et saturées), ainsi qu'un test de raccordement UI.
+- Commits : `5d72e7f` (modèle/classification), `7f528f7` (interface), `263485e` et `a009569` (tests de traces boot), `22db237` (test UI).
+- Non exécuté : tests Gradle/Kotlin, compilation bridge, campagne fonctionnelle groupée et validation physique.
