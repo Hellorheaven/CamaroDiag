@@ -176,3 +176,5 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Test ajouté dans `J2534BridgeProtocolTest.e39ReadCapabilitiesRequireExactClassicEcmRouteAndLiteralTrue`.
 - Commits : `0288f4a` (règle d'admission), `daab5e0` (tests).
 - Non exécuté dans cette session : tests Kotlin, compilation .NET, campagne fonctionnelle groupée et validation physique. Aucun échange ECU ou aucune écriture effectués.
+
+- Complément côté bridge Windows : extraction de `J2534Device.IsE39ReferenceReadRoute` et tests directs de la route physique annoncée par le serveur. Seul `7E0 → 7E8`, CAN 11 bits, protocole 33 est admis ; CAN 29 bits, mauvais identifiants et protocoles 34/63 sont refusés. Commits : `4e876ff` et `9557ed9`.
