@@ -241,8 +241,10 @@ class FlexFuelSnapshotWiringTest {
     @Test fun storedE39EvidenceRemainsVisibleAfterTransportDisconnect() {
         val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         assertTrue(panel.contains("enabled = canPin && vatReadAvailable"))
-        assertTrue(panel.contains("state.flexFuelVatRead?.takeIf { physicalMatch && it.vin==selected }"))
-        assertFalse(panel.contains("state.flexFuelVatRead?.takeIf { physicalMatch && vatReadAvailable && it.vin==selected }"))
+        assertTrue(panel.contains("state.flexFuelVatRead?.takeIf { it.vin==selected }"))
+        assertFalse(panel.contains("state.flexFuelVatRead?.takeIf { physicalMatch && it.vin==selected }"))
+        assertTrue(panel.contains("Historical evidence"))
+        assertTrue(panel.contains("Preuve historique"))
     }
 
     @Test fun unresolvedE39CandidateReportExplainsTransportRetirementAndReconnect() {
