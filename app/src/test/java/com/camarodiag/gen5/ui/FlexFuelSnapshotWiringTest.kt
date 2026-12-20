@@ -229,6 +229,15 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(acquisition.indexOf("disconnectIfCurrent(epoch)") < acquisition.indexOf("throw FlexFuelCandidateReadIncompleteException(observed)"))
     }
 
+    @Test fun finalE39IdentityFailureIsClearlyMarkedAsPartialEvidence() {
+        val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        assertTrue(panel.contains("VIN/OSID not reread or changed"))
+        assertTrue(panel.contains("VIN/OSID non relu ou différent"))
+        val source=File("../diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt").readText()
+        assertTrue(source.contains("FinalIdentityStatus.UNCONFIRMED"))
+        assertTrue(source.contains("return report(false,true,FinalIdentityStatus.UNCONFIRMED)"))
+    }
+
     @Test fun retainedE39EvidenceDisplaysItsAcquisitionTime() {
         val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         assertTrue(panel.contains("report.capturedAtEpochMillis"))
