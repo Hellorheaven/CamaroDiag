@@ -243,3 +243,4 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 - Ajout des descriptions bilingues de 25 codes de circuits sonde à oxygène, injecteurs et EVAP. Sources documentaires NHTSA : GM 25-NA-095 (injecteurs), MC-10073696-2280 et SB-10062541-7690 (oxygène), SB-10072627-3639 (EVAP). Les descriptions génériques ne confirment aucune pièce défectueuse.
 - Libellé disponible affiché sous le code ; les descriptions UDS brutes et messages de dictionnaire absent ne sont pas présentés comme une définition.
 - Tests de catalogue et de présentation ajoutés ou adaptés. Validation Android groupée demandée. Aucun essai véhicule.
+- Validation Android réussie, [50594462992](https://github.com/Hellorheaven/CamaroDiag/actions/runs/50594462992). Déclencheur ponctuel retiré. Le tag 2.1.1 reste inchangé.
