@@ -58,6 +58,38 @@ class NativeGmlanTransportWiringTest {
         assertFalse(write.contains("writeMemory"))
     }
 
+    @Test fun flexFuelReadsDoNotRequireWriteConsentButTargetedMutationDoes() {
+        val standardRead = source.substringAfter("private suspend fun readJ2534PidIfSupported(")
+            .substringBefore("data class J2534OdometerObservation")
+        assertTrue(standardRead.contains("bridge.discoverStandardObdPids()"))
+        assertFalse(standardRead.contains("requireConsent"))
+
+        val write = source.substringAfter("suspend fun executeQualifiedFlexFuelParameter(")
+            .substringBefore("suspend fun readSelectedFlexFuelVatCandidates(")
+        val read = write.substringAfter("suspend fun read(payload:ByteArray,timeout:Long):ByteArray {")
+            .substringBefore("val readTransport")
+        assertTrue(read.contains("requirePhysical()"))
+        assertFalse(read.contains("requireConsent()"))
+
+        val identity = write.substringAfter("suspend fun acquireIdentity():UdsEcuIdentity?")
+            .substringBefore("try {")
+        assertTrue(identity.contains("::requirePhysical"))
+        assertFalse(identity.contains("requireConsent()"))
+
+        val stopped = write.substringAfter("suspend fun requireFreshStopped()")
+            .substringBefore("val parameterTransport")
+        assertTrue(stopped.contains("discoverStandardObdPids(::requirePhysical)"))
+        assertTrue(stopped.contains("readStandardObdPid(0x0D, ::requirePhysical)"))
+        assertTrue(stopped.contains("readStandardObdPid(0x0C, ::requirePhysical)"))
+        assertFalse(stopped.contains("requireConsent()"))
+
+        val mutation = write.substringAfter("val parameterTransport")
+            .substringBefore("override suspend fun sendOnly")
+        assertTrue(mutation.contains("definition.matchesWritePdu(payload,targetBytes)"))
+        assertTrue(mutation.contains("requireConsent()"))
+        assertTrue(mutation.indexOf("requireConsent()") < mutation.indexOf("writeAttempted=true"))
+    }
+
     @Test fun selectedUdsSessionStillRestoresElmAndStnAndChecksConnectionEpoch() {
         val selected = source.substringAfter("suspend fun <T> withSelectedUdsReadSession(")
             .substringBefore("suspend fun readSelectedGmlanIdentity(")
