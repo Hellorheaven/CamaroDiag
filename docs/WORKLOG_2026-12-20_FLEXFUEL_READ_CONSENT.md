@@ -487,3 +487,32 @@ Dans `.github/workflows/release-apk.yml`, le calcul de version refusait tout tag
 
 ### Validation et limites
 Lecture statique du workflow après modification et vérification que le HEAD de la PR #139 correspond au commit final. Aucun workflow GitHub Actions déclenché, aucun tag créé, aucune release publiée, aucun secret consulté, aucun build/test exécuté. La reprise n'est donc pas encore éprouvée en exécution réelle.
+
+
+## Revue cohérence des versions et paquets de release — 20/12/2026
+
+### Fichiers examinés
+- `version.properties`, `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`.
+- `.github/workflows/release-apk.yml` (calcul version, APK, Windows, Linux, connecteur, assemblage des assets).
+- `pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj` et `pc-bridge/installer/CamaroDiag.J2534Bridge.iss`.
+- `connectors/host/linux-native/Makefile` et `connectors/host/linux-native/packaging/build-deb.sh`.
+- `connectors/IMPORT_MANIFEST.json`.
+
+### Cohérence constatée
+- `version.properties` est la source commune du préfixe Android/release : `VERSION_PREFIX=2.1`, `VERSION_CODE_BASE=68`. Gradle dérive `versionName=2.1.<patch>` et `versionCode=68+patch`.
+- Le workflow de release dérive les mêmes valeurs du fichier, puis injecte le patch dans la construction APK et la version complète dans les paquets Debian.
+- Les paquets Debian sont construits depuis le checkout du SHA de release ; le script `build-deb.sh` consomme `CAMARODIAG_PACKAGE_VERSION`, valide le format MAJOR.MINOR.PATCH, inscrit la version dans le control Debian et échoue si le paquet de sortie existe déjà.
+- Les installateurs Windows publient le projet .NET avec `Version`, `AssemblyVersion` et `FileVersion` dérivées de la version release ; Inno Setup reçoit explicitement `/DAppVersion` avec cette même version.
+- Les images du connecteur embarquent l'identité de release CamaroDiag, tandis que `FIRMWARE_VERSION=0.1.0` reste une version indépendante du firmware de banc. Les fichiers BUILD-INFO indiquent explicitement validation host/build uniquement et interdisent l'usage véhicule pour ces images prototypes.
+- Les assets attendus par l'assemblage final sont explicitement listés et les paquets Linux sont contrôlés par architecture et version avant staging.
+
+### Réserves relevées, sans défaut de release démontré
+- Le projet .NET conserve des valeurs de secours historiques (`1.6.6`) et le script Inno Setup une valeur de secours (`1.0.0`) pour une compilation manuelle sans paramètres. Le workflow de release les surcharge tous deux explicitement avec la version calculée ; aucune divergence dans le chemin de release décrit n'est démontrée. Une compilation manuelle hors workflow peut toutefois afficher une version différente.
+- Le script Debian conserve `0.1.0` comme valeur par défaut hors environnement de release ; le workflow injecte et vérifie la version exacte avant de conserver l'artefact.
+- Cette revue confirme la cohérence statique des paramètres et contrôles, pas le contenu réel des exécutables finaux : aucun build, inspection d'artefact ou workflow n'a été exécuté.
+
+### Conclusion
+Aucun défaut concret de cohérence de version ou de sélection de source n'a été démontré dans le chemin de release inspecté. Les versions de secours historiques sont neutralisées dans le workflow de release par des overrides explicites. Aucune modification du packaging n'est justifiée à ce stade.
+
+### Validation et limites
+Revue statique uniquement. Aucun build/test/workflow lancé ; aucun secret consulté ; aucun tag, asset ou release créé ; aucune fusion ; aucun changement Firebase. PR #139 reste à valider en campagne groupée avant toute fusion.
