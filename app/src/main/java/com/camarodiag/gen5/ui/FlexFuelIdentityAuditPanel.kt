@@ -156,6 +156,9 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                     if(frenchGmlan) "invalide" else "invalid"
                             }
                             Text("ECM "+row.field.editorNumber+" · "+detail,fontSize=12.sp)
+                            Text((if(frenchGmlan) "TX " else "TX ")+(row.requestHex ?: "—")+
+                                "  /  RX "+(row.responseHex ?: "—"),
+                                fontSize=10.sp,color=TextMuted)
                         }
                         Text(if(frenchGmlan)
                             "Valeurs brutes et échos d’adresse uniquement : paramètres et unités à confirmer. Aucune écriture."
