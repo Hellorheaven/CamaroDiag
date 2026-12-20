@@ -214,3 +214,6 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 - Validation 50589411315 : compilation bloquée par l’import AdapterTier manquant après extraction. Import corrigé ; nouvelle validation groupée demandée.
 
 - Mises à jour USB : validation Android réussie, exécution 50589974671. Déclencheur ponctuel retiré.
+
+## Fermeture du déclencheur partagé
+- Validation DTC observée réussie, exécution 50590576599. Déclencheur ponctuel retiré après la fin des deux validations.
