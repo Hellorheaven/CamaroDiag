@@ -207,7 +207,7 @@
     <string name="dtc_clear_warning">L\'effacement Mode 04 supprime les défauts d\'émissions et réinitialise certains moniteurs de readiness. Enregistrer le rapport avant de continuer. Le Mode 04 n\'efface pas les DTC constructeur mémorisés par les autres calculateurs.</string>
     <string name="dtc_none_returned">Aucun code défaut retourné par le dernier scan.</string>
     <string name="dtc_confirm_clear">Confirmer l\'effacement des défauts ?</string>
-    <string name="dtc_clear_description">Cette opération envoie le service OBD Mode 04 à l\'ECU. Les données de readiness peuvent être réinitialisées. Elle ne répare pas la cause du défaut.</string>
+    <string name="dtc_clear_description">Cette opération envoie le service OBD Mode 04 à l’ECU. Avec ELM, laisse le contact allumé et le moteur arrêté. Les moniteurs peuvent être réinitialisés. La cause du défaut demeure.</string>
     <string name="dtc_clear_action">Effacer les défauts</string>
     <string name="common_cancel">Annuler</string>
     <string name="mileage_consistency">Contrôle de cohérence kilométrique</string>
@@ -598,7 +598,7 @@
     <string name="msg_dtc_clear_j2534_unavailable">Effacement OBD-II indisponible via le pont J2534 : aucun canal ELM n\'est connecté.</string>
     <string name="msg_dtc_clear_adapter_required">Connecte une interface OBD réelle avant de demander l\'effacement.</string>
     <string name="msg_dtc_clear_not_confirmed">Effacement non confirmé par une réponse positive Mode 04 : %1$s</string>
-    <string name="msg_dtc_clear_failed">Échec de l\'effacement des défauts.</string>
+    <string name="msg_dtc_clear_failed">Effacement non confirmé. Relis les défauts avant de réessayer.</string>
     <string name="msg_mileage_audit_failed">Échec de lecture pendant l\'audit kilométrique.</string>
     <string name="msg_full_scan_j2534_only">Le pont J2534 est réservé au transport UDS : il ne fournit pas le canal ELM requis pour un scan OBD-II standard.</string>
     <string name="msg_full_scan_adapter_required">Aucune interface OBD réelle n\'est connectée. Sélectionne le profil de simulation pour tester l\'écran hors véhicule.</string>
@@ -1570,7 +1570,7 @@
     <string name="obd_mode08_inventory">Mode 08 — tests de commande annoncés</string>
     <string name="obd_mode08_partial">Inventaire des tests incomplet ou indisponible.</string>
     <string name="obd_mode08_no_execution">Aucun test de commande exécuté.</string>
-    <string name="msg_dtc_clear_stationary_required">Immobilisez le véhicule et arrêtez le moteur. Une nouvelle lecture de vitesse et de régime à zéro est requise avant effacement.</string>
+    <string name="msg_dtc_clear_stationary_required">Laisse le contact allumé et le moteur arrêté. L’effacement ELM exige une nouvelle lecture de vitesse et de régime à zéro.</string>
     <string name="functional_evap_run">Mode 08 — EVAP</string>
     <string name="functional_evap_scope">Test indépendant du calculateur CAN physique ; disponible uniquement sur une interface ELM/STN compatible.</string>
     <string name="functional_evap_profile">Je confirme le calculateur moteur principal et le VIN sélectionné : %1$s</string>
@@ -2048,4 +2048,6 @@
     <string name="can_trace_id_width_hint">Trois chiffres jusqu’à 7FF sélectionnent les ID 11 bits. Huit chiffres ou une valeur supérieure à 7FF sélectionnent les ID 29 bits. Les autres ID courts acceptent les deux formats.</string>
     <string name="can_trace_all_channels">Tous les canaux de capture</string>
     <string name="control_hvac_status">Les boutons de climatisation nécessitent un profil de commande qualifié pour le véhicule et un contrôleur raccordé. Vérifiez la Camaro et le millésime sélectionnés. Le catalogue seul ne transmet aucune commande.</string>
+    <string name="msg_dtc_clear_busy">Un autre diagnostic est en cours. Attends sa fin avant l’effacement.</string>
+    <string name="msg_dtc_clear_readback_failed">Effacement acquitté, mais la nouvelle lecture a échoué. Relis les défauts avant de réessayer.</string>
 </resources>

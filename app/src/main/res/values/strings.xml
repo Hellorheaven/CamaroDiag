@@ -207,7 +207,7 @@
     <string name="dtc_clear_warning">Mode 04 clearing removes emissions-related trouble codes and resets some readiness monitors. Save the report before continuing. Mode 04 does not clear enhanced DTCs stored by other vehicle modules.</string>
     <string name="dtc_none_returned">No trouble codes returned by the last scan.</string>
     <string name="dtc_confirm_clear">Confirm DTC clearing?</string>
-    <string name="dtc_clear_description">This sends OBD Mode 04 to the ECU. Readiness data may be reset. It does not repair the cause of a fault.</string>
+    <string name="dtc_clear_description">This sends OBD Mode 04 to the ECU. Keep ignition on and the engine off for ELM. Readiness data may be reset. It does not repair the fault.</string>
     <string name="dtc_clear_action">Clear codes</string>
     <string name="common_cancel">Cancel</string>
     <string name="mileage_consistency">Mileage consistency check</string>
@@ -598,7 +598,7 @@
     <string name="msg_dtc_clear_j2534_unavailable">OBD-II clearing is unavailable through the J2534 bridge: no ELM channel is connected.</string>
     <string name="msg_dtc_clear_adapter_required">Connect a real OBD adapter before requesting trouble-code clearing.</string>
     <string name="msg_dtc_clear_not_confirmed">Clearing was not confirmed by a positive Mode 04 response: %1$s</string>
-    <string name="msg_dtc_clear_failed">Could not clear trouble codes.</string>
+    <string name="msg_dtc_clear_failed">Clearing could not be confirmed. Read the codes again before retrying.</string>
     <string name="msg_mileage_audit_failed">Mileage audit read failed.</string>
     <string name="msg_full_scan_j2534_only">The J2534 bridge provides UDS transport only; it does not provide the ELM channel required for a standard OBD-II scan.</string>
     <string name="msg_full_scan_adapter_required">No real OBD adapter is connected. Select the simulation profile to test the screen without a vehicle.</string>
@@ -1567,7 +1567,7 @@
     <string name="obd_mode08_inventory">Mode 08 — advertised control tests</string>
     <string name="obd_mode08_partial">Control test inventory incomplete or unavailable.</string>
     <string name="obd_mode08_no_execution">No control test executed.</string>
-    <string name="msg_dtc_clear_stationary_required">Stop the vehicle and engine. Fresh zero speed and engine RPM readings are required before clearing DTCs.</string>
+    <string name="msg_dtc_clear_stationary_required">Keep ignition on and the engine off. Fresh zero speed and RPM readings are required before ELM clearing.</string>
     <string name="functional_evap_run">Mode 08 — EVAP</string>
     <string name="functional_evap_scope">Separate physical CAN ECM test; available only on a compatible ELM/STN adapter.</string>
     <string name="functional_evap_profile">I verified the primary ECM and the selected vehicle VIN: %1$s</string>
@@ -2045,4 +2045,6 @@
     <string name="can_trace_id_width_hint">Three hex digits up to 7FF select 11-bit IDs. Eight digits or values above 7FF select 29-bit IDs. Other short IDs match either width.</string>
     <string name="can_trace_all_channels">All capture channels</string>
     <string name="control_hvac_status">HVAC buttons require a qualified vehicle-specific command profile and a connected controller. Check the selected Camaro and model year. The catalog alone does not transmit a command.</string>
+    <string name="msg_dtc_clear_busy">Another diagnostic operation is active. Wait for it to finish before clearing.</string>
+    <string name="msg_dtc_clear_readback_failed">Clear acknowledged, but the new DTC read failed. Read the codes again before retrying.</string>
 </resources>

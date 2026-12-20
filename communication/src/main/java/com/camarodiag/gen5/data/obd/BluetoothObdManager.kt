@@ -1067,23 +1067,34 @@ class BluetoothObdManager(context: Context) {
         requireCurrent: () -> Unit
     ): StandardObdClearResult {
         require(approval.warningAcknowledged && approval.confirmedYes)
-        return withGuardedObdCommandSession({ command ->
-            // Adapter restoration must still run after cancellation or a
-            // changed profile. Only the mutation needs live operator consent.
-            if (command == "04") requireCurrent()
-        }) { engine, channel ->
-            requireCurrent()
-            if (!engine.hasFreshStationaryEvidence())
-                throw ObdStationaryEvidenceRequiredException()
-            requireCurrent()
-            val raw = channel.command("04", 2500L)
-            if (!StandardObdClearEvidence.acknowledged(raw)) {
-                StandardObdClearResult(raw, null)
-            } else {
+        var acknowledged = false
+        return try {
+            withGuardedObdCommandSession({ command ->
+                // Adapter restoration must still run after cancellation or a
+                // changed profile. Only the mutation needs live operator consent.
+                if (command == "04") requireCurrent()
+            }) { engine, channel ->
                 requireCurrent()
-                val modes = engine.readDtcModeEvidence()
-                StandardObdClearResult(raw, PhysicalObdDtcSnapshot(modes[3], modes[7], modes[10]))
+                if (!engine.hasFreshStationaryEvidence())
+                    throw ObdStationaryEvidenceRequiredException()
+                requireCurrent()
+                val raw = channel.command("04", 2500L)
+                if (!StandardObdClearEvidence.acknowledged(raw)) {
+                    StandardObdClearResult(raw, null)
+                } else {
+                    acknowledged = true
+                    requireCurrent()
+                    val modes = engine.readDtcModeEvidence()
+                    StandardObdClearResult(raw, PhysicalObdDtcSnapshot(modes[3], modes[7], modes[10]))
+                }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // The session has already attempted adapter restoration. Preserve
+            // the acknowledged outcome even if that restoration or reread failed.
+            if (acknowledged) throw com.camarodiag.gen5.data.obd.ObdClearReadbackException(error)
+            throw error
         }
     }
 

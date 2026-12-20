@@ -183,6 +183,8 @@ internal class DtcViewModel(private val host: MainViewModel) : ViewModel() {
         }
     }
 
+    private var clearJob: Job? = null
+
     fun clearDtcs(
         approval: EcuWriteConsentFlow.Approval,
         confirmedConnection: Long,
@@ -196,18 +198,25 @@ internal class DtcViewModel(private val host: MainViewModel) : ViewModel() {
         // same connection and vehicle identity, including VIN/profile changes.
         if (confirmedConnection != connectionAttemptGeneration ||
             confirmedVehicle != _vehicle.value) return
+        if (clearJob?.isActive == true || _isBusy.value || diagnosticAdmissionBlocked()) {
+            val message = localizedContext.getString(R.string.msg_dtc_clear_busy)
+            _connectionMessage.value = message
+            _dtcScanNotice.value = message
+            return
+        }
         val account = accountSessionGeneration
         val connection = confirmedConnection
         fun current() = isCurrentAccountGeneration(account) &&
             connection == connectionAttemptGeneration &&
             confirmedVehicle == _vehicle.value
-        viewModelScope.launch {
+        clearJob = viewModelScope.launch {
             if (!current()) return@launch
             beginBusyOperation()
             try {
                 if (obdManager.isSimulationActive) {
                     _dtcs.value = emptyList()
                     _connectionMessage.value = localizedContext.getString(R.string.msg_dtc_demo_cleared)
+                    _dtcScanNotice.value = _connectionMessage.value
                 } else if (obdManager.isJ2534StandardObdClearAvailable()) {
                     val snapshot = obdManager.clearJ2534StandardDtcs(approval) {
                         EcuWriteConsentFlow.requireCurrentForTransmit(approval) { current() }
@@ -222,6 +231,7 @@ internal class DtcViewModel(private val host: MainViewModel) : ViewModel() {
                             localizedContext.getString(R.string.msg_dtc_clear_j2534_unavailable)
                         else -> localizedContext.getString(R.string.msg_dtc_clear_adapter_required)
                     }
+                    _dtcScanNotice.value = _connectionMessage.value
                 } else {
                     val result = obdManager.clearElmStandardDtcs(approval) {
                         EcuWriteConsentFlow.requireCurrentForTransmit(approval) { current() }
@@ -238,6 +248,12 @@ internal class DtcViewModel(private val host: MainViewModel) : ViewModel() {
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (error: com.camarodiag.gen5.data.obd.ObdClearReadbackException) {
+                if (current()) {
+                    reportConnectionLoss(error.cause ?: error)
+                    _connectionMessage.value = localizedContext.getString(R.string.msg_dtc_clear_readback_failed)
+                    _dtcScanNotice.value = _connectionMessage.value
+                }
             } catch (error: Exception) {
                 if (current()) {
                     reportConnectionLoss(error)
