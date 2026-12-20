@@ -1,7 +1,7 @@
 package com.camarodiag.gen5.knowledge
 
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class E39FlexFuelCalibrationCodecTest {
