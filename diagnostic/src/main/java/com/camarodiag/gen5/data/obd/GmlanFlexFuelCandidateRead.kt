@@ -15,7 +15,8 @@ object GmlanFlexFuelCandidateRead {
     private const val TABLE_DID = 0x20A3
     enum class Status { POSITIVE, NEGATIVE, MALFORMED, PENDING }
     data class Observation(val did: Int, val status: Status,
-        val bytesHex: String? = null, val negativeCode: Int? = null)
+        val bytesHex: String? = null, val negativeCode: Int? = null,
+        val requestHex:String?=null, val responseHex:String?=null)
     data class MemoryObservation(val field: E39CalibrationReadTrace.Field, val status: Status,
         val unsignedRaw: Long? = null, val negativeCode: Int? = null,
         val requestHex:String?=null, val responseHex:String?=null)
@@ -55,19 +56,27 @@ object GmlanFlexFuelCandidateRead {
         return E39DidTrace.unsignedInput(hex.toInt(16), 2040)
     }
 
-    private fun classify(did: Int, reply: ByteArray): Observation {
+    private fun classify(did: Int, request: ByteArray, reply: ByteArray): Observation {
+        fun hex(bytes:ByteArray)=bytes.joinToString("") {
+            "%02X".format(java.util.Locale.ROOT,it.toInt() and 255)
+        }
+        val requestHex=hex(request)
+        val responseHex=hex(reply)
         val sid=reply.firstOrNull()?.toInt()?.and(255)
         if (sid==0x7F && reply.size==3 && reply[1]==0x22.toByte()) {
             val nrc=reply[2].toInt() and 255
-            if (nrc==0x78) return Observation(did,Status.PENDING,negativeCode=nrc)
-            if (nrc!=0) return Observation(did,Status.NEGATIVE,negativeCode=nrc)
+            if (nrc==0x78) return Observation(did,Status.PENDING,negativeCode=nrc,
+                requestHex=requestHex,responseHex=responseHex)
+            if (nrc!=0) return Observation(did,Status.NEGATIVE,negativeCode=nrc,
+                requestHex=requestHex,responseHex=responseHex)
         }
         if (sid==0x62 && reply.size in 4..67 && (did != TABLE_DID || reply.size == 4) &&
             (reply[1].toInt() and 255)==did ushr 8 && (reply[2].toInt() and 255)==(did and 255)) {
             return Observation(did,Status.POSITIVE,
-                reply.copyOfRange(3,reply.size).joinToString("") { "%02X".format(java.util.Locale.ROOT,it.toInt() and 255) })
+                reply.copyOfRange(3,reply.size).joinToString("") { "%02X".format(java.util.Locale.ROOT,it.toInt() and 255) },
+                requestHex=requestHex,responseHex=responseHex)
         }
-        return Observation(did,Status.MALFORMED)
+        return Observation(did,Status.MALFORMED,requestHex=requestHex,responseHex=responseHex)
     }
 
     private fun classifyMemory(field:E39CalibrationReadTrace.Field, reply:ByteArray):MemoryObservation {
@@ -133,8 +142,10 @@ object GmlanFlexFuelCandidateRead {
         }
         for(did in readDids.sorted()) {
             requireCurrent()
+            val request=byteArrayOf(0x22, (did ushr 8).toByte(), did.toByte())
             val reply=client.observeDataByIdentifier(did,5_000)
-            val result=try { requireCurrent();classify(did,reply) } finally { reply.fill(0) }
+            val result=try { requireCurrent();classify(did,request,reply) }
+                finally { request.fill(0);reply.fill(0) }
             observations.add(result)
             // Do not start another exchange while a pending/invalid PDU
             // could still belong to the preceding request.
