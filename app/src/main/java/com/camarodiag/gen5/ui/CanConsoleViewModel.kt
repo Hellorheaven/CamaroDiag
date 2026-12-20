@@ -609,7 +609,7 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                 activeCanCaptureFile = archive
                 previousArchive?.delete()
                 val archiveStream = try {
-                    CanConsoleRawArchiveWriter(archive.bufferedWriter(Charsets.US_ASCII))
+                    CanConsoleRawArchiveWriter(archive.bufferedWriter(Charsets.UTF_8))
                 } catch (error: java.io.IOException) {
                     throw CanCaptureArchiveWriteException(error)
                 }
