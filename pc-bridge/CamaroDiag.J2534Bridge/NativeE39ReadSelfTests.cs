@@ -65,8 +65,8 @@ internal static class NativeE39ReadSelfTests
             "VIN identity request is not a boot-part request");
         Check(!NativeE39BootPartRead.Allows([0x1A,0xC0,0x00]),
             "Extended boot-part payload rejected");
-        var boot=NativeE39BootPartRead.Classify([0x5A,0xC0,0x00,0xC0,0x80,0xDE]);
-        Check(boot.status=="POSITIVE" && boot.partNumber==0x00C080DE,
+        var boot=NativeE39BootPartRead.Classify([0x5A,0xC0,0x00,0xC0,0xC0,0xDE]);
+        Check(boot.status=="POSITIVE" && boot.partNumber==NativeE39BootPartRead.ReferencePart,
             "Boot-part response exact echo and big-endian value");
         Check(NativeE39BootPartRead.Classify([0x5A,0xC1,0x00,0xC0,0x80,0xDE]).status=="MALFORMED",
             "Wrong boot-part identifier rejected");
