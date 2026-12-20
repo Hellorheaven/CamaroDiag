@@ -411,3 +411,30 @@ Le fichier de capture était ouvert avec `US_ASCII`. Or le writer reçoit des ch
 
 ### Validation
 Lecture statique des fichiers modifiés uniquement ; test non exécuté. Aucun essai physique, écriture ECU, merge, release ou changement Firebase.
+
+
+## Revue complémentaire export CAN — clôture de session — 20/12/2026
+
+### Chemins relus
+- `CanConsoleViewModel.exportCanCapture` : snapshot compte/véhicule/session, journal et archive RAW, vérification avant publication, export complet obligatoire lorsque `captureArchiveRequired` est vrai.
+- `CamaroDiagExportStorage.writeNamed` : écriture vers fichier temporaire, fermeture, empreinte SHA-256, relecture indépendante, comparaison octet par octet, contrôle `beforePublish`, renommage final uniquement après vérification ; suppression du temporaire si la publication échoue.
+- `CanConsoleRawArchiveIntegrity` : taille et SHA-256 du fichier capturé, revalidation à la fin de la préparation.
+- `CanConsoleEventJournalStore` : génération, nombre d'événements, taille et empreinte ; les mutations concurrentes invalident le snapshot.
+- `CanConsoleStreamFramer` : conservation des lignes complètes, abandon des lignes surdimensionnées sans fabriquer de trame plausible.
+
+### Conclusion
+Aucun défaut supplémentaire démontré dans le contrôle de publication de l'export lors de cette lecture. La validation des octets est faite sur le document temporaire réel avant renommage ; l'export ne se contente pas du retour d'écriture du fournisseur Android. Les exports sont annulés si le compte, véhicule, contexte console, journal ou archive change pendant le travail.
+
+### Lot de corrections ajouté à cette session
+- RAW archive : erreurs runtime append/flush/close.
+- Journal chronologique TX/RX/SYSTEM : erreurs runtime append/flush/close.
+- Encodage UTF-8 de l'archive RAW pour ne pas remplacer le texte adaptateur non ASCII.
+- Tests ciblés ajoutés pour ces cas.
+
+### Commits de la session
+- `42496e1`, `1e5df43`, `9c5d05e`, `4b67435`
+- `7ac5201`, `f3f70b0`, `794d6f0`, `87f24f7`
+- `fdeef8d`, `4b37e16`, `6b845f9`
+
+### Statut
+Lecture statique seulement. Aucun test/build exécuté. Aucune validation physique. PR #139 reste draft et non mergée ; aucun APK ou paquet Linux publié ; aucun changement Firebase.
