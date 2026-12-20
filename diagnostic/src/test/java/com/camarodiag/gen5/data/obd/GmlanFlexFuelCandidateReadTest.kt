@@ -76,6 +76,14 @@ class GmlanFlexFuelCandidateReadTest {
         override suspend fun sendOnly(payload:ByteArray,timeoutMs:Long) { error("No send-only service") }
         fun client()=UdsClient(this,UdsAccessPolicy.readOnly(GmlanFlexFuelCandidateRead.readDids),5000)
     }
+    @Test fun reportRetainsExplicitAcquisitionTimestamp() {
+        val report=GmlanFlexFuelCandidateRead.Report(
+            vin="1G1FA1RX0C0000001",osid=12648907L,observations=emptyList(),
+            finalIdentityMatched=false,stoppedOnUnresolvedResponse=true,
+            capturedAtEpochMillis=1_797_000_000_000L)
+        assertEquals(1_797_000_000_000L,report.capturedAtEpochMillis)
+    }
+
     @Test fun exactOsAndEchoDoNotEstablishSemanticsOrWritePermission()=runBlocking {
         val wire=Wire()
         val r=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
