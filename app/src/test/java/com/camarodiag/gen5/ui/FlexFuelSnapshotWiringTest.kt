@@ -194,4 +194,18 @@ class FlexFuelSnapshotWiringTest {
         assertFalse(transition.contains("fuelOsIdentityBaseline = null"))
         assertTrue(transition.indexOf("ecuVinResponse =") < transition.indexOf("_connectionGeneration.value = next"))
     }
+
+    @Test fun e39MemoryAuditDisplaysTheExactReadOnlyRequestAndResponseEvidence() {
+        val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        assertTrue(panel.contains("row.requestHex"))
+        assertTrue(panel.contains("row.responseHex"))
+        assertTrue(panel.contains("report.memoryObservations.forEach"))
+        assertTrue(panel.contains("Valeurs brutes et échos d’adresse uniquement"))
+        val source=File("../diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt").readText()
+        assertTrue(source.contains("requestHex=requestHex"))
+        assertTrue(source.contains("responseHex=responseHex"))
+        assertTrue(source.contains("reply.fill(0)"))
+        assertFalse(source.contains("permitsWriting get() = true"))
+    }
+
 }
