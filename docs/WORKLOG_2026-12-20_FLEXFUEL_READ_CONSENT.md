@@ -114,3 +114,9 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Contrôle complémentaire du codec BIN : encodage/décodage reste limité à OS 12648907 et aux largeurs définies ; aucun DID ni adresse ECU n'est dérivé. Les valeurs sont des observations expérimentales, pas des paramètres OEM qualifiés.
 - Relecture de la suite transactionnelle : scénarios déjà présents pour refus si dérive d'identité à la lecture initiale, à la relecture avant écriture et pendant readback, changement CVN, backup défaillant, révocation, client remplacé et PDU élargi. Aucun DID FlexFuel de production n'est défini.
 - Les nouveaux tests sont ajoutés mais non exécutés ; pas de compilation, CI ou validation physique dans cette campagne de développement.
+
+## Contrôle CI/PR après la normalisation
+- HEAD contrôlé : `a71554e377de922ef20a9bb7d68c26063a1a0079`.
+- Aucun workflow `pull_request` trouvé pour ce commit et aucun status check attaché. Ce n'est pas un succès de tests : aucun résultat CI n'est disponible.
+- PR #139 toujours ouverte, brouillon, `mergeable=false`. Métadonnées actualisées : 3 131 commits, 735 fichiers, 88 530 ajouts et 9 443 suppressions. L'écart reste un problème de périmètre à résoudre avant fusion.
+- Décision inchangée : ne pas lancer de validation intermédiaire, ne pas merger, ne pas publier, et ne pas toucher à Firebase.
