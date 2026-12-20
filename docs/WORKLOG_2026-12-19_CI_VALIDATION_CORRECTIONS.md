@@ -232,3 +232,4 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 ## Effacement DTC — relecture indisponible
 - Correction complémentaire ELM et J2534 : après acquittement, trois modes indisponibles déclenchent un échec de relecture explicite. Une liste positive vide reste une preuve de lecture.
 - Test ajouté pour distinguer absence de réponse et liste vide. Validation Android groupée demandée. Aucun essai véhicule effectué.
+- Validation Android réussie, [50592416651](https://github.com/Hellorheaven/CamaroDiag/actions/runs/50592416651). Déclencheur ponctuel retiré. Le cas matériel rapporté reste à confirmer avec le message affiché et le type d’interface.
