@@ -76,3 +76,16 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - HEAD confirmé sur `chore/unified-ci` : `44b5e690ccc0d52295af1d4f0a706d66be7ce924`.
 - PR #139 : 3 119 commits en avance, 0 en retard selon `main...chore/unified-ci`; comparaison `status=ahead`. L'API PR indique à nouveau `mergeable=false` (l'indicateur avait brièvement renvoyé `true` juste avant les deux derniers commits). La valeur est donc instable et aucune fusion n'est tentée.
 - La comparaison expose un périmètre très large (734 fichiers sur les métadonnées PR), bien au-delà des deux fichiers FlexFuel modifiés dans ce dernier correctif. Le travail de séparation/qualification du contenu de PR reste nécessaire avant release.
+
+## Poursuite longue session — codec expérimental et correspondance HPT/BIN
+- Relecture des sources de preuve : `E39FlexFuelBinaryEvidence.kt`, `E39FlexFuelCalibrationCodec.kt`, `E39FlexFuelCandidateInventory.kt`, `Lfx2012ControllerReferences.kt`, `Lfx2012CalibrationReferenceMatch.kt` et du journal `WORKLOG_2026-12-18_E39_READ_TABLE.md`.
+- Ajout de `E39FlexFuelCalibrationCodecTest.kt` : vérifie les échantillons bruts documentés (90/100/110 Hz, seuils, volumes), les aller-retours encode/decode sur les quatre formats et les refus OS incorrect, largeur incorrecte, NaN, infini, valeur négative et dépassement de capacité. Ces tests verrouillent uniquement le codec expérimental de fichier pour OS 12648907 ; ils ne transforment pas les facteurs d'échelle inférés en définition OEM.
+- Extension de `E39FlexFuelCandidateInventoryTest.kt` : verrouille les sept numéros de paramètres HP Tuners (201, 20220, 330, 3145–3148), leur distinction avec DID/offsets, la différence GMLAN WriteDataByIdentifier 0x3B / réponse 0x7B (DID 1 octet) et UDS 0x2E, l'absence de DID FlexFuel E39 qualifié, et l'absence de plan OBD exécutable.
+- Le test de répartition par région a été corrigé après vérification des offsets : le champ 330 (diagnostic, 0x29B3E) est dans la région fichier EngineDiag ; les six autres paramètres sont dans la région fichier Engine. Il s'agit de régions BIN documentaires, pas de secteurs physiques d'effacement/flash.
+- Fichiers modifiés : `app/src/test/java/com/camarodiag/gen5/knowledge/E39FlexFuelCalibrationCodecTest.kt` (créé), `app/src/test/java/com/camarodiag/gen5/knowledge/E39FlexFuelCandidateInventoryTest.kt` (étendu).
+- Commits :
+  - `298b1161dcb43f349ed358b218fddd6ab683eb5a` — tests du codec.
+  - `c1d376c590731bc9d9aac8591b4bc980f725d5f6` — imports JUnit.
+  - `a8ba7746372bd7ee8592335f780a8eea209ca153` — tests de l'inventaire et des frontières de preuve.
+  - `6d93aa7579a01c1ce11ee6b1c6b0d23515297729` — correction du regroupement par région.
+- Tests ajoutés mais non exécutés ; pas de compilation ni de validation physique. Aucun DID, transport de programmation, loader, checksum complet ou mécanisme de récupération E39 12648907 qualifié par ces changements.
