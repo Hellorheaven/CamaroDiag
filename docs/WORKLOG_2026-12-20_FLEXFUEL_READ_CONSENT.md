@@ -257,3 +257,11 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Test source/wiring ajouté : `typedE39PartialReportSurvivesEpochRetirementAcrossPhysicalTransports`, qui couvre ELM, STN et J2534 et vérifie que le retrait précède le transport du rapport.
 - Commits : `27b1a6600d9dcf6cb2cb5e584c5525b272bf02e8` (propagation dans les trois wrappers), `595cb997d4dc6c148168e0cbcf065af99349d54f` (test).
 - Tests et compilation non exécutés. Le comportement est corrigé au niveau source et couvert par un test ajouté, sans prétendre à une validation runtime/physique.
+
+## Complément — propagation du rapport et horodatage d'acquisition
+
+- Revue du chemin d'exception : le rapport typé doit traverser les wrappers ELM, STN et J2534 après retrait de l'epoch, sans être remplacé par une erreur générique de session périmée. Le test de raccordement couvre explicitement les trois wrappers.
+- La preuve E39 conservée est désormais horodatée à sa création (`capturedAtEpochMillis`) et cet horodatage est rendu dans le panneau. Cela distingue une observation historique d'une nouvelle lecture, notamment après reconnexion au même VIN ; le VIN/OSID et les trames brutes restent les éléments techniques de corrélation.
+- Tests ajoutés : propagation typée sur les trois transports, horodatage explicite du modèle, affichage de l'heure d'acquisition.
+- Commits : `27b1a6600d9dcf6cb2cb5e584c5525b272bf02e8`, `595cb997d4dc6c148168e0cbcf065af99349d54f`, `1ff1fd8c1764c394d61c74c2d2743cca5b3ca750`, `2b64c99b6ae505e3e3b27f0b8e80dec9df025695`, `9f29b746c9fe44fb6818ab789fa0609528ccd0ef`, `e3b0f1390c88a33824097b72f0d67c90df36f790`.
+- Tests et compilation non exécutés ; horodatage et affichage vérifiés au niveau source uniquement. Aucune lecture véhicule réelle ni écriture ECU réalisée.
