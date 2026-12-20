@@ -42,6 +42,25 @@ class FlexFuelObdReadbackReviewTest {
             review.compare(ByteArray(65), ByteArray(65), ByteArray(65), true).outcome)
     }
 
+    @Test fun readbackReviewAcceptsMaximumBoundAndRejectsEmptyOrWrongWidthPayloads() {
+        val maximum = ByteArray(64) { it.toByte() }
+        val target = maximum.copyOf().also { it[63] = 0x7F }
+        val observed = target.copyOf()
+        val accepted = review.compare(maximum, target, observed, true)
+        assertEquals(FlexFuelObdReadbackReview.Outcome.REQUESTED_VALUE_OBSERVED, accepted.outcome)
+        assertEquals(64, accepted.parameterByteCount)
+
+        assertEquals(FlexFuelObdReadbackReview.Outcome.INVALID_PARAMETER_EVIDENCE,
+            review.compare(byteArrayOf(), byteArrayOf(), byteArrayOf(), true).outcome)
+        assertEquals(FlexFuelObdReadbackReview.Outcome.INVALID_PARAMETER_EVIDENCE,
+            review.compare(byteArrayOf(1, 2), byteArrayOf(3, 4), byteArrayOf(3), true).outcome)
+        assertEquals(FlexFuelObdReadbackReview.Outcome.INVALID_PARAMETER_EVIDENCE,
+            review.compare(byteArrayOf(1), byteArrayOf(2), ByteArray(65), true).outcome)
+
+        assertArrayEquals(ByteArray(64) { it.toByte() }, maximum)
+        assertArrayEquals(target, observed)
+    }
+
     @Test fun noOpStillRequiresFreshReadbackAndDetectsUnexpectedChange() {
         val original = byteArrayOf(4)
         assertEquals(FlexFuelObdReadbackReview.Outcome.MISSING_READBACK,
