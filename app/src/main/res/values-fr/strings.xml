@@ -2052,4 +2052,5 @@
     <string name="msg_dtc_clear_readback_failed">Effacement acquitté, mais la nouvelle lecture a échoué. Relis les défauts avant de réessayer.</string>
     <string name="dtc_display_information">Informations complémentaires</string>
     <string name="dtc_documentation_assistant">Assistant documentaire</string>
+    <string name="dtc_short_unavailable">Description indisponible</string>
 </resources>

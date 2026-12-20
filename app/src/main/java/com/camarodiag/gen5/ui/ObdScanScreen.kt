@@ -83,7 +83,8 @@ fun ObdScanScreen(
     pidAssistant:(@Composable (Int)->Unit)?=null,
     referenceReport:ObdScanReport?=null,
     onReferenceChange:((ObdScanReport?)->Unit)?=null,
-    comparisonAllowed:Boolean=true
+    comparisonAllowed:Boolean=true,
+    dtcDetailsAllowed:Boolean=false
 ) {
     val frenchComparison=LocalConfiguration.current.locales[0].language=="fr"
     var localReference by remember(accountUid,savedVehicleId,vehicle,comparisonAllowed) {
@@ -586,7 +587,7 @@ fun ObdScanScreen(
                 items(allCodes.distinctBy { it.code to it.status }, key = { "${it.code}-${it.status}" }) { dtc ->
                     androidx.compose.runtime.key(report,vehicle,accountUid){
                         DtcResultCard(dtc, vehicle, physicalGuidanceAllowed &&
-                            ObdDtcGuidancePolicy.hasVerifiedEcmDtc(vehicle.vin,report,dtc),dtcAssistant)
+                            ObdDtcGuidancePolicy.hasVerifiedEcmDtc(vehicle.vin,report,dtc),dtcAssistant,dtcDetailsAllowed)
                     }
                 }
             }
@@ -936,20 +937,21 @@ private fun DtcResultCard(
     dtc: ObdDtc,
     vehicle: VehicleProfile,
     vehicleEcuIdentityConfirmed: Boolean,
-    dtcAssistant:(@Composable (ObdDtc,Boolean)->Unit)?=null
+    dtcAssistant:(@Composable (ObdDtc,Boolean)->Unit)?=null,
+    detailsAllowed:Boolean=false
 ) {
     val isFrench = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
     val normalizedCode = dtc.code.substringBefore('-')
     val generic = DtcCatalogRegistry.genericDescription(normalizedCode)
-    val specific = if (vehicleEcuIdentityConfirmed) {
+    val specific = if (detailsAllowed && vehicleEcuIdentityConfirmed) {
         CamaroDtcCatalog.find(normalizedCode, vehicle)
     } else null
-    val monitor = if (vehicleEcuIdentityConfirmed) {
+    val monitor = if (detailsAllowed && vehicleEcuIdentityConfirmed) {
         GmEngineMonitorCatalog.find(normalizedCode, vehicle)
     } else null
     val gmSource = GmEngineMonitorCatalog.sourceLabel(vehicle) ?: "GM"
-    var showHelp by remember(dtc.code, dtc.status, vehicle, vehicleEcuIdentityConfirmed) { mutableStateOf(false) }
-    if (showHelp) {
+    var showHelp by remember(dtc.code, dtc.status, vehicle, vehicleEcuIdentityConfirmed, detailsAllowed) { mutableStateOf(false) }
+    if (detailsAllowed && showHelp) {
         AlertDialog(
             onDismissRequest = { showHelp = false },
             title = { Text(dtc.code) },
@@ -1024,20 +1026,16 @@ private fun DtcResultCard(
         else -> stringResource(R.string.obd_confirmed)
     }
     val statusColor = if (dtc.status == "confirmed") WarnRed else CamaroAmber
-    Card(modifier = Modifier.clickable { showHelp = true },
+    Card(modifier = if (detailsAllowed) Modifier.clickable { showHelp = true } else Modifier,
         colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
         Row(Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(dtc.code, color = statusColor, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                val summary = when {
-                    specific != null -> if (isFrench) specific.meaningFr else specific.meaningEn
-                    monitor != null -> if (isFrench) monitor.componentFr else monitor.componentEn
-                    generic != null -> if (isFrench) generic.second else generic.first
-                    else -> null
-                }
-                if (summary != null) Text(summary, fontSize = 13.sp)
+                val summary = generic?.let { if (isFrench) it.second else it.first }
+                    ?: stringResource(R.string.dtc_short_unavailable)
+                Text(summary, fontSize = 13.sp)
             }
             Text(status, color = statusColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         }

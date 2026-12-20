@@ -42,4 +42,13 @@ class DtcScreenPresentationTest {
         assertTrue(ui.indexOf("else if (gmMonitor != null)") <
             ui.indexOf("localizedDtcDescription(selected)"))
     }
+    @Test fun detailsRequireConfirmedLicenseAndCardsKeepShortDescriptions() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val screen = ui.substringAfter("internal fun DtcScreen(")
+        assertTrue(screen.contains("if (detailsAllowed) selectedDtc?.let"))
+        assertTrue(screen.contains("if (detailsAllowed) Modifier.clickable"))
+        val cards = screen.substringAfter("items(dtcs) { dtc ->")
+        assertTrue(cards.contains("localizedDtcDescription(dtc) ?: stringResource(R.string.dtc_short_unavailable)"))
+        assertTrue(ui.contains("DtcDetailAccessPolicy.permits("))
+    }
 }

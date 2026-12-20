@@ -234,6 +234,9 @@ fun CamaroDiagApp(
     val vehicle by viewModel.vehicle.collectAsState()
     val savedVehicles by viewModel.savedVehicles.collectAsState()
     val accountUid by viewModel.activeAccountUid.collectAsState()
+    val dtcDetailsAllowed = com.camarodiag.gen5.auth.DtcDetailAccessPolicy.permits(
+        licenseLevel, licenseConfirmed, accountUid, simulationActive
+    )
     val privateKnowledge = if (ownerTestsAllowed && licenseConfirmed == true && !accountUid.isNullOrBlank()) {
         key(accountUid) { rememberPrivateKnowledge(accountUid.orEmpty()) }
     } else null
@@ -967,7 +970,7 @@ fun CamaroDiagApp(
                     com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation.fromCapture(
                         calibrationWorkspace.fuelIdentityCurrent,vehicle.vin,
                         !calibrationWorkspace.isReading && !calibrationWorkspace.ecuIdentityFromSimulation &&
-                            !simulationActive && viewModel.canReadPhysicalFuelSurvey()), knowledgeAccountUid=accountUid,
+                            !simulationActive && viewModel.canReadPhysicalFuelSurvey()), knowledgeAccountUid=accountUid, detailsAllowed=dtcDetailsAllowed,
                     retainedObdScan=obdScanReport.takeUnless{simulationActive||isObdScanning},
                     referenceReport=repairReference,
                     onRetainReference=if(simulationActive||isObdScanning)null else { candidate ->
@@ -1082,9 +1085,10 @@ fun CamaroDiagApp(
                             LocalConfiguration.current.locales[0].language=="fr",ownerTestsAllowed,
                             signed=privateKnowledge?.remoteActive==true,accountUid=accountUid,resourceId=resourceId)
                     },
+                    dtcDetailsAllowed = dtcDetailsAllowed,
                     dtcAssistant = { dtc, confirmed ->
                         KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,if(confirmed)"ECM" else "",dtc.code,confirmed,
-                            LocalConfiguration.current.locales[0].language=="fr",signed=privateKnowledge?.remoteActive==true,
+                            LocalConfiguration.current.locales[0].language=="fr",signed=dtcDetailsAllowed,
                             accountUid=accountUid,scanReport=obdScanReport.takeUnless{simulationActive},
                             referenceReport=repairReference,
                             onRetainReference=if(simulationActive||isObdScanning)null else { candidate ->
@@ -3879,24 +3883,13 @@ private fun localizedDtcDescription(dtc: DiagnosticDtc): String? {
     if (translated.isNotBlank()) return translated
     val isFrench = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
     DtcCatalogRegistry.genericDescription(code)?.let { return if (isFrench) it.second else it.first }
-    val observed = (if (isFrench) dtc.descFr else dtc.descEn).trim()
-    // Older records may contain the generic lookup failure as their description.
-    return observed.takeIf {
-        it.isNotBlank() && !it.equals(code, ignoreCase = true) &&
-            !it.startsWith("Description normalisée indisponible", ignoreCase = true) &&
-            !it.startsWith("Generic description unavailable", ignoreCase = true) &&
-            !it.startsWith("Description non disponible", ignoreCase = true) &&
-            !it.startsWith("Raw UDS DTC", ignoreCase = true) &&
-            !it.startsWith("DTC UDS brut", ignoreCase = true) &&
-            !it.startsWith("Raw OEM DTC", ignoreCase = true) &&
-            !it.startsWith("DTC constructeur brut", ignoreCase = true)
-    }
+    return null
 }
 
 @Composable
 internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparison: VehicleVinComparison?, connectionGeneration: Long, scanNotice: String?, onScan: () -> Unit, onClear: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit, privateKnowledge: PrivateKnowledgeUi? = null,
     knowledgeIdentity:com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation?=null,
-    knowledgeAccountUid:String?=null,
+    knowledgeAccountUid:String?=null, detailsAllowed:Boolean=false,
     retainedObdScan:com.camarodiag.gen5.data.obd.ObdScanReport?=null,
     referenceReport:com.camarodiag.gen5.data.obd.ObdScanReport?=null,
     onRetainReference:((com.camarodiag.gen5.data.obd.ObdScanReport)->Unit)?=null) {
@@ -3913,8 +3906,8 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
     var showDtcInformation by remember(vehicle) { mutableStateOf(false) }
     var showScanNotice by remember(scanNotice) { mutableStateOf(false) }
     val isFrench = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
-    var selectedDtc by remember(vehicle,connectionGeneration,knowledgeAccountUid) { mutableStateOf<DiagnosticDtc?>(null) }
-    selectedDtc?.let { selected ->
+    var selectedDtc by remember(vehicle,connectionGeneration,knowledgeAccountUid,detailsAllowed) { mutableStateOf<DiagnosticDtc?>(null) }
+    if (detailsAllowed) selectedDtc?.let { selected ->
         val mayApply = DtcCatalogRegistry.mayApplyVehicleSpecificDefinitions(
             vehicle, selected.module, ecuVinComparison
         )
@@ -3989,7 +3982,7 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
                     }
                     if (showDocumentation) {
                         KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,selected.module,selected.code,
-                            mayApply,isFrench,signed=privateKnowledge?.remoteActive==true,accountUid=knowledgeAccountUid,
+                            mayApply,isFrench,signed=detailsAllowed,accountUid=knowledgeAccountUid,
                             // The independent OBD scan is not the selected enhanced DTC
                             // reading. Only associate it with the matching ECM and code.
                             scanReport=retainedObdScan?.takeIf{mayApply&&selected.module.equals("ECM",true)&&
@@ -4038,11 +4031,11 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
             }
         } else {
             items(dtcs) { dtc ->
-                Card(modifier = Modifier.clickable { selectedDtc = dtc }, colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
+                Card(modifier = if (detailsAllowed) Modifier.clickable { selectedDtc = dtc } else Modifier, colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(dtc.code, fontWeight = FontWeight.Bold,
                             color = if (dtc.isPending) CamaroAmber else WarnRed, fontSize = 24.sp)
-                        localizedDtcDescription(dtc)?.let { Text(it, fontSize = 15.sp) }
+                        Text(localizedDtcDescription(dtc) ?: stringResource(R.string.dtc_short_unavailable), fontSize = 15.sp)
                         Text("${dtc.module} · ${localizedDtcStatus(dtc)}", fontSize = 13.sp, color = TextMuted)
                     }
                 }

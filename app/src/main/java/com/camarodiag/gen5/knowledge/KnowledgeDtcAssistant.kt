@@ -122,7 +122,7 @@ internal fun KnowledgeDtcAssistant(corpus:KnowledgeCorpus?,vehicle:VehicleProfil
     OutlinedButton(onClick={open=true}){
         Text(if(french)"Analyser ce défaut avec l’assistant" else "Analyze this fault with the assistant")
     }
-    if(open)KnowledgeChatPanel(local,context,french,signed=signed&&corpus!=null,accountUid=accountUid,
+    if(open)KnowledgeChatPanel(local,context,french,signed=signed,accountUid=accountUid,
         initialQuestion=normalized,autoSearchInitial=true,legacyDtcVehicle=vehicle){open=false}
     scanReport?.takeIf{it.nativeUsbEvidence==null&&
         !it.adapterInfo["IDENTIFICATION"].orEmpty().contains("SIMULATED",ignoreCase=true)}?.let{report->
@@ -164,7 +164,7 @@ internal fun KnowledgeDtcAssistant(corpus:KnowledgeCorpus?,vehicle:VehicleProfil
         }
         if(review)key(report,vehicle,normalized,accountUid){
             val base=remember(corpus){corpus?:KnowledgeCorpus(0,emptyList())}
-            KnowledgeScanAssistant(base,report,vehicle,french,signed=signed&&corpus!=null,
+            KnowledgeScanAssistant(base,report,vehicle,french,signed=signed,
                 accountUid=accountUid,focusedCode=normalized,focusedResponder=targetResponder)
         }
     }

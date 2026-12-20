@@ -70,3 +70,10 @@ object LicenseAccessPolicy {
         return LicenseLevel.FREE
     }
 }
+
+/** DTC detail access requires a confirmed real account even when rollout restrictions are disabled. */
+internal object DtcDetailAccessPolicy {
+    fun permits(level: LicenseLevel, confirmed: Boolean?, uid: String?, simulation: Boolean): Boolean =
+        !simulation && confirmed == true && !uid.isNullOrBlank() &&
+            (level == LicenseLevel.PREMIUM || level == LicenseLevel.OWNER)
+}

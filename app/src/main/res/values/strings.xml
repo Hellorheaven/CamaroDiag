@@ -2049,4 +2049,5 @@
     <string name="msg_dtc_clear_readback_failed">Clear acknowledged, but the new DTC read failed. Read the codes again before retrying.</string>
     <string name="dtc_display_information">Additional information</string>
     <string name="dtc_documentation_assistant">Documentation assistant</string>
+    <string name="dtc_short_unavailable">Description unavailable</string>
 </resources>

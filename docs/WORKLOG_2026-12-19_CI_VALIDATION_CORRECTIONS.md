@@ -255,3 +255,11 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 - Les références GM et l’assistant documentaire sont consultables sur demande. L’identité ECU reste requise pour les données spécifiques.
 - Régression de présentation ajoutée. Validation Android groupée demandée, aucun essai physique.
 - Tests Android réussis, [50596339457](https://github.com/Hellorheaven/CamaroDiag/actions/runs/50596339457). Déclencheur ponctuel retiré. Aucun essai véhicule effectué.
+
+## 20 décembre 2026 — Descriptions des défauts et licence
+
+- Les listes Défauts et Scan OBD affichent le code et un libellé court. Si aucun libellé fiable n’est disponible, l’interface le signale.
+- La fenêtre de détail et l’assistant de diagnostic sont réservés aux comptes réels dont la licence Premium ou le rôle propriétaire est confirmé. Les fiches spécifiques restent conditionnées à l’identification du véhicule et du calculateur.
+- L’assistant peut utiliser le modèle local compatible pour les comptes licenciés. Le corpus privé conserve son contrôle d’accès existant.
+- Le contrôle côté application protège l’affichage. Les catalogues compilés restent extractibles de l’APK.
+- Validation Android : tests unitaires Debug réussis, avec contrôle des droits et des présentations. Exécution ponctuelle [39](https://github.com/Hellorheaven/CamaroDiag/actions/runs/50597123428). Le workflow temporaire a été retiré.
