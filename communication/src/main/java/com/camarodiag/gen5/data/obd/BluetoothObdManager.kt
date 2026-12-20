@@ -2959,6 +2959,11 @@ class BluetoothObdManager(context: Context) {
         }
         val result = try {
             block(UdsClient(transport, UdsAccessPolicy.readOnly(readDids), timeoutMs))
+        } catch (incomplete: FlexFuelCandidateReadIncompleteException) {
+            // The read path deliberately retired this epoch while holding the
+            // session lock. Preserve its typed partial report instead of
+            // replacing it with the generic stale-epoch failure below.
+            throw incomplete
         } finally {
             withContext(NonCancellable) {
                 if (transportSessionEpoch.isCurrent(epoch)) {
@@ -3008,7 +3013,13 @@ class BluetoothObdManager(context: Context) {
                 requestCanId, responseCanId, protocolNumber,
                 UdsAccessPolicy.readOnly(readDids), timeoutMs
             )
-            val result = block(client)
+            val result = try {
+                block(client)
+            } catch (incomplete: FlexFuelCandidateReadIncompleteException) {
+                // A bounded E39 read can retire this bridge epoch from inside
+                // the reserved session and still return its partial evidence.
+                throw incomplete
+            }
             transportSessionEpoch.requireCurrent(epoch)
             result
         }
@@ -3289,6 +3300,10 @@ class BluetoothObdManager(context: Context) {
             }
             val result = try {
                 block(UdsClient(transport, policy ?: UdsAccessPolicy.readOnly(readDids), timeoutMs))
+            } catch (incomplete: FlexFuelCandidateReadIncompleteException) {
+                // Preserve the bounded E39 report after its deliberate
+                // disconnect; do not overwrite it with an epoch mismatch.
+                throw incomplete
             } finally {
                 // STPX changes the adapter's CAN filter, protocol and ISO-TP
                 // segmentation settings. Always restore functional OBD mode
