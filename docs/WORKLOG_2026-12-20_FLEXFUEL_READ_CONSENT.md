@@ -1,7 +1,7 @@
 # CamaroDiag 2.1.2 — 20 décembre 2026 — séparation lecture / consentement FlexFuel
 
 ## Reprise
-PR #139, branche `chore/unified-ci`, HEAD initial `1a5879b549623e2fef5b9f921d1d4df8de9b3528`.
+PR #139, branche `chore/unified-ci`, HEAD initial de la reprise précédente `1a5879b549623e2fef5b9f921d1d4df8de9b3528`; HEAD après ce lot `1674d29af0d119d7a4b74ed4cd4b4ccc6424bc3b`.
 Le parcours FlexFuel dans `BluetoothObdManager` appliquait le contrôle de consentement d'écriture aux lectures physiques, y compris l'identification ECU, la découverte PID et la vérification RPM/vitesse.
 
 ## Développement
@@ -15,6 +15,12 @@ Le parcours FlexFuel dans `BluetoothObdManager` appliquait le contrôle de conse
 - `76fd04b208fe8f2208974bbadf045f1d9cc16272` — lecture Mode 01 sans consentement de mutation et séparation initiale des contrôles.
 - `a2844289a70883018b08b85f85503506af2a5a5b` — correction du dernier contrôle de consentement résiduel sur la lecture de vitesse STN.
 - `59bffd31075b6fec9106d2bfd4cc1e263671dcee` — test de régression lecture libre / écriture confirmée.
+
+## Poursuite du 20 décembre
+- Relecture de `readFlexFuelIdentification`, `readCalibrationIdentification` et `readLfx2012CalibrationIdentity` : les lectures physiques Mode 09/identité LFX 2012 restent indépendantes de `EcuWriteConsentFlow` et conservent leurs contrôles de session, génération de connexion, VIN et attribution du calculateur.
+- Ajout du test `physicalFlexFuelIdentityReadsNeverEnterWriteConsentFlow` dans `FlexFuelSnapshotWiringTest` : il verrouille l'absence de consentement/Approval dans l'UI de lecture et dans le transport d'identification physique.
+- Confirmation de l'état fonctionnel : `FlexFuelObdParameterStatusPanel` ne propose actuellement aucune écriture. C'est volontaire tant que les identifiants/services OEM exacts E39/E39A, la lecture retour et la procédure de récupération ne sont pas qualifiés. Ne pas fabriquer une boîte de dialogue qui donnerait l'impression qu'une écriture réelle est disponible.
+- Commit additionnel : `1674d29af0d119d7a4b74ed4cd4b4ccc6424bc3b` — test de non-régression UI/transport pour les lectures physiques sans consentement.
 
 ## Vérification et limites
 - Relecture du code après modifications : les chemins de lecture et préflight utilisent `requirePhysical`; la voie d'écriture conserve `requireConsent` avant `writeAttempted=true`.
