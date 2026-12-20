@@ -120,3 +120,10 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Aucun workflow `pull_request` trouvé pour ce commit et aucun status check attaché. Ce n'est pas un succès de tests : aucun résultat CI n'est disponible.
 - PR #139 toujours ouverte, brouillon, `mergeable=false`. Métadonnées actualisées : 3 131 commits, 735 fichiers, 88 530 ajouts et 9 443 suppressions. L'écart reste un problème de périmètre à résoudre avant fusion.
 - Décision inchangée : ne pas lancer de validation intermédiaire, ne pas merger, ne pas publier, et ne pas toucher à Firebase.
+
+## Poursuite longue session — propriété des buffers de paramètres
+- Relecture de bout en bout de `FlexFuelObdParameterTransaction.execute` et de ses tests synthétiques GMLAN/UDS.
+- Vérification du cycle mémoire : les valeurs fournies par l'appelant sont copiées avant transaction ; les copies temporaires, la sauvegarde intermédiaire, la seconde lecture et le readback sont effacés dans leurs blocs `finally`. La transaction ne doit pas effacer ni muter les tableaux appartenant à l'appelant.
+- Test de non-régression ajouté : `transactionDoesNotWipeOrMutateCallerOwnedParameterBuffers`. Il vérifie après une transaction simulée réussie que la valeur originale et la valeur demandée restent inchangées chez l'appelant, tandis que la sauvegarde persistée contient la valeur originale.
+- Commit : `e719d978b7e9f7a8bdbeab540313b8ca70327bec`.
+- Les tests existants couvrent déjà les deux dialectes, refus sans consentement, valeurs hors liste, changement d'ECU avant sauvegarde/écriture/readback, changement de CVN après écriture, perte de session, client remplacé, acquittement incorrect et absence de retry. Les tests restent non exécutés jusqu'à la campagne groupée.
