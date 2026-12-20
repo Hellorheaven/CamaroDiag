@@ -165,3 +165,14 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Limite restante : la lecture des fenêtres E39 est toujours disponible uniquement lorsque le bridge Windows annonce la capacité correspondante sur la route 7E0/7E8 qualifiée. Les chemins ELM/STN ne sont pas promus à cette capacité ; les DID candidats restent des observations brutes sans sémantique FlexFuel qualifiée.
 
 - Complément de contrôle : le test du numéro de programme boot compare maintenant explicitement la réponse décodée à la constante de référence `NativeE39BootPartRead.ReferencePart` (0x00C0C0DE), et non à une valeur de fixture indépendante. Commit : `7294791`.
+
+
+## 2026-12-20 — Admission stricte des capacités E39 négociées avec le bridge
+
+- Revue du handshake Android/Windows : le bridge annonce séparément les capacités de lecture mémoire E39 et d'identifiant boot ; Android ne les publie qu'après validation du canal TLS et des identifiants de route.
+- Extraction de la règle d'admission dans `J2534BridgeProtocol.supportsE39ReferenceRead` : activation uniquement si le bridge renvoie le booléen JSON littéral `true`, sur CAN classique 11 bits, requête `0x7E0`, réponse `0x7E8`, protocole J2534 33.
+- Les valeurs coercitives (`"true"`, `1`), le CAN 29 bits, les autres ID, les profils 34/63 et les capacités absentes sont explicitement refusés.
+- Les deux capacités (fenêtres calibration et boot-part) utilisent désormais la même admission stricte. Cela évite toute divergence entre leurs règles de négociation.
+- Test ajouté dans `J2534BridgeProtocolTest.e39ReadCapabilitiesRequireExactClassicEcmRouteAndLiteralTrue`.
+- Commits : `0288f4a` (règle d'admission), `daab5e0` (tests).
+- Non exécuté dans cette session : tests Kotlin, compilation .NET, campagne fonctionnelle groupée et validation physique. Aucun échange ECU ou aucune écriture effectués.
