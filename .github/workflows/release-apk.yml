@@ -120,9 +120,14 @@ jobs:
               echo "Existing release tag points to another source revision." >&2
               exit 1
             fi
-            if RELEASE_JSON="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG_NAME" 2>/dev/null)"; then
+            if RELEASE_JSON="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG_NAME" 2>&1)"; then
               if [[ "$(jq -r '.draft' <<< "$RELEASE_JSON")" != "true" ]]; then
                 echo "Refusing to resume an already published release." >&2
+                exit 1
+              fi
+            else
+              if [[ "$RELEASE_JSON" != *"HTTP 404"* ]]; then
+                echo "Unable to verify the existing release state: $RELEASE_JSON" >&2
                 exit 1
               fi
             fi
