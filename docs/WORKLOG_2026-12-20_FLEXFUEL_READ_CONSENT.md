@@ -188,3 +188,12 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Tests ajoutés : comparaison exacte des enveloppes de la première et de la dernière fenêtre, conservation TX/RX même en cas de réponse non résolue, et contrôle du raccordement d'affichage.
 - Commits : `af01203` (rapport), `3aa784d` (UI), `5a81f9e` (tests diagnostic), `8d08877` (test de câblage UI).
 - Non exécuté dans cette session : tests Kotlin/Gradle, compilation .NET, campagne fonctionnelle groupée et validation physique. Aucun échange ECU, aucune écriture ni flash effectués.
+
+
+## 2026-12-20 — Vérification exhaustive des enveloppes mémoire E39
+
+- Extension des tests de lecture mémoire pour vérifier les sept requêtes TX, dans l'ordre exact des descripteurs autorisés, et les sept réponses RX positives avec leurs largeurs respectives (1, 1, 1, 2, 2, 4, 4 octets).
+- Ajout de cas de conservation RX pour un NRC terminal 0x31, une réponse pending 0x78 et un écho d'adresse erroné. Le NRC terminal est conservé et permet de poursuivre vers la fenêtre blanche suivante ; pending et écho incorrect arrêtent la séquence avant toute nouvelle requête.
+- Les tests vérifient également que le rapport reste non autorisant et que le nombre d'échanges correspond au chemin attendu.
+- Commits : `baaa65d` (sept enveloppes), `ce3d341` (pending/écho erroné), `6cc8b68` (qualification des statuts), `db4f97c` et `fdc1828` (NRC terminal isolé sur la première fenêtre).
+- Non exécuté : tests Gradle/Kotlin, compilation bridge, campagne fonctionnelle groupée et validation physique. Les tests sont ajoutés au dépôt mais leur passage n'est pas revendiqué.
