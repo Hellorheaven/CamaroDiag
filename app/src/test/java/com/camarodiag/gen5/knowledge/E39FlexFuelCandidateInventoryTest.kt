@@ -70,9 +70,9 @@ class E39FlexFuelCandidateInventoryTest {
 
     @Test fun writeMethodEvidenceOnlyDescribesFileRegionsAndNeverBecomesExecutable() {
         val evidence = requireNotNull(E39FlexFuelCandidateInventory.writeMethodEvidence(2012, "LFX", 12648907L))
-        assertEquals(setOf(201, 20220, 330, 3146), evidence.candidateEditorIdsByRegion[
+        assertEquals(setOf(330), evidence.candidateEditorIdsByRegion[
             E39FlexFuelCandidateInventory.CalibrationFileRegion.ENGINE_DIAGNOSTICS])
-        assertEquals(setOf(3145, 3147, 3148), evidence.candidateEditorIdsByRegion[
+        assertEquals(setOf(201, 20220, 3145, 3146, 3147, 3148), evidence.candidateEditorIdsByRegion[
             E39FlexFuelCandidateInventory.CalibrationFileRegion.ENGINE])
         assertTrue(evidence.documentedExternalObdCalibrationAreaMethod)
         assertEquals(true, evidence.targetOsMatchesReference)
