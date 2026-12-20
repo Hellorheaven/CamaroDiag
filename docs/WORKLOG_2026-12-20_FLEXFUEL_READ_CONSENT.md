@@ -392,3 +392,22 @@ Le journal chronologique TX/RX/SYSTEM (`CanConsoleEventJournalWriter`) ne traita
 
 ### Limites de validation
 Les modifications et les tests ont été relus dans les fichiers GitHub. La compilation et l'exécution des tests ne sont pas déclarées : elles restent à effectuer dans la campagne groupée Debug. Aucun essai physique, écriture ECU, merge, release ou changement Firebase.
+
+
+## Conservation du texte brut CAN — encodage de l'archive — 20/12/2026
+
+### Défaut trouvé
+Le fichier de capture était ouvert avec `US_ASCII`. Or le writer reçoit des chaînes déjà décodées par le transport : tout caractère hors ASCII pouvait être remplacé par `?` à l'archivage. Les trames hexadécimales classiques sont ASCII, mais les diagnostics ou messages texte renvoyés par certains adaptateurs ne le sont pas nécessairement. L'archive ne pouvait donc pas garantir la conservation exacte du texte fourni au writer.
+
+### Correction appliquée
+- L'archive RAW est maintenant écrite en UTF-8 dans `CanConsoleViewModel`.
+- Test de round-trip avec texte non ASCII, CRLF et trame CAN : le contenu relu doit être identique caractère pour caractère.
+- Le framing/parsing CAN reste inchangé ; cette modification ne transforme pas les messages texte en trames CAN et ne modifie aucune donnée ECU.
+
+### Commits
+- `fdeef8d` — passage de l'archive RAW en UTF-8.
+- `4b37e16` — test de conservation UTF-8.
+- Journal actualisé dans le commit suivant.
+
+### Validation
+Lecture statique des fichiers modifiés uniquement ; test non exécuté. Aucun essai physique, écriture ECU, merge, release ou changement Firebase.
