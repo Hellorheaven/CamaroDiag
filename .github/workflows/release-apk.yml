@@ -2,6 +2,15 @@ name: Release CamaroDiag
 
 on:
   workflow_dispatch:
+    inputs:
+      operation:
+        description: "Publish from main or build a private 2.1.2 release candidate"
+        required: true
+        type: choice
+        default: publish
+        options:
+          - publish
+          - candidate
 
 permissions:
   contents: read
@@ -12,11 +21,11 @@ concurrency:
 
 jobs:
   authorize-source:
-    if: github.ref == 'refs/heads/main'
+    if: ${{ (inputs.operation == 'publish' && github.ref == 'refs/heads/main') || (inputs.operation == 'candidate' && (github.ref == 'refs/heads/chore/unified-ci' || github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-latest
     steps:
-      - name: Accept explicitly requested main release
-        run: echo "Building main revision $GITHUB_SHA"
+      - name: Accept explicitly requested release operation
+        run: echo "Building revision $GITHUB_SHA"
 
   grouped-validation:
     needs: authorize-source
@@ -43,7 +52,65 @@ jobs:
           dotnet run --project .\\pc-bridge\\CamaroDiag.J2534Bridge\\CamaroDiag.J2534Bridge.csproj --configuration Release --no-build -- --self-test
           if ($LASTEXITCODE -ne 0) { throw 'J2534 Release self-tests failed' }
 
+  android-release-candidate:
+    name: Build signed Android 2.1.2 candidate without publication
+    if: ${{ inputs.operation == 'candidate' }}
+    needs: [authorize-source, windows-preflight, grouped-validation]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 14742923
+          packages: "platform-tools platforms;android-35 platforms;android-36 build-tools;36.0.0"
+      - name: Build and verify signed release candidate
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
+          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -qx 'VERSION_PREFIX=2.1' version.properties
+          : "${SIGNING_KEYSTORE_BASE64:?Missing signing keystore}"
+          : "${SIGNING_STORE_PASSWORD:?Missing signing password}"
+          : "${SIGNING_KEY_ALIAS:?Missing signing alias}"
+          : "${SIGNING_KEY_PASSWORD:?Missing signing key password}"
+          : "${KNOWLEDGE_ENCRYPTION_KEY:?Missing Knowledge encryption key}"
+          : "${KNOWLEDGE_CONTENT_KEY_ID:?Missing Knowledge key ID}"
+          trap 'rm -f app/release.jks' EXIT
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > app/release.jks
+          gradle wrapper --gradle-version 8.11.1
+          chmod +x gradlew
+          ./gradlew lintRelease app:assembleRelease -PreleasePatch=2 --stacktrace --warning-mode=fail
+          apk=app/build/outputs/apk/release/CamaroDiag-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --Werr --verbose "$apk"
+          badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk")"
+          [[ "$badging" == *"versionName='2.1.2'"* ]]
+          sha256sum "$apk" > "$apk.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CamaroDiag-2.1.2-release-candidate-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/release/CamaroDiag-release.apk
+            app/build/outputs/apk/release/CamaroDiag-release.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
+
   release:
+    if: ${{ inputs.operation == 'publish' }}
     needs: [authorize-source, windows-preflight, grouped-validation]
     runs-on: ubuntu-latest
     permissions:
