@@ -103,3 +103,14 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Comparaison `main...chore/unified-ci` : `ahead`, 3 127 commits en avance, 0 derrière ; endpoint compare limité à 300 fichiers, tandis que la liste paginée PR remonte 735 fichiers modifiés. Le delta global doit être réconcilié avant fusion.
 - Statuts de commit vides et aucun workflow pull_request trouvé pour ce SHA ; aucune validation CI ne peut être déclarée réussie.
 - Aucun merge ni tag/release effectué. Firebase non modifié.
+
+## Poursuite longue session — normalisation stricte de l'identité FlexFuel
+- Revue de `FlexFuelObdParameterPlan.assess` : les libellés de famille ECU et RPO étaient comparés sans normalisation, alors que les autres chemins d'identification acceptent les espaces périphériques et la casse variable. Cela pouvait produire un faux refus sur une identité valide transcrite avec espaces/casse, sans apporter de sécurité supplémentaire.
+- Correction limitée à la normalisation des espaces périphériques et de la casse de famille/RPO. L'OS reste strictement huit chiffres après trim ; aucun parsing permissif, troncature, préfixe hexadécimal ou valeur nulle n'est accepté. La validation VIN corroborée et les préconditions de programmation restent inchangées.
+- Test ajouté : `harmlessIdentityWhitespaceAndFamilyCaseAreNormalizedWithoutWeakeningOsValidation`, couvrant E39A, LFX et OS avec espaces, puis OS trop court et OS suffixé rejetés.
+- Commits :
+  - `66e0e5d2443c9d6e9150f50f6fa8879b874f28d0` — normalisation contrôlée.
+  - `04f31a0cf5c5be6f257d096ec62f65d3ff057f24` — tests de frontière.
+- Contrôle complémentaire du codec BIN : encodage/décodage reste limité à OS 12648907 et aux largeurs définies ; aucun DID ni adresse ECU n'est dérivé. Les valeurs sont des observations expérimentales, pas des paramètres OEM qualifiés.
+- Relecture de la suite transactionnelle : scénarios déjà présents pour refus si dérive d'identité à la lecture initiale, à la relecture avant écriture et pendant readback, changement CVN, backup défaillant, révocation, client remplacé et PDU élargi. Aucun DID FlexFuel de production n'est défini.
+- Les nouveaux tests sont ajoutés mais non exécutés ; pas de compilation, CI ou validation physique dans cette campagne de développement.
