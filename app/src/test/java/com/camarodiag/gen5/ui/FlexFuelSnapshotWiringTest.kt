@@ -195,6 +195,23 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(transition.indexOf("ecuVinResponse =") < transition.indexOf("_connectionGeneration.value = next"))
     }
 
+    @Test fun unresolvedE39CandidateReadKeepsPartialEvidenceAfterRetiringTransport() {
+        val manager=File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val acquisition=manager.substringAfter("suspend fun readSelectedFlexFuelVatCandidates(")
+            .substringBefore("private suspend fun <T> withElmUdsReadSession(")
+        assertTrue(acquisition.contains("disconnectIfCurrent(epoch)"))
+        assertTrue(acquisition.contains("FlexFuelCandidateReadIncompleteException(observed)"))
+        assertFalse(acquisition.contains("VAT candidate response unresolved; reconnect required"))
+        val model=File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val flow=model.substringAfter("fun readFlexFuelVatCandidates()")
+            .substringBefore("fun readGmlanIdentification()")
+        val retained=flow.substringAfter("catch (incomplete: com.camarodiag.gen5.data.obd.FlexFuelCandidateReadIncompleteException)")
+            .substringBefore("catch (_: kotlinx.coroutines.TimeoutCancellationException)")
+        assertTrue(retained.contains("flexFuelVatRead=incomplete.report"))
+        assertTrue(retained.contains("flexFuelVatReadFailed=true"))
+        assertFalse(retained.contains("reportConnectionLoss"))
+    }
+
     @Test fun e39CandidateDidAuditDisplaysExactReadOnlyExchanges() {
         val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         assertTrue(panel.contains("observation.requestHex"))
