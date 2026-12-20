@@ -52,5 +52,13 @@ class E39FlexFuelCalibrationCodecTest {
         assertThrows(IllegalArgumentException::class.java) {
             codec.encode(os, codec.Field.FREQUENCY, 100000.0)
         }
+        // Values between raw steps must be rejected, not silently rounded
+        // to a different calibration value.
+        assertThrows(IllegalArgumentException::class.java) {
+            codec.encode(os, codec.Field.FREQUENCY, 90.1)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            codec.encode(os, codec.Field.COMPOSITION_THRESHOLD, 2.5)
+        }
     }
 }
