@@ -145,7 +145,7 @@ class GmlanFlexFuelCandidateReadTest {
             assertEquals("23000483280001",r.memoryObservations.single().requestHex)
             assertEquals(if(wire.memoryPending) "7F2378" else "6300048329FF",
                 r.memoryObservations.single().responseHex)
-            assertEquals(if(wire.memoryPending) Status.PENDING else Status.MALFORMED,
+            assertEquals(GmlanFlexFuelCandidateRead.Status.PENDING else GmlanFlexFuelCandidateRead.Status.MALFORMED,
                 r.memoryObservations.single().status)
         }
     }
