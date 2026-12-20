@@ -2917,10 +2917,12 @@ class BluetoothObdManager(context: Context) {
         }
         guard()
         return withTimeout(90_000L) {
+            fun bindPhysicalRoute(report:GmlanFlexFuelCandidateRead.Report) = report.copy(
+                requestCanId=0x7E0,responseCanId=0x7E8,protocolNumber=33)
             val report = withSelectedUdsReadSession(0x7E0,0x7E8,33,
                 timeoutMs=5_000L,readDids=GmlanFlexFuelCandidateRead.readDids) { client ->
                 val observed = try {
-                    GmlanFlexFuelCandidateRead.acquire(client,expectedVin,::guard)
+                    bindPhysicalRoute(GmlanFlexFuelCandidateRead.acquire(client,expectedVin,::guard))
                 } catch (e: Exception) {
                     // A timed-out or cancelled observation can leave a late PDU.
                     disconnectIfCurrent(epoch)
