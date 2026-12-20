@@ -206,3 +206,13 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Tests ajoutés sur les huit profils de réponse de la fixture (positif de référence, valeur différente, NRC terminal, pending, mauvais SID/echo, valeurs nulles et saturées), ainsi qu'un test de raccordement UI.
 - Commits : `5d72e7f` (modèle/classification), `7f528f7` (interface), `263485e` et `a009569` (tests de traces boot), `22db237` (test UI).
 - Non exécuté : tests Gradle/Kotlin, compilation bridge, campagne fonctionnelle groupée et validation physique.
+
+
+## 2026-12-20 — Traçabilité des DID candidats E39 20A3 / 4D04
+
+- `Observation` conserve désormais la requête UDS `22 DID-H DID-L` exacte et la réponse RX complète pour les deux candidats 20A3 et 4D04, y compris les NRC, pending et réponses mal formées.
+- L'écran d'audit affiche TX/RX sous chaque résultat DID. Les buffers locaux de requête et de réponse sont effacés après classification ; seules les représentations hexadécimales destinées au rapport sont conservées.
+- Tests ajoutés pour les enveloppes exactes `22 20 A3` et `22 4D 04`, les réponses positives/NRC, ainsi que pending, écho incorrect et réponse trop longue. Un test de raccordement vérifie l'affichage.
+- Une assertion de test de statut pending/malformed issue du lot précédent a également été corrigée avant de poursuivre.
+- Commits : `12b53ea` (correction assertion), `e835f64` (rapport), `1850663` (UI), `ec95561` et `0e422bb` (tests), `1c74048` (test UI).
+- Non exécuté : tests Gradle/Kotlin, compilation .NET, campagne fonctionnelle groupée et validation physique. Aucune lecture véhicule, écriture ou programmation effectuée dans cette session.
