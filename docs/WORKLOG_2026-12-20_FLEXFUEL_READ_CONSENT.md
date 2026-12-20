@@ -133,3 +133,13 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - PR ouverte, brouillon, `mergeable=false`, 3 134 commits en avance déclarés, 735 fichiers modifiés, 88 556 ajouts et 9 443 suppressions.
 - Aucun workflow pull_request ni status check n'avait été observé au contrôle précédent ; aucun nouveau test/CI n'a été déclenché.
 - Aucun changement de périmètre : 2.1.2 uniquement, pas de branche supplémentaire, pas de Firebase, pas de merge/release.
+
+
+## Poursuite — refus des encodages de calibration avec perte
+- Relecture du codec expérimental `E39FlexFuelCalibrationCodec` (OS 12648907 uniquement) et de ses tests. Le décodage expose des valeurs issues des octets observés ; l'encodage arrondissait auparavant toute valeur d'ingénierie finie et dans la plage vers le pas brut le plus proche. Cela pouvait transformer silencieusement une consigne non représentable en une autre valeur.
+- Correction : l'encodage refuse désormais toute valeur dont la multiplication par l'échelle ne correspond pas à un entier brut dans une tolérance numérique étroite. Il ne quantifie plus implicitement la valeur demandée. Cette fonction reste un codec BIN hors ligne, pas une définition OEM ni une autorisation d'écriture ECU.
+- Régressions ajoutées pour les valeurs non représentables : 90,1 Hz et 2,5 % sont refusés ; les valeurs exactes déjà documentées restent couvertes par les tests de round-trip.
+- Commits :
+  - `2a71fd64f976e4f8479893656f8c8f0e77ea4d3f` — refus de l'encodage avec perte.
+  - `f32108439ac5fc9018a17170668163fcdd2b0064` — tests des valeurs non représentables.
+- Tests ajoutés mais non exécutés conformément à la campagne groupée prévue ; aucune compilation ni validation physique effectuée.
