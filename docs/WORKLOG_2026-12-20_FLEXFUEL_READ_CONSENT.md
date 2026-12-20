@@ -305,3 +305,24 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
   - aucune sémantique FlexFuel ni permission d'écriture n'est déduite des observations 20A3/4D04 ou des fenêtres mémoire.
 - Point de vigilance majeur avant fusion : la comparaison `main...chore/unified-ci` renvoie 3 214 commits en avance, zéro en retard ; l'API de comparaison ne rapporte que 300 fichiers. Les métadonnées PR indiquent 737 fichiers modifiés. Ce delta très large ne peut pas être assimilé au seul chantier FlexFuel et doit être réconcilié intégralement avant merge/release.
 - Aucun code produit modifié dans ce contrôle ; aucune compilation, test Kotlin, CI ou validation physique exécutée. Aucun merge, release ou changement Firebase.
+
+
+## Revue complémentaire du périmètre PR #139 — 20/12/2026
+
+### Inventaire exhaustif du diff PR
+- Pagination de l'API GitHub effectuée sur les huit pages du diff : 737 chemins distincts récupérés, sans doublon.
+- Statuts : 582 ajouts et 155 modifications.
+- Répartition par racine : `.github` 6 ; `AGENTS.md` 1 ; `app` 243 ; `communication` 55 ; `connectors` 40 ; `control` 9 ; `core` 2 ; `diagnostic` 71 ; `docs` 50 ; `functions` 5 ; `knowledge` 192 ; `mileageaudit` 2 ; `pc-bridge` 46 ; `tools` 15.
+- Cela confirme que le delta n'est pas limité à FlexFuel : il englobe l'application, les transports, la base de connaissances, les fonctions serveur, les outils de laboratoire et le bridge Windows. La PR doit donc être traitée comme une livraison intégrée complète, pas comme un petit correctif isolé.
+
+### Revue des workflows de validation et de release
+- `.github/workflows/pr-unit-tests.yml` orchestre les tests Android unitaires, la couverture FR/EN, lint, compilation APK Debug, tests instrumentés Android API 29 à 36 et build/self-tests du bridge Windows. Les tests unitaires sont marqués `continue-on-error` uniquement pour permettre les diagnostics suivants ; une étape finale fait échouer le job si leur résultat n'est pas positif.
+- Le workflow comporte aussi un contrôle de frontière lecture seule PR95 et un contrôle de l'absence de recherche en clair dans `knowledge/research/`.
+- `.github/workflows/release-apk.yml` n'autorise la publication que depuis `main`, appelle le workflow de validation groupée, effectue un préflight .NET Release, construit l'APK signé, vérifie signature/version/SHA-256 et prépare les paquets Linux multi-architecture avant publication.
+- Le workflow release n'a pas été déclenché. Aucune clé de signature, aucun secret de build, aucun déploiement n'a été utilisé.
+- Le contrôle de release est cohérent avec le principe d'une campagne groupée à déclenchement unique ; aucun test individuel n'a été lancé pendant cette revue.
+
+### Conclusion et suite
+- Le diff PR complet est désormais inventorié. Les 3 214 commits d'avance correspondent à un historique de branche très long, tandis que le diff de contenu représente 737 fichiers. L'API de comparaison est tronquée à 300 entrées, d'où la pagination du endpoint PR pour obtenir l'inventaire complet.
+- Il reste à faire la revue ciblée des changements sensibles (notamment limites Firebase/licences, permissions CI, knowledge/community, transports et fichiers de release) et à comparer les comportements essentiels à la version main.
+- Aucun changement applicatif effectué dans ce lot ; aucun test, build, merge, release ou déploiement exécuté.
