@@ -257,6 +257,12 @@ class GmlanFlexFuelCandidateReadTest {
         assertTrue(runCatching{GmlanFlexFuelCandidateRead.acquire(wrong.client(),vin){}}.isFailure)
         assertEquals(4,wrong.requests.size)
         val changed=Wire().apply{changedFinalVin=true}
-        assertTrue(runCatching{GmlanFlexFuelCandidateRead.acquire(changed.client(),vin){}}.isFailure)
+        val partial=GmlanFlexFuelCandidateRead.acquire(changed.client(),vin){}
+        assertFalse(partial.finalIdentityMatched)
+        assertTrue(partial.stoppedOnUnresolvedResponse)
+        assertEquals(GmlanFlexFuelCandidateRead.FinalIdentityStatus.UNCONFIRMED,
+            partial.finalIdentityStatus)
+        assertEquals(listOf("220020A3","22004D04"),partial.observations.map { it.requestHex })
+        assertEquals(10,changed.requests.size)
     }
 }
