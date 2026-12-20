@@ -36,7 +36,12 @@ internal object E39FlexFuelCalibrationCodec {
         val max = (1L shl (8 * field.width)) - 1L
         val scaled = value * field.scale
         require(scaled <= max.toDouble())
+        // Never silently quantize a requested engineering value. The offline
+        // codec is a research aid: only values exactly representable by the
+        // observed raw scale may be encoded; no rounding into a different
+        // calibration value is allowed.
         val raw = scaled.roundToLong()
+        require(kotlin.math.abs(scaled - raw.toDouble()) <= 1e-9)
         return ByteArray(field.width) { index ->
             (raw ushr (8 * (field.width - index - 1))).toByte()
         }
