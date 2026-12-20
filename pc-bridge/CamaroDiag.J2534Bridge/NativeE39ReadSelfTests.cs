@@ -46,7 +46,7 @@ internal static class NativeE39ReadSelfTests
         var first=NativeE39CalibrationRead.Fields[0];
         Check(!NativeE39CalibrationRead.Allows([0x23,0x00,0x04,0x83,0x28,0x00,0x02]),
             "Wrong width rejected");
-        Check(!NativeE39CalibrationRead.Allows([0x23,0x00,0x04,0x83,0x29,0x00,0x01]),
+        Check(!NativeE39CalibrationRead.Allows([0x23,0x00,0x04,0x83,0x2A,0x00,0x01]),
             "Unlisted address rejected");
         Check(!NativeE39CalibrationRead.Allows([0x23,0x00,0x04,0x83,0x28,0x01,0x01]),
             "Nonzero legacy length high byte rejected");
