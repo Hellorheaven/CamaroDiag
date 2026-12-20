@@ -57,3 +57,17 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Vérifie également que les tableaux fournis par l'appelant ne sont pas modifiés par la comparaison.
 - Commit : `b812adeacb52b168c4458421ef3a9b46e1aff596`.
 - Test ajouté mais non exécuté ; aucune validation sur ECU réel.
+
+## Poursuite — identité ECU revalidée après la lecture initiale du paramètre
+- Revue de la transaction ciblée : après la première lecture du paramètre, le code ne vérifiait que la continuité de session avant de comparer puis sauvegarder les octets. Un changement d'ECU intervenu pendant cette lecture pouvait donc faire enregistrer comme « valeur originale » des octets provenant d'un autre calculateur. L'écriture était ensuite bloquée par une revalidation ultérieure, mais la sauvegarde aurait été mal attribuée.
+- Correction dans `FlexFuelObdParameterTransaction.execute` : relecture de l'identité complète de l'ECU sur la même session immédiatement après la lecture initiale, avant comparaison et persistance de la sauvegarde. En cas de dérive, refus sans backup ni écriture.
+- Test de régression `identityChangeDuringInitialParameterReadCannotBePersistedAsOriginalBackup` : changement d'OSID simulé pendant la première lecture ; vérifie refus, absence de sauvegarde, absence d'écriture et une seule requête de lecture.
+- Commits :
+  - `4c36d4bc6e34bfd264040c91055ae95cc020bd54` — correction transactionnelle.
+  - `e1278f469fb98ed3d7f093fd099df49243eeffca` — test de non-régression.
+- Le test est ajouté mais non exécuté, conformément à la campagne groupée prévue. Aucune validation physique.
+
+## État PR #139 au contrôle de reprise
+- GitHub rapporte PR #139 ouverte, brouillon, base `main`, HEAD `55dfc28fbfe8752ce7a8c8822fe0a097a3ba31b6` au moment de la consultation initiale ; l'indicateur `mergeable` est maintenant `true` (il était `false` lors du contrôle précédent).
+- Les métadonnées indiquent 3 116 commits, 734 fichiers, 88 324 ajouts et 9 443 suppressions. Ce volume reste à examiner avant toute fusion ; le statut mergeable ne suffit pas à démontrer que le contenu du lot 2.1.2 est isolé et cohérent.
+- Aucun merge, release, compilation, test Kotlin ou lancement CI effectué.
