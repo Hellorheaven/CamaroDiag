@@ -366,3 +366,29 @@ La politique d'intégrité de l'archive CAN interceptait les `IOException`, mais
 - Journal actualisé dans le commit suivant.
 
 Aucune compilation ni exécution de tests n'a été effectuée dans ce lot. La correction est statiquement relue dans les trois fichiers ; la validation automatisée reste réservée à la campagne groupée Debug. Aucun essai véhicule, écriture ECU, merge, release ou modification Firebase.
+
+
+## Intégrité du journal chronologique CAN — erreurs runtime de stockage — 20/12/2026
+
+### Défaut trouvé
+Le journal chronologique TX/RX/SYSTEM (`CanConsoleEventJournalWriter`) ne traitait que les `IOException`. Le writer de capture RAW venait d'être durci pour les exceptions runtime, mais le journal associé conservait une faiblesse analogue : une exception runtime pendant append/flush/close pouvait échapper à la classification de stockage et, à la fermeture, empêcher la libération propre du writer ou l'invalidation explicite de l'archive.
+
+### Correction appliquée
+- `writeOrFail` marque désormais le journal comme définitivement incomplet et convertit les erreurs IO et runtime en `CanCaptureArchiveWriteException`.
+- `close` conserve une cause `Throwable`, intercepte les erreurs IO/runtime de flush et close, tente la fermeture même si le flush échoue, et conserve l'erreur secondaire en cause supprimée.
+- Les erreurs du stockage local restent distinctes des pertes de liaison véhicule/adaptateur.
+- Le compteur d'événements n'est incrémenté qu'après une écriture d'événement réussie.
+
+### Tests ajoutés
+- Erreur runtime pendant append : compteur inchangé, journal invalidé, pas de fausse déconnexion.
+- Erreurs runtime simultanées pendant flush et close : deux causes conservées, fermeture tentée une fois, journal incomplet.
+- Pour le writer RAW, test runtime flush : pas de nouvelle écriture après échec, fermeture tentée, archive non exportable.
+
+### Commits
+- `7ac5201` — test d'échec runtime du flush RAW.
+- `f3f70b0` — durcissement du journal chronologique.
+- `794d6f0` — tests runtime du journal chronologique.
+- Journal actualisé dans le commit suivant.
+
+### Limites de validation
+Les modifications et les tests ont été relus dans les fichiers GitHub. La compilation et l'exécution des tests ne sont pas déclarées : elles restent à effectuer dans la campagne groupée Debug. Aucun essai physique, écriture ECU, merge, release ou changement Firebase.
