@@ -30,4 +30,16 @@ class DtcScreenPresentationTest {
         assertTrue(ui.indexOf("explanation.meaningFr") < ui.indexOf("KnowledgeDtcAssistant("))
         assertTrue(ui.indexOf("explanation.checksFr") < ui.indexOf("KnowledgeDtcAssistant("))
     }
+
+    @Test fun scopedMonitorExplainsCodesWithoutServiceExplanation() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+            .substringAfter("selectedDtc?.let")
+            .substringBefore("val configurationNotice")
+        val monitor = ui.substringAfter("else if (gmMonitor != null)")
+        assertTrue(monitor.contains("gmMonitor.componentFr"))
+        assertTrue(monitor.contains("gmMonitor.strategyFr"))
+        assertTrue(monitor.contains("gmMonitor.malfunctionCriteriaFr"))
+        assertTrue(ui.indexOf("else if (gmMonitor != null)") <
+            ui.indexOf("localizedDtcDescription(selected)"))
+    }
 }

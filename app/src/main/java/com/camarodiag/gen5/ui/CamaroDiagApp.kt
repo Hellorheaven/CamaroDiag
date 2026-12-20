@@ -3945,6 +3945,14 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
                         Text(if (isFrench) explanation.severityFr else explanation.severityEn)
                         val applicability = if (isFrench) explanation.applicabilityFr else explanation.applicabilityEn
                         if (!applicability.isNullOrBlank()) Text(applicability, color = WarnRed)
+                    } else if (gmMonitor != null) {
+                        // A scoped GM monitor already describes the detected condition.
+                        // Show it even when no separate service explanation is loaded.
+                        Text(if (isFrench) gmMonitor.componentFr else gmMonitor.componentEn,
+                            fontWeight = FontWeight.SemiBold)
+                        Text(if (isFrench) gmMonitor.strategyFr else gmMonitor.strategyEn)
+                        Text(stringResource(R.string.dtc_gm_monitor_criteria,
+                            if (isFrench) gmMonitor.malfunctionCriteriaFr else gmMonitor.malfunctionCriteriaEn))
                     } else {
                         Text(localizedDtcDescription(selected) ?: stringResource(R.string.dtc_description_unavailable))
                     }
@@ -3960,10 +3968,12 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
                             Text(stringResource(R.string.dtc_gm_monitor_title, gmSourceLabel))
                         }
                         if (showMonitor) {
-                            Text(if (isFrench) gmMonitor.componentFr else gmMonitor.componentEn, fontWeight = FontWeight.SemiBold)
-                            Text(if (isFrench) gmMonitor.strategyFr else gmMonitor.strategyEn)
-                            Text(stringResource(R.string.dtc_gm_monitor_criteria,
-                                if (isFrench) gmMonitor.malfunctionCriteriaFr else gmMonitor.malfunctionCriteriaEn))
+                            if (explanation != null) {
+                                Text(if (isFrench) gmMonitor.componentFr else gmMonitor.componentEn, fontWeight = FontWeight.SemiBold)
+                                Text(if (isFrench) gmMonitor.strategyFr else gmMonitor.strategyEn)
+                                Text(stringResource(R.string.dtc_gm_monitor_criteria,
+                                    if (isFrench) gmMonitor.malfunctionCriteriaFr else gmMonitor.malfunctionCriteriaEn))
+                            }
                             Text(stringResource(R.string.dtc_gm_monitor_enable,
                                 if (isFrench) gmMonitor.enableConditionsFr else gmMonitor.enableConditionsEn))
                             Text(stringResource(R.string.dtc_gm_monitor_failure,

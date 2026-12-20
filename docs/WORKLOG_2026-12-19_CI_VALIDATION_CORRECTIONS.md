@@ -244,3 +244,8 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 - Libellé disponible affiché sous le code ; les descriptions UDS brutes et messages de dictionnaire absent ne sont pas présentés comme une définition.
 - Tests de catalogue et de présentation ajoutés ou adaptés. Validation Android groupée demandée. Aucun essai véhicule.
 - Validation Android réussie, [50594462992](https://github.com/Hellorheaven/CamaroDiag/actions/runs/50594462992). Déclencheur ponctuel retiré. Le tag 2.1.1 reste inchangé.
+
+## Défauts documentés par un moniteur GM
+- Lorsque l’interprétation du profil manque mais qu’un moniteur GM correspond au calculateur identifié, afficher son composant, sa stratégie et son critère avant le libellé générique. Les conditions détaillées restent repliables.
+- Cas de couverture identifié dans le catalogue 2019 LT4, notamment P0196–P0198. Aucun seuil appliqué hors profil vérifié.
+- Tests Android réussis, exécution 50595623106. Déclencheur ponctuel retiré.
