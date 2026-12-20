@@ -2810,7 +2810,7 @@ class BluetoothObdManager(context: Context) {
                             }
                             requirePhysical()
                             val speed = physicalTransport.exchange(byteArrayOf(1, 0x0D), 1800L)
-                            requireConsent()
+                            requirePhysical()
                             val rpm = physicalTransport.exchange(byteArrayOf(1, 0x0C), 1800L)
                             requirePhysical()
                             check(ObdStationaryEvidence.provesStoppedPayload(0x0D, speed) &&
