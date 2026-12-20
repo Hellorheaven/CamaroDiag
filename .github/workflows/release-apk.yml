@@ -90,6 +90,7 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION: ${{ inputs.expected_version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
