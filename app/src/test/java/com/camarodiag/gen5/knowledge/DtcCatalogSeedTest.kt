@@ -92,6 +92,50 @@ internal object DtcCatalogSeed {
         } finally { key.fill(0) }
     }
 
+    fun allRows(): List<JSONObject> {
+        val candidates = sequence {
+            for (family in "PBCU") for (prefix in 0..3) for (suffix in 0..4095)
+                yield(String.format(Locale.ROOT, "%c%04X", family, (prefix shl 12) or suffix))
+        }.toList()
+        val rows = mutableListOf<JSONObject>()
+        for (engine in CamaroEngine.entries) for (year in engine.years) {
+            val vehicle = VehicleProfile(modelYear = year, engine = engine)
+            for (code in candidates) {
+                rows.addAll(DtcCatalogSeed.rows(vehicle, code))
+                require(rows.size <= 10000) { "Catalog exceeds the corpus record limit" }
+            }
+        }
+        require(rows.isNotEmpty())
+        require(rows.map { it.getString("id") }.distinct().size == rows.size)
+        return rows
+    }
+
+    /** Validate the serialized seed through the same parser and lookup used by
+     * the application before creating an encrypted export. */
+    fun validate(plain: ByteArray) {
+        val corpus = KnowledgeParser.parse(plain)
+        require(corpus.entries.isNotEmpty())
+        for (row in corpus.entries) {
+            val parts = row.id.split('.')
+            require(parts.size == 6 && parts[0] == "dtc-detail" && parts[1] == "v1")
+            val engine = CamaroEngine.entries.single { it.rpo.equals(parts[2], ignoreCase = true) }
+            val vehicle = VehicleProfile(modelYear = parts[3].toInt(), engine = engine)
+            val code = parts[4].uppercase(Locale.ROOT)
+            val single = corpus.copy(entries = listOf(row))
+            when (parts[5]) {
+                "explanation" -> require(DtcCorpusDetails.explanation(single, vehicle, "ECM", code) ==
+                    requireNotNull(CamaroDtcCatalog.find(code, vehicle)))
+                "monitor" -> {
+                    val original = requireNotNull(GmEngineMonitorCatalog.find(code, vehicle))
+                    val label = GmEngineMonitorCatalog.sourceLabel(vehicle) ?: "GM"
+                    require(DtcCorpusDetails.monitor(single, vehicle, "ECM", code) ==
+                        KnowledgeDtcMonitor.from(original, label))
+                }
+                else -> error("Unknown DTC record kind")
+            }
+        }
+    }
+
     fun exportIfRequested() {
         val target = System.getenv("CAMARODIAG_DTC_EXPORT") ?: return
         val path = Path.of(target)
@@ -104,21 +148,10 @@ internal object DtcCatalogSeed {
         val master = Base64.getDecoder().decode(encoded)
         require(master.size == 32 && Base64.getEncoder().encodeToString(master) == encoded)
         try {
-            val rows = mutableListOf<JSONObject>()
-            val codes = sequence {
-                for (family in "PBCU") for (prefix in 0..3) for (suffix in 0..4095)
-                    yield(String.format(Locale.ROOT, "%c%04X", family, (prefix shl 12) or suffix))
-            }
-            val candidates = codes.toList()
-            for (engine in CamaroEngine.entries) for (year in engine.years) {
-                val vehicle = VehicleProfile(modelYear = year, engine = engine)
-                for (code in candidates) rows.addAll(DtcCatalogSeed.rows(vehicle, code))
-            }
-            require(rows.isNotEmpty() && rows.size <= 10000)
-            require(rows.map { it.getString("id") }.distinct().size == rows.size)
-            val plain = seed(rows).toString().toByteArray(Charsets.UTF_8)
+            val plain = seed(allRows()).toString().toByteArray(Charsets.UTF_8)
             try {
                 require(plain.size <= KnowledgeParser.MAX_BYTES)
+                validate(plain)
                 val sealed = seal(plain, master)
                 try { Files.write(path, sealed, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE) }
                 finally { sealed.fill(0) }
@@ -138,6 +171,11 @@ class DtcCatalogSeedTest {
         assertNull(DtcCorpusDetails.explanation(corpus, vehicle.copy(modelYear = 2013), "ECM", "P0010"))
         assertNull(DtcCorpusDetails.explanation(corpus, vehicle, "TCM", "P0010"))
         assertNull(DtcCorpusDetails.explanation(corpus, vehicle, "ECM", "P0011"))
+    }
+
+    @Test fun completeCatalogRoundTripsThroughProductionParser() {
+        val plain = DtcCatalogSeed.seed(DtcCatalogSeed.allRows()).toString().toByteArray(Charsets.UTF_8)
+        try { DtcCatalogSeed.validate(plain) } finally { plain.fill(0) }
     }
 
     @Test fun optionalEncryptedExport() = DtcCatalogSeed.exportIfRequested()
