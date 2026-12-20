@@ -1052,11 +1052,14 @@ class BluetoothObdManager(context: Context) {
                 transportSessionEpoch.requireQueuedCurrent(epoch)
                 beforeTransmit()
             }
-            transportSessionEpoch.requireQueuedCurrent(epoch)
-            beforeTransmit()
-            val snapshot = bridge.readStandardObdDtcs()
-            transportSessionEpoch.requireQueuedCurrent(epoch)
-            snapshot
+            readAfterAcknowledgedDtcClear {
+                transportSessionEpoch.requireQueuedCurrent(epoch)
+                beforeTransmit()
+                val snapshot = bridge.readStandardObdDtcs()
+                transportSessionEpoch.requireQueuedCurrent(epoch)
+                check(snapshot.hasReadbackEvidence) { "No DTC mode returned a valid readback." }
+                snapshot
+            }
         }
     }
 
@@ -1085,7 +1088,9 @@ class BluetoothObdManager(context: Context) {
                     acknowledged = true
                     requireCurrent()
                     val modes = engine.readDtcModeEvidence()
-                    StandardObdClearResult(raw, PhysicalObdDtcSnapshot(modes[3], modes[7], modes[10]))
+                    val snapshot = PhysicalObdDtcSnapshot(modes[3], modes[7], modes[10])
+                    check(snapshot.hasReadbackEvidence) { "No DTC mode returned a valid readback." }
+                    StandardObdClearResult(raw, snapshot)
                 }
             }
         } catch (cancelled: CancellationException) {

@@ -40,6 +40,12 @@ class StandardObdClearEvidenceTest {
         }
     }
 
+    @Test fun missingReadbackIsDifferentFromConfirmedEmptyCodes() {
+        assertFalse(PhysicalObdDtcSnapshot(null, null, null).hasReadbackEvidence)
+        assertTrue(PhysicalObdDtcSnapshot(emptyList(), null, null).hasReadbackEvidence)
+        assertTrue(PhysicalObdDtcSnapshot(null, emptyList(), null).hasReadbackEvidence)
+    }
+
     @Test fun cancellationStillPropagates() = runBlocking {
         val cancelled = CancellationException("cancelled")
         try {

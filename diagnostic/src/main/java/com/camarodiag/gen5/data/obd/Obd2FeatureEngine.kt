@@ -55,6 +55,8 @@ data class PhysicalObdDtcSnapshot(
     val permanent: List<ObdDtc>?,
     val reads: List<ObdDtcModeRead> = emptyList()
 ) {
+    /** A positive empty list is evidence; three unavailable modes are not. */
+    val hasReadbackEvidence: Boolean get() = confirmed != null || pending != null || permanent != null
     val unavailableModes: Set<Int> get() = buildSet {
         if (confirmed == null) add(3)
         if (pending == null) add(7)

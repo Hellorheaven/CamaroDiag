@@ -228,3 +228,7 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 - Le tag 2.1.1 affiche les notices de couverture avant les codes et répète les avertissements d’identité dans chaque carte.
 - Sur la branche de développement, codes agrandis, statut et module sur une ligne séparée. Détails au toucher et informations complémentaires repliables. Aucune modification du moteur IA.
 - Tests Android réussis, exécution 50591658853. Déclencheur ponctuel retiré. Le tag 2.1.1 installé reste inchangé.
+
+## Effacement DTC — relecture indisponible
+- Correction complémentaire ELM et J2534 : après acquittement, trois modes indisponibles déclenchent un échec de relecture explicite. Une liste positive vide reste une preuve de lecture.
+- Test ajouté pour distinguer absence de réponse et liste vide. Validation Android groupée demandée. Aucun essai véhicule effectué.
