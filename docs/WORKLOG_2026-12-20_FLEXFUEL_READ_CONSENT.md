@@ -152,3 +152,14 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Vérification de cohérence : 20A3 est lu comme donnée brute à un octet ; sa projection vers l'intervalle de la variable runtime est une transformation observée dans le BIN, pas une fréquence FlexFuel mesurée. 4D04 reste une observation VAT distincte et absente de la table statique du BIN de référence.
 - Aucun raccordement de transport physique supplémentaire n'a été démontré par les sources relues : les capacités `supportsE39CalibrationRead` et `supportsE39BootPartRead` restent conditionnées aux transports qui les implémentent. Les recherches de code GitHub sur la branche par défaut ne constituent pas une preuve d'absence sur la branche PR ; ne pas conclure que les transports sont inexistants sur cette seule base.
 - Aucun DID FlexFuel OEM, service d'écriture E39 OS 12648907, loader ciblé, checksum complet ou procédure de récupération n'a été découvert dans ce lot. Pas de nouveau test lancé ; la qualification physique reste dans la campagne groupée.
+
+
+## 2026-12-20 — Qualification des enveloppes de lecture E39 côté bridge Windows
+
+- Relecture du raccordement physique existant : l'acquisition Android des candidats FlexFuel utilise une session UDS sélectionnée et bornée ; le bridge J2534 n'annonce les capacités E39 que sur le routage classique 11 bits 0x7E0 → 0x7E8 / protocole 33, et le serveur revalide VIN + OS 12648907 avant chaque lecture de fenêtre.
+- Les fenêtres mémoire restent strictement limitées aux sept descripteurs de référence. Les réponses positives doivent reprendre le SID 0x63, l'adresse exacte sur quatre octets et la largeur exacte. Les NRC 0x78 sont des réponses en attente et ne sont pas assimilés à un refus terminal.
+- Ajout de `pc-bridge/CamaroDiag.J2534Bridge/NativeE39ReadSelfTests.cs` : couverture des sept enveloppes autorisées, unicité des adresses, longueurs exactes, écho d'adresse, troncature/surplus, adresse et largeur hors liste, forme UDS ALFI générique refusée, NRC pending/terminal, et lecture d'identifiant boot 1A/C0.
+- Intégration de ces contrôles à `BridgeSelfTests.Run()` afin qu'ils fassent partie de la campagne fonctionnelle groupée du bridge.
+- Commits : `f7620f2` (tests E39), `1a15373` (raccordement au runner), `81c05b3` (correction du vecteur d'adresse hors liste).
+- Non exécuté dans cette session : compilation .NET, runner du bridge, tests Kotlin et validation physique. Aucun échange ECU, aucune écriture et aucun flash effectués.
+- Limite restante : la lecture des fenêtres E39 est toujours disponible uniquement lorsque le bridge Windows annonce la capacité correspondante sur la route 7E0/7E8 qualifiée. Les chemins ELM/STN ne sont pas promus à cette capacité ; les DID candidats restent des observations brutes sans sémantique FlexFuel qualifiée.
