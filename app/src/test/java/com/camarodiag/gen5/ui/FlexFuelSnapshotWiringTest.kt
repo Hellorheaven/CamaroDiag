@@ -233,6 +233,9 @@ class FlexFuelSnapshotWiringTest {
         val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         assertTrue(panel.contains("report.capturedAtEpochMillis"))
         assertTrue(panel.contains("DateFormat.getDateTimeInstance()"))
+        assertTrue(panel.contains("report.requestCanId"))
+        assertTrue(panel.contains("report.responseCanId"))
+        assertTrue(panel.contains("report.protocolNumber"))
     }
 
     @Test fun storedE39EvidenceRemainsVisibleAfterTransportDisconnect() {
