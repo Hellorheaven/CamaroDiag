@@ -241,3 +241,11 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 
 - Complément UI : le panneau indique désormais explicitement qu'une réponse pending/mal formée a entraîné le retrait du transport pour sécurité et qu'une reconnexion est requise avant une nouvelle tentative. Test de libellé bilingue ajouté.
 - Commits complémentaires : `daba170a69f4ba0ad0e9259d66813426a58643a0` (message UI), `0149407c7613a1a74e50d64bdd3f2eb65823f51a` (test).
+
+## Complément — visibilité des preuves après déconnexion E39
+
+- Défaut UI identifié après la conservation des rapports partiels : le rendu de `flexFuelVatRead` exigeait encore `vatReadAvailable`. La déconnexion de sécurité rend cette condition fausse et masquait le rapport pourtant conservé.
+- Le bouton de lancement reste soumis à `canPin && vatReadAvailable`. En revanche, l'affichage d'une observation existante dépend maintenant du rapprochement physique et du VIN sélectionné, pas de l'état courant du transport. Une preuve n'est donc pas effacée/masquée par le retrait du transport, et ne peut pas être présentée pour un autre VIN.
+- Test ajouté : `storedE39EvidenceRemainsVisibleAfterTransportDisconnect`.
+- Commits : `1189d6a1cc2b5022f7dd9ca3d51d1feca04e0d7f` (rendu), `978cc2208f7d80b4445187beca412ca1f06827fe` (test).
+- Tests et compilation toujours non exécutés ; cette correction est vérifiée par lecture des sources et ajout de test seulement.
