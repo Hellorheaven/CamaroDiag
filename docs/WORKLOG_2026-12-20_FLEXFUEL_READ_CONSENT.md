@@ -249,3 +249,11 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Test ajouté : `storedE39EvidenceRemainsVisibleAfterTransportDisconnect`.
 - Commits : `1189d6a1cc2b5022f7dd9ca3d51d1feca04e0d7f` (rendu), `978cc2208f7d80b4445187beca412ca1f06827fe` (test).
 - Tests et compilation toujours non exécutés ; cette correction est vérifiée par lecture des sources et ajout de test seulement.
+
+## Complément — propagation de l'exception après retrait d'un transport
+
+- Revue du cycle de vie des sessions ELM, STN et J2534 : le retrait volontaire de l'epoch au milieu du callback faisait ensuite échouer le contrôle d'epoch final des wrappers. Sans traitement dédié, cette erreur générique pouvait remplacer `FlexFuelCandidateReadIncompleteException` et faire perdre le rapport avant son arrivée au ViewModel.
+- Les trois wrappers propagent maintenant explicitement l'exception typée après leur nettoyage/restauration applicable. Ils ne réutilisent pas l'ancienne session et ne neutralisent pas les contrôles d'epoch pour les résultats ordinaires.
+- Test source/wiring ajouté : `typedE39PartialReportSurvivesEpochRetirementAcrossPhysicalTransports`, qui couvre ELM, STN et J2534 et vérifie que le retrait précède le transport du rapport.
+- Commits : `27b1a6600d9dcf6cb2cb5e584c5525b272bf02e8` (propagation dans les trois wrappers), `595cb997d4dc6c148168e0cbcf065af99349d54f` (test).
+- Tests et compilation non exécutés. Le comportement est corrigé au niveau source et couvert par un test ajouté, sans prétendre à une validation runtime/physique.
