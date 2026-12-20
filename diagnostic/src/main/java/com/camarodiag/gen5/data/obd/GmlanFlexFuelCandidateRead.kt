@@ -20,7 +20,8 @@ object GmlanFlexFuelCandidateRead {
     data class MemoryObservation(val field: E39CalibrationReadTrace.Field, val status: Status,
         val unsignedRaw: Long? = null, val negativeCode: Int? = null,
         val requestHex:String?=null, val responseHex:String?=null)
-    data class BootPartObservation(val status:Status,val partNumber:Long?=null,val negativeCode:Int?=null,\n        val requestHex:String?=null,val responseHex:String?=null)
+    data class BootPartObservation(val status:Status,val partNumber:Long?=null,val negativeCode:Int?=null,
+        val requestHex:String?=null,val responseHex:String?=null)
     data class Report(val vin: String, val osid: Long, val observations: List<Observation>,
         val finalIdentityMatched: Boolean, val stoppedOnUnresolvedResponse: Boolean,
         val memoryTransportAvailable: Boolean = false,
