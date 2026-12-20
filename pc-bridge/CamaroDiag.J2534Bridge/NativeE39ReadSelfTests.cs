@@ -79,6 +79,18 @@ internal static class NativeE39ReadSelfTests
         Check(NativeE39BootPartRead.Classify([0x5A,0xC0,0,0,0,0]).status=="MALFORMED",
             "Zero boot-part placeholder rejected");
 
+        Check(J2534Device.IsE39ReferenceReadRoute(0x7E0,0x7E8,33,false),
+            "Only classic 11-bit ECM route is E39-qualified");
+        Check(!J2534Device.IsE39ReferenceReadRoute(0x7E0,0x7E8,33,true),
+            "29-bit route cannot advertise E39 reads");
+        Check(!J2534Device.IsE39ReferenceReadRoute(0x7E0,0x7E9,33,false),
+            "Wrong ECM responder cannot advertise E39 reads");
+        Check(!J2534Device.IsE39ReferenceReadRoute(0x7E1,0x7E8,33,false),
+            "Wrong ECM request address cannot advertise E39 reads");
+        Check(!J2534Device.IsE39ReferenceReadRoute(0x7E0,0x7E8,34,false) &&
+              !J2534Device.IsE39ReferenceReadRoute(0x7E0,0x7E8,63,false),
+            "Other CAN protocol profiles cannot advertise E39 reads");
+
         Console.WriteLine($"PASS: {checks} E39 read envelope and response checks.");
         return checks;
     }
