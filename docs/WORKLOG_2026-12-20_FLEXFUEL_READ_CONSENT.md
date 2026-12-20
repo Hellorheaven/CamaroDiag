@@ -273,3 +273,12 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Tests ajoutés/étendus : `reportRetainsExplicitAcquisitionTimestamp` vérifie l'horodatage et les trois champs de route ; le test UI vérifie l'affichage des champs.
 - Commits : `993015352c118b96a30007fff5733bae4bee6508` (modèle), `dc50380334500384888f9aa3b236e36e5b6f713e` (liaison route réelle), `ef7925bed2bb5f114027640f13286d3150ccedc8` (UI), `d34c5e6174dd31d2c8d03338ab9ab8713ceb6296` (test modèle), `2becb21dedaa6dcf7d7da61208a2846ca8986464` (test UI).
 - Compilation et tests non exécutés ; pas de validation sur véhicule. La route est celle déjà imposée par la fonction (`7E0/7E8/33`) et aucune autre adresse/protocole n'a été activée.
+
+## Complément — preuve historique indépendante de l'état de connexion
+
+- Revue du garde UI : `physicalMatch` dépend de l'identité physique actuellement chargée. Même si la connexion était retirée correctement, l'effacement ultérieur de cette identité courante pouvait masquer une preuve déjà acquise.
+- L'affichage du rapport conservé est désormais limité par son VIN propre (`report.vin == selected`) et non par l'état courant de la connexion ou de l'identification. Le bouton de nouvelle lecture reste, lui, soumis à `canPin && vatReadAvailable`.
+- Le panneau marque explicitement l'entrée comme preuve historique et affiche le VIN et l'OSID associés. Un rapport d'un autre VIN ne s'affiche pas.
+- Test ajouté : `storedE39EvidenceRemainsVisibleAfterTransportDisconnect` vérifie le nouveau critère VIN, l'absence de dépendance à `physicalMatch` et les libellés historiques français/anglais.
+- Commits : `14cb4b5006c9b24b604e9ec72103a6bff0e79610` (UI), `88eed61774b8725c75f713680d9cd2a95f5ba5fb` (test).
+- Tests et compilation non exécutés ; pas de validation véhicule. Aucune permission d'écriture n'est créée par cette preuve.
