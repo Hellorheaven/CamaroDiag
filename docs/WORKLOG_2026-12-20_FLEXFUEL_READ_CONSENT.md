@@ -265,3 +265,11 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Tests ajoutés : propagation typée sur les trois transports, horodatage explicite du modèle, affichage de l'heure d'acquisition.
 - Commits : `27b1a6600d9dcf6cb2cb5e584c5525b272bf02e8`, `595cb997d4dc6c148168e0cbcf065af99349d54f`, `1ff1fd8c1764c394d61c74c2d2743cca5b3ca750`, `2b64c99b6ae505e3e3b27f0b8e80dec9df025695`, `9f29b746c9fe44fb6818ab789fa0609528ccd0ef`, `e3b0f1390c88a33824097b72f0d67c90df36f790`.
 - Tests et compilation non exécutés ; horodatage et affichage vérifiés au niveau source uniquement. Aucune lecture véhicule réelle ni écriture ECU réalisée.
+
+## Complément — provenance de la route physique E39
+
+- Chaque rapport E39 inclut désormais l'horodatage d'acquisition et la route réellement utilisée par ce parcours borné : requête CAN `0x7E0`, réponse ECM `0x7E8`, profil protocole `33`. Ces valeurs sont injectées depuis les arguments du chemin physique effectivement exécuté, pas déduites du VIN ni du BIN.
+- Le panneau affiche l'heure locale d'acquisition et la route CAN/protocole à côté du VIN/OSID et des trames TX/RX. Les rapports partiels après déconnexion conservent ces métadonnées.
+- Tests ajoutés/étendus : `reportRetainsExplicitAcquisitionTimestamp` vérifie l'horodatage et les trois champs de route ; le test UI vérifie l'affichage des champs.
+- Commits : `993015352c118b96a30007fff5733bae4bee6508` (modèle), `dc50380334500384888f9aa3b236e36e5b6f713e` (liaison route réelle), `ef7925bed2bb5f114027640f13286d3150ccedc8` (UI), `d34c5e6174dd31d2c8d03338ab9ab8713ceb6296` (test modèle), `2becb21dedaa6dcf7d7da61208a2846ca8986464` (test UI).
+- Compilation et tests non exécutés ; pas de validation sur véhicule. La route est celle déjà imposée par la fonction (`7E0/7E8/33`) et aucune autre adresse/protocole n'a été activée.
