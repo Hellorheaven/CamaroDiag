@@ -229,6 +229,12 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(acquisition.indexOf("disconnectIfCurrent(epoch)") < acquisition.indexOf("throw FlexFuelCandidateReadIncompleteException(observed)"))
     }
 
+    @Test fun retainedE39EvidenceDisplaysItsAcquisitionTime() {
+        val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        assertTrue(panel.contains("report.capturedAtEpochMillis"))
+        assertTrue(panel.contains("DateFormat.getDateTimeInstance()"))
+    }
+
     @Test fun storedE39EvidenceRemainsVisibleAfterTransportDisconnect() {
         val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         assertTrue(panel.contains("enabled = canPin && vatReadAvailable"))
