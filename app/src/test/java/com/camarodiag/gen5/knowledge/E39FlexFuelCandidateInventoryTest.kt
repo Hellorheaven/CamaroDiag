@@ -45,6 +45,46 @@ class E39FlexFuelCandidateInventoryTest {
         assertFalse(mismatch.ecuProgrammingAuthorized)
     }
 
+    @Test fun sevenEditorLabelsRemainDistinctFromDiagnosticIdentifiersAndFileOffsets() {
+        assertEquals(listOf(201, 20220, 330, 3145, 3146, 3147, 3148),
+            E39FlexFuelCandidateInventory.hptLfx2012FlexFuelEditorParameters.map { it.ecmNumber })
+        assertEquals(7, E39FlexFuelCandidateInventory.experimentalHptBinPairs.size)
+        assertTrue(E39FlexFuelCandidateInventory.experimentalHptBinPairs.all {
+            !it.diagnosticWriteIdentifierKnown && !it.permitsEcuWrite
+        })
+        assertEquals(listOf(3132, 3133), E39FlexFuelCandidateInventory.hptEditorParametersAbsentFromStudiedLfx)
+    }
+
+    @Test fun documentedGmlanWriteServiceIsNotMistakenForUdsAndHasNoInventedFlexFuelDid() {
+        val evidence = E39FlexFuelCandidateInventory.gmlanWriteEvidence
+        assertEquals(0x3B, evidence.service)
+        assertEquals(0x7B, evidence.positiveReply)
+        assertEquals(1, evidence.diagnosticIdentifierBytes)
+        assertTrue(evidence.requiresEcuCtsDefinition)
+        assertNull(evidence.verifiedFlexFuelDid)
+        assertFalse(evidence.physicalServiceSupportVerified)
+        assertFalse(evidence.permitsEcuWrite)
+        assertFalse(E39FlexFuelCandidateInventory.bootProgrammingEvidence.targetUtilityResolved)
+        assertFalse(E39FlexFuelCandidateInventory.bootProgrammingEvidence.ecuProgrammingVerified)
+    }
+
+    @Test fun writeMethodEvidenceOnlyDescribesFileRegionsAndNeverBecomesExecutable() {
+        val evidence = requireNotNull(E39FlexFuelCandidateInventory.writeMethodEvidence(2012, "LFX", 12648907L))
+        assertEquals(setOf(201, 20220, 330, 3146), evidence.candidateEditorIdsByRegion[
+            E39FlexFuelCandidateInventory.CalibrationFileRegion.ENGINE_DIAGNOSTICS])
+        assertEquals(setOf(3145, 3147, 3148), evidence.candidateEditorIdsByRegion[
+            E39FlexFuelCandidateInventory.CalibrationFileRegion.ENGINE])
+        assertTrue(evidence.documentedExternalObdCalibrationAreaMethod)
+        assertEquals(true, evidence.targetOsMatchesReference)
+        assertFalse(evidence.singleParameterObdWriteVerified)
+        assertFalse(evidence.targetOsProgrammingTransportVerified)
+        assertFalse(evidence.checksumAndRecoveryVerified)
+        assertFalse(evidence.physicalEcuWriteEnabled)
+        assertFalse(evidence.isExecutableObdWritePlan)
+        assertNull(E39FlexFuelCandidateInventory.writeMethodEvidence(2012, "LLT", 12648907L))
+        assertNull(E39FlexFuelCandidateInventory.writeMethodEvidence(2013, "LFX", 12648907L))
+    }
+
     @Test fun gds2DiagnosticAndTuningLabelsAreDistinctFromTheCandidateByteWindows() {
         assertEquals(listOf("B0178","B0184","B0185","B0186"),
             E39FlexFuelCandidateInventory.tuningParameterLabels)
