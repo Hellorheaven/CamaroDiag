@@ -373,10 +373,15 @@ class J2534BridgeTransport(
         return OdometerPidReply(reply.toHex(), accepted)
     }
 
-    suspend fun readStandardObdPid(pid: Int): String {
+    suspend fun readStandardObdPid(pid: Int, requireCurrent: () -> Unit = {}): String {
         require(pid in 1..255)
+        requireCurrent()
         val scope=standardScope()
-        val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800){requireStandardScope(scope)}
+        val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800){
+            requireCurrent()
+            requireStandardScope(scope)
+        }
+        requireCurrent()
         requireStandardScope(scope)
         // Validate service and PID before delivering the complete payload to
         // the existing telemetry decoder. No fabricated adapter text.

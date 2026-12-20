@@ -913,7 +913,7 @@ class BluetoothObdManager(context: Context) {
                 check(isJ2534StandardObdAvailable())
                 val bridge = checkNotNull(j2534BridgeTransport)
                 val supported = mode01SupportCache.get(generation, android.os.SystemClock.elapsedRealtime())
-                    ?: bridge.discoverStandardObdPids().also {
+                    ?: bridge.discoverStandardObdPids(::requireConsent).also {
                         transportSessionEpoch.requireQueuedCurrent(epoch)
                         mode01SupportCache.publish(generation, it, true, android.os.SystemClock.elapsedRealtime())
                     }
@@ -2781,6 +2781,42 @@ class BluetoothObdManager(context: Context) {
                         maxTransferBytes=0,requireSecurityAccess=false,evidenceReference=definition.evidenceReference,
                         gmlanWriteLengths=if(definition.service==FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE)
                             mapOf(definition.writeDid to definition.byteCount) else emptyMap())
+                    // The UI's current-context callback cannot establish physical
+                    // motion by itself. Read the selected ECM immediately before
+                    // transmission, after the backup and identity checks.
+                    suspend fun requireFreshStopped() {
+                        requireConsent()
+                        if (bridge != null) {
+                            val supported = bridge.discoverStandardObdPids()
+                            requireConsent()
+                            check(0x0C in supported && 0x0D in supported) {
+                                "Physical RPM and speed PIDs are not advertised"
+                            }
+                            val speed = bridge.readStandardObdPid(0x0D, ::requireConsent)
+                            requireConsent()
+                            val rpm = bridge.readStandardObdPid(0x0C, ::requireConsent)
+                            requireConsent()
+                            check(ObdStationaryEvidence.provesZero(0x0D, speed) &&
+                                ObdStationaryEvidence.provesZero(0x0C, rpm)) {
+                                "Physical stopped state not confirmed"
+                            }
+                        } else {
+                            val physicalTransport = checkNotNull(stn)
+                            val support = physicalTransport.exchange(byteArrayOf(1, 0), 1800L)
+                            requireConsent()
+                            check(ObdStationaryEvidence.supportsStoppedRead(support)) {
+                                "Physical RPM and speed PIDs are not advertised"
+                            }
+                            val speed = physicalTransport.exchange(byteArrayOf(1, 0x0D), 1800L)
+                            requireConsent()
+                            val rpm = physicalTransport.exchange(byteArrayOf(1, 0x0C), 1800L)
+                            requireConsent()
+                            check(ObdStationaryEvidence.provesStoppedPayload(0x0D, speed) &&
+                                ObdStationaryEvidence.provesStoppedPayload(0x0C, rpm)) {
+                                "Physical stopped state not confirmed"
+                            }
+                        }
+                    }
                     val parameterTransport=object:UdsPayloadTransport {
                         override suspend fun exchange(payload:ByteArray,timeoutMs:Long):ByteArray {
                             if(allowedRead(payload))return read(payload,timeoutMs)
@@ -2788,6 +2824,8 @@ class BluetoothObdManager(context: Context) {
                             check(!writeAttempted && definition.matchesWritePdu(payload,targetBytes)) {
                                 "Out-of-scope targeted write"
                             }
+                            requireFreshStopped()
+                            requireConsent()
                             writeAttempted=true
                             writeInProgress=true
                             val reply=try {
