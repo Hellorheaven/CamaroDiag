@@ -143,10 +143,14 @@ class J2534BridgeTransport(
                 connectedResponseCanId = responseLabel
                 rawUdsConsoleAvailable = response.opt("rawUdsConsoleAvailable") == true
                 mileageObservationAvailable = response.opt("mileageObservationAvailable") == true
-                e39CalibrationReadAvailable = !can29Bit && requestCanId==0x7E0 && responseCanId==0x7E8 &&
-                    protocolNumber==33 && response.opt("e39CalibrationReadAvailable")==true
-                e39BootPartReadAvailable = !can29Bit && requestCanId==0x7E0 && responseCanId==0x7E8 &&
-                    protocolNumber==33 && response.opt("e39BootPartReadAvailable")==true
+                e39CalibrationReadAvailable = J2534BridgeProtocol.supportsE39ReferenceRead(
+                    can29Bit, requestCanId, responseCanId, protocolNumber,
+                    response.opt("e39CalibrationReadAvailable")
+                )
+                e39BootPartReadAvailable = J2534BridgeProtocol.supportsE39ReferenceRead(
+                    can29Bit, requestCanId, responseCanId, protocolNumber,
+                    response.opt("e39BootPartReadAvailable")
+                )
                 val memoryAllowed = response.opt("scopedPhysicalMemoryRead") == true
                 approvedMemoryReadScope = if (memoryAllowed) runCatching {
                     // Older or malformed PC bridges may not supply physical
@@ -866,6 +870,15 @@ internal object J2534BridgeProtocol {
 
     fun mileageObservationOperation(available: Boolean): String =
         if (available) "observeMileageRead" else "exchange"
+
+    /** A bridge capability is trusted only for its exact classic 11-bit ECM route.
+     * Keep JSON type strict: numeric/string truthy values must never enable a read. */
+    fun supportsE39ReferenceRead(
+        can29Bit:Boolean, requestCanId:Int, responseCanId:Int,
+        protocolNumber:Int, advertised:Any?
+    ):Boolean =
+        advertised === true && !can29Bit && requestCanId==0x7E0 &&
+            responseCanId==0x7E8 && protocolNumber==33
     private const val MAX_RESPONSE_LINE_CHARS = 32 * 1024
 
     fun boundedTimeoutMs(timeoutMs: Long): Int = timeoutMs.coerceIn(100L, 10_000L).toInt()
