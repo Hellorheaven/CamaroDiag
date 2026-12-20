@@ -93,6 +93,10 @@ class GmlanFlexFuelCandidateReadTest {
         assertTrue(r.memoryTransportAvailable)
         assertEquals(listOf(201,20220,330,3145,3146,3147,3148),r.memoryObservations.map{it.field.editorNumber})
         assertEquals(4294967295L,r.memoryObservations.last().unsignedRaw)
+        assertEquals("23000483280001",r.memoryObservations.first().requestHex)
+        assertEquals("6300048328FF",r.memoryObservations.first().responseHex)
+        assertEquals("23000483140004",r.memoryObservations.last().requestHex)
+        assertEquals("6300048314FFFFFFFF",r.memoryObservations.last().responseHex)
         assertEquals(17,wire.requests.size)
         assertFalse(r.permitsWriting)
         assertFalse(r.parameterSemanticsVerified)
@@ -133,6 +137,8 @@ class GmlanFlexFuelCandidateReadTest {
             assertFalse(r.finalIdentityMatched)
             assertEquals(7,wire.requests.size)
             assertEquals(1,r.memoryObservations.size)
+            assertNotNull(r.memoryObservations.single().requestHex)
+            assertNotNull(r.memoryObservations.single().responseHex)
         }
     }
     @Test fun pendingOrWrongEchoStopsBeforeSecondRequest()=runBlocking {
