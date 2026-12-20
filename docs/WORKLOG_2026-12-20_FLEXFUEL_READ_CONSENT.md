@@ -34,3 +34,11 @@ Le parcours FlexFuel dans `BluetoothObdManager` appliquait le contrôle de conse
 
 ## Suite
 Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de responsabilité est présentée au moment où l'utilisateur demande une écriture, après affichage des valeurs lues, puis vérifier l'ensemble du lot 2.1.2 dans la campagne groupée.
+
+
+## Poursuite supplémentaire — garde transactionnelle FlexFuel
+- Ajout de `missingExplicitConfirmationAndUnlistedValueNeverStartPhysicalTransaction` dans `FlexFuelObdParameterTransactionTest`.
+- Le test couvre séparément les deux dialectes simulés (GM 0x3B et UDS 0x2E) : sans confirmation explicite, ou avec une valeur absente de la liste autorisée, la transaction doit être refusée avant toute lecture physique, sauvegarde locale ou émission.
+- Ce test complète les scénarios déjà présents de refus d'admission, révocation pendant la sauvegarde, changement d'identité, accusé incorrect et perte de session.
+- Commit : `7ec432f5e04c129554981efbe7addabf4c6fd870`.
+- Validation : test ajouté mais non exécuté ; aucune validation physique. Aucun identifiant OEM ni paramètre de production ajouté, car les preuves exactes E39/E39A manquent toujours.
