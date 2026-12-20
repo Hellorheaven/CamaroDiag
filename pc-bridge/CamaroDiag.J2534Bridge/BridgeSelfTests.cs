@@ -13,6 +13,7 @@ internal static class BridgeSelfTests
         GdsCalibrationHistoryPreview.SelfTest();
         NativeFlexFuelAnchors.SelfTest();
         NativeFlexFuelVatProbe.SelfTest();
+        NativeE39ReadSelfTests.Run();
         NativeVatNumericReview.SelfTest();
         NativeQualifiedTransactionsTests.SelfTest();
         GmlanEnvelopePreview.SelfTest();
