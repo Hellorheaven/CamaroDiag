@@ -516,3 +516,32 @@ Aucun défaut concret de cohérence de version ou de sélection de source n'a é
 
 ### Validation et limites
 Revue statique uniquement. Aucun build/test/workflow lancé ; aucun secret consulté ; aucun tag, asset ou release créé ; aucune fusion ; aucun changement Firebase. PR #139 reste à valider en campagne groupée avant toute fusion.
+
+
+## Revue du contenu réel des paquets Linux et des installateurs Windows — 20/12/2026
+
+### Fichiers examinés
+- `connectors/host/linux-native/packaging/build-deb.sh`, `Makefile`, `packaging/camarodiag-j1979.desktop`, `README.md`.
+- `pc-bridge/installer/CamaroDiag.J2534Bridge.iss`, `pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj`, `Knowledge-LICENSES.txt`.
+- Étapes Linux/Windows et liste d'assets de `.github/workflows/release-apk.yml`.
+- `connectors/IMPORT_MANIFEST.json`.
+
+### Contrôles statiques
+- Inno Setup installe récursivement le dossier de publication .NET ; le workflow publie en self-contained pour win-x64 et win-x86, vérifie les bibliothèques de chiffrement/compression et notices de licences, puis exécute les self-tests de l'exécutable publié avant compilation de l'installateur.
+- L'installation Windows est par utilisateur (`PrivilegesRequired=lowest`), séparée par canal et architecture, désinstallable, et n'exécute pas de script de programmation ECU à l'installation.
+- Le paquet Debian est assemblé depuis les binaires produits dans le conteneur ciblé ; dépendances partagées calculées par `dpkg-shlibdeps`, chemins de commandes et lanceur GUI déclarés, version/architecture contrôlées dans le workflow. Le paquet graphique embarque le CLI et Qt, et remplace le paquet CLI autonome car ils partagent les mêmes chemins d'installation.
+- Le workflow extrait le paquet graphique et vérifie l'exécutabilité du CLI/GUI, le fichier .desktop et l'absence de répertoire Knowledge externe ; il exige exactement un paquet Debian par architecture et vérifie l'asset final.
+- Les images du connecteur restent signalées comme prototypes de banc dans leurs métadonnées de build ; elles ne sont pas promues en firmware qualifié véhicule.
+
+### Défaut documentaire corrigé
+Le README Linux disait encore qu'aucun paquet .deb précompilé n'était livré et que l'interface graphique n'était pas encore portée. Ces phrases étaient devenues fausses par rapport au workflow de release, qui construit un paquet Debian graphique et le publie comme asset obligatoire. Le README a été corrigé pour décrire séparément le paquet CLI local et le paquet GUI de release, leur conflit de chemins et la portée SAE J1979 encore partielle.
+- Fichier : `connectors/host/linux-native/README.md`.
+- Commit : `e5e8ea3d874b9a92b5c2bf712d38b76f223f2f7c`.
+
+### Réserves
+- La revue des scripts et listes de fichiers ne remplace pas l'inspection d'installations réelles : aucun installateur Windows n'a été exécuté, aucun .deb n'a été construit/extrait dans cette session et aucun workflow n'a été déclenché.
+- Le manifeste `connectors/IMPORT_MANIFEST.json` documente le snapshot d'origine et les chemins intégrés ; il ne constitue pas à lui seul une attestation cryptographique de provenance de chaque fichier après évolutions ultérieures.
+- La portée fonctionnelle Linux reste partielle, comme indiqué dans le README corrigé ; aucune capacité de communication ECU non démontrée n'est revendiquée.
+
+### Statut
+Revue statique et correction documentaire seulement. Aucun test/build, aucun secret consulté, aucun firmware flashé, aucune écriture ECU, aucun changement Firebase, aucun merge/release/tag. La campagne groupée de validation reste nécessaire.
