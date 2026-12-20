@@ -90,7 +90,12 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         frenchGmlan -> "Lecture non confirmée ou interrompue."
                         else -> "Read unconfirmed or interrupted."
                     },color=WarnRed)
-                state.flexFuelVatRead?.takeIf { physicalMatch && it.vin==selected }?.let { report ->
+                // A retained report is historical evidence. Its visibility is
+                // bound to its own VIN, not to the current transport/identity probe.
+                state.flexFuelVatRead?.takeIf { it.vin==selected }?.let { report ->
+                    Text(if(frenchGmlan) "Preuve historique · VIN ${report.vin} · OSID ${report.osid}"
+                        else "Historical evidence · VIN ${report.vin} · OSID ${report.osid}",
+                        fontSize=11.sp,color=TextMuted)
                     Text((if(frenchGmlan) "Observation acquise : " else "Observation captured: ")+
                         java.text.DateFormat.getDateTimeInstance().format(
                             java.util.Date(report.capturedAtEpochMillis)),
