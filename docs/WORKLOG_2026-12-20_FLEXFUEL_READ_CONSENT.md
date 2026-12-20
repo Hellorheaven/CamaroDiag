@@ -463,3 +463,27 @@ L'API GitHub retourne toujours `state=open`, `draft=true` et `merged_at=null` po
 
 ### Validation et limites
 Revue statique uniquement. Aucun test, build ou workflow exécuté ; aucune donnée privée traitée ; aucune écriture ECU, aucun merge/release, aucun changement Firebase. La prochaine étape reste la revue des autres surfaces sensibles de la PR et les corrections démontrées avant la campagne CI groupée.
+
+
+## Correction du mécanisme de reprise de release — 20/12/2026
+
+### Défaut démontré à la lecture du workflow
+Dans `.github/workflows/release-apk.yml`, le calcul de version refusait tout tag déjà existant. Or le workflow crée le tag après la construction de tous les composants, puis crée/téléverse la release brouillon et ne la publie qu'après vérification des assets. Si une étape échouait après la création du tag, une relance avec la même version recalculait le patch suivant à partir du tag existant et rejetait la version attendue : la reprise du même lot était impossible.
+
+### Correction appliquée
+- Le workflow accepte maintenant une version demandée uniquement si elle correspond strictement au préfixe MAJOR.MINOR défini dans `version.properties` et à un numéro de patch décimal canonique.
+- Si le tag demandé existe déjà, la reprise est autorisée seulement si ce tag pointe exactement sur le commit courant.
+- Si une release GitHub existe déjà pour ce tag, elle doit impérativement être encore en brouillon. Une release publiée reste immuable et est refusée.
+- Si le tag existe mais que la release n'a pas encore été créée, le workflow autorise la reprise du même commit ; les étapes ultérieures peuvent créer la release brouillon.
+- L'état de la release est interrogé avec le jeton du workflow ; toute erreur API autre qu'une réponse 404 est bloquante (fail closed).
+- Le chemin normal sans tag existant conserve le calcul du prochain patch et exige toujours l'égalité avec la version explicitement demandée.
+
+### Fichier et commits
+- `.github/workflows/release-apk.yml`.
+- `cce2554` — première correction de reprise idempotente.
+- `83801a8` — refus si l'état de release ne peut pas être vérifié.
+- `a478cb5` — fourniture du jeton GitHub au contrôle de brouillon.
+- `284d5c0` — parsing strict de la version demandée.
+
+### Validation et limites
+Lecture statique du workflow après modification et vérification que le HEAD de la PR #139 correspond au commit final. Aucun workflow GitHub Actions déclenché, aucun tag créé, aucune release publiée, aucun secret consulté, aucun build/test exécuté. La reprise n'est donc pas encore éprouvée en exécution réelle.
