@@ -418,7 +418,7 @@
     <string name="live_pid_map">Pression collecteur admission</string>
     <string name="live_pid_iat">Température air admission</string>
     <string name="live_pid_maf">Débit massique d\'air</string>
-    <string name="dtc_description_unavailable">Description non disponible dans le dictionnaire local ; vérifier la documentation GM correspondant au VIN.</string>
+    <string name="dtc_description_unavailable">Aucune définition disponible dans le catalogue local pour ce code.</string>
     <string name="dtc_desc_p0101">Débitmètre d\'air : plage / performance</string>
     <string name="dtc_desc_p0102">Débitmètre d\'air : signal trop faible</string>
     <string name="dtc_desc_p0103">Débitmètre d\'air : signal trop élevé</string>
@@ -2051,4 +2051,5 @@
     <string name="msg_dtc_clear_busy">Un autre diagnostic est en cours. Attends sa fin avant l’effacement.</string>
     <string name="msg_dtc_clear_readback_failed">Effacement acquitté, mais la nouvelle lecture a échoué. Relis les défauts avant de réessayer.</string>
     <string name="dtc_display_information">Informations complémentaires</string>
+    <string name="dtc_documentation_assistant">Assistant documentaire</string>
 </resources>

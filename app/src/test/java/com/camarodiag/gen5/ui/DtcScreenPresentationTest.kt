@@ -18,6 +18,16 @@ class DtcScreenPresentationTest {
         assertFalse(cards.contains("R.string.dtc_vehicle_identity_required"))
         assertTrue(ui.indexOf("items(dtcs)") < ui.indexOf("KnowledgePanel("))
         assertTrue(ui.indexOf("items(dtcs)") < ui.indexOf("CamaroDtcCatalog.coverageNotice"))
-        assertTrue(ui.contains("Text(localizedDtcDescription(selected))"))
+        assertTrue(ui.contains("localizedDtcDescription(selected)"))
+    }
+
+    @Test fun verifiedGuidancePrecedesOptionalAssistant() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+            .substringAfter("selectedDtc?.let")
+            .substringBefore("LazyColumn(")
+        assertTrue(ui.contains("explanation.meaningFr"))
+        assertTrue(ui.contains("explanation.checksFr"))
+        assertTrue(ui.indexOf("explanation.meaningFr") < ui.indexOf("KnowledgeDtcAssistant("))
+        assertTrue(ui.indexOf("explanation.checksFr") < ui.indexOf("KnowledgeDtcAssistant("))
     }
 }

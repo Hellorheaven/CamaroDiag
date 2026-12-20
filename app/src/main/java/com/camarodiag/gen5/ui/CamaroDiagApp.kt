@@ -3834,7 +3834,7 @@ private fun localizedDtcStatus(dtc: DiagnosticDtc): String {
 }
 
 @Composable
-private fun localizedDtcDescription(dtc: DiagnosticDtc): String {
+private fun localizedDtcDescription(dtc: DiagnosticDtc): String? {
     val code = dtc.code.substringBefore('-').uppercase()
     val translated = when (code) {
         "P0101" -> stringResource(R.string.dtc_desc_p0101)
@@ -3876,11 +3876,16 @@ private fun localizedDtcDescription(dtc: DiagnosticDtc): String {
         "P0299" -> stringResource(R.string.dtc_desc_p0299)
         else -> ""
     }
-    return translated.ifBlank {
-        val isFrench = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
-        (if (isFrench) dtc.descFr else dtc.descEn).ifBlank {
-            stringResource(R.string.dtc_description_unavailable)
-        }
+    if (translated.isNotBlank()) return translated
+    val isFrench = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
+    DtcCatalogRegistry.genericDescription(code)?.let { return if (isFrench) it.second else it.first }
+    val observed = (if (isFrench) dtc.descFr else dtc.descEn).trim()
+    // Older records may contain the generic lookup failure as their description.
+    return observed.takeIf {
+        it.isNotBlank() && !it.equals(code, ignoreCase = true) &&
+            !it.startsWith("Description normalisée indisponible", ignoreCase = true) &&
+            !it.startsWith("Generic description unavailable", ignoreCase = true) &&
+            !it.startsWith("Description non disponible", ignoreCase = true)
     }
 }
 
@@ -3922,27 +3927,8 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
             title = { Text(selected.code) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(localizedDtcDescription(selected))
-                    KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,selected.module,selected.code,
-                        mayApply,isFrench,signed=privateKnowledge?.remoteActive==true,accountUid=knowledgeAccountUid,
-                        // The independent OBD scan is not the selected enhanced DTC
-                        // reading. Only associate it with the matching ECM and code.
-                        scanReport=retainedObdScan?.takeIf{mayApply&&selected.module.equals("ECM",true)&&
-                            KnowledgeScanComparison.groups(it,vehicle.vin,selected.code.substringBefore('-').uppercase(java.util.Locale.ROOT))
-                                .any{group->group.responder=="7E8"}},
-                        referenceReport=referenceReport,onRetainReference=onRetainReference)
-                    var showLegacy by remember(selected,vehicle,connectionGeneration){mutableStateOf(false)}
-                    OutlinedButton(onClick={showLegacy=!showLegacy}){
-                        Text(if(isFrench) "Références détaillées embarquées" else "Embedded detailed references")
-                    }
-                    if(showLegacy){
-                    if (explanation == null) {
-                        if (gmMonitor == null) Text(stringResource(R.string.obd_dtc_help_unavailable))
-                        if (!mayApply) Text(stringResource(R.string.dtc_vehicle_identity_required))
-                    } else {
+                    if (explanation != null) {
                         Text(if (isFrench) explanation.meaningFr else explanation.meaningEn)
-                        Text(stringResource(R.string.dtc_severity), fontWeight = FontWeight.Bold)
-                        Text(if (isFrench) explanation.severityFr else explanation.severityEn)
                         Text(stringResource(R.string.dtc_possible_causes), fontWeight = FontWeight.Bold)
                         (if (isFrench) explanation.causesFr else explanation.causesEn).forEach {
                             Text("• $it")
@@ -3951,26 +3937,51 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
                         (if (isFrench) explanation.checksFr else explanation.checksEn).forEachIndexed { index, check ->
                             Text("${index + 1}. $check")
                         }
+                        Text(stringResource(R.string.dtc_severity), fontWeight = FontWeight.Bold)
+                        Text(if (isFrench) explanation.severityFr else explanation.severityEn)
                         val applicability = if (isFrench) explanation.applicabilityFr else explanation.applicabilityEn
                         if (!applicability.isNullOrBlank()) Text(applicability, color = WarnRed)
+                    } else {
+                        Text(localizedDtcDescription(selected) ?: stringResource(R.string.dtc_description_unavailable))
+                    }
+                    val configurationNotice = if (mayApply) CamaroDtcCatalog.applicabilityNotice(
+                        selected.code.substringBefore('-'), vehicle
+                    ) else null
+                    configurationNotice?.let {
+                        Text(if (isFrench) it.first else it.second, color = CamaroAmber)
                     }
                     if (gmMonitor != null) {
-                        HorizontalDivider(color = TextMuted.copy(alpha = 0.25f))
-                        Text(stringResource(R.string.dtc_gm_monitor_title, gmSourceLabel),
-                            fontWeight = FontWeight.Bold, color = CamaroAmber)
-                        Text(if (isFrench) gmMonitor.componentFr else gmMonitor.componentEn,
-                            fontWeight = FontWeight.SemiBold)
-                        Text(if (isFrench) gmMonitor.strategyFr else gmMonitor.strategyEn)
-                        Text(stringResource(R.string.dtc_gm_monitor_criteria,
-                            if (isFrench) gmMonitor.malfunctionCriteriaFr else gmMonitor.malfunctionCriteriaEn))
-                        Text(stringResource(R.string.dtc_gm_monitor_enable,
-                            if (isFrench) gmMonitor.enableConditionsFr else gmMonitor.enableConditionsEn))
-                        Text(stringResource(R.string.dtc_gm_monitor_failure,
-                            if (isFrench) gmMonitor.failureCriteriaFr else gmMonitor.failureCriteriaEn))
-                        Text(stringResource(R.string.dtc_gm_monitor_mil, gmMonitor.milClassification))
-                        Text(stringResource(R.string.dtc_gm_monitor_source, gmSourceLabel, gmMonitor.sourcePage),
-                            color = TextMuted, fontSize = 10.sp)
+                        var showMonitor by remember(selected, vehicle, connectionGeneration) { mutableStateOf(false) }
+                        OutlinedButton(onClick = { showMonitor = !showMonitor }) {
+                            Text(stringResource(R.string.dtc_gm_monitor_title, gmSourceLabel))
+                        }
+                        if (showMonitor) {
+                            Text(if (isFrench) gmMonitor.componentFr else gmMonitor.componentEn, fontWeight = FontWeight.SemiBold)
+                            Text(if (isFrench) gmMonitor.strategyFr else gmMonitor.strategyEn)
+                            Text(stringResource(R.string.dtc_gm_monitor_criteria,
+                                if (isFrench) gmMonitor.malfunctionCriteriaFr else gmMonitor.malfunctionCriteriaEn))
+                            Text(stringResource(R.string.dtc_gm_monitor_enable,
+                                if (isFrench) gmMonitor.enableConditionsFr else gmMonitor.enableConditionsEn))
+                            Text(stringResource(R.string.dtc_gm_monitor_failure,
+                                if (isFrench) gmMonitor.failureCriteriaFr else gmMonitor.failureCriteriaEn))
+                            Text(stringResource(R.string.dtc_gm_monitor_mil, gmMonitor.milClassification))
+                            Text(stringResource(R.string.dtc_gm_monitor_source, gmSourceLabel, gmMonitor.sourcePage),
+                                color = TextMuted, fontSize = 10.sp)
+                        }
                     }
+                    var showDocumentation by remember(selected, vehicle, connectionGeneration) { mutableStateOf(false) }
+                    OutlinedButton(onClick = { showDocumentation = !showDocumentation }) {
+                        Text(stringResource(R.string.dtc_documentation_assistant))
+                    }
+                    if (showDocumentation) {
+                        KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,selected.module,selected.code,
+                            mayApply,isFrench,signed=privateKnowledge?.remoteActive==true,accountUid=knowledgeAccountUid,
+                            // The independent OBD scan is not the selected enhanced DTC
+                            // reading. Only associate it with the matching ECM and code.
+                            scanReport=retainedObdScan?.takeIf{mayApply&&selected.module.equals("ECM",true)&&
+                                KnowledgeScanComparison.groups(it,vehicle.vin,selected.code.substringBefore('-').uppercase(java.util.Locale.ROOT))
+                                    .any{group->group.responder=="7E8"}},
+                            referenceReport=referenceReport,onRetainReference=onRetainReference)
                     }
                 }
             },
