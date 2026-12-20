@@ -341,3 +341,28 @@ Inspection ciblée des clients Knowledge/community, de l'administration des comp
 
 ### Point de conformité à arbitrer avant release
 La frontière Firestore semble rester limitée aux licences. En revanche, Firebase Authentication est aussi réutilisé comme identité de compte pour les fonctions communautaires et les stores Knowledge. Cela ne touche pas la base Firestore des licences, mais dépasse une interprétation stricte de « Firebase uniquement pour la gestion des licences ». Aucun changement n'a été apporté à ce comportement : le retirer ou remplacer l'identité communautaire serait une décision d'architecture et doit être demandé explicitement. Firebase n'a été ni déployé ni modifié.
+
+
+## Correction CAN — erreurs de stockage runtime de l'archive — 20/12/2026
+
+### Défaut trouvé
+La politique d'intégrité de l'archive CAN interceptait les `IOException`, mais pas les exceptions runtime pouvant être levées par le writer (par exemple une révocation d'accès au stockage). À la fermeture, une exception runtime pouvait interrompre `close()` avant que `failed` soit positionné ; comme `closed` avait déjà été positionné, `isComplete` pouvait alors rester vrai à tort. Cela risquait de laisser exporter une archive incomplète comme si elle était complète.
+
+### Correction appliquée
+- `CanCaptureArchiveWriteException` conserve désormais toute cause `Throwable`, pas seulement `IOException`.
+- `append` et `flush` marquent aussi définitivement l'archive en échec lorsqu'un writer lève une `RuntimeException`.
+- `close` intercepte les erreurs IO et runtime de flush/close, tente toujours de libérer le writer, conserve les erreurs secondaires comme causes supprimées, puis marque l'archive incomplète.
+- Ces erreurs restent classées comme erreurs locales de capture, jamais comme déconnexion de l'adaptateur.
+
+### Tests ajoutés
+- Écriture interrompue par `SecurityException` : archive marquée failed, non complète et sans faux signal de perte transport.
+- Fermeture interrompue par `SecurityException` : fermeture tentée une fois, archive marquée failed/non complète et sans faux signal de perte transport.
+- Les tests existants couvrent toujours les erreurs IOException, flush, close, doubles erreurs et grandes captures fragmentées.
+
+### Commits
+- `42496e1` — type de cause élargi pour l'erreur d'archive.
+- `1e5df43` — échec fermé pour les erreurs runtime du writer.
+- `9c5d05e` — tests runtime d'écriture et fermeture.
+- Journal actualisé dans le commit suivant.
+
+Aucune compilation ni exécution de tests n'a été effectuée dans ce lot. La correction est statiquement relue dans les trois fichiers ; la validation automatisée reste réservée à la campagne groupée Debug. Aucun essai véhicule, écriture ECU, merge, release ou modification Firebase.
