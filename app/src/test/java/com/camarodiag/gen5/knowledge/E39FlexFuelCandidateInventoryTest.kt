@@ -55,6 +55,24 @@ class E39FlexFuelCandidateInventoryTest {
         assertEquals(listOf(3132, 3133), E39FlexFuelCandidateInventory.hptEditorParametersAbsentFromStudiedLfx)
     }
 
+    @Test fun eachEditorParameterMapsToExactlyOneExperimentalFieldLabel() {
+        val pairs = E39FlexFuelCandidateInventory.experimentalHptBinPairs.associate {
+            it.editorNumber to it.candidateKey
+        }
+        assertEquals(mapOf(
+            201 to "activation",
+            20220 to "sensor",
+            330 to "diagnostic",
+            3145 to "frequency",
+            3146 to "composition-threshold",
+            3147 to "delay-volume",
+            3148 to "transition-volume"
+        ), pairs)
+        assertEquals(7, pairs.values.distinct().size)
+        assertTrue(E39FlexFuelCandidateInventory.experimentalHptBinPairs
+            .single { it.editorNumber == 3147 }.newValueReported.contains("threshold also +1 raw count"))
+    }
+
     @Test fun documentedGmlanWriteServiceIsNotMistakenForUdsAndHasNoInventedFlexFuelDid() {
         val evidence = E39FlexFuelCandidateInventory.gmlanWriteEvidence
         assertEquals(0x3B, evidence.service)
