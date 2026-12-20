@@ -293,6 +293,16 @@ fun CamaroDiagApp(
     val functionalTests by viewModel.functionalTestState.collectAsState()
 
     var currentTab by remember { mutableStateOf(DiagTab.SETUP) }
+    val dtcCorpus = if (dtcDetailsAllowed) {
+        if (licenseLevel == LicenseLevel.PREMIUM && currentTab in setOf(DiagTab.DTCS, DiagTab.OBD_SCAN)) {
+            val uid = accountUid.orEmpty()
+            key(uid) {
+                rememberLicensedDtcKnowledge(uid) {
+                    LicensedDtcKnowledgePolicy.permits(viewModel.currentAccess(), uid)
+                }
+            }
+        } else privateKnowledge?.corpus
+    } else null
 
     var premiumPreviewTab by remember { mutableStateOf<DiagTab?>(null) }
     var moreExpanded by remember { mutableStateOf(false) }
@@ -970,7 +980,7 @@ fun CamaroDiagApp(
                     com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation.fromCapture(
                         calibrationWorkspace.fuelIdentityCurrent,vehicle.vin,
                         !calibrationWorkspace.isReading && !calibrationWorkspace.ecuIdentityFromSimulation &&
-                            !simulationActive && viewModel.canReadPhysicalFuelSurvey()), knowledgeAccountUid=accountUid, detailsAllowed=dtcDetailsAllowed,
+                            !simulationActive && viewModel.canReadPhysicalFuelSurvey()), knowledgeAccountUid=accountUid, detailsAllowed=dtcDetailsAllowed, dtcCorpus=dtcCorpus,
                     retainedObdScan=obdScanReport.takeUnless{simulationActive||isObdScanning},
                     referenceReport=repairReference,
                     onRetainReference=if(simulationActive||isObdScanning)null else { candidate ->
@@ -1086,9 +1096,9 @@ fun CamaroDiagApp(
                             signed=privateKnowledge?.remoteActive==true,accountUid=accountUid,resourceId=resourceId)
                     },
                     dtcDetailsAllowed = dtcDetailsAllowed,
-                    dtcCorpus = privateKnowledge?.corpus,
+                    dtcCorpus = dtcCorpus,
                     dtcAssistant = { dtc, confirmed ->
-                        KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,if(confirmed)"ECM" else "",dtc.code,confirmed,
+                        KnowledgeDtcAssistant(dtcCorpus,vehicle,if(confirmed)"ECM" else "",dtc.code,confirmed,
                             LocalConfiguration.current.locales[0].language=="fr",signed=dtcDetailsAllowed,
                             accountUid=accountUid,scanReport=obdScanReport.takeUnless{simulationActive},
                             referenceReport=repairReference,
@@ -3890,7 +3900,7 @@ private fun localizedDtcDescription(dtc: DiagnosticDtc): String? {
 @Composable
 internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparison: VehicleVinComparison?, connectionGeneration: Long, scanNotice: String?, onScan: () -> Unit, onClear: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit, privateKnowledge: PrivateKnowledgeUi? = null,
     knowledgeIdentity:com.camarodiag.gen5.knowledge.KnowledgeIdentityObservation?=null,
-    knowledgeAccountUid:String?=null, detailsAllowed:Boolean=false,
+    knowledgeAccountUid:String?=null, detailsAllowed:Boolean=false, dtcCorpus:KnowledgeCorpus?=null,
     retainedObdScan:com.camarodiag.gen5.data.obd.ObdScanReport?=null,
     referenceReport:com.camarodiag.gen5.data.obd.ObdScanReport?=null,
     onRetainReference:((com.camarodiag.gen5.data.obd.ObdScanReport)->Unit)?=null) {
@@ -3913,12 +3923,12 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
             vehicle, selected.module, ecuVinComparison
         )
         val explanation = if (mayApply) {
-            DtcCorpusDetails.explanation(privateKnowledge?.corpus, vehicle, selected.module, selected.code)
+            DtcCorpusDetails.explanation(dtcCorpus, vehicle, selected.module, selected.code)
                 ?: CamaroDtcCatalog.find(selected.code.substringBefore('-'), vehicle)
         } else null
         // GM monitor details are shown only for an identified, matching vehicle/ECU.
         val gmMonitor = if (mayApply) {
-            DtcCorpusDetails.monitor(privateKnowledge?.corpus, vehicle, selected.module, selected.code)
+            DtcCorpusDetails.monitor(dtcCorpus, vehicle, selected.module, selected.code)
                 ?: GmEngineMonitorCatalog.find(selected.code.substringBefore('-'), vehicle)?.let {
                     KnowledgeDtcMonitor.from(it, GmEngineMonitorCatalog.sourceLabel(vehicle) ?: "GM")
                 }
@@ -3986,7 +3996,7 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
                         Text(stringResource(R.string.dtc_documentation_assistant))
                     }
                     if (showDocumentation) {
-                        KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,selected.module,selected.code,
+                        KnowledgeDtcAssistant(dtcCorpus,vehicle,selected.module,selected.code,
                             mayApply,isFrench,signed=detailsAllowed,accountUid=knowledgeAccountUid,
                             // The independent OBD scan is not the selected enhanced DTC
                             // reading. Only associate it with the matching ECM and code.
