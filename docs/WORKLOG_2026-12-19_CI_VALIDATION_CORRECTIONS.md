@@ -206,3 +206,11 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 ## Fermeture des diagnostics
 - MainViewModel conserve les réservations avant invalidation et attend la fin des nettoyages avant de déconnecter le transport partagé.
 - Ajout de tests de fermeture avec nettoyage différé, réservations en double et liste vide. Validation Android réussie, exécution 50550512617. Déclencheur ponctuel retiré. Aucun essai physique.
+
+## Mises à jour USB — extraction du 20 décembre
+- Inspection ROM, première installation et mise à jour USB déplacées dans FirmwareUpdatesViewModel. La façade conserve les points d’entrée de l’écran.
+- Contrôles de compte, de génération, d’exclusivité USB et de somme de contrôle conservés. Aucun changement de service Firebase.
+- Test de câblage adapté au nouveau fichier. Vérification statique git diff --check réussie. Validation Android groupée à effectuer.
+- Validation 50589411315 : compilation bloquée par l’import AdapterTier manquant après extraction. Import corrigé ; nouvelle validation groupée demandée.
+
+- Mises à jour USB : validation Android réussie, exécution 50589974671. Déclencheur ponctuel retiré.
