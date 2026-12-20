@@ -1,0 +1,40 @@
+name: Validation ponctuelle scan OBD
+on:
+  push:
+    branches: [chore/unified-ci]
+    paths: ['.github/workflows/validate-can-once.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: "github.event.head_commit.message == 'test: OBD scan DTC guidance'"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 platforms;android-36 build-tools;36.0.0'
+      - run: gradle wrapper --gradle-version 8.11.1
+      - name: Run existing Android unit tests
+        run: |
+          cat > /tmp/test-logging.gradle <<'EOF'
+          allprojects {
+            tasks.withType(Test).configureEach {
+              testLogging {
+                events "failed"
+                exceptionFormat "full"
+                showCauses true
+              }
+            }
+          }
+          EOF
+          ./gradlew testDebugUnitTest --continue --init-script /tmp/test-logging.gradle --warning-mode=fail

@@ -249,3 +249,8 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 - Lorsque l’interprétation du profil manque mais qu’un moniteur GM correspond au calculateur identifié, afficher son composant, sa stratégie et son critère avant le libellé générique. Les conditions détaillées restent repliables.
 - Cas de couverture identifié dans le catalogue 2019 LT4, notamment P0196–P0198. Aucun seuil appliqué hors profil vérifié.
 - Tests Android réussis, exécution 50595623106. Déclencheur ponctuel retiré.
+
+## Lisibilité des défauts dans le scan OBD — 20 décembre
+- Les cartes du scan affichent le libellé disponible. La fiche privilégie les contrôles du catalogue pour le véhicule identifié, puis le moniteur GM et enfin le libellé générique.
+- Les références GM et l’assistant documentaire sont consultables sur demande. L’identité ECU reste requise pour les données spécifiques.
+- Régression de présentation ajoutée. Validation Android groupée demandée, aucun essai physique.
