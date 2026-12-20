@@ -123,6 +123,19 @@ class GmlanFlexFuelCandidateReadTest {
             assertEquals(mode==5,r.bootPartChanged)
             assertEquals(mode in 0..1,r.bootPartStable)
             assertEquals(when(mode){0->true;1->false;else->null},r.bootPartMatchesReference)
+            assertEquals("1AC0",r.bootPartBefore?.requestHex)
+            assertEquals(when(mode) {
+                0,2,3,4,6,7 -> when(mode) {
+                    2 -> "7F1A31"; 3 -> "7F1A78"; 4 -> "5AC100C0C0DE"
+                    6 -> "5AC000000000"; 7 -> "5AC0FFFFFFFF"; else -> "5AC000C0C0DE"
+                }
+                else -> "5AC000C0C0DF"
+            },r.bootPartBefore?.responseHex)
+            if(!unresolved) {
+                assertEquals("1AC0",r.bootPartAfter?.requestHex)
+                assertEquals(if(mode==5) "5AC000C0C0DF" else "5AC000C0C0DE",
+                    r.bootPartAfter?.responseHex)
+            } else assertNull(r.bootPartAfter)
             assertEquals(if(unresolved)1 else 2,wire.bootCalls)
             assertEquals(listOf(0x1A,0xC0),wire.requests[4])
             if(unresolved) {
