@@ -212,6 +212,13 @@ class FlexFuelSnapshotWiringTest {
         assertFalse(retained.contains("reportConnectionLoss"))
     }
 
+    @Test fun unresolvedE39CandidateReportExplainsTransportRetirementAndReconnect() {
+        val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        assertTrue(panel.contains("state.flexFuelVatRead?.stoppedOnUnresolvedResponse == true"))
+        assertTrue(panel.contains("transport disconnected for safety. Reconnect before retrying."))
+        assertTrue(panel.contains("transport déconnecté par sécurité. Reconnecter avant un nouvel essai."))
+    }
+
     @Test fun e39CandidateDidAuditDisplaysExactReadOnlyExchanges() {
         val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         assertTrue(panel.contains("observation.requestHex"))
