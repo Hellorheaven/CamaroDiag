@@ -28,7 +28,8 @@ object GmlanFlexFuelCandidateRead {
         val memoryObservations: List<MemoryObservation> = emptyList(),
         val bootPartTransportAvailable:Boolean=false,
         val bootPartBefore:BootPartObservation?=null,
-        val bootPartAfter:BootPartObservation?=null) {
+        val bootPartAfter:BootPartObservation?=null,
+        val capturedAtEpochMillis:Long=System.currentTimeMillis()) {
         val bootPartStable get() = finalIdentityMatched && bootPartBefore?.status==Status.POSITIVE &&
             bootPartBefore==bootPartAfter
         val bootPartMatchesReference:Boolean? get() =
