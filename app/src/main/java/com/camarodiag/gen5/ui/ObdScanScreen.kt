@@ -43,6 +43,9 @@ import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdScanReport
 import com.camarodiag.gen5.data.obd.ObdMode08Definition
+import com.camarodiag.gen5.knowledge.DtcCorpusDetails
+import com.camarodiag.gen5.knowledge.KnowledgeDtcMonitor
+import com.camarodiag.gen5.knowledge.KnowledgeCorpus
 import com.camarodiag.gen5.knowledge.KnowledgeScanComparison
 import com.camarodiag.gen5.knowledge.KnowledgeComparisonReview
 import com.camarodiag.gen5.knowledge.KnowledgeRepairReviewPanel
@@ -63,7 +66,7 @@ import com.camarodiag.gen5.ui.theme.TextPrimary
 import com.camarodiag.gen5.ui.theme.WarnRed
 
 @Composable
-fun ObdScanScreen(
+internal fun ObdScanScreen(
     report: ObdScanReport?,
     isScanning: Boolean,
     message: String?,
@@ -84,7 +87,7 @@ fun ObdScanScreen(
     referenceReport:ObdScanReport?=null,
     onReferenceChange:((ObdScanReport?)->Unit)?=null,
     comparisonAllowed:Boolean=true,
-    dtcDetailsAllowed:Boolean=false
+    dtcDetailsAllowed:Boolean=false, dtcCorpus:KnowledgeCorpus?=null
 ) {
     val frenchComparison=LocalConfiguration.current.locales[0].language=="fr"
     var localReference by remember(accountUid,savedVehicleId,vehicle,comparisonAllowed) {
@@ -587,7 +590,7 @@ fun ObdScanScreen(
                 items(allCodes.distinctBy { it.code to it.status }, key = { "${it.code}-${it.status}" }) { dtc ->
                     androidx.compose.runtime.key(report,vehicle,accountUid){
                         DtcResultCard(dtc, vehicle, physicalGuidanceAllowed &&
-                            ObdDtcGuidancePolicy.hasVerifiedEcmDtc(vehicle.vin,report,dtc),dtcAssistant,dtcDetailsAllowed)
+                            ObdDtcGuidancePolicy.hasVerifiedEcmDtc(vehicle.vin,report,dtc),dtcAssistant,dtcDetailsAllowed,dtcCorpus)
                     }
                 }
             }
@@ -938,18 +941,22 @@ private fun DtcResultCard(
     vehicle: VehicleProfile,
     vehicleEcuIdentityConfirmed: Boolean,
     dtcAssistant:(@Composable (ObdDtc,Boolean)->Unit)?=null,
-    detailsAllowed:Boolean=false
+    detailsAllowed:Boolean=false, corpus:KnowledgeCorpus?=null
 ) {
     val isFrench = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
     val normalizedCode = dtc.code.substringBefore('-')
     val generic = DtcCatalogRegistry.genericDescription(normalizedCode)
     val specific = if (detailsAllowed && vehicleEcuIdentityConfirmed) {
-        CamaroDtcCatalog.find(normalizedCode, vehicle)
+        DtcCorpusDetails.explanation(corpus, vehicle, "ECM", normalizedCode)
+            ?: CamaroDtcCatalog.find(normalizedCode, vehicle)
     } else null
     val monitor = if (detailsAllowed && vehicleEcuIdentityConfirmed) {
-        GmEngineMonitorCatalog.find(normalizedCode, vehicle)
+        DtcCorpusDetails.monitor(corpus, vehicle, "ECM", normalizedCode)
+            ?: GmEngineMonitorCatalog.find(normalizedCode, vehicle)?.let {
+                KnowledgeDtcMonitor.from(it, GmEngineMonitorCatalog.sourceLabel(vehicle) ?: "GM")
+            }
     } else null
-    val gmSource = GmEngineMonitorCatalog.sourceLabel(vehicle) ?: "GM"
+    val gmSource = monitor?.sourceLabel ?: "GM"
     var showHelp by remember(dtc.code, dtc.status, vehicle, vehicleEcuIdentityConfirmed, detailsAllowed) { mutableStateOf(false) }
     if (detailsAllowed && showHelp) {
         AlertDialog(

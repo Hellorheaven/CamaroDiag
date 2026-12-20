@@ -21,7 +21,8 @@ internal data class KnowledgeEntry(
     val minimumMatchingDtcs: Int = 1, val requiredDtcs: Set<String> = emptySet(),
     val variants: List<Map<String,String>> = listOf(scope), val safetyCritical: Boolean = false,
     val recordVerification:String? = null,
-    val documentedChecks:KnowledgeDocumentedChecks?=null
+    val documentedChecks:KnowledgeDocumentedChecks?=null,
+    val dtcDetail:KnowledgeDtcDetail?=null, val dtcMonitor:KnowledgeDtcMonitor?=null
 )
 internal data class KnowledgeCorpus(val revision: Int, val entries: List<KnowledgeEntry>, val unresolvedCommunityCount: Int = 0, val assets: KnowledgeAssetCatalog = KnowledgeAssetCatalog(),
     val community: List<KnowledgeCommunityRecord> = emptyList(),

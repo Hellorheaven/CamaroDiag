@@ -1086,6 +1086,7 @@ fun CamaroDiagApp(
                             signed=privateKnowledge?.remoteActive==true,accountUid=accountUid,resourceId=resourceId)
                     },
                     dtcDetailsAllowed = dtcDetailsAllowed,
+                    dtcCorpus = privateKnowledge?.corpus,
                     dtcAssistant = { dtc, confirmed ->
                         KnowledgeDtcAssistant(privateKnowledge?.corpus,vehicle,if(confirmed)"ECM" else "",dtc.code,confirmed,
                             LocalConfiguration.current.locales[0].language=="fr",signed=dtcDetailsAllowed,
@@ -3912,13 +3913,17 @@ internal fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVi
             vehicle, selected.module, ecuVinComparison
         )
         val explanation = if (mayApply) {
-            CamaroDtcCatalog.find(selected.code.substringBefore('-'), vehicle)
+            DtcCorpusDetails.explanation(privateKnowledge?.corpus, vehicle, selected.module, selected.code)
+                ?: CamaroDtcCatalog.find(selected.code.substringBefore('-'), vehicle)
         } else null
         // GM monitor details are shown only for an identified, matching vehicle/ECU.
         val gmMonitor = if (mayApply) {
-            GmEngineMonitorCatalog.find(selected.code.substringBefore('-'), vehicle)
+            DtcCorpusDetails.monitor(privateKnowledge?.corpus, vehicle, selected.module, selected.code)
+                ?: GmEngineMonitorCatalog.find(selected.code.substringBefore('-'), vehicle)?.let {
+                    KnowledgeDtcMonitor.from(it, GmEngineMonitorCatalog.sourceLabel(vehicle) ?: "GM")
+                }
         } else null
-        val gmSourceLabel = GmEngineMonitorCatalog.sourceLabel(vehicle) ?: "GM"
+        val gmSourceLabel = gmMonitor?.sourceLabel ?: "GM"
         AlertDialog(
             onDismissRequest = { selectedDtc = null },
             title = { Text(selected.code) },
