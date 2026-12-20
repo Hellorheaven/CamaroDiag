@@ -229,3 +229,12 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Commits : `a306ba3` (suppression de la copie temporaire), `4cb38df` (test de réponse 4D04 positive).
 - La correction syntaxique de `BootPartObservation` est également enregistrée au commit `219e92b`.
 - Tests non exécutés ; pas de build ni de validation véhicule revendiqués.
+
+## 2026-12-20 — Conservation des rapports E39 interrompus
+
+- Défaut identifié dans `readSelectedFlexFuelVatCandidates` : une réponse pending ou mal formée provoquait bien le retrait de la connexion physique pour empêcher qu'une réponse tardive soit consommée par la télémétrie, mais l'exception générique supprimait le rapport partiel et ses preuves TX/RX.
+- Ajout de `FlexFuelCandidateReadIncompleteException`, qui transporte le rapport borné déjà classifié après retrait de la connexion. La protection de transport n'est pas affaiblie : la reconnexion reste nécessaire et aucune nouvelle requête n'est émise sur la session ambiguë.
+- `CalibrationViewModel.readFlexFuelVatCandidates` intercepte ce cas précis, conserve le rapport partiel dans `flexFuelVatRead` et maintient `flexFuelVatReadFailed=true`. Il ne transforme pas cette déconnexion de sécurité en diagnostic générique de panne de connexion.
+- Test de raccordement ajouté : `unresolvedE39CandidateReadKeepsPartialEvidenceAfterRetiringTransport`. Il vérifie la déconnexion, le transport du rapport dans l'exception et sa conservation côté UI.
+- Commits : `39d598b22c7d63ae472c54d127b40d99228f7b27` (exception et transport), `b570c412ce889374d9080be0bd21d1e5e07957e5` (conservation ViewModel), `d7c4ac0cbe79b288bcc5184a9a154403ce571e0e` (test).
+- Tests et compilation non exécutés ; pas de validation physique. Aucun DID, service d'écriture ou capacité de programmation ajouté. Aucune modification Firebase.
