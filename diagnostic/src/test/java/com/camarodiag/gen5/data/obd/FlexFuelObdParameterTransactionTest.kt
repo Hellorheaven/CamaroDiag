@@ -103,6 +103,19 @@ class FlexFuelObdParameterTransactionTest {
         assertTrue(FlexFuelObdParameterTransaction.qualifiedEditorNumbers.isEmpty())
     }
 
+    @Test fun transactionDoesNotWipeOrMutateCallerOwnedParameterBuffers() = runBlocking {
+        val reviewedOriginal = bytes(0)
+        val requested = bytes(1)
+        val session = Session()
+        val result = FlexFuelObdParameterTransaction.execute(
+            definition(), reviewedOriginal, requested, true, session
+        )
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REQUESTED_VALUE_OBSERVED, result.outcome)
+        assertArrayEquals(bytes(0), reviewedOriginal)
+        assertArrayEquals(bytes(1), requested)
+        assertArrayEquals(bytes(0), session.backup)
+    }
+
     @Test fun missingExplicitConfirmationAndUnlistedValueNeverStartPhysicalTransaction() = runBlocking {
         for (d in listOf(definition(), udsDefinition())) {
             val unconfirmed = Session()
