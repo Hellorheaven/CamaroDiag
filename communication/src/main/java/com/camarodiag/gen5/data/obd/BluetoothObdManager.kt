@@ -913,7 +913,7 @@ class BluetoothObdManager(context: Context) {
                 check(isJ2534StandardObdAvailable())
                 val bridge = checkNotNull(j2534BridgeTransport)
                 val supported = mode01SupportCache.get(generation, android.os.SystemClock.elapsedRealtime())
-                    ?: bridge.discoverStandardObdPids(::requireConsent).also {
+                    ?: bridge.discoverStandardObdPids().also {
                         transportSessionEpoch.requireQueuedCurrent(epoch)
                         mode01SupportCache.publish(generation, it, true, android.os.SystemClock.elapsedRealtime())
                     }
@@ -2726,7 +2726,7 @@ class BluetoothObdManager(context: Context) {
         val targetBytes=requested.copyOf()
         try {
             return commandSessionMutex.withLock {
-                requireConsent()
+                requirePhysical()
                 val originalProfile=standardElmProfile
                 var writeAttempted=false
                 var writeInProgress=false
@@ -2741,10 +2741,10 @@ class BluetoothObdManager(context: Context) {
                         (((payload[1].toInt() and 255) shl 8) or (payload[2].toInt() and 255)) in
                             (route.identityReadDids + definition.readDid))
                 suspend fun read(payload:ByteArray,timeout:Long):ByteArray {
-                    requireConsent()
+                    requirePhysical()
                     require(allowedRead(payload))
                     val reply=bridge?.exchange(payload,timeout) ?: checkNotNull(stn).exchange(payload,timeout)
-                    requireConsent()
+                    requirePhysical()
                     return reply
                 }
                 val readTransport=object:UdsPayloadTransport {
@@ -2754,12 +2754,12 @@ class BluetoothObdManager(context: Context) {
                 }
                 val readClient=UdsClient(readTransport,UdsAccessPolicy.readOnly(route.identityReadDids),5000L)
                 suspend fun acquireIdentity():UdsEcuIdentity? {
-                    requireConsent()
+                    requirePhysical()
                     val expected=definition.identity
-                    val gm=GmlanReadOnlyIdentity.readStable(readClient,checkNotNull(expected.vin),::requireConsent)
+                    val gm=GmlanReadOnlyIdentity.readStable(readClient,checkNotNull(expected.vin),::requirePhysical)
                     if (gm.osid.toString()!=expected.operatingSystemId) return null
                     val observed=route.readIdentity(readClient)
-                    requireConsent()
+                    requirePhysical()
                     return observed?.takeIf { it.vin==gm.vin && it.operatingSystemId==gm.osid.toString() }
                 }
                 try {
@@ -2785,34 +2785,34 @@ class BluetoothObdManager(context: Context) {
                     // motion by itself. Read the selected ECM immediately before
                     // transmission, after the backup and identity checks.
                     suspend fun requireFreshStopped() {
-                        requireConsent()
+                        requirePhysical()
                         if (bridge != null) {
-                            val supported = bridge.discoverStandardObdPids(::requireConsent)
-                            requireConsent()
+                            val supported = bridge.discoverStandardObdPids(::requirePhysical)
+                            requirePhysical()
                             check(0x0C in supported && 0x0D in supported) {
                                 "Physical RPM and speed PIDs are not advertised"
                             }
-                            val speed = bridge.readStandardObdPid(0x0D, ::requireConsent)
-                            requireConsent()
-                            val rpm = bridge.readStandardObdPid(0x0C, ::requireConsent)
-                            requireConsent()
+                            val speed = bridge.readStandardObdPid(0x0D, ::requirePhysical)
+                            requirePhysical()
+                            val rpm = bridge.readStandardObdPid(0x0C, ::requirePhysical)
+                            requirePhysical()
                             check(ObdStationaryEvidence.provesZero(0x0D, speed) &&
                                 ObdStationaryEvidence.provesZero(0x0C, rpm)) {
                                 "Physical stopped state not confirmed"
                             }
                         } else {
                             val physicalTransport = checkNotNull(stn)
-                            requireConsent()
+                            requirePhysical()
                             val support = physicalTransport.exchange(byteArrayOf(1, 0), 1800L)
-                            requireConsent()
+                            requirePhysical()
                             check(ObdStationaryEvidence.supportsStoppedRead(support)) {
                                 "Physical RPM and speed PIDs are not advertised"
                             }
-                            requireConsent()
+                            requirePhysical()
                             val speed = physicalTransport.exchange(byteArrayOf(1, 0x0D), 1800L)
                             requireConsent()
                             val rpm = physicalTransport.exchange(byteArrayOf(1, 0x0C), 1800L)
-                            requireConsent()
+                            requirePhysical()
                             check(ObdStationaryEvidence.provesStoppedPayload(0x0D, speed) &&
                                 ObdStationaryEvidence.provesStoppedPayload(0x0C, rpm)) {
                                 "Physical stopped state not confirmed"
@@ -2846,7 +2846,7 @@ class BluetoothObdManager(context: Context) {
                         private var entered=false
                         override suspend fun <T> exclusive(block:suspend ()->T):T {
                             check(!entered)
-                            requireConsent()
+                            requirePhysical()
                             entered=true
                             return try { block() } finally { entered=false }
                         }
@@ -2859,7 +2859,7 @@ class BluetoothObdManager(context: Context) {
                         override suspend fun persistOriginal(definition:FlexFuelObdParameterTransaction.Definition,
                             bytes:ByteArray):Boolean {
                             check(entered)
-                            requireConsent()
+                            requirePhysical()
                             return withContext(Dispatchers.IO) {
                                 FlexFuelParameterPrivateBackup.persist(
                                     java.io.File(bluetoothContext.noBackupFilesDir,"flexfuel-originals"),definition,bytes)
