@@ -90,7 +90,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         frenchGmlan -> "Lecture non confirmée ou interrompue."
                         else -> "Read unconfirmed or interrupted."
                     },color=WarnRed)
-                state.flexFuelVatRead?.takeIf { physicalMatch && vatReadAvailable && it.vin==selected }?.let { report ->
+                state.flexFuelVatRead?.takeIf { physicalMatch && it.vin==selected }?.let { report ->
                     Text(if (report.finalIdentityMatched) {
                         if (frenchGmlan) "Identité ECM confirmée avant et après lecture." else "ECM identity confirmed before and after read."
                     } else {
