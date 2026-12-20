@@ -219,3 +219,13 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 
 
 - Revue statique supplémentaire : correction d'un séparateur de ligne échappé littéralement dans la déclaration `BootPartObservation`, introduit lors de l'ajout TX/RX boot. Commit correctif : `219e92b`. La compilation n'a toujours pas été exécutée ; cette correction ne vaut pas validation de build.
+
+
+## 2026-12-20 — Durcissement de la conservation des réponses DID
+
+- Suppression d'une copie intermédiaire du payload positif 0x62 : l'extraction hexadécimale de la donnée 20A3 se fait désormais directement depuis le buffer RX, lequel est effacé ensuite par le bloc `finally`.
+- Ajout d'une fixture 4D04 positive à longueur non nulle variable. Le test vérifie la conservation exacte de `11 22 33` sans attribuer de largeur fixe, d'unité ou de sémantique FlexFuel au candidat VAT.
+- Le rapport reste explicitement non autorisant (`parameterSemanticsVerified=false`, `permitsWriting=false`).
+- Commits : `a306ba3` (suppression de la copie temporaire), `4cb38df` (test de réponse 4D04 positive).
+- La correction syntaxique de `BootPartObservation` est également enregistrée au commit `219e92b`.
+- Tests non exécutés ; pas de build ni de validation véhicule revendiqués.
