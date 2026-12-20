@@ -6,6 +6,10 @@ package com.camarodiag.gen5.data.obd
  * (1) acknowledge the liability/risk warning with OK;
  * (2) explicitly answer YES, still on the same physical connection.
  *
+ * Scope is deliberately limited to mutating operations. Read-only diagnostic
+ * requests (VIN, CALID/CVN, DTC reads, live data and FlexFuel observations)
+ * must not enter this workflow and must not display a consent prompt.
+ *
  * This is a user-confirmation workflow, not an invented OEM key,
  * license or service allowlist. Cancelling or declining cannot transmit.
  */
