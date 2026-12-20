@@ -217,3 +217,9 @@ Aucun ViewModel supplémentaire créé pour ces entrées. Les tests exécutés s
 
 ## Fermeture du déclencheur partagé
 - Validation DTC observée réussie, exécution 50590576599. Déclencheur ponctuel retiré après la fin des deux validations.
+
+## Effacement DTC — 20 décembre
+- Les refus de transport sont affichés dans Défauts. Une opération concurrente est signalée avant de lancer un nouvel effacement.
+- Un acquittement suivi d’un échec de relecture reste identifié comme tel. Aucun effacement automatique supplémentaire. Consigne ELM précisée, contact allumé et moteur arrêté.
+- Tests Android réussis, exécution 50590576599, avec tests de régression de relecture et annulation. Aucun essai physique. Déclencheur ponctuel retiré.
+- Cause exacte du cas signalé à confirmer avec le code défaut, l’interface et le message affiché.
