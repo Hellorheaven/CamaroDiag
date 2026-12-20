@@ -438,3 +438,28 @@ Aucun défaut supplémentaire démontré dans le contrôle de publication de l'e
 
 ### Statut
 Lecture statique seulement. Aucun test/build exécuté. Aucune validation physique. PR #139 reste draft et non mergée ; aucun APK ou paquet Linux publié ; aucun changement Firebase.
+
+
+## Revue sécurité publication Knowledge et intake privé — 20/12/2026
+
+### Workflows examinés
+- `.github/workflows/knowledge-publisher.yml` : déclencheurs planifié, manuel et repository_dispatch ; exécution conditionnée à `refs/heads/main`, permissions GitHub `contents: read`, checkout sans credentials persistants. Les secrets de publication sont injectés uniquement dans l'étape qui exécute le publisher.
+- `.github/workflows/knowledge-corpus-encryption.yml` : exécution main-only ; lot chiffré contrôlé par tag SHA-256, taille, signature de format et contenu de l'archive ; le snapshot chiffré est téléchargé à nouveau et comparé octet par octet avant mise à jour du pointeur CORPUS.json. Nettoyage du répertoire temporaire prévu en `always()`.
+- `.github/workflows/private-intake-validation.yml` : validation déclenchée sur la branche de développement et permissions limitées à `contents: read` ; aucun secret de publication injecté dans ce workflow.
+- `.github/workflows/research-plaintext-guard.yml` : garde explicite contre le suivi Git de `knowledge/research/` en clair.
+
+### Modules examinés
+- `knowledge/network/run-publication.cjs` : validation de la configuration, séparation des clés de chiffrement du contenu et de la file, dérivation de la clé publique de signature, effacement des buffers de clés dans `finally`, erreurs de publication non détaillées dans les logs.
+- `knowledge/network/corpus-intake.cjs` : chiffrement X25519/AES-256-GCM avant envoi ; effacement des buffers en clair et des clés dérivées ; validation des chemins, tailles, collisions de noms normalisés et intégrité du snapshot restauré avant publication.
+- `knowledge/network/github-publication-queue.cjs` et `github-package-store.cjs` : changements de file et remplacement du paquet sérialisés par CAS sur la même référence Git ; les arrivées concurrentes sont conservées et les états de publication sont atomiques avec les reçus.
+- `knowledge/network/private-research-intake.cjs` : intake local privé hors dépôt Git, répertoires et fichiers contrôlés, refus des liens symboliques et fichiers à liens multiples, limites de taille, reçus d'examen distincts des propositions brutes.
+- `knowledge/network/table-review-attestation.cjs` : attestations documentaires signées Ed25519 vérifiées contre une liste de clés publiques approuvées, distinctes de la clé de signature de release.
+
+### Résultat de la revue
+Aucun défaut exploitable démontré dans les chemins examinés lors de cette lecture statique. La séparation entre intake privé, file chiffrée, validation de revue et publication du corpus est cohérente dans les fichiers inspectés. Ce résultat ne vaut ni audit cryptographique indépendant ni validation de production ; les workflows n'ont pas été déclenchés et aucun secret n'a été lu ou utilisé.
+
+### Point de statut PR
+L'API GitHub retourne toujours `state=open`, `draft=true` et `merged_at=null` pour la PR #139. Le champ `merge_commit_sha` renseigné n'est donc pas interprété comme une fusion effective. HEAD de la branche au moment de la revue : `051147d638b405473c414334871259a901b93b6b`.
+
+### Validation et limites
+Revue statique uniquement. Aucun test, build ou workflow exécuté ; aucune donnée privée traitée ; aucune écriture ECU, aucun merge/release, aucun changement Firebase. La prochaine étape reste la revue des autres surfaces sensibles de la PR et les corrections démontrées avant la campagne CI groupée.
