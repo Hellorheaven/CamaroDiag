@@ -238,3 +238,6 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Test de raccordement ajouté : `unresolvedE39CandidateReadKeepsPartialEvidenceAfterRetiringTransport`. Il vérifie la déconnexion, le transport du rapport dans l'exception et sa conservation côté UI.
 - Commits : `39d598b22c7d63ae472c54d127b40d99228f7b27` (exception et transport), `b570c412ce889374d9080be0bd21d1e5e07957e5` (conservation ViewModel), `d7c4ac0cbe79b288bcc5184a9a154403ce571e0e` (test).
 - Tests et compilation non exécutés ; pas de validation physique. Aucun DID, service d'écriture ou capacité de programmation ajouté. Aucune modification Firebase.
+
+- Complément UI : le panneau indique désormais explicitement qu'une réponse pending/mal formée a entraîné le retrait du transport pour sécurité et qu'une reconnexion est requise avant une nouvelle tentative. Test de libellé bilingue ajouté.
+- Commits complémentaires : `daba170a69f4ba0ad0e9259d66813426a58643a0` (message UI), `0149407c7613a1a74e50d64bdd3f2eb65823f51a` (test).
