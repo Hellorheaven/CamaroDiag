@@ -113,7 +113,14 @@ class Lfx2012FlexFuelPreflightTest {
     @Test fun readOnlyInspectionDoesNotDependOnFlashQualification() {
         val identified = evidence.copy(controllerId = "12600001", firmwareId = "CAL-12345",
             verifiedFirmware = false, originalBackupVerified = false, recoveryVerified = false)
-        assertTrue(Lfx2012FlexFuelPreflight.readOnlyIdentityWarnings(vehicle, identified).isEmpty())
+        // Physical identification/telemetry is diagnostic: missing flash
+        // qualification must never become a read-consent or read-availability gate.
+        val readWarnings = Lfx2012FlexFuelPreflight.readOnlyIdentityWarnings(vehicle, identified)
+        assertTrue(readWarnings.isEmpty())
+        assertFalse(readWarnings.contains(Lfx2012FlexFuelPreflight.Status.WRITE_NOT_VALIDATED))
+        assertFalse(readWarnings.contains(Lfx2012FlexFuelPreflight.Status.FIRMWARE_NOT_VERIFIED))
+        assertFalse(readWarnings.contains(Lfx2012FlexFuelPreflight.Status.ORIGINAL_BACKUP_MISSING))
+        assertFalse(readWarnings.contains(Lfx2012FlexFuelPreflight.Status.RECOVERY_NOT_VERIFIED))
         assertTrue(Lfx2012FlexFuelPreflight.missingPreconditions(vehicle, identified)
             .contains(Lfx2012FlexFuelPreflight.Status.WRITE_NOT_VALIDATED))
         assertFalse(Lfx2012FlexFuelPreflight.canWriteCalibration(vehicle, identified))
