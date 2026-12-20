@@ -19,7 +19,7 @@ object GmlanFlexFuelCandidateRead {
     data class MemoryObservation(val field: E39CalibrationReadTrace.Field, val status: Status,
         val unsignedRaw: Long? = null, val negativeCode: Int? = null,
         val requestHex:String?=null, val responseHex:String?=null)
-    data class BootPartObservation(val status:Status,val partNumber:Long?=null,val negativeCode:Int?=null)
+    data class BootPartObservation(val status:Status,val partNumber:Long?=null,val negativeCode:Int?=null,\n        val requestHex:String?=null,val responseHex:String?=null)
     data class Report(val vin: String, val osid: Long, val observations: List<Observation>,
         val finalIdentityMatched: Boolean, val stoppedOnUnresolvedResponse: Boolean,
         val memoryTransportAvailable: Boolean = false,
@@ -92,13 +92,21 @@ object GmlanFlexFuelCandidateRead {
     }
 
     private fun classifyBootPart(reply:ByteArray):BootPartObservation {
+        val requestHex="1AC0"
+        val responseHex=reply.joinToString("") {
+            "%02X".format(java.util.Locale.ROOT,it.toInt() and 255)
+        }
         if(reply.size==3 && reply[0]==0x7F.toByte() && reply[1]==0x1A.toByte()) {
             val nrc=reply[2].toInt() and 255
-            if(nrc!=0)return BootPartObservation(if(nrc==0x78)Status.PENDING else Status.NEGATIVE,negativeCode=nrc)
+            if(nrc!=0)return BootPartObservation(
+                if(nrc==0x78)Status.PENDING else Status.NEGATIVE,
+                negativeCode=nrc,requestHex=requestHex,responseHex=responseHex)
         }
         val value=E39BootProgrammingTrace.bootPart(listOf(0x1A,0xC0),reply.map{it.toInt() and 255})
-        return if(value==null)BootPartObservation(Status.MALFORMED)
-        else BootPartObservation(Status.POSITIVE,value.partNumber)
+        return if(value==null)BootPartObservation(Status.MALFORMED,
+            requestHex=requestHex,responseHex=responseHex)
+        else BootPartObservation(Status.POSITIVE,value.partNumber,
+            requestHex=requestHex,responseHex=responseHex)
     }
 
     suspend fun acquire(client:UdsClient, expectedVin:String, requireCurrent:()->Unit):Report {
