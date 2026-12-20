@@ -291,3 +291,17 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Fixture existante `changedFinalVin` réutilisée : le test vérifie désormais la conservation des deux DID et le statut non confirmé au lieu d'attendre la perte du rapport. Test UI ajouté pour le message explicite.
 - Commits : `e3ef316cf0170259a44be34cf52a01f2cd480864` (modèle/acquisition), `02d8fbc08651ed0421f3fd745238418c0ba2f6de` (fixture), `7493f8975adc52abcbcd6f56a28e1c9fcff163b7` (UI), `5d57eb6af6b4aa977534d0567c5b9a039a7c6abd` (compte de trames fixture), `975f87eec0abbc3ea208287dbe5bd4ceb3f25ac3` (test UI).
 - Tests et compilation non exécutés. Aucun essai physique ; aucune capacité d'écriture ou d'activation ajoutée.
+
+
+## Contrôle de reprise GitHub — 20/12/2026, 21:56 (heure locale)
+
+- HEAD réel de `chore/unified-ci` confirmé par la référence Git : `fa1c0115790de42ad10c47e3d0757cc5551362e1`.
+- PR #139 : ouverte, brouillon, non fusionnée ; HEAD PR identique à la référence de branche. Le statut GitHub renvoie `pending` avec zéro status check, ce qui ne constitue pas une validation.
+- Le commit `39d598b22c7d63ae472c54d127b40d99228f7b27` existe et est ancêtre du HEAD actuel ; la comparaison de ces deux commits montre 32 commits supplémentaires sur la branche. Les correctifs de conservation des rapports partiels ne sont donc pas perdus.
+- Relecture croisée de `GmlanFlexFuelCandidateRead.kt`, `UdsClient.kt`, `BluetoothObdManager.kt`, `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt` et du test `GmlanFlexFuelCandidateReadTest.kt` :
+  - le rapport d'acquisition reçoit l'horodatage à sa construction ;
+  - la route `0x7E0 → 0x7E8 / protocole 33` est attachée au rapport par le chemin physique sélectionné dans `readSelectedFlexFuelVatCandidates`, y compris au rapport partiel retourné ;
+  - le ViewModel conserve l'exception typée après retrait de la session ; l'interface affiche la preuve historique seulement pour le VIN sélectionné ;
+  - aucune sémantique FlexFuel ni permission d'écriture n'est déduite des observations 20A3/4D04 ou des fenêtres mémoire.
+- Point de vigilance majeur avant fusion : la comparaison `main...chore/unified-ci` renvoie 3 214 commits en avance, zéro en retard ; l'API de comparaison ne rapporte que 300 fichiers. Les métadonnées PR indiquent 737 fichiers modifiés. Ce delta très large ne peut pas être assimilé au seul chantier FlexFuel et doit être réconcilié intégralement avant merge/release.
+- Aucun code produit modifié dans ce contrôle ; aucune compilation, test Kotlin, CI ou validation physique exécutée. Aucun merge, release ou changement Firebase.
