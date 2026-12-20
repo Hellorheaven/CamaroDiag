@@ -89,3 +89,10 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
   - `a8ba7746372bd7ee8592335f780a8eea209ca153` — tests de l'inventaire et des frontières de preuve.
   - `6d93aa7579a01c1ce11ee6b1c6b0d23515297729` — correction du regroupement par région.
 - Tests ajoutés mais non exécutés ; pas de compilation ni de validation physique. Aucun DID, transport de programmation, loader, checksum complet ou mécanisme de récupération E39 12648907 qualifié par ces changements.
+
+## Complément — association exacte des sept paramètres éditeur
+- Ajout dans `E39FlexFuelCandidateInventoryTest` d'une assertion bijective entre les sept numéros HPT et les sept champs expérimentaux BIN : 201→activation, 20220→sensor, 330→diagnostic, 3145→frequency, 3146→composition-threshold, 3147→delay-volume, 3148→transition-volume.
+- Le test garde explicitement la réserve sur le paramètre 3147 : l'expérience de volume de retard modifie aussi le seuil d'un compte brut. Elle ne doit donc pas être présentée comme une modification parfaitement isolée.
+- Commit `359ab91c8009f92b925bb267bec8b9ac6e48eddd`.
+- HEAD de développement après ce lot de tests : `359ab91c8009f92b925bb267bec8b9ac6e48eddd` (le présent ajout au journal produira le commit suivant).
+- Dépendance de test app confirmée dans `app/build.gradle.kts` : JUnit 4.13.2, compatible avec `Assert.assertThrows`. Aucun test exécuté.
