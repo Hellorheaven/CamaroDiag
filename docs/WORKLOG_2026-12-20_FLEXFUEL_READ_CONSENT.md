@@ -178,3 +178,13 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Non exécuté dans cette session : tests Kotlin, compilation .NET, campagne fonctionnelle groupée et validation physique. Aucun échange ECU ou aucune écriture effectués.
 
 - Complément côté bridge Windows : extraction de `J2534Device.IsE39ReferenceReadRoute` et tests directs de la route physique annoncée par le serveur. Seul `7E0 → 7E8`, CAN 11 bits, protocole 33 est admis ; CAN 29 bits, mauvais identifiants et protocoles 34/63 sont refusés. Commits : `4e876ff` et `9557ed9`.
+
+
+## 2026-12-20 — Traçabilité des échanges mémoire E39 dans l'audit FlexFuel
+
+- Le rapport d'acquisition des sept fenêtres E39 conservait jusque-là le champ, le statut et la valeur brute, mais pas les octets de la requête/réponse effectivement classifiés. Cela rendait l'écran insuffisant pour auditer une réponse précise après acquisition.
+- `GmlanFlexFuelCandidateRead.MemoryObservation` conserve désormais, pour chaque fenêtre, l'enveloppe TX exacte et la réponse RX hexadécimale, y compris les réponses NRC, pending et mal formées. Les tableaux RX temporaires continuent d'être effacés dans le `finally` après classification.
+- `FlexFuelIdentityAuditPanel` affiche TX/RX sous chaque résultat mémoire, en plus de la valeur brute ou du NRC. Les libellés maintiennent explicitement que les valeurs sont brutes, que les échos d'adresse ne qualifient ni les paramètres ni les unités, et qu'aucune écriture n'est effectuée.
+- Tests ajoutés : comparaison exacte des enveloppes de la première et de la dernière fenêtre, conservation TX/RX même en cas de réponse non résolue, et contrôle du raccordement d'affichage.
+- Commits : `af01203` (rapport), `3aa784d` (UI), `5a81f9e` (tests diagnostic), `8d08877` (test de câblage UI).
+- Non exécuté dans cette session : tests Kotlin/Gradle, compilation .NET, campagne fonctionnelle groupée et validation physique. Aucun échange ECU, aucune écriture ni flash effectués.
