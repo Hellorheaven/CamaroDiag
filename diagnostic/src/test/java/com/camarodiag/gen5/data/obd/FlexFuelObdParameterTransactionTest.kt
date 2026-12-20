@@ -103,6 +103,28 @@ class FlexFuelObdParameterTransactionTest {
         assertTrue(FlexFuelObdParameterTransaction.qualifiedEditorNumbers.isEmpty())
     }
 
+    @Test fun missingExplicitConfirmationAndUnlistedValueNeverStartPhysicalTransaction() = runBlocking {
+        for (d in listOf(definition(), udsDefinition())) {
+            val unconfirmed = Session()
+            val refusedWithoutConfirmation = FlexFuelObdParameterTransaction.execute(
+                d, bytes(0), bytes(1), false, unconfirmed
+            )
+            assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, refusedWithoutConfirmation.outcome)
+            assertFalse(refusedWithoutConfirmation.writeAttempted)
+            assertNull(unconfirmed.backup)
+            assertTrue(unconfirmed.wire.requests.isEmpty())
+
+            val unlisted = Session()
+            val refusedUnlistedValue = FlexFuelObdParameterTransaction.execute(
+                d, bytes(0), bytes(2), true, unlisted
+            )
+            assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, refusedUnlistedValue.outcome)
+            assertFalse(refusedUnlistedValue.writeAttempted)
+            assertNull(unlisted.backup)
+            assertTrue(unlisted.wire.requests.isEmpty())
+        }
+    }
+
     @Test fun deniedAdmissionAndRevocationDuringBackupNeverSendEitherWriteDialect() = runBlocking {
         for (d in listOf(definition(), udsDefinition())) {
             val denied = Session().apply { owner = false }
