@@ -54,6 +54,19 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(physicalRead.contains("bridge.readCalibrationIdentification(::guard)"))
     }
 
+    @Test fun FlexFuelCopyExplainsFreeReadsAndConfirmedWritesInBothLocales() {
+        val english = File("src/main/res/values/strings.xml").readText()
+        val french = File("src/main/res/values-fr/strings.xml").readText()
+        assertTrue(english.contains("read the OEM parameter without a consent prompt"))
+        assertTrue(english.contains("Diagnostic reads require no consent"))
+        assertTrue(english.contains("explicit confirmation are required before any write"))
+        assertTrue(french.contains("lire le paramètre constructeur librement"))
+        assertTrue(french.contains("La lecture diagnostique ne demande aucun consentement"))
+        assertTrue(french.contains("confirmation explicite sont exigés avant toute écriture"))
+        assertTrue(english.contains("FlexFuel writing is disabled"))
+        assertTrue(french.contains("Écriture FlexFuel désactivée"))
+    }
+
     @Test fun identityBaselineActionsRequirePhysicalMatchingTarget() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         for ((start, end) in listOf(
