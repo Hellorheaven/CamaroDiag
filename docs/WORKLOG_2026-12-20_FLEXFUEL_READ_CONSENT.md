@@ -49,3 +49,11 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Comparaison GitHub `main...chore/unified-ci` : 3 113 commits en avance, 0 en retard selon l'API de comparaison ; 300 fichiers rapportés par cette comparaison.
 - Métadonnées PR #139 : toujours ouverte et brouillon ; GitHub rapporte actuellement `mergeable=false`. Ce résultat a varié au cours des consultations, donc aucune fusion n'est tentée. Il faut examiner le conflit/état de fusion effectif avant la clôture du lot.
 - La modification de test et ce journal sont présents sur la branche. Aucune compilation, exécution de tests ou CI n'a été lancée.
+
+
+## Poursuite — limites de comparaison de relecture FlexFuel
+- Ajout de `readbackReviewAcceptsMaximumBoundAndRejectsEmptyOrWrongWidthPayloads` dans `FlexFuelObdReadbackReviewTest.kt`.
+- Couvre la borne maximale prise en charge (64 octets), le rejet d'un paramètre vide, d'une relecture de largeur incorrecte et d'une relecture trop longue (65 octets).
+- Vérifie également que les tableaux fournis par l'appelant ne sont pas modifiés par la comparaison.
+- Commit : `b812adeacb52b168c4458421ef3a9b46e1aff596`.
+- Test ajouté mais non exécuté ; aucune validation sur ECU réel.
