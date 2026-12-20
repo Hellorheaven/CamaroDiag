@@ -216,3 +216,6 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Une assertion de test de statut pending/malformed issue du lot précédent a également été corrigée avant de poursuivre.
 - Commits : `12b53ea` (correction assertion), `e835f64` (rapport), `1850663` (UI), `ec95561` et `0e422bb` (tests), `1c74048` (test UI).
 - Non exécuté : tests Gradle/Kotlin, compilation .NET, campagne fonctionnelle groupée et validation physique. Aucune lecture véhicule, écriture ou programmation effectuée dans cette session.
+
+
+- Revue statique supplémentaire : correction d'un séparateur de ligne échappé littéralement dans la déclaration `BootPartObservation`, introduit lors de l'ajout TX/RX boot. Commit correctif : `219e92b`. La compilation n'a toujours pas été exécutée ; cette correction ne vaut pas validation de build.
