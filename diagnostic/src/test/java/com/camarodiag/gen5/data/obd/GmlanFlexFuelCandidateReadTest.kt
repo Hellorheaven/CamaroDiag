@@ -80,8 +80,12 @@ class GmlanFlexFuelCandidateReadTest {
         val report=GmlanFlexFuelCandidateRead.Report(
             vin="1G1FA1RX0C0000001",osid=12648907L,observations=emptyList(),
             finalIdentityMatched=false,stoppedOnUnresolvedResponse=true,
-            capturedAtEpochMillis=1_797_000_000_000L)
+            capturedAtEpochMillis=1_797_000_000_000L,
+            requestCanId=0x7E0,responseCanId=0x7E8,protocolNumber=33)
         assertEquals(1_797_000_000_000L,report.capturedAtEpochMillis)
+        assertEquals(0x7E0,report.requestCanId)
+        assertEquals(0x7E8,report.responseCanId)
+        assertEquals(33,report.protocolNumber)
     }
 
     @Test fun exactOsAndEchoDoNotEstablishSemanticsOrWritePermission()=runBlocking {
