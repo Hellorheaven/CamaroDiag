@@ -96,3 +96,10 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Commit `359ab91c8009f92b925bb267bec8b9ac6e48eddd`.
 - HEAD de développement après ce lot de tests : `359ab91c8009f92b925bb267bec8b9ac6e48eddd` (le présent ajout au journal produira le commit suivant).
 - Dépendance de test app confirmée dans `app/build.gradle.kts` : JUnit 4.13.2, compatible avec `Assert.assertThrows`. Aucun test exécuté.
+
+## Contrôle PR après ce lot
+- HEAD avant cette mise à jour du journal : `9d8b4a9aa1fc2866030b2b2a2a8b072af3545ce1`.
+- PR #139 : ouverte, brouillon, non fusionnée. L'API a momentanément renvoyé `mergeable=true`, alors que les contrôles précédents avaient alterné entre `false` et `true`. Ce champ reste une estimation GitHub et ne valide pas le contenu.
+- Comparaison `main...chore/unified-ci` : `ahead`, 3 127 commits en avance, 0 derrière ; endpoint compare limité à 300 fichiers, tandis que la liste paginée PR remonte 735 fichiers modifiés. Le delta global doit être réconcilié avant fusion.
+- Statuts de commit vides et aucun workflow pull_request trouvé pour ce SHA ; aucune validation CI ne peut être déclarée réussie.
+- Aucun merge ni tag/release effectué. Firebase non modifié.
