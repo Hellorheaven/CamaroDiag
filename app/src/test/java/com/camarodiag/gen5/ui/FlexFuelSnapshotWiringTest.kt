@@ -212,6 +212,23 @@ class FlexFuelSnapshotWiringTest {
         assertFalse(retained.contains("reportConnectionLoss"))
     }
 
+    @Test fun typedE39PartialReportSurvivesEpochRetirementAcrossPhysicalTransports() {
+        val manager=File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val elm=manager.substringAfter("private suspend fun <T> withElmUdsReadSession(")
+            .substringBefore("suspend fun <T> withJ2534BridgeUdsSession(")
+        val j2534=manager.substringAfter("private suspend fun <T> withJ2534BridgeUdsSessionAtEpoch(")
+            .substringBefore("suspend fun captureAndExportJ2534Memory(")
+        val stn=manager.substringAfter("private suspend fun <T> withStnUdsSessionAtEpoch(")
+            .substringBefore("fun createStnUdsClient(")
+        for ((name, source) in listOf("ELM" to elm, "J2534" to j2534, "STN" to stn)) {
+            assertTrue(name, source.contains("catch (incomplete: FlexFuelCandidateReadIncompleteException)"))
+            assertTrue(name, source.contains("throw incomplete"))
+        }
+        val acquisition=manager.substringAfter("suspend fun readSelectedFlexFuelVatCandidates(")
+            .substringBefore("private suspend fun <T> withElmUdsReadSession(")
+        assertTrue(acquisition.indexOf("disconnectIfCurrent(epoch)") < acquisition.indexOf("throw FlexFuelCandidateReadIncompleteException(observed)"))
+    }
+
     @Test fun storedE39EvidenceRemainsVisibleAfterTransportDisconnect() {
         val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         assertTrue(panel.contains("enabled = canPin && vatReadAvailable"))
