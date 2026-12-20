@@ -127,3 +127,9 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Test de non-régression ajouté : `transactionDoesNotWipeOrMutateCallerOwnedParameterBuffers`. Il vérifie après une transaction simulée réussie que la valeur originale et la valeur demandée restent inchangées chez l'appelant, tandis que la sauvegarde persistée contient la valeur originale.
 - Commit : `e719d978b7e9f7a8bdbeab540313b8ca70327bec`.
 - Les tests existants couvrent déjà les deux dialectes, refus sans consentement, valeurs hors liste, changement d'ECU avant sauvegarde/écriture/readback, changement de CVN après écriture, perte de session, client remplacé, acquittement incorrect et absence de retry. Les tests restent non exécutés jusqu'à la campagne groupée.
+
+## Point de contrôle de fin de séquence
+- Branche et PR #139 confirmées au même HEAD : `6432baa379ed3e225c527e75f1bad5f072bae73c`.
+- PR ouverte, brouillon, `mergeable=false`, 3 134 commits en avance déclarés, 735 fichiers modifiés, 88 556 ajouts et 9 443 suppressions.
+- Aucun workflow pull_request ni status check n'avait été observé au contrôle précédent ; aucun nouveau test/CI n'a été déclenché.
+- Aucun changement de périmètre : 2.1.2 uniquement, pas de branche supplémentaire, pas de Firebase, pas de merge/release.
