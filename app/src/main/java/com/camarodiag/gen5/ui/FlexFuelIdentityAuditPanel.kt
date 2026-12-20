@@ -82,8 +82,14 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     "Sur le BIN de référence 12648907, le service 22 renvoie un octet pour 20A3. La table ne contient pas 4D04, qui reste une piste VAT. Le parcours inclut une double lecture du DID C0 (référence de démarrage) et sept fenêtres de lecture mémoire GM selon le transport. Ces lectures ne prouvent aucune activation."
                     else "In the 12648907 reference BIN, service 22 returns one byte for 20A3. The table does not list 4D04, which remains a VAT candidate. The pass includes two reads of DID C0 (boot software part) and seven GM memory windows when supported by the transport. No reading proves activation.",
                     fontSize=11.sp,color=TextMuted)
-                if (state.flexFuelVatReadFailed) Text(if (frenchGmlan) "Lecture non confirmée ou interrompue."
-                    else "Read unconfirmed or interrupted.",color=WarnRed)
+                if (state.flexFuelVatReadFailed) Text(
+                    when {
+                        state.flexFuelVatRead?.stoppedOnUnresolvedResponse == true ->
+                            if (frenchGmlan) "Réponse en attente ou mal formée : transport déconnecté par sécurité. Reconnecter avant un nouvel essai."
+                            else "Pending or malformed reply: transport disconnected for safety. Reconnect before retrying."
+                        frenchGmlan -> "Lecture non confirmée ou interrompue."
+                        else -> "Read unconfirmed or interrupted."
+                    },color=WarnRed)
                 state.flexFuelVatRead?.takeIf { physicalMatch && vatReadAvailable && it.vin==selected }?.let { report ->
                     Text(if (report.finalIdentityMatched) {
                         if (frenchGmlan) "Identité ECM confirmée avant et après lecture." else "ECM identity confirmed before and after read."
