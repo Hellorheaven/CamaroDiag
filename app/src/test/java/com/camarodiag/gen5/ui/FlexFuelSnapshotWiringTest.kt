@@ -31,6 +31,29 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(screen.contains("if (!fuelBusy) viewModel.readFlexFuelIdentification()"))
     }
 
+    @Test fun physicalFlexFuelIdentityReadsNeverEnterWriteConsentFlow() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val identification = model.substringAfter("fun readFlexFuelIdentification()")
+            .substringBefore("fun readCalibrationIdentification()")
+        val calibrationRead = model.substringAfter("fun readCalibrationIdentification()")
+            .substringBefore("fun pinFlexFuelIdentityBaseline()")
+        assertFalse(identification.contains("EcuWriteConsentFlow"))
+        assertFalse(identification.contains("Approval"))
+        assertFalse(calibrationRead.contains("EcuWriteConsentFlow"))
+        assertFalse(calibrationRead.contains("Approval"))
+        assertTrue(calibrationRead.contains("obdManager.readLfx2012CalibrationIdentity(expectedVin, ::guard)"))
+        assertTrue(calibrationRead.contains("obdManager.readCalibrationIdentification(::guard)"))
+
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val physicalRead = manager.substringAfter("suspend fun readLfx2012CalibrationIdentity(")
+            .substringBefore("suspend fun readGmlanIdentification(")
+        assertFalse(physicalRead.contains("EcuWriteConsentFlow"))
+        assertFalse(physicalRead.contains("approval"))
+        assertTrue(physicalRead.contains("commandSessionMutex.withLock"))
+        assertTrue(physicalRead.contains("transportSessionEpoch.requireQueuedCurrent(epoch)"))
+        assertTrue(physicalRead.contains("bridge.readCalibrationIdentification(::guard)"))
+    }
+
     @Test fun identityBaselineActionsRequirePhysicalMatchingTarget() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         for ((start, end) in listOf(
