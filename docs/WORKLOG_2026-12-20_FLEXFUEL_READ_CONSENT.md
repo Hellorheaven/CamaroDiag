@@ -163,3 +163,5 @@ Poursuivre la revue des appels UI pour confirmer que la boîte de dialogue de re
 - Commits : `f7620f2` (tests E39), `1a15373` (raccordement au runner), `81c05b3` (correction du vecteur d'adresse hors liste).
 - Non exécuté dans cette session : compilation .NET, runner du bridge, tests Kotlin et validation physique. Aucun échange ECU, aucune écriture et aucun flash effectués.
 - Limite restante : la lecture des fenêtres E39 est toujours disponible uniquement lorsque le bridge Windows annonce la capacité correspondante sur la route 7E0/7E8 qualifiée. Les chemins ELM/STN ne sont pas promus à cette capacité ; les DID candidats restent des observations brutes sans sémantique FlexFuel qualifiée.
+
+- Complément de contrôle : le test du numéro de programme boot compare maintenant explicitement la réponse décodée à la constante de référence `NativeE39BootPartRead.ReferencePart` (0x00C0C0DE), et non à une valeur de fixture indépendante. Commit : `7294791`.
