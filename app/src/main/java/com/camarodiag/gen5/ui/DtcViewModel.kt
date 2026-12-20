@@ -279,8 +279,15 @@ internal class DtcViewModel(private val host: MainViewModel) : ViewModel() {
             snapshot.pending?.size?.toString() ?: localizedContext.getString(R.string.obd_not_available),
             snapshot.permanent?.size?.toString() ?: localizedContext.getString(R.string.obd_not_available)
         )
-        _connectionMessage.value = message
-        _dtcScanNotice.value = message
+        val outcome = when (com.camarodiag.gen5.data.obd.StandardDtcClearAssessment.evaluate(snapshot)) {
+            com.camarodiag.gen5.data.obd.StandardDtcClearAssessment.Outcome.ACTIVE_CODES_REMAIN -> R.string.dtc_clear_outcome_active
+            com.camarodiag.gen5.data.obd.StandardDtcClearAssessment.Outcome.INCOMPLETE -> R.string.dtc_clear_outcome_incomplete
+            com.camarodiag.gen5.data.obd.StandardDtcClearAssessment.Outcome.PERMANENT_ONLY -> R.string.dtc_clear_outcome_permanent
+            com.camarodiag.gen5.data.obd.StandardDtcClearAssessment.Outcome.NO_CODES_REPORTED -> R.string.dtc_clear_outcome_empty
+        }
+        val notice = message + "\n" + localizedContext.getString(outcome)
+        _connectionMessage.value = notice
+        _dtcScanNotice.value = notice
     
         }
     }
