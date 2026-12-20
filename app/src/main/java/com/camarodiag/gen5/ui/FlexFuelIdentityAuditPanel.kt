@@ -91,6 +91,10 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         else -> "Read unconfirmed or interrupted."
                     },color=WarnRed)
                 state.flexFuelVatRead?.takeIf { physicalMatch && it.vin==selected }?.let { report ->
+                    Text((if(frenchGmlan) "Observation acquise : " else "Observation captured: ")+
+                        java.text.DateFormat.getDateTimeInstance().format(
+                            java.util.Date(report.capturedAtEpochMillis)),
+                        fontSize=11.sp,color=TextMuted)
                     Text(if (report.finalIdentityMatched) {
                         if (frenchGmlan) "Identité ECM confirmée avant et après lecture." else "ECM identity confirmed before and after read."
                     } else {
