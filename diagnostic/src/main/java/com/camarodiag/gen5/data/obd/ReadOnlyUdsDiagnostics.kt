@@ -28,6 +28,10 @@ interface RawCanFrameTransport {
 
 /** Complete UDS payload transport. The provider may perform ISO-TP itself (e.g. STPX). */
 interface UdsPayloadTransport {
+    /** Physical CAN endpoint metadata when the provider can expose it. */
+    val physicalRequestCanId: Int? get() = null
+    val physicalResponseCanId: Int? get() = null
+    val physicalCanIdExtended: Boolean? get() = null
     suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray
     /** Read-only evidence path: transports may return a complete but invalid application PDU
      * for the diagnostic caller to classify. Never bypass physical responder or framing checks. */
@@ -51,6 +55,9 @@ class IsoTpUdsPayloadTransport(
     extendedCanId: Boolean = false
 ) : UdsPayloadTransport {
     private val channel = IsoTpChannel(transport, requestCanId, responseCanId, extendedCanId)
+    override val physicalRequestCanId: Int get() = requestCanId
+    override val physicalResponseCanId: Int get() = responseCanId
+    override val physicalCanIdExtended: Boolean get() = extendedCanId
     override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
         channel.exchange(payload, timeoutMs)
     override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
