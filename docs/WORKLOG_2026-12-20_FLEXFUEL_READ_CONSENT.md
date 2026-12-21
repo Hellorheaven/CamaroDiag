@@ -545,3 +545,45 @@ Le README Linux disait encore qu'aucun paquet .deb précompilé n'était livré 
 
 ### Statut
 Revue statique et correction documentaire seulement. Aucun test/build, aucun secret consulté, aucun firmware flashé, aucune écriture ECU, aucun changement Firebase, aucun merge/release/tag. La campagne groupée de validation reste nécessaire.
+
+
+## 2026-12-21 — Unification stricte de la version produit
+
+### Règle rappelée et appliquée
+- Règle projet : tous les logiciels CamaroDiag distribués portent le même numéro de version produit. La source centrale reste `version.properties` (état de la branche : `2.1.2`, patch 2).
+- La version du firmware CamaroDiagConnectors reste séparée : elle identifie le firmware matériel/protocole et ne doit pas être confondue avec la version des logiciels hôtes.
+- Les versions de dépendances, schémas de données, protocoles et backend non distribué ne sont pas des versions de logiciel produit.
+
+### Modifications effectuées
+- `Directory.Build.props` : lecture de `version.properties` pour tous les projets .NET SDK et validation bloquante si Version, AssemblyVersion ou FileVersion divergent de la version centrale.
+- `app/build.gradle.kts` : la version Android reste issue de `version.properties`; un override Gradle de patch différent est désormais refusé.
+- `pc-bridge/CamaroDiag.J2534Bridge.csproj` : suppression des anciennes versions locales ; la version .NET vient du fichier central.
+- `pc-bridge/installer/CamaroDiag.J2534Bridge.iss` : la version doit être fournie explicitement ; les workflows PR et release la calculent depuis la source centrale au lieu d'utiliser 0.0.0 ou une valeur par défaut historique.
+- `connectors/host/linux-native/Makefile` : version lue depuis la racine du dépôt et injectée dans les compilations CLI et GUI ; échec si la version centrale est absente/invalide.
+- CLI Linux : ajout de `--version` / `-V`, affichant la version produit compilée.
+- GUI Linux : même commande de version et métadonnée d'application identique.
+- `packaging/build-deb.sh` : version locale calculée depuis `version.properties`; un override d'environnement différent est refusé. Le workflow Linux copie aussi le fichier central dans son espace de compilation Docker et vérifie que CLI, GUI et paquet Debian ont la même version.
+- Workflow Windows release : vérification de la FileVersion du binaire publié par rapport à la version produit.
+- README Linux : exemples d'installation et de mise à jour corrigés pour refléter la version unifiée.
+
+### Contrôles effectués
+- Relecture des fichiers modifiés après écriture GitHub.
+- Contrôle statique : Android, projets .NET, installateur Windows, CLI/GUI Linux et paquets Debian pointent maintenant vers la même source/version ; les anciens marqueurs de versions logicielles locales ne sont plus utilisés dans les chemins de build ciblés.
+- Les builds, tests unitaires, installateurs et paquets n'ont PAS été exécutés dans cette session. Les vérifications d'exécution restent regroupées dans la campagne de validation release.
+- Aucun merge, tag ou release effectué. PR #139 reste ouverte en draft sur `chore/unified-ci`.
+
+### Commits principaux
+- `775d2769` — validation stricte version .NET.
+- `70cf7b09` — refus de divergence version Android.
+- `4387c582` — version Debian canonique et contrôle d'override.
+- `adbb5d86` / `4387c582` — injection de version Linux CLI/GUI.
+- `6fc7e5ff` / `b1e4797e` — commande de version CLI.
+- `91e62888` — métadonnée et commande de version GUI.
+- `ea07f5ee` — installateurs de PR Windows sur la version centrale.
+- `b0fa1d23` — contrôle version binaire Windows en release.
+- `415c09d3` — contrôle version CLI/GUI Linux et copie du fichier central dans Docker.
+- Dernière correction Makefile : normalisation CRLF en cours de vérification statique.
+
+### Suite
+- Terminer la revue des autres exécutables/outils réellement distribués afin de confirmer qu'aucun autre composant hôte ne conserve un numéro indépendant.
+- Lancer uniquement la campagne groupée de validation lorsque le lot 2.1.2 est prêt ; ne pas merger ni publier avant fermeture des critères.
