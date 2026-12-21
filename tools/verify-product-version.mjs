@@ -62,6 +62,7 @@ for (const [relative, marker] of [
   ["pc-bridge/CamaroDiag.J2534Bridge/BridgeSelfTests.cs", `firmwareTag="v"+BridgeUpdateManager.InstalledVersion`],
   ["app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagFirmwareBenchDownloads.kt", `tag == "v" + BuildConfig.VERSION_NAME`],
   ["connectors/host/linux-native/src/linux_release_catalog.cpp", `tag!="v"+version_string(expected)`],
+  ["README.md", `CamaroDiagConnectors ${version}`],
   ["Directory.Build.props", "version.properties"],
   ["app/build.gradle.kts", "version.properties"],
   ["connectors/host/linux-native/Makefile", "version.properties"],
