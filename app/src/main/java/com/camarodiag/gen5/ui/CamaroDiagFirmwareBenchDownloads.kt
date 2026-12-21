@@ -1,5 +1,6 @@
 package com.camarodiag.gen5.ui
 
+import com.camarodiag.gen5.BuildConfig
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
