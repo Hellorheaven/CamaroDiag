@@ -15,8 +15,8 @@ TARGET = camarodiag-native
 
 # Product version comes from the repository root for local and release builds.
 VERSION_FILE = ../../../version.properties
-VERSION_PREFIX = $(shell sed -n 's/^VERSION_PREFIX=//p' $(VERSION_FILE) | head -n 1 | tr -d '\\r')
-VERSION_PATCH = $(shell sed -n 's/^VERSION_PATCH=//p' $(VERSION_FILE) | head -n 1 | tr -d '\\r')
+VERSION_PREFIX = $(shell sed -n 's/^VERSION_PREFIX=//p' $(VERSION_FILE) | head -n 1 | tr -d '\015')
+VERSION_PATCH = $(shell sed -n 's/^VERSION_PATCH=//p' $(VERSION_FILE) | head -n 1 | tr -d '\015')
 CAMARODIAG_VERSION = $(VERSION_PREFIX).$(VERSION_PATCH)
 VERSION_CPPFLAGS = -DCAMARODIAG_VERSION='"$(CAMARODIAG_VERSION)"'
 ifeq ($(shell printf '%s\\n' '$(CAMARODIAG_VERSION)' | grep -Eq '^[0-9]+\\.[0-9]+\\.[0-9]+$' && echo valid),)
