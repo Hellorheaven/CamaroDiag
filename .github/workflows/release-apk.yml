@@ -542,6 +542,8 @@ jobs:
               if (-not (Test-Path (Join-Path $output $library))) { throw "Missing bundled Knowledge dependency or notice: $library" }
             }
             $publishedExe = Join-Path $output 'CamaroDiag.J2534Bridge.exe'
+            $fileVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($publishedExe).FileVersion
+            if ($fileVersion -ne "$($env:VERSION_NAME).0") { throw "Windows bridge version $fileVersion differs from product version $env:VERSION_NAME" }
             & $publishedExe --self-test
             if ($LASTEXITCODE -ne 0) { throw "Published $($variant.Arch) bridge self-tests failed" }
 
