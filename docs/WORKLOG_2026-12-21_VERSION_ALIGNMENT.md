@@ -113,3 +113,24 @@ Aucun build PlatformIO, test natif, compilation firmware ou release n'a été ex
 - Le catalogue matériel LFX 2012–2015 présente DSX Tuning et les références GM 13577429 / Continental SE1004S comme pistes à confirmer ; le texte avertit explicitement que l'équivalence de pièce ne valide ni le montage sur ce véhicule ni l'activation logicielle.
 - L'écran ne déclenche pas de consentement avant lecture. Les confirmations restent réservées aux actions mutatrices.
 - Issue #52 reste ouverte conformément à ses critères : pas de profil E39/E39A de programmation qualifié, pas d'activation/désactivation ECU vérifiée, pas de recette physique. Ne pas déclarer FlexFuel complet ni publier 2.1.2 avant clôture des critères logiciels et campagne groupée.
+
+
+## Revue des régressions de recette #137 Console CAN et #138 Odomètre
+
+### #137 — Console CAN / refus ATMA
+- La disponibilité OBD standard, les profils d'émission CAN qualifiés et les profils de capture passive sont séparés dans `CanConsoleViewModel` et `BluetoothObdManager`.
+- La capture refuse les profils non admis, vérifie le protocole réellement négocié avant ATMA/STM, garde la session exclusive, borne l'admission à 5 s et les commandes de restauration/ESC, et conserve la preuve RX brute séparée du journal système.
+- Un refus explicite `?` est détecté même sans prompt ; le flux est interrompu, puis la configuration OBD d'origine est restaurée et vérifiée. Si la restauration échoue, l'ancien transport est déconnecté au lieu d'être réutilisé.
+- L'UI garde les contrôles de sélection et la navigation vers l'adaptateur après refus ; l'inspection de connexion réutilise uniquement le journal de négociation existant, sans envoyer une nouvelle commande.
+- Tests existants relus : `ElmResponseCompletionTest` (refus fragmenté sans prompt, startup interrompu, délai borné), `ElmObdSessionProfileTest` (refus, profils, restauration), `CanConsolePrimaryActionsTest` (contrôles et récupération UI).
+- Limite : les tests d'intégration transport avec adaptateur physique restent à faire ; pas de recette ELM327 réelle exécutée dans cette session.
+
+### #138 — Odomètre
+- L'entrée de l'onglet déclenche une seule lecture standard en lecture seule quand le canal est admis ; les droits/licences tardifs et les états occupés sont réévalués, sans relancer automatiquement une exploration DID propriétaire.
+- Mode 01 PID A6 n'est décodé que s'il est annoncé, que la réponse est complète et attribuée à un répondant ayant corroboré le VIN avant/après. PID D3 reste une observation brute sans conversion kilométrique faute de définition GM vérifiée.
+- BCM/IPC restent explicitement « non lus » tant qu'un profil adresse/DID propre au VIN n'est pas validé. Les routes de référence ne deviennent pas des mesures et les limites SW-CAN n'empêchent pas les lectures HS-CAN disponibles.
+- Les états affichés distinguent inventaire incomplet, PID non annoncé, absence de réponse, réponse mal formée, VIN non vérifié, répondant différent et valeurs contradictoires. Aucune valeur zéro de remplacement n'est produite.
+- Tests existants relus : `MileageAuditScreenContractTest`, `MileageRecoveryWiringTest`, `MileagePilotageAdmissionTest`, `MileageAuditEngineTest`.
+- Limite : aucune mesure kilométrique physique n'a été acquise dans cette session ; si le calculateur ne publie pas A6 et qu'aucun DID BCM/IPC n'est qualifié, l'écran doit rester sans kilométrage certifié.
+
+Les issues #137 et #138 restent ouvertes pour la recette physique et les preuves correspondantes. Aucune issue n'a été fermée sur la seule base de la revue statique.
