@@ -8,6 +8,9 @@ class GmlanFlexFuelCandidateReadTest {
     private val vin="2G1FA1E3XC0000001"
     private fun bytes(vararg v:Int)=v.map(Int::toByte).toByteArray()
     private inner class Wire:UdsPayloadTransport {
+        override val physicalRequestCanId:Int? get()=0x7E0
+        override val physicalResponseCanId:Int? get()=0x7E8
+        override val physicalCanIdExtended:Boolean? get()=false
         val requests=mutableListOf<List<Int>>()
         var pending=false
         var wrongOs=false
@@ -92,6 +95,8 @@ class GmlanFlexFuelCandidateReadTest {
         val wire=Wire()
         val r=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
         assertTrue(r.finalIdentityMatched)
+        assertEquals(0x7E0,r.requestCanId)
+        assertEquals(0x7E8,r.responseCanId)
         assertFalse(r.permitsWriting)
         assertFalse(r.parameterSemanticsVerified)
         assertEquals("5A",r.observations.first().bytesHex)
