@@ -134,3 +134,27 @@ Aucun build PlatformIO, test natif, compilation firmware ou release n'a été ex
 - Limite : aucune mesure kilométrique physique n'a été acquise dans cette session ; si le calculateur ne publie pas A6 et qu'aucun DID BCM/IPC n'est qualifié, l'écran doit rester sans kilométrage certifié.
 
 Les issues #137 et #138 restent ouvertes pour la recette physique et les preuves correspondantes. Aucune issue n'a été fermée sur la seule base de la revue statique.
+
+
+## Analyse binaire indépendante — corpus 2012 LFX / E39 / OSID 12648907
+
+Archive analysée : `CamaroDiag_E39_12648907_FlexFuel_originaux_2026-12-17.zip`.
+
+Contrôle direct des octets de l'archive :
+- Image de référence : 3 145 728 octets, SHA-256 `ea44da6299bd981df99e0664f6f72c0a3245c740c0b6f66d9c1373d0e915f854`.
+- Les neuf variantes BIN ont toutes 3 145 728 octets ; SHA-256 identique au manifeste JSON de l'archive.
+- Recalcul des offsets différents octet par octet par rapport à la référence : les neuf listes correspondent exactement au manifeste source (201 : 5 offsets ; 20220 : 5 ; 3146 : 6 ; 3147 : 7 ; 3148 : 7 ; 330 : 5 ; 100 Hz : 6 ; 110 Hz : 6 ; with Flex Fuel : 11).
+- Les deux fichiers HPT de l'archive ont également été re-hachés : 3148 = 1 331 144 octets / SHA-256 `c462a8d17b9486b8e35b5bac9733b2489cf09065e9dd979655a8d02b52b6c3b4` ; 330 = 1 331 112 octets / SHA-256 `43e7335d3f1208e937506bb69b17d48f00bdafcf275486804e08801e29799198`. Les valeurs correspondent au manifeste source.
+- Les libellés de fichiers BIN/HPT sont conservés dans le catalogue avec le VIN remplacé par `[VIN]` ; aucun VIN n'est copié dans le catalogue.
+- Le libellé `T43` de la paire Library 2 Mio reste classé non déterminé ECM/TCM : ses octets ne font pas partie de cette archive et n'ont pas été analysés.
+
+Correction de qualité de preuve :
+- Le premier modèle de manifeste avait des champs de somme de contrôle initialisés à zéro par défaut, puis un test affirmait qu'ils étaient équilibrés. Ce test était tautologique et ne prouvait aucun checksum.
+- Ces champs et cette affirmation ont été supprimés. Le manifeste indique maintenant explicitement `CHECKSUM_VALIDATION = NOT_COMPUTED`.
+- Les tests vérifient les SHA-256 des BIN/HPT, le nombre de variantes, les offsets connus et l'absence de VIN dans les libellés.
+- Cela ne prouve pas l'algorithme de checksum GM/OS, l'ordre de programmation, le DID/service de transport, ni la possibilité d'écrire ces zones dans le calculateur.
+
+Fichiers modifiés : `E39FlexFuelCorpusManifest.kt`, `E39FlexFuelCorpusManifestTest.kt`.
+Commits : `ce983b223900b3f9de1ffc3178512777e0f91573`, `4c1d65830f547339897525893767c39707cef7d4`, `887f06b404519d737d3f1cacaf9c88f645cc4747`, `cb3bac93d29eaee7094382a483e0237894ab1b9b`, `5e79a250cad068af468e26f4e65ab7dd7f294ba5`.
+
+Validation : comparaison Python directe sur les fichiers extraits de l'archive effectuée ; tests Kotlin, compilation Android et campagne fonctionnelle release non exécutés.
