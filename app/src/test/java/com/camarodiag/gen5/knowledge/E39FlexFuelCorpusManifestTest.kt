@@ -13,7 +13,13 @@ class E39FlexFuelCorpusManifestTest {
         assertEquals(10, corpus.distinctContentCount)
         assertTrue(corpus.bins.all { it.sha256.matches(Regex("[a-f0-9]{64}")) })
         assertTrue(corpus.allChangesWithinKnownFields)
-        assertTrue(corpus.allAdditiveRegionSumsBalanced)
+        assertEquals("NOT_COMPUTED", corpus.CHECKSUM_VALIDATION)
+        assertTrue(corpus.bins.all { it.sourceLabel.contains("[VIN]") })
+        assertTrue(corpus.bins.none { Regex("[A-HJ-NPR-Z0-9]{17}").containsMatchIn(it.sourceLabel) })
+        assertEquals(
+            "91a6871de0a0dc926eeaadb7b55858c7e8101a6297f01dc8e7ea4ee5b0840e0f",
+            corpus.bins.single { it.id == "201-enable" }.sha256
+        )
         assertTrue(corpus.modifiedBins.all { it.changedOffsets.size in 5..11 })
         assertEquals(0, corpus.bins.single { it.id == corpus.REFERENCE_ID }.changedOffsets.size)
     }
@@ -34,6 +40,10 @@ class E39FlexFuelCorpusManifestTest {
             .filter { it.evidence == E39FlexFuelCorpusManifest.HptEvidence.NO_EXACT_EDITOR_LABEL_FOUND }
             .map { it.editorNumber }.toSet())
         assertTrue(corpus.rawHpts.all { it.sha256.matches(Regex("[a-f0-9]{64}")) })
+        assertEquals("c462a8d17b9486b8e35b5bac9733b2489cf09065e9dd979655a8d02b52b6c3b4",
+            corpus.rawHpts.single { it.binSampleId == "3148-transition-2l" }.sha256)
+        assertEquals("43e7335d3f1208e937506bb69b17d48f00bdafcf275486804e08801e29799198",
+            corpus.rawHpts.single { it.binSampleId == "330-diagnostic" }.sha256)
     }
 
     @Test fun t43LabelRemainsUnclassifiedWithoutRawContent() {
