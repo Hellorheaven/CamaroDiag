@@ -113,7 +113,7 @@ puis construire nativement sur l'architecture ciblée :
 sudo apt install build-essential libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev dpkg-dev
 make
 make deb
-# Fichier local : out/camarodiag-native-j1979_<version.properties>_<arch>.deb
+# Fichier local : out/camarodiag-native-j1979_2.1.2_<arch>.deb
 ```
 
 Le paquet CLI local ne comporte qu'un exécutable C++20 natif et de la documentation. Les dépendances des bibliothèques partagées sont calculées sur le système cible par `dpkg-shlibdeps`. Le workflow de release construit le paquet graphique `camarodiag-native-j1979-desktop` : il contient l'exécutable CLI, l'interface Qt, le lanceur `.desktop` et les mêmes dépendances calculées. Le paquet graphique remplace le paquet CLI autonome (les deux paquets sont déclarés en conflit car ils installent les mêmes chemins). Le paquet livré reste un **pont SAE J1979 partiel** ; il ne signifie pas que tous les protocoles, transports ou fonctions ECU sont qualifiés.
