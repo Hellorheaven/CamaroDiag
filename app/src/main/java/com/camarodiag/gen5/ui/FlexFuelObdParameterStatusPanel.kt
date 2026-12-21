@@ -33,7 +33,10 @@ internal fun FlexFuelObdParameterStatusPanel(
     val current = state.fuelIdentityCurrent?.takeIf { it.vin == vin }
     val observedFamily = current?.ecuName?.trim()?.uppercase(Locale.ROOT)
         ?.takeIf { it == "E39" || it == "E39A" }
-    val osId = state.gmlanIdentity?.takeIf { physicallyCorroborated && !state.gmlanIdentityFailed && it.vin == vin }?.operatingSystemId
+    val osId = state.gmlanIdentity?.takeIf {
+        physicallyCorroborated && !state.gmlanIdentityFailed && it.vin == vin &&
+            current != null && current.responder == it.responseCanId
+    }?.operatingSystemId
 
     // There is currently no verified GM targeted FlexFuel service for this
     // ECU/OS. Never infer one from GDS2 labels, HPT names or firmware offsets.
