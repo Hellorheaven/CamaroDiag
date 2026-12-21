@@ -48,7 +48,7 @@ class CamaroDiagFirmwareBenchDownloadsTest {
 
     @Test fun legacyFirmwareNamesAndPrototypeTagsAreNotSelectableForThisProductVersion() {
         val oldTag = "connector-prototype-v0.1.0-b48e4143b5"
-        val oldName = CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE
+        val oldName = "CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin"
         val oldUrl = "https://github.com/Hellorheaven/CamaroDiag/releases/download/$oldTag/$oldName"
         assertNull(CamaroDiagFirmwareBenchPolicy.select(
             oldTag, sourceSha, true, false, oldName, oldUrl, bytes.size.toLong(), "sha256:$digest"))
