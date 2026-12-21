@@ -91,7 +91,7 @@ internal object CamaroDiagFirmwareBenchDownloads {
         "https://api.github.com/repos/Hellorheaven/CamaroDiag/releases?per_page=20"
     private const val METADATA_MAX = 1024L * 1024L
 
-    /** Unified releases and historical bench releases share the verified download path. */
+    /** Only the official firmware asset from the exact installed product release is eligible. */
     suspend fun latestBenchImage(assetName: String? = null): CamaroDiagBenchFirmwareImage? = withContext(Dispatchers.IO) {
         require(assetName == null || assetName == CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE)
         val conn = URL(RELEASES_API).openConnection() as HttpURLConnection
