@@ -28,9 +28,7 @@ internal data class CamaroDiagBenchFirmwareImage(
 )
 
 internal object CamaroDiagFirmwareBenchPolicy {
-    const val ASCII_IMAGE = "CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin"
     const val BINARY_IMAGE = "CamaroDiag-Connecteur-firmware.bin"
-    const val LEGACY_BINARY_IMAGE = "CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin"
     const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
     private const val downloadPrefix =
         "https://github.com/Hellorheaven/CamaroDiag/releases/download/"
