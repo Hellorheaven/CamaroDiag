@@ -35,7 +35,8 @@ Aucune exception autonome `0.1.0` n'est conservée pour le firmware ou le simula
 - `communication/src/main/java/com/camarodiag/gen5/data/obd/CamaroDiagConnectorDiscovery.kt`, `CamaroDiagConnectorBinaryDiscovery.kt` et leurs tests
 - `connectors/firmware/esp32s3/native-tests/discovery_session_test.cpp`
 - `functions/package.json`
-- `tools/obd-simulator/CMakeLists.txt`
+- `tools/obd-simulator/CMakeLists.txt` (version lue dynamiquement depuis `version.properties`)
+- `tools/verify-product-version.mjs` et `.github/workflows/pr-unit-tests.yml` (contrôle de cohérence ajouté à la CI)
 
 ## Commits
 
@@ -43,6 +44,9 @@ Aucune exception autonome `0.1.0` n'est conservée pour le firmware ou le simula
 - `dc43b5014eeb97c81dce2ea1cefddd2ff588d25b` — nom de l'image firmware historique aligné.
 - `60eb592d70a091489c7e9f57ede3b3b412d29e4a` — version du paquet backend alignée.
 - `d7871d9839b9ad31f7169355d4c36a6e597e691c` — version CMake du simulateur alignée.
+- `964008cec95cdb0f242c8c60fc795c82d273a72e` — simulateur désormais lié dynamiquement à la source centrale.
+- `39f94a3690b2704f485919cebcb85a0f142a1fbb` — contrôle automatisé de cohérence créé.
+- `33705d725411e838c429ea074b6a398d4720ae4b` — contrôle ajouté au workflow de validation PR.
 - `d28d9a36acf955e93e60249466418ca7c820f922`, `ba9c4393842c13b4a9aec6a392bad9afe1174b3a` — découverte Linux et fixture native alignées.
 - `08700fb1e68ef786e7e9306e11f73d813df27480`, `a87b155fabeb515f103e01cec43ecd2a4abedb9d`, `2aab2736fdb21ae9751d2a45decbac57d9318128` — clients de découverte Android alignés.
 - `6ad3895e9d47b8e4d7a4473cc024459d33063874`, `3261671d226da3c21ca2a4e6baef8d152f814180`, `e689c264ee00e3e3fe5aedb7f5f7fac89dd40fc6`, `35fa5532aff5061d1766a1caf357a4775f6893e6` — tests firmware et Android alignés.
@@ -53,6 +57,7 @@ Aucune exception autonome `0.1.0` n'est conservée pour le firmware ou le simula
 - Les chaînes d'identité firmware et les réponses attendues des clients Windows concordent sur `2.1.2`.
 - Les workflows release et PR n'ont pas été lancés manuellement ; aucune compilation, aucun test unitaire, aucun test firmware, aucune installation de paquet et aucun essai physique n'ont été exécutés dans ce lot.
 - Aucun déploiement Firebase, merge, tag ou release n'a été effectué.
+- Un contrôle automatisé compare la version du paquet backend et toutes les identités de découverte firmware/clients/fixtures à la version centrale ; il est intégré au workflow PR.
 - L'alignement des versions est donc **corrigé dans les sources**, mais reste à confirmer par la campagne groupée de validation.
 
 ## Suite
