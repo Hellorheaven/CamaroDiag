@@ -5,7 +5,7 @@ package com.camarodiag.gen5.knowledge
  * VINs and user/vehicle identifiers are deliberately excluded. The SHA-256 values
  * identify the binary content, not the vehicle or its owner.
  *
- * The 11 full-size BINs were byte-compared against stock-original. HPT raw bytes
+ * The 10 full-size BINs were byte-compared against stock-original. HPT raw bytes
  * are present in the archive for only the 3148 and 330 samples. Other HPT entries
  * below describe Library filename metadata only, not parsed HPT contents.
  */
