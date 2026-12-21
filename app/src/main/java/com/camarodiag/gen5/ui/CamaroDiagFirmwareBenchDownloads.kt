@@ -33,7 +33,6 @@ internal object CamaroDiagFirmwareBenchPolicy {
     const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
     private const val downloadPrefix =
         "https://github.com/Hellorheaven/CamaroDiag/releases/download/"
-    private val tagPattern = Regex("""connector-prototype-v0\.1\.0-[0-9a-f]{10}""")
     private val releaseTagPattern = Regex("""v(?:[2-9]|[1-9][0-9]+)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)""")
     private val shaPattern = Regex("[0-9a-f]{40}")
     private val digestPattern = Regex("sha256:[0-9a-f]{64}")
@@ -42,10 +41,9 @@ internal object CamaroDiagFirmwareBenchPolicy {
         tag: String, sourceSha: String, prerelease: Boolean, draft: Boolean,
         assetName: String, url: String, size: Long, digest: String
     ): CamaroDiagBenchFirmwareImage? {
-        val historical = prerelease && tagPattern.matches(tag) &&
-            tag.endsWith(sourceSha.take(10)) && assetName in setOf(ASCII_IMAGE, BINARY_IMAGE, LEGACY_BINARY_IMAGE)
-        val unified = !prerelease && releaseTagPattern.matches(tag) && assetName == BINARY_IMAGE
-        if (draft || !(historical || unified) || !shaPattern.matches(sourceSha) ||
+        val unified = !prerelease && !draft && releaseTagPattern.matches(tag) &&
+            tag == "v" + BuildConfig.VERSION_NAME && assetName == BINARY_IMAGE
+        if (!unified || !shaPattern.matches(sourceSha) ||
             size !in 1..MAX_IMAGE_BYTES || !digestPattern.matches(digest) ||
             url != downloadPrefix + tag + "/" + assetName
         ) return null
@@ -96,8 +94,7 @@ internal object CamaroDiagFirmwareBenchDownloads {
 
     /** Unified releases and historical bench releases share the verified download path. */
     suspend fun latestBenchImage(assetName: String? = null): CamaroDiagBenchFirmwareImage? = withContext(Dispatchers.IO) {
-        require(assetName == null || assetName in setOf(CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE,
-            CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE, CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE))
+        require(assetName == null || assetName == CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE)
         val conn = URL(RELEASES_API).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 15_000
@@ -116,12 +113,8 @@ internal object CamaroDiagFirmwareBenchDownloads {
             for (i in 0 until releases.length()) {
                 val release = releases.optJSONObject(i) ?: continue
                 val assets = release.optJSONArray("assets") ?: continue
-                for (name in listOf(CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE,
-                                    CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE,
-                                    CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE)) {
-                    if (assetName != null && assetName != name &&
-                        !(assetName == CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE &&
-                            name == CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE)) continue
+                for (name in listOf(CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE)) {
+                    if (assetName != null && assetName != name) continue
                     for (j in 0 until assets.length()) {
                         val asset = assets.optJSONObject(j) ?: continue
                         if (asset.optString("name") != name) continue
