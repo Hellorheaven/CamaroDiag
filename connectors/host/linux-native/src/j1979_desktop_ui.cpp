@@ -47,6 +47,7 @@
 #include <map>
 #include <stdexcept>
 #include <unistd.h>
+#include <cstdio>
 namespace {
 using cd::desktop::Field;
 using cd::desktop::FieldKind;
