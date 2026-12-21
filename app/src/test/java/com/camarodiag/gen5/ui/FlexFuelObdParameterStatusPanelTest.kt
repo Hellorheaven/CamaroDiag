@@ -19,6 +19,7 @@ class FlexFuelObdParameterStatusPanelTest {
         assertFalse(source.contains("ServiceFamily.DOCUMENTED_CALIBRATION_AREA_OBD"))
         assertTrue(source.contains("FlexFuelObdParameterTransaction.qualifiedEditorNumbers.size"))
         assertTrue(source.contains("!state.gmlanIdentityFailed"))
+        assertTrue(source.contains("current != null && current.responder == it.responseCanId"))
         assertTrue(source.contains("MISSING_CALIBRATION_PROGRAMMING_PROFILE"))
         assertFalse(source.contains("writeDataByIdentifier("))
         assertFalse(source.contains("FlexFuelObdParameterTransaction.execute("))
