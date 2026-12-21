@@ -290,6 +290,13 @@ jobs:
           if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
 
           New-Item -ItemType Directory -Force -Path ".\dist" | Out-Null
+          $versionValues = @{}
+          Get-Content ".\\version.properties" | ForEach-Object {
+            if ($_ -match "^([A-Z_]+)=(.+)$") { $versionValues[$matches[1]] = $matches[2] }
+          }
+          $versionName = "$($versionValues.VERSION_PREFIX).$($versionValues.VERSION_PATCH)"
+          if ($versionName -notmatch "^[0-9]+\\.[0-9]+\\.[0-9]+$") { throw "Invalid canonical CamaroDiag version in version.properties" }
+
           $variants = @(
             @{ Runtime = "win-x64"; Arch = "x64"; Name = "debug-win-x64" },
             @{ Runtime = "win-x86"; Arch = "x86"; Name = "debug-win-x86" }
@@ -299,7 +306,7 @@ jobs:
             $output = Join-Path $PWD "publish\$($variant.Name)"
             New-Item -ItemType Directory -Force -Path $output | Out-Null
 
-            dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Debug --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=0.0.0" "-p:AssemblyVersion=0.0.0.0" "-p:FileVersion=0.0.0.0"
+            dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Debug --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=$versionName" "-p:AssemblyVersion=$($versionName).0" "-p:FileVersion=$($versionName).0"
             if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($variant.Name)" }
             $publishedExe = Join-Path $output 'CamaroDiag.J2534Bridge.exe'
             if (-not (Test-Path $publishedExe)) { throw "Bridge missing from $output" }
@@ -308,7 +315,7 @@ jobs:
 
             $outputName = "CamaroDiag-J2534-Bridge-Setup-debug-pr$env:PR_NUMBER-$($variant.Arch)"
             $installerLog = Join-Path $PWD "dist\$($variant.Name)-installer.log"
-            $installerOutput = & $iscc "/DAppVersion=0.0.0" "/DBuildDir=$output" "/DChannel=debug" "/DArch=$($variant.Arch)" "/DOutputName=$outputName" ".\pc-bridge\installer\CamaroDiag.J2534Bridge.iss" 2>&1
+            $installerOutput = & $iscc "/DAppVersion=$versionName" "/DBuildDir=$output" "/DChannel=debug" "/DArch=$($variant.Arch)" "/DOutputName=$outputName" ".\pc-bridge\installer\CamaroDiag.J2534Bridge.iss" 2>&1
             $installerOutput | Tee-Object -FilePath $installerLog
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed for $($variant.Name)" }
             if (($installerOutput | Out-String) -match '(?i)\bwarning\b') {
