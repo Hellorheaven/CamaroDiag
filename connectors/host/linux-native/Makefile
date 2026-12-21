@@ -18,7 +18,7 @@ VERSION_FILE = ../../../version.properties
 VERSION_PREFIX = $(shell sed -n 's/^VERSION_PREFIX=//p' $(VERSION_FILE) | head -n 1 | tr -d '\\r')
 VERSION_PATCH = $(shell sed -n 's/^VERSION_PATCH=//p' $(VERSION_FILE) | head -n 1 | tr -d '\\r')
 CAMARODIAG_VERSION = $(VERSION_PREFIX).$(VERSION_PATCH)
-VERSION_CPPFLAGS = -DCAMARODIAG_VERSION=\\\"$(CAMARODIAG_VERSION)\\\"
+VERSION_CPPFLAGS = -DCAMARODIAG_VERSION='"$(CAMARODIAG_VERSION)"'
 ifeq ($(shell printf '%s\\n' '$(CAMARODIAG_VERSION)' | grep -Eq '^[0-9]+\\.[0-9]+\\.[0-9]+$' && echo valid),)
 $(error Invalid or missing CamaroDiag product version in $(VERSION_FILE))
 endif
