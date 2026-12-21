@@ -55,9 +55,9 @@ for (const relative of identityFiles) {
 }
 
 for (const [relative, marker] of [
-  ["pc-bridge/CamaroDiag.J2534Bridge/BridgeUpdateManager.cs", "InstalledVersion"],
-  ["app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagFirmwareBenchDownloads.kt", "BuildConfig.VERSION_NAME"],
-  ["connectors/host/linux-native/src/linux_release_catalog.cpp", "CAMARODIAG_VERSION"],
+  ["pc-bridge/CamaroDiag.J2534Bridge/BridgeUpdateManager.cs", "tag!=expectedTag"],
+  ["app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagFirmwareBenchDownloads.kt", `tag == "v" + BuildConfig.VERSION_NAME`],
+  ["connectors/host/linux-native/src/linux_release_catalog.cpp", `tag!="v"+version_string(expected)`],
   ["Directory.Build.props", "version.properties"],
   ["app/build.gradle.kts", "version.properties"],
   ["connectors/host/linux-native/Makefile", "version.properties"],
