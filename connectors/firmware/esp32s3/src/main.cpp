@@ -93,7 +93,7 @@ static DiscoveryParser parser;
 static void respond(DiscoveryParser::Result result) {
   using R = DiscoveryParser::Result;
   switch (result) {
-    case R::Ping: Serial.println("PONG CamaroDiagConnectors 0.1.0"); break;
+    case R::Ping: Serial.println("PONG CamaroDiagConnectors 2.1.2"); break;
     case R::Caps: Serial.println("CAPS hs_can=disabled sw_can=disabled eeprom_read=disabled eeprom_write=disabled ecu_flash=disabled j2534=disabled"); break;
     case R::Status: Serial.println("STATUS mode=prototype write=disabled"); break;
     case R::Unsupported: Serial.println("ERR UNSUPPORTED"); break;
