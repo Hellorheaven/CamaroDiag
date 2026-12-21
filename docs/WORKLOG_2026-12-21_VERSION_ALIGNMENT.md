@@ -226,3 +226,14 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `diagnostic/src/test/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateReadTest.kt`.
 - Commit : `b03151ad59f7b6b9ff50b67a12a229b3abb48499`.
 - Validation : revue statique seulement ; tests non exécutés.
+
+
+## Correction — association stricte CAL ID / CVN des définitions de calibration
+
+- Défaut corrigé dans `CalibrationTableCodec.validateMetadataForImage` : lorsqu'un CAL ID attendu était absent, la validation pouvait accepter implicitement un CVN simplement parce que ce CVN apparaissait dans une autre réponse Mode 09, sans prouver son association au CAL ID demandé.
+- La validation distingue désormais explicitement : CAL ID absent et CVN absent ; CAL ID absent mais CVN présent sous une autre entrée ; CAL ID présent mais CVN non associé ; paire CAL ID/CVN correctement associée.
+- La recherche de correspondance accepte une paire valide même si elle apparaît après des enregistrements Mode 09 sans rapport, sans se limiter au premier index du CAL ID.
+- Tests de régression ajoutés : CVN présent mais lié à un autre CAL ID (refus), et paire correcte après un enregistrement étranger (acceptation).
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
+- Commits : `6b9e86914194d6e08d1bf36732b7bfa077a23025`, `158fbc8279d7d7ff92aaaeb504d34104e22c9bd7`.
+- Vérification : revue statique du diff uniquement ; tests unitaires/build non lancés. Aucun accès ECU, écriture, merge ou release.
