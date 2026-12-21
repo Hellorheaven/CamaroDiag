@@ -217,3 +217,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
 - Commit : `e48771e136799c5628cb1e8efd903b88d4444327`.
 - Validation : revue statique du rendu et des champs du modèle ; aucun test Compose/Gradle ni build exécuté.
+
+
+## FlexFuel — couverture du format CAN étendu (21/12/2026)
+
+- Le test d'acquisition couvre maintenant aussi un endpoint CAN étendu (29 bits) et vérifie que les deux identifiants sont conservés sans réduction à 11 bits et sans inventer de numéro de protocole.
+- Le transport de test est paramétrable en identifiants et format ; le test vérifie les valeurs dans le rapport produit par `acquire`.
+- Fichier : `diagnostic/src/test/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateReadTest.kt`.
+- Commit : `b03151ad59f7b6b9ff50b67a12a229b3abb48499`.
+- Validation : revue statique seulement ; tests non exécutés.
