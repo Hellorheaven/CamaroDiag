@@ -184,3 +184,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Correction limitée : transmission de l'objet `approval` reçu par la fonction, sans assouplir les contrôles de session, d'identité, de véhicule arrêté, de sauvegarde, de relecture ni le verrou de consentement juste avant TX.
 - Commit : `455a2a95a10528145c8a167727cbc371d5ff07ab`.
 - Contrôle : la ligne d'appel a été corrigée sur la branche. Aucun test Kotlin, build, CI ou essai physique n'a été exécuté ; la validation reste groupée sur le SHA final. Aucun DID/profil OEM n'a été ajouté, aucune écriture ECU activée, aucun merge/release/Firebase.
+
+
+## Correction FlexFuel — attribution commune de l'identité ECU et de l'OS (21/12/2026)
+
+- Revue ciblée du panneau de statut de programmation, sans reprendre les audits du corpus : le nom de famille E39/E39A provenait de la capture Mode 09 primaire, tandis que l'OSID pouvait provenir d'une réponse GMLAN d'un autre répondant CAN ayant le même VIN.
+- Ce rapprochement n'était pas suffisamment strict pour un écran de précontrôle ECU. Le panneau exige maintenant que la capture Mode 09 et l'identité GMLAN soient attribuées au même VIN **et au même identifiant de répondant CAN** avant d'utiliser l'OSID dans l'évaluation.
+- Ajout d'une garde source dans `FlexFuelObdParameterStatusPanelTest` contre le mélange des répondants. Les fonctions d'écriture restent désactivées ; aucun profil OEM n'est créé.
+- Commits : `c901c8d7a46b2aef8907dc93aeb0e9e16b5e5a44` (correction), `8e3cd69b6f4cd487358c92d25323eeac581b208a` (garde de régression).
+- Validation : relecture du code et du test source uniquement. Tests Kotlin/Gradle, build et CI non exécutés ; pas de recette physique. Aucun merge/release/Firebase.
