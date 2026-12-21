@@ -5,9 +5,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 /**
- * Regression for the seven user-provided 2026-12-13 Camaro 2012 LFX
- * one-setting-at-a-time HPT/BIN comparisons. Not an ECU-protocol test.
- * Execute only during the grouped v2.1.2 release campaign.
+ * Regression for seven user-reported 2026-12-13 Camaro 2012 LFX editor/BIN
+ * field associations. It does not assert that all seven raw HPT artifacts are
+ * present or parsed; the content-addressed archive verifies raw HPT bytes only
+ * for editor samples 330 and 3148. Not an ECU-protocol test.
  */
 class FlexFuelHistoricalHptBinPairsTest {
     @Test fun allSevenEditorNumbersMapToPreviouslyReportedDistinctFileFields() {
