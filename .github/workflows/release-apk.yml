@@ -418,6 +418,8 @@ jobs:
           done
       - name: Prepare checksum-verifiable bench images
         shell: bash
+        env:
+          VERSION: ${{ needs.release.outputs.version_name }}
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -429,7 +431,7 @@ jobs:
           done
           (cd dist && for bin in *.bin; do sha256sum "$bin" > "$bin.sha256"; done && sha256sum ./*.bin > SHA256SUMS.txt)
           cp connectors/docs/user/flasher-prototype-esp32s3.md dist/FLASHING-INSTRUCTIONS.md
-          printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=$VERSION\nBOARD=esp32-s3-devkitc-1\nVALIDATION=HOST_TESTS_AND_PLATFORMIO_BUILD_ONLY\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" > dist/BUILD-INFO.txt
+          printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=%s\nBOARD=esp32-s3-devkitc-1\nVALIDATION=HOST_TESTS_AND_PLATFORMIO_BUILD_ONLY\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" "$VERSION" > dist/BUILD-INFO.txt
           (cd dist && sha256sum -c SHA256SUMS.txt)
       - name: Assemble complete unsigned first-install bench bundles
         shell: bash
