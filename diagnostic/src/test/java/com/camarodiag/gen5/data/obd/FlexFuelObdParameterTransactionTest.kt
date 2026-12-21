@@ -172,7 +172,7 @@ class FlexFuelObdParameterTransactionTest {
             assertEquals(2,stopped.wire.requests.size)
             assertEquals(0,stopped.wire.value)
             val unavailable=Session().apply { identityFailure=true }
-            val refused=FlexFuelObdParameterTransaction.execute(d,bytes(0),bytes(1),true,unavailable)
+            val refused=FlexFuelObdParameterTransaction.execute(d,bytes(0),bytes(1),approval(),unavailable)
             assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED,refused.outcome)
             assertTrue(unavailable.wire.requests.isEmpty())
             assertNull(unavailable.backup)
@@ -185,7 +185,7 @@ class FlexFuelObdParameterTransactionTest {
             if (session.wire.requests.size == 1)
                 session.identityNow = UdsEcuIdentity("E39", "HW-TEST", "12648908", "CAL-TEST", "AB12", vin)
         }
-        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), approval(), session)
         assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
         assertFalse(result.originalBackupPersisted)
         assertFalse(result.writeAttempted)
@@ -200,7 +200,7 @@ class FlexFuelObdParameterTransactionTest {
             if (session.wire.requests.size == 2)
                 session.identityNow = UdsEcuIdentity("E39", "HW-TEST", "12648908", "CAL-TEST", "AB12", vin)
         }
-        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), approval(), session)
         assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
         assertTrue(result.originalBackupPersisted)
         assertFalse(result.writeAttempted)
@@ -214,7 +214,7 @@ class FlexFuelObdParameterTransactionTest {
             if (session.wire.requests.size == 4)
                 session.identityNow = UdsEcuIdentity("E39", "HW-TEST", "12648908", "CAL-TEST", "AB12", vin)
         }
-        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), approval(), session)
         assertEquals(FlexFuelObdParameterTransaction.Outcome.READBACK_UNCONFIRMED, result.outcome)
         assertTrue(result.writeAttempted)
         assertTrue(result.writeAcknowledged)
@@ -227,7 +227,7 @@ class FlexFuelObdParameterTransactionTest {
         session.wire.onWrite = {
             session.identityNow = UdsEcuIdentity("E39", "HW-TEST", "12648907", "CAL-TEST", "CD34", vin)
         }
-        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), approval(), session)
         assertEquals(FlexFuelObdParameterTransaction.Outcome.REQUESTED_VALUE_OBSERVED, result.outcome)
     }
 
@@ -259,7 +259,7 @@ class FlexFuelObdParameterTransactionTest {
         val session = Session()
         val replacement = Wire()
         session.onBackup = { session.client = UdsClient(replacement, policy()) }
-        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), approval(), session)
         assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
         assertTrue(result.originalBackupPersisted)
         assertFalse(result.writeAttempted)
