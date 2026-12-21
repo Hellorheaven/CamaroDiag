@@ -1,5 +1,17 @@
 cmake_minimum_required(VERSION 3.16)
-project(CamaroDiagObdSimulator VERSION 2.1.2 LANGUAGES CXX)
+
+# Read the product version from the repository's canonical source.
+get_filename_component(CAMARODIAG_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+file(STRINGS "${CAMARODIAG_ROOT}/version.properties" CAMARODIAG_VERSION_PREFIX_LINE REGEX "^VERSION_PREFIX=")
+file(STRINGS "${CAMARODIAG_ROOT}/version.properties" CAMARODIAG_VERSION_PATCH_LINE REGEX "^VERSION_PATCH=")
+string(REGEX REPLACE "^VERSION_PREFIX=" "" CAMARODIAG_VERSION_PREFIX "${CAMARODIAG_VERSION_PREFIX_LINE}")
+string(REGEX REPLACE "^VERSION_PATCH=" "" CAMARODIAG_VERSION_PATCH "${CAMARODIAG_VERSION_PATCH_LINE}")
+if(NOT CAMARODIAG_VERSION_PREFIX MATCHES "^[0-9]+\\.[0-9]+$" OR
+   NOT CAMARODIAG_VERSION_PATCH MATCHES "^(0|[1-9][0-9]*)$")
+  message(FATAL_ERROR "Invalid CamaroDiag product version in version.properties")
+endif()
+set(CAMARODIAG_PRODUCT_VERSION "${CAMARODIAG_VERSION_PREFIX}.${CAMARODIAG_VERSION_PATCH}")
+project(CamaroDiagObdSimulator VERSION "${CAMARODIAG_PRODUCT_VERSION}" LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_library(simulator_core STATIC src/elm_session.cpp src/cdpt_session.cpp src/slcan_session.cpp src/vci_session.cpp)
