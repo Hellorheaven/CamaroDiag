@@ -1,5 +1,6 @@
 #pragma once
 #include "binary_frame.h"
+#include "cd_product_version.h"
 #include <cstring>
 
 // Public discovery ONLY. No authentication, no physical target access.
@@ -28,7 +29,7 @@ class DiscoverySession {
       return reject();
     const char* reply=nullptr;
     switch(request.opcode) {
-      case 1: reply="PONG CamaroDiagConnectors 2.1.2"; break;
+      case 1: reply="PONG CamaroDiagConnectors " CD_RELEASE_VERSION; break;
       case 2: reply="CAPS hs_can=disabled sw_can=disabled eeprom_read=disabled eeprom_write=disabled ecu_flash=disabled j2534=disabled"; break;
       case 3: reply="STATUS mode=prototype write=disabled"; break;
       default: return reject();
