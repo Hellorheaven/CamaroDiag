@@ -158,3 +158,20 @@ Fichiers modifiés : `E39FlexFuelCorpusManifest.kt`, `E39FlexFuelCorpusManifestT
 Commits : `ce983b223900b3f9de1ffc3178512777e0f91573`, `4c1d65830f547339897525893767c39707cef7d4`, `887f06b404519d737d3f1cacaf9c88f645cc4747`, `cb3bac93d29eaee7094382a483e0237894ab1b9b`, `5e79a250cad068af468e26f4e65ab7dd7f294ba5`.
 
 Validation : comparaison Python directe sur les fichiers extraits de l'archive effectuée ; tests Kotlin, compilation Android et campagne fonctionnelle release non exécutés.
+
+
+### Vérificateur reproductible du corpus
+
+Ajout de `tools/verify-e39-flexfuel-corpus.py` :
+- vérifie OSID, nombre attendu de BIN/HPT, tailles, SHA-256 et unicité des noms ;
+- compare les octets de chaque BIN à la référence et recalcule la liste exacte des offsets différents ;
+- ne journalise ni n'affiche de VIN ;
+- indique explicitement que l'algorithme de checksum n'est pas calculé.
+
+Exécution locale sur l'archive du projet :
+`python tools/verify-e39-flexfuel-corpus.py CamaroDiag_E39_12648907_FlexFuel_originaux_2026-12-17.zip`
+
+Résultat réel : `OK: OSID 12648907; 10 full-size BINs; 2 HPTs; SHA-256 and BIN byte offsets verified.`
+Le script a été exécuté depuis une copie locale du même contenu source sur l'archive réelle. Les tests Android/Gradle et la campagne release restent non exécutés.
+
+Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
