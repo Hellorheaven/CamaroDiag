@@ -71,9 +71,9 @@ internal static class BridgeSelfTests
         var oldFirmwareUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{firmwareTag}/{oldFirmwareName}";
         Assert(SelectFirmware(oldFirmwareName,firmwareCommit,oldFirmwareUrl,"sha256:"+new string('b',64))?.Url==oldFirmwareUrl,"Historical firmware remains compatible");
         Assert(SelectFirmware(firmwareName,firmwareCommit,oldFirmwareUrl,"sha256:"+new string('b',64)) is null,"Historical URL cannot substitute branded asset");
-        var unifiedUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/v2.1.0/{firmwareName}";
-        Assert(SelectFirmware(firmwareName,firmwareCommit,unifiedUrl,"sha256:"+new string('b',64),false,"v2.1.0")?.Url==unifiedUrl,"Unified release firmware selected");
-        Assert(SelectFirmware(firmwareName,firmwareCommit,unifiedUrl,"sha256:"+new string('b',64),true,"v2.1.0") is null,"Draft-channel mismatch rejected");
+        var unifiedUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/v2.1.2/{firmwareName}";
+        Assert(SelectFirmware(firmwareName,firmwareCommit,unifiedUrl,"sha256:"+new string('b',64),false,"v2.1.2")?.Url==unifiedUrl,"Unified release firmware selected");
+        Assert(SelectFirmware(firmwareName,firmwareCommit,unifiedUrl,"sha256:"+new string('b',64),true,"v2.1.2") is null,"Draft-channel mismatch rejected");
         Assert(SelectFirmware(firmwareName,firmwareCommit,firmwareUrl,null) is null,"Missing firmware digest rejected");
         Assert(SelectFirmware(firmwareName,new string('c',40),firmwareUrl,"sha256:"+new string('b',64)) is null,"Mismatched firmware commit rejected");
         Assert(SelectFirmware(firmwareName,firmwareCommit,"https://example.com/firmware.bin","sha256:"+new string('b',64)) is null,"Foreign firmware URL rejected");
