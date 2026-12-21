@@ -193,3 +193,14 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Ajout d'une garde source dans `FlexFuelObdParameterStatusPanelTest` contre le mélange des répondants. Les fonctions d'écriture restent désactivées ; aucun profil OEM n'est créé.
 - Commits : `c901c8d7a46b2aef8907dc93aeb0e9e16b5e5a44` (correction), `8e3cd69b6f4cd487358c92d25323eeac581b208a` (garde de régression).
 - Validation : relecture du code et du test source uniquement. Tests Kotlin/Gradle, build et CI non exécutés ; pas de recette physique. Aucun merge/release/Firebase.
+
+
+## FlexFuel — conservation des identifiants CAN physiques dans le rapport de lecture (21/12/2026)
+
+- Défaut constaté : le modèle de rapport exposait déjà `requestCanId` et `responseCanId`, mais l'acquisition GMLAN ne les renseignait jamais. Les rapports issus d'une vraie session perdaient donc la corrélation avec le couple CAN utilisé, alors que cette information est disponible pour le transport ISO-TP.
+- Ajout de métadonnées d'endpoint optionnelles au contrat `UdsPayloadTransport` (valeurs nulles par défaut pour les fournisseurs qui ne peuvent pas les exposer). Le transport ISO-TP CAN normal renseigne les identifiants de requête/réponse et le format standard/étendu.
+- `UdsClient` expose ces métadonnées en interne ; `GmlanFlexFuelCandidateRead.acquire` les copie dans chaque rapport, y compris les rapports incomplets/arrêtés. Aucun identifiant n'est deviné pour les transports STPX ou non-CAN.
+- Test de régression : le transport de test annonce 0x7E0/0x7E8 et le rapport d'acquisition doit conserver ces deux valeurs. Le test vérifie la métadonnée issue de l'acquisition, pas seulement la construction manuelle d'un rapport.
+- Fichiers : `ReadOnlyUdsDiagnostics.kt`, `UdsClient.kt`, `GmlanFlexFuelCandidateRead.kt`, `GmlanFlexFuelCandidateReadTest.kt`.
+- Commits : `32407e29bd9067606060d04d9a697763bea1e5fb`, `dd2af092ef0058631522603b79cd434cd5377f53`, `79db744d06c39b864a94de5b2abf08b7513f332d`, `b1b6c2c447133648422690c86bd6c063940e9859`.
+- Validation : relecture des modifications et cohérence des signatures/constructeurs uniquement ; aucun test Gradle/Kotlin, build, CI ni essai véhicule exécuté. Le format CAN étendu reste explicitement nullable dans le rapport actuel ; aucun DID/service d'écriture n'a été ajouté. Aucun merge, release ou accès Firebase.
