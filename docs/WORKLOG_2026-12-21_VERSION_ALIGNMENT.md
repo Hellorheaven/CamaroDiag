@@ -175,3 +175,12 @@ Résultat réel : `OK: OSID 12648907; 10 full-size BINs; 2 HPTs; SHA-256 and BIN
 Le script a été exécuté depuis une copie locale du même contenu source sur l'archive réelle. Les tests Android/Gradle et la campagne release restent non exécutés.
 
 Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
+
+
+## Correction FlexFuel — transmission du consentement explicite (21/12/2026)
+
+- Reprise ciblée à partir du journal FlexFuel du 20/12 : les lectures restent libres de consentement ; la transaction physique d'écriture exige l'objet `EcuWriteConsentFlow.Approval` obtenu après avertissement puis confirmation séparée.
+- Défaut de compilation identifié dans `BluetoothObdManager.executeQualifiedFlexFuelParameter` : l'appel à `FlexFuelObdParameterTransaction.execute` transmettait le booléen historique `true` au lieu de l'objet `approval`, alors que la signature actuelle de la transaction exige `Approval?`.
+- Correction limitée : transmission de l'objet `approval` reçu par la fonction, sans assouplir les contrôles de session, d'identité, de véhicule arrêté, de sauvegarde, de relecture ni le verrou de consentement juste avant TX.
+- Commit : `455a2a95a10528145c8a167727cbc371d5ff07ab`.
+- Contrôle : la ligne d'appel a été corrigée sur la branche. Aucun test Kotlin, build, CI ou essai physique n'a été exécuté ; la validation reste groupée sur le SHA final. Aucun DID/profil OEM n'a été ajouté, aucune écriture ECU activée, aucun merge/release/Firebase.
