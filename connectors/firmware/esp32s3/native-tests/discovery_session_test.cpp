@@ -11,8 +11,8 @@ int main(){
   FrameView reply;
   assert(n && decode(out,n,reply)==FrameError::None);
   assert(reply.sequence==0 && reply.opcode==1);
-  assert(reply.length==std::strlen("PONG CamaroDiagConnectors 0.1.0"));
-  assert(!std::memcmp(reply.payload,"PONG CamaroDiagConnectors 0.1.0",reply.length));
+  assert(reply.length==std::strlen("PONG CamaroDiagConnectors 2.1.2"));
+  assert(!std::memcmp(reply.payload,"PONG CamaroDiagConnectors 2.1.2",reply.length));
   v.sequence=1; v.opcode=2;
   n=s.dispatch(v,out,sizeof(out));
   assert(n && decode(out,n,reply)==FrameError::None);
