@@ -33,6 +33,7 @@ object GmlanFlexFuelCandidateRead {
         val capturedAtEpochMillis:Long=System.currentTimeMillis(),
         val requestCanId:Int?=null,
         val responseCanId:Int?=null,
+        val extendedCanId:Boolean?=null,
         val protocolNumber:Int?=null,
         val finalIdentityStatus:FinalIdentityStatus=if(finalIdentityMatched)
             FinalIdentityStatus.MATCHED else FinalIdentityStatus.UNCONFIRMED) {
@@ -142,7 +143,8 @@ object GmlanFlexFuelCandidateRead {
                 else FinalIdentityStatus.UNCONFIRMED)=Report(before.vin,before.osid,
             observations.toList(),matched,stopped,memoryAvailable,memory.toList(),bootAvailable,
             bootBefore,bootAfter,requestCanId=client.physicalRequestCanId,
-            responseCanId=client.physicalResponseCanId,finalIdentityStatus=identityStatus)
+            responseCanId=client.physicalResponseCanId,extendedCanId=client.physicalCanIdExtended,
+            finalIdentityStatus=identityStatus)
         suspend fun readBoot():BootPartObservation {
             requireCurrent()
             val reply=client.observeE39BootPartRead(before.vin,5_000)
