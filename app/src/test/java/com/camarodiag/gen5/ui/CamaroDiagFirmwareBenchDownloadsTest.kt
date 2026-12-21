@@ -11,79 +11,50 @@ import org.junit.Test
 
 class CamaroDiagFirmwareBenchDownloadsTest {
     private val sourceSha = "b48e4143b58cb2a3f0d8015589601aa400c8f9a2"
-    private val tag = "connector-prototype-v0.1.0-b48e4143b5"
-    private val name = CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE
+    private val tag = "v" + BuildConfig.VERSION_NAME
+    private val name = CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE
     private val url = "https://github.com/Hellorheaven/CamaroDiag/releases/download/$tag/$name"
     private val bytes = "bench-only".toByteArray()
     private val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 255) }
     private fun image() = CamaroDiagFirmwareBenchPolicy.select(
-        tag, sourceSha, true, false, name, url, bytes.size.toLong(), "sha256:$digest"
+        tag, sourceSha, false, false, name, url, bytes.size.toLong(), "sha256:$digest"
     )!!
 
-    @Test fun acceptsOnlyExpectedOfficialImage() {
+    @Test fun acceptsOnlyTheExactInstalledProductReleaseAndOfficialImage() {
         assertNotNull(image())
         assertEquals(sourceSha, image().sourceSha)
         assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            tag, sourceSha, false, false, name, url, 10, "sha256:$digest"))
+            tag, sourceSha, true, false, name, url, 10, "sha256:$digest"))
         assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            tag, sourceSha, true, true, name, url, 10, "sha256:$digest"))
+            tag, sourceSha, false, true, name, url, 10, "sha256:$digest"))
         assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            tag, "0".repeat(40), true, false, name, url, 10, "sha256:$digest"))
+            "v2.1.3", sourceSha, false, false, name,
+            url.replace(tag, "v2.1.3"), 10, "sha256:$digest"))
         assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            tag, sourceSha, true, false, name, url.replace("github.com", "evil.example"),
+            tag, "0".repeat(40), false, false, name, url, 10, "sha256:$digest"))
+        assertNull(CamaroDiagFirmwareBenchPolicy.select(
+            tag, sourceSha, false, false, name, url.replace("github.com", "evil.example"),
             10, "sha256:$digest"))
         assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            tag, sourceSha, true, false, "ecu-flash.bin", url, 10, "sha256:$digest"))
+            tag, sourceSha, false, false, "ecu-flash.bin", url, 10, "sha256:$digest"))
         assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            tag, sourceSha, true, false, name, url,
+            tag, sourceSha, false, false, name, url,
             CamaroDiagFirmwareBenchPolicy.MAX_IMAGE_BYTES + 1, "sha256:$digest"))
         assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            tag, sourceSha, true, false, name, url, 10, "sha256:0"))
+            tag, sourceSha, false, false, name, url, 10, "sha256:0"))
     }
 
-    @Test fun binaryVariantMustMatchExactOfficialAssetAndRelease() {
-        val binary = CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE
-        val binaryUrl = "https://github.com/Hellorheaven/CamaroDiag/releases/download/$tag/$binary"
-        val selected = CamaroDiagFirmwareBenchPolicy.select(
-            tag, sourceSha, true, false, binary, binaryUrl, bytes.size.toLong(), "sha256:$digest"
-        )
-        assertNotNull(selected)
-        assertEquals(binary, selected!!.assetName)
+    @Test fun legacyFirmwareNamesAndPrototypeTagsAreNotSelectableForThisProductVersion() {
+        val oldTag = "connector-prototype-v0.1.0-b48e4143b5"
+        val oldName = CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE
+        val oldUrl = "https://github.com/Hellorheaven/CamaroDiag/releases/download/$oldTag/$oldName"
         assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            tag, sourceSha, true, false, binary, url, bytes.size.toLong(), "sha256:$digest"
-        ))
+            oldTag, sourceSha, true, false, oldName, oldUrl, bytes.size.toLong(), "sha256:$digest"))
         assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            tag, sourceSha, true, false, binary, binaryUrl + "?other", bytes.size.toLong(), "sha256:$digest"
-        ))
-        assertEquals(bytes.size.toLong(), CamaroDiagFirmwareBenchPolicy.verifyCopy(
-            bytes.inputStream(), ByteArrayOutputStream(), selected
-        ))
-    }
-
-    @Test fun historicalBinaryRemainsVerifiableButCannotUseNewAssetUrl() {
-        val old = CamaroDiagFirmwareBenchPolicy.LEGACY_BINARY_IMAGE
-        val oldUrl = "https://github.com/Hellorheaven/CamaroDiag/releases/download/$tag/$old"
-        assertNotNull(CamaroDiagFirmwareBenchPolicy.select(
-            tag, sourceSha, true, false, old, oldUrl, bytes.size.toLong(), "sha256:$digest"))
-        assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            tag, sourceSha, true, false, CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE,
-            oldUrl, bytes.size.toLong(), "sha256:$digest"))
-    }
-
-    @Test fun unifiedReleaseAcceptsOnlyOfficialBinary() {
-        val unified = "v2.1.0"
-        val binary = CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE
-        val official = "https://github.com/Hellorheaven/CamaroDiag/releases/download/$unified/$binary"
-        assertNotNull(CamaroDiagFirmwareBenchPolicy.select(
-            unified, sourceSha, false, false, binary, official, 2000, "sha256:$digest"))
-        assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            unified, sourceSha, true, false, binary, official, 2000, "sha256:$digest"))
-        assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            unified, sourceSha, false, true, binary, official, 2000, "sha256:$digest"))
-        assertNull(CamaroDiagFirmwareBenchPolicy.select(
-            unified, sourceSha, false, false, name,
-            "https://github.com/Hellorheaven/CamaroDiag/releases/download/$unified/$name", 2000, "sha256:$digest"))
+            tag, sourceSha, false, false, oldName,
+            "https://github.com/Hellorheaven/CamaroDiag/releases/download/$tag/$oldName",
+            bytes.size.toLong(), "sha256:$digest"))
     }
 
     @Test fun copyAcceptsOnlyExactContentSizeAndDigest() {
