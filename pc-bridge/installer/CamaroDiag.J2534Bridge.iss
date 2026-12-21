@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #error AppVersion must be supplied from version.properties by the build.
 #endif
 #ifndef BuildDir
   #define BuildDir "publish"
