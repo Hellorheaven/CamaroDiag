@@ -316,6 +316,7 @@ jobs:
               test "$(dpkg --print-architecture)" = "$TARGET_ARCH"
               mkdir -p /tmp/work
               cp -a /source/connectors /tmp/work/
+              cp /source/version.properties /tmp/work/version.properties
               cd /tmp/work/connectors/host/linux-native
               mkdir -p build
               cp /native-key/knowledge_build_key.generated.hpp build/
@@ -323,6 +324,8 @@ jobs:
               if [ "$jobs" -gt 4 ]; then jobs=4; fi
               ccache --zero-stats
               make -j"$jobs" CC="ccache gcc" CXX="ccache g++" all gui
+              test "$(./camarodiag-native --version)" = "CamaroDiag $CAMARODIAG_PACKAGE_VERSION"
+              test "$(QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --version)" = "CamaroDiag $CAMARODIAG_PACKAGE_VERSION"
               ./camarodiag-native --help
               ./camarodiag-native --knowledge-key-status
               QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --self-test-ui
