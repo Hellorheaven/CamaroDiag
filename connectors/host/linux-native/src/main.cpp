@@ -6418,6 +6418,10 @@ static int scr_history_review_cli(int argc,char** argv){
     return 0;
 }
 int main(int argc, char **argv) {
+    if(argc==2&&(!strcmp(argv[1],"--version")||!strcmp(argv[1],"-V"))){
+        puts("CamaroDiag "+CAMARODIAG_VERSION);
+        return 0;
+    }
     // Reject mixed arguments before any hardware or network dispatch.
     for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::gmlan_envelope::command)
         return cd::gmlan_envelope::cli(argc,argv);
