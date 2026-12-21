@@ -103,3 +103,13 @@ Fichiers concernés : `connectors/firmware/esp32s3/src/cd_product_version.h`, `s
 Commits : `f95ff367ca3009d48866a88805c7cda821076af2`, `b7da26266c4f647718150571394eaf913d353027`, `dafffb9e0f8c78e5dfc5d0c1f05acda2947f5946`, `5fb24b3f1bda97df39b5ce385123bd52e1949060`, `9b982879d4a4354c35d1d41c5e268368d9005dc6`, `556acbb008fcd8e86e66cb172e2e7af8eaa02b10`, `2a38c6566e1427d23b8ad456a9e5f9d7ade463cc`, `41421a737b957bcdebf4b7544c7ecfb0ccc08976`, `f8a9d1fce08febff9b3b63ae9f9cb28e8c7d5497`, `fef63cc2eccc5473ec5fac1dc9ecf99c6dd1d7a5`, `b7d4c40c170c06c47af403ea08353811f76c3f29`, `5593b5252b920f39e2976f578526f436d4afba0b`, `024fa46e9f905f1b2c056e3ff38e9dc5946ef9f7`, `a3b235a1d3d66a05370fb16acafa8f2df48d6074`.
 
 Aucun build PlatformIO, test natif, compilation firmware ou release n'a été exécuté dans cette revue statique.
+
+
+## FlexFuel — revue de l'écran et des preuves LFX
+
+- L'onglet FlexFuel affiche explicitement l'état **indéterminé / non qualifié** ; le panneau détaillé E39/LFX n'est rendu que pour le profil 2012 LFX.
+- Les lectures Mode 01 (PID 0x52, type carburant, trims et contexte moteur) sont des observations de diagnostic ; `flexFuelCalibratedOrSensorVerified` reste toujours faux. Le panneau historique précise que la valeur d'éthanol ou le type carburant ne prouvent pas l'activation d'une calibration.
+- Le lecteur des candidats VAT reste borné au VIN/ECM/OSID corroborés et indique que 20A3/4D04, DID C0 et les fenêtres mémoire sont des observations, pas des sémantiques de paramètre ni une autorisation d'écriture.
+- Le catalogue matériel LFX 2012–2015 présente DSX Tuning et les références GM 13577429 / Continental SE1004S comme pistes à confirmer ; le texte avertit explicitement que l'équivalence de pièce ne valide ni le montage sur ce véhicule ni l'activation logicielle.
+- L'écran ne déclenche pas de consentement avant lecture. Les confirmations restent réservées aux actions mutatrices.
+- Issue #52 reste ouverte conformément à ses critères : pas de profil E39/E39A de programmation qualifié, pas d'activation/désactivation ECU vérifiée, pas de recette physique. Ne pas déclarer FlexFuel complet ni publier 2.1.2 avant clôture des critères logiciels et campagne groupée.
