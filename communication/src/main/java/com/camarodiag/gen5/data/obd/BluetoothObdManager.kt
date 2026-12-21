@@ -2873,7 +2873,7 @@ class BluetoothObdManager(context: Context) {
                         }
                     }
                     val result=FlexFuelObdParameterTransaction.execute(
-                        definition,expectedBytes,targetBytes,true,session)
+                        definition,expectedBytes,targetBytes,approval,session)
                     verifiedReadback=result.parameterReadbackVerified
                     result
                 } finally {
