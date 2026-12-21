@@ -54,11 +54,11 @@ internal static class BridgeSelfTests
         Assert(!J2534Registry.IsVirtualLabProvider("Vendor adapter", null, @"C:\Vendor\adapter.dll"),
             "Physical vendor DLL remains eligible for discovery");
 
-        // One-click firmware uses only the official binary prototype with its digest.
-        string firmwareCommit=new string('a',40), firmwareTag="connector-prototype-v0.1.0-"+new string('a',10);
+        // Firmware assets must match the exact installed CamaroDiag product release.
+        string firmwareCommit=new string('a',40), firmwareTag="v"+BridgeUpdateManager.InstalledVersion;
         string firmwareName=BridgeUpdateManager.ConnectorBinaryName;
         string firmwareUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{firmwareTag}/{firmwareName}";
-        BridgeUpdateManager.ConnectorImage? SelectFirmware(string name,string sha,string url,string? digest,bool prerelease=true,string? releaseTag=null){
+        BridgeUpdateManager.ConnectorImage? SelectFirmware(string name,string sha,string url,string? digest,bool prerelease=false,string? releaseTag=null){
             using var json=JsonDocument.Parse(JsonSerializer.Serialize(new[]{new{
                 draft=false,prerelease,tag_name=releaseTag??firmwareTag,target_commitish=sha,
                 assets=new[]{new{name,browser_download_url=url,size=2000,digest}}
@@ -66,18 +66,16 @@ internal static class BridgeSelfTests
             return BridgeUpdateManager.SelectConnectorImage(json.RootElement);
         }
         var officialFirmware=SelectFirmware(firmwareName,firmwareCommit,firmwareUrl,"sha256:"+new string('b',64));
-        Assert(officialFirmware?.Size==2000&&officialFirmware.Sha256==new string('b',64),"Official binary firmware digest selected");
-        var oldFirmwareName=BridgeUpdateManager.LegacyConnectorBinaryName;
+        Assert(officialFirmware?.Size==2000&&officialFirmware.Sha256==new string('b',64),"Exact-version firmware digest selected");
+        var oldFirmwareName="CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin";
         var oldFirmwareUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{firmwareTag}/{oldFirmwareName}";
-        Assert(SelectFirmware(oldFirmwareName,firmwareCommit,oldFirmwareUrl,"sha256:"+new string('b',64))?.Url==oldFirmwareUrl,"Historical firmware remains compatible");
-        Assert(SelectFirmware(firmwareName,firmwareCommit,oldFirmwareUrl,"sha256:"+new string('b',64)) is null,"Historical URL cannot substitute branded asset");
-        var unifiedUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/v2.1.2/{firmwareName}";
-        Assert(SelectFirmware(firmwareName,firmwareCommit,unifiedUrl,"sha256:"+new string('b',64),false,"v2.1.2")?.Url==unifiedUrl,"Unified release firmware selected");
-        Assert(SelectFirmware(firmwareName,firmwareCommit,unifiedUrl,"sha256:"+new string('b',64),true,"v2.1.2") is null,"Draft-channel mismatch rejected");
+        Assert(SelectFirmware(oldFirmwareName,firmwareCommit,oldFirmwareUrl,"sha256:"+new string('b',64)) is null,"Legacy firmware asset rejected");
+        Assert(SelectFirmware(firmwareName,firmwareCommit,firmwareUrl,"sha256:"+new string('b',64),false,"v2.1.3") is null,"Future product version rejected");
+        Assert(SelectFirmware(firmwareName,firmwareCommit,firmwareUrl,"sha256:"+new string('b',64),true) is null,"Prerelease firmware rejected");
         Assert(SelectFirmware(firmwareName,firmwareCommit,firmwareUrl,null) is null,"Missing firmware digest rejected");
         Assert(SelectFirmware(firmwareName,new string('c',40),firmwareUrl,"sha256:"+new string('b',64)) is null,"Mismatched firmware commit rejected");
         Assert(SelectFirmware(firmwareName,firmwareCommit,"https://example.com/firmware.bin","sha256:"+new string('b',64)) is null,"Foreign firmware URL rejected");
-        Assert(SelectFirmware("CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin",firmwareCommit,firmwareUrl,"sha256:"+new string('b',64)) is null,"ASCII variant not selected");
+        Assert(SelectFirmware("CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin",firmwareCommit,firmwareUrl,"sha256:"+new string('b',64)) is null,"Legacy ASCII variant not selected");
         Assert(ConnectorFirmwareIntegrityCli.Valid(["--update-connector-firmware","COM5","--official","--isolated"]),"Official firmware CLI syntax");
         Assert(!ConnectorFirmwareIntegrityCli.Valid(["--update-connector-firmware","COM5","--official"]),"Isolation required");
         // Android-only publications must not mask a compatible Windows update.
