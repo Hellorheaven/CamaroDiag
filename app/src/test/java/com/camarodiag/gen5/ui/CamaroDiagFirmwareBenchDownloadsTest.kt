@@ -1,5 +1,6 @@
 package com.camarodiag.gen5.ui
 
+import com.camarodiag.gen5.BuildConfig
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import org.junit.Assert.assertEquals
