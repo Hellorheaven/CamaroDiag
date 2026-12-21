@@ -30,6 +30,10 @@ Aucune exception autonome `0.1.0` n'est conservée pour le firmware ou le simula
 - `pc-bridge/CamaroDiag.J2534Bridge/ConnectorDiscoverySelfTests.cs`
 - `connectors/host/windows-discovery/SelfTests.cs`
 - `connectors/host/linux-native/include/linux_release_catalog.hpp`
+- `connectors/host/linux-native/src/connector_discovery.cpp` et `connectors/host/linux-native/tests/test_connector_discovery.cpp`
+- `connectors/host/android/src/main/java/com/camarodiag/connectors/BinaryDiscovery.kt` et son test
+- `communication/src/main/java/com/camarodiag/gen5/data/obd/CamaroDiagConnectorDiscovery.kt`, `CamaroDiagConnectorBinaryDiscovery.kt` et leurs tests
+- `connectors/firmware/esp32s3/native-tests/discovery_session_test.cpp`
 - `functions/package.json`
 - `tools/obd-simulator/CMakeLists.txt`
 
@@ -39,6 +43,9 @@ Aucune exception autonome `0.1.0` n'est conservée pour le firmware ou le simula
 - `dc43b5014eeb97c81dce2ea1cefddd2ff588d25b` — nom de l'image firmware historique aligné.
 - `60eb592d70a091489c7e9f57ede3b3b412d29e4a` — version du paquet backend alignée.
 - `d7871d9839b9ad31f7169355d4c36a6e597e691c` — version CMake du simulateur alignée.
+- `d28d9a36acf955e93e60249466418ca7c820f922`, `ba9c4393842c13b4a9aec6a392bad9afe1174b3a` — découverte Linux et fixture native alignées.
+- `08700fb1e68ef786e7e9306e11f73d813df27480`, `a87b155fabeb515f103e01cec43ecd2a4abedb9d`, `2aab2736fdb21ae9751d2a45decbac57d9318128` — clients de découverte Android alignés.
+- `6ad3895e9d47b8e4d7a4473cc024459d33063874`, `3261671d226da3c21ca2a4e6baef8d152f814180`, `e689c264ee00e3e3fe5aedb7f5f7fac89dd40fc6`, `35fa5532aff5061d1766a1caf357a4775f6893e6` — tests firmware et Android alignés.
 
 ## Vérification et limites
 
