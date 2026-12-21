@@ -5,7 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CamaroDiagConnectorDiscoveryTest {
-    private val ping = "PONG CamaroDiagConnectors 0.1.0"
+    private val ping = "PONG CamaroDiagConnectors 2.1.2"
     private val caps = "CAPS hs_can=disabled sw_can=disabled eeprom_read=disabled eeprom_write=disabled ecu_flash=disabled j2534=disabled"
     private val status = "STATUS mode=prototype write=disabled"
 
@@ -31,7 +31,7 @@ class CamaroDiagConnectorDiscoveryTest {
     @Test fun recognizesOnlyExistingReadOnlyPrototypeOverFragmentedUsb() {
         val c = FakeChannel(listOf("$ping\r\n", "$caps\r\n", "$status\r\n"))
         val report = CamaroDiagConnectorDiscovery.inspect(c)
-        assertEquals("0.1.0", report.firmware)
+        assertEquals("2.1.2", report.firmware)
         assertEquals(listOf(ping, caps, status), report.lines)
         assertEquals(listOf("PING\n", "CAPS\n", "STATUS\n"), c.sent)
     }
@@ -179,11 +179,11 @@ class CamaroDiagConnectorDiscoveryTest {
         assertFalse(CamaroDiagConnectorDiscovery.allowsDedicatedUsbDiscovery(21, labels))
         assertFalse(CamaroDiagConnectorDiscovery.allowsDedicatedUsbDiscovery(17, emptyList()))
         // Legacy routing cannot grant ECU permission even after a valid discovery.
-        assertFalse(CamaroDiagConnectorDiscovery.Report("0.1.0", emptyList()).vehicleAccessAllowed)
+        assertFalse(CamaroDiagConnectorDiscovery.Report("2.1.2", emptyList()).vehicleAccessAllowed)
     }
 
     @Test fun unknownIdentityAndFutureVersionsCannotEnterLegacyDiscovery() {
-        for (response in listOf("ELM327 v1.5", "PONG CamaroDiagConnectors 1.0.0", "PONG Other 0.1.0")) {
+        for (response in listOf("ELM327 v1.5", "PONG CamaroDiagConnectors 1.0.0", "PONG Other 2.1.2")) {
             val c = FakeChannel(listOf("$response\n"))
             assertTrue(runCatching { CamaroDiagConnectorDiscovery.inspect(c) }.exceptionOrNull() is IOException)
             assertEquals(listOf("PING\n"), c.sent)
