@@ -232,7 +232,7 @@ internal static class BridgeUpdateManager
             if(tag!=expectedTag||!Regex.IsMatch(commit,@"\A[a-f0-9]{40}\z"))continue;
             foreach(var asset in release.GetProperty("assets").EnumerateArray()){
                 if(asset.GetProperty("name").GetString()!=ConnectorBinaryName)continue;
-                var url=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{tag}/{name}";
+                var url=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{tag}/{ConnectorBinaryName}";
                 if(asset.GetProperty("browser_download_url").GetString()!=url||
                     !asset.GetProperty("size").TryGetInt32(out int size)||size<24||
                     size>CamaroDiagConnectors.Windows.Esp32FirmwareIntegrity.MaxImageBytes||
