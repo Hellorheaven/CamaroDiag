@@ -28,9 +28,6 @@ if (packageJson.version !== version) {
 }
 
 const identityFiles = [
-  "connectors/firmware/esp32s3/src/discovery_session.h",
-  "connectors/firmware/esp32s3/src/main.cpp",
-  "connectors/firmware/esp32s3/native-tests/discovery_session_test.cpp",
   "connectors/docs/PROTOCOLE.md",
   "connectors/docs/user/flasher-prototype-esp32s3.md",
   "connectors/host/windows-discovery/AsciiDiscovery.cs",
@@ -52,6 +49,15 @@ for (const relative of identityFiles) {
 }
 
 for (const [relative, marker] of [
+  ["connectors/firmware/esp32s3/src/cd_product_version.h", `#define CD_RELEASE_VERSION "${version}"`],
+  ["connectors/firmware/esp32s3/src/discovery_session.h", "CD_RELEASE_VERSION"],
+  ["connectors/firmware/esp32s3/src/main.cpp", "CD_RELEASE_VERSION"],
+  ["connectors/firmware/esp32s3/native-tests/discovery_session_test.cpp", "CD_RELEASE_VERSION"],
+  ["connectors/firmware/esp32s3/platformio.ini", "generate_product_version.py"],
+  ["connectors/firmware/esp32s3/scripts/generate_product_version.py", "version.properties"],
+  [".github/workflows/release-apk.yml", "FIRMWARE_VERSION=%s"],
+  [".github/workflows/release-apk.yml", "CamaroDiagConnectors-$variant-$VERSION-firmware.bin"],
+  [".github/workflows/release-apk.yml", "PONG CamaroDiagConnectors $VERSION"],
   ["pc-bridge/CamaroDiag.J2534Bridge/BridgeUpdateManager.cs", "tag!=expectedTag"],
   ["pc-bridge/CamaroDiag.J2534Bridge/BridgeSelfTests.cs", `firmwareTag="v"+BridgeUpdateManager.InstalledVersion`],
   ["app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagFirmwareBenchDownloads.kt", `tag == "v" + BuildConfig.VERSION_NAME`],
