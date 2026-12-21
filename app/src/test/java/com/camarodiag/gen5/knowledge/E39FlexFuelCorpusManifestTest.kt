@@ -22,9 +22,9 @@ class E39FlexFuelCorpusManifestTest {
         val corpus = E39FlexFuelCorpusManifest
         assertEquals(7, corpus.editorHptInventory.size)
         assertEquals(2, corpus.rawHpts.size)
-        assertEquals(setOf(330, 3148), corpus.rawHpts.map {
+        assertEquals(setOf(330, 3148), corpus.rawHpts.map { raw ->
             corpus.editorHptInventory.single { entry ->
-                entry.editorNumber == if (it.binSampleId == "330-diagnostic") 330 else 3148
+                entry.editorNumber == if (raw.binSampleId == "330-diagnostic") 330 else 3148
             }.editorNumber
         }.toSet())
         assertEquals(setOf(201, 20220), corpus.editorHptInventory
