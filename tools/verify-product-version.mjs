@@ -36,12 +36,15 @@ const identityFiles = [
   "connectors/host/windows-discovery/AsciiDiscovery.cs",
   "connectors/host/windows-discovery/BinaryDiscovery.cs",
   "connectors/host/windows-discovery/SelfTests.cs",
+  "pc-bridge/CamaroDiag.J2534Bridge/BridgeSelfTests.cs",
   "pc-bridge/CamaroDiag.J2534Bridge/ConnectorBinaryDiscovery.cs",
   "pc-bridge/CamaroDiag.J2534Bridge/ConnectorDiscoverySelfTests.cs",
   "connectors/host/linux-native/src/connector_discovery.cpp",
   "connectors/host/linux-native/tests/test_connector_discovery.cpp",
   "connectors/host/android/src/main/java/com/camarodiag/connectors/BinaryDiscovery.kt",
   "connectors/host/android/src/test/java/com/camarodiag/connectors/BinaryDiscoveryTest.kt",
+  "app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagFirmwareBenchDownloads.kt",
+  "app/src/test/java/com/camarodiag/gen5/ui/CamaroDiagFirmwareBenchDownloadsTest.kt",
   "communication/src/main/java/com/camarodiag/gen5/data/obd/CamaroDiagConnectorDiscovery.kt",
   "communication/src/main/java/com/camarodiag/gen5/data/obd/CamaroDiagConnectorBinaryDiscovery.kt",
   "communication/src/test/java/com/camarodiag/gen5/data/obd/CamaroDiagConnectorDiscoveryTest.kt",
@@ -52,6 +55,9 @@ for (const relative of identityFiles) {
 }
 
 for (const [relative, marker] of [
+  ["pc-bridge/CamaroDiag.J2534Bridge/BridgeUpdateManager.cs", "InstalledVersion"],
+  ["app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagFirmwareBenchDownloads.kt", "BuildConfig.VERSION_NAME"],
+  ["connectors/host/linux-native/src/linux_release_catalog.cpp", "CAMARODIAG_VERSION"],
   ["Directory.Build.props", "version.properties"],
   ["app/build.gradle.kts", "version.properties"],
   ["connectors/host/linux-native/Makefile", "version.properties"],
