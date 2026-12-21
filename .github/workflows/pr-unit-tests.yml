@@ -291,11 +291,11 @@ jobs:
 
           New-Item -ItemType Directory -Force -Path ".\dist" | Out-Null
           $versionValues = @{}
-          Get-Content ".\\version.properties" | ForEach-Object {
+          Get-Content ".\version.properties" | ForEach-Object {
             if ($_ -match "^([A-Z_]+)=(.+)$") { $versionValues[$matches[1]] = $matches[2] }
           }
           $versionName = "$($versionValues.VERSION_PREFIX).$($versionValues.VERSION_PATCH)"
-          if ($versionName -notmatch "^[0-9]+\\.[0-9]+\\.[0-9]+$") { throw "Invalid canonical CamaroDiag version in version.properties" }
+          if ($versionName -notmatch "^[0-9]+\.[0-9]+\.[0-9]+$") { throw "Invalid canonical CamaroDiag version in version.properties" }
 
           $variants = @(
             @{ Runtime = "win-x64"; Arch = "x64"; Name = "debug-win-x64" },
