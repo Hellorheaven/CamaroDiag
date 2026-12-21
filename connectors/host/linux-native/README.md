@@ -113,7 +113,7 @@ puis construire nativement sur l'architecture ciblée :
 sudo apt install build-essential libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev dpkg-dev
 make
 make deb
-# Fichier local : out/camarodiag-native-j1979_0.1.0_<arch>.deb
+# Fichier local : out/camarodiag-native-j1979_<version.properties>_<arch>.deb
 ```
 
 Le paquet CLI local ne comporte qu'un exécutable C++20 natif et de la documentation. Les dépendances des bibliothèques partagées sont calculées sur le système cible par `dpkg-shlibdeps`. Le workflow de release construit le paquet graphique `camarodiag-native-j1979-desktop` : il contient l'exécutable CLI, l'interface Qt, le lanceur `.desktop` et les mêmes dépendances calculées. Le paquet graphique remplace le paquet CLI autonome (les deux paquets sont déclarés en conflit car ils installent les mêmes chemins). Le paquet livré reste un **pont SAE J1979 partiel** ; il ne signifie pas que tous les protocoles, transports ou fonctions ECU sont qualifiés.
@@ -1042,7 +1042,7 @@ Vérification hors ligne du rapport CU/5 Linux et du journal CM/1. Le code 7 sig
 
 ### Linux Release updates
 
-`camarodiag-native --check-updates release 0.1.0 desktop` selects only a newer official package for the compiled Debian architecture and product. `camarodiag-native --download-update release 0.1.0 desktop 2.0.48 NEW.deb` rechecks the exact selected version, verifies length and GitHub SHA-256, and saves a new file without overwrite. Install separately with the normal Debian package manager and system permissions. No automatic root execution. Debug remains unavailable pending protected owner distribution. GitHub metadata integrity does not constitute an independent publisher signature.
+`camarodiag-native --check-updates release 2.1.2 desktop` selects only a newer official package for the compiled Debian architecture and product. `camarodiag-native --download-update release 2.1.2 desktop 2.1.3 NEW.deb` rechecks the exact selected version, verifies length and GitHub SHA-256, and saves a new file without overwrite. Install separately with the normal Debian package manager and system permissions. No automatic root execution. Debug remains unavailable pending protected owner distribution. GitHub metadata integrity does not constitute an independent publisher signature.
 
 ### Linux Debug distribution
 
