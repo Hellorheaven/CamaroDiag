@@ -435,6 +435,8 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS.txt)
       - name: Assemble complete unsigned first-install bench bundles
         shell: bash
+        env:
+          VERSION: ${{ needs.release.outputs.version_name }}
         run: |
           set -euo pipefail
           mkdir -p bootstrap
@@ -450,7 +452,7 @@ jobs:
             cp "$source/firmware.bin" "$target/firmware.bin"
             for bin in "$target"/*.bin; do test -s "$bin"; done
             printf '%s\n' '0x00000000 bootloader.bin' '0x00008000 partitions.bin' '0x0000e000 boot_app0.bin' '0x00010000 firmware.bin' > "$target/FLASH-LAYOUT.txt"
-            printf 'SOURCE_SHA=%s\nTARGET=esp32-s3-devkitc-1\nVARIANT=%s\nFIRST_INSTALL_OWNER_REQUIRED=true\nINTEGRITY=SHA256_AND_ROM_MD5\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" "$variant" > "$target/BUILD-INFO.txt"
+            printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=%s\nTARGET=esp32-s3-devkitc-1\nVARIANT=%s\nFIRST_INSTALL_OWNER_REQUIRED=true\nINTEGRITY=SHA256_AND_ROM_MD5\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" "$VERSION" "$variant" > "$target/BUILD-INFO.txt"
             (cd "$target" && for bin in *.bin; do sha256sum "$bin" > "$bin.sha256"; done && sha256sum bootloader.bin partitions.bin boot_app0.bin firmware.bin FLASH-LAYOUT.txt BUILD-INFO.txt > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt && for hash in *.bin.sha256; do sha256sum -c "$hash"; done)
           done
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tools/validate_esp32_bootstrap.cpp -lcrypto -o /tmp/cd-validate-bootstrap
