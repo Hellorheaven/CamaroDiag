@@ -83,3 +83,23 @@ Poursuivre l'inventaire statique des métadonnées et noms d'artefacts restants,
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransaction.kt`, `diagnostic/src/test/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransactionTest.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/EcuWriteConsentFlow.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commits : `53c54429c9f365915222a351ab118d8d0c8ca48b`, `43da6472d4bfc51ad33b513ae07ef6decc376840`, `840e4993c52239415536cdba49e652f733383cff`, `1201d737f6c11bf2c3875de7bdc6cbcf25addd9a`.
 - Revue statique seulement : aucune campagne de tests, compilation, lecture sur véhicule ni écriture ECU exécutée.
+
+
+## Complément — firmware inclus dans la version produit unique
+
+La règle « tous les logiciels CamaroDiag portent la même version » inclut bien le firmware ESP32-S3. L'exception de version autonome n'est pas conservée.
+
+- Création de `connectors/firmware/esp32s3/src/cd_product_version.h` : le PONG de découverte et l'identité de build utilisent `CD_RELEASE_VERSION`.
+- Création de `connectors/firmware/esp32s3/scripts/generate_product_version.py` et ajout de l'`extra_scripts` PlatformIO : chaque build local génère `cd_release_version.generated.h` depuis le `version.properties` racine.
+- Le fallback hôte contrôlé de `cd_product_version.h` est `2.1.2`, surveillé par `tools/verify-product-version.mjs`.
+- Les tests natifs firmware vérifient désormais la chaîne construite avec `CD_RELEASE_VERSION`, plutôt qu'une chaîne dupliquée.
+- Le workflow release vérifie dans les deux images binaires la présence de `CamaroDiag release $VERSION` ET de `PONG CamaroDiagConnectors $VERSION`.
+- Les noms d'artefacts firmware et les champs `FIRMWARE_VERSION` des manifestes de banc et des bundles première installation sont construits depuis la version release ; aucun artefact courant n'est encore étiqueté `0.1.0`.
+- Les anciens noms de fichiers `0.1.0` restent uniquement dans des tests négatifs qui vérifient le rejet d'anciens assets ; ils ne sont plus proposés par les sélecteurs courants.
+- Le contrôle automatisé couvre maintenant le header firmware, le générateur PlatformIO et les métadonnées/noms d'artefacts de release.
+
+Fichiers concernés : `connectors/firmware/esp32s3/src/cd_product_version.h`, `scripts/generate_product_version.py`, `platformio.ini`, `src/main.cpp`, `src/discovery_session.h`, `native-tests/discovery_session_test.cpp`, `.github/workflows/release-apk.yml`, `tools/verify-product-version.mjs`, et les tests de rejet d'anciens assets.
+
+Commits : `f95ff367ca3009d48866a88805c7cda821076af2`, `b7da26266c4f647718150571394eaf913d353027`, `dafffb9e0f8c78e5dfc5d0c1f05acda2947f5946`, `5fb24b3f1bda97df39b5ce385123bd52e1949060`, `9b982879d4a4354c35d1d41c5e268368d9005dc6`, `556acbb008fcd8e86e66cb172e2e7af8eaa02b10`, `2a38c6566e1427d23b8ad456a9e5f9d7ade463cc`, `41421a737b957bcdebf4b7544c7ecfb0ccc08976`, `f8a9d1fce08febff9b3b63ae9f9cb28e8c7d5497`, `fef63cc2eccc5473ec5fac1dc9ecf99c6dd1d7a5`, `b7d4c40c170c06c47af403ea08353811f76c3f29`, `5593b5252b920f39e2976f578526f436d4afba0b`, `024fa46e9f905f1b2c056e3ff38e9dc5946ef9f7`.
+
+Aucun build PlatformIO, test natif, compilation firmware ou release n'a été exécuté dans cette revue statique.
