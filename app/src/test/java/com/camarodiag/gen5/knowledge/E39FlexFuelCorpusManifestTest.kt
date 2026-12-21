@@ -40,6 +40,8 @@ class E39FlexFuelCorpusManifestTest {
             .filter { it.evidence == E39FlexFuelCorpusManifest.HptEvidence.NO_EXACT_EDITOR_LABEL_FOUND }
             .map { it.editorNumber }.toSet())
         assertTrue(corpus.rawHpts.all { it.sha256.matches(Regex("[a-f0-9]{64}")) })
+        assertTrue(corpus.rawHpts.all { it.sourceLabel.contains("[VIN]") })
+        assertTrue(corpus.rawHpts.none { Regex("[A-HJ-NPR-Z0-9]{17}").containsMatchIn(it.sourceLabel) })
         assertEquals("c462a8d17b9486b8e35b5bac9733b2489cf09065e9dd979655a8d02b52b6c3b4",
             corpus.rawHpts.single { it.binSampleId == "3148-transition-2l" }.sha256)
         assertEquals("43e7335d3f1208e937506bb69b17d48f00bdafcf275486804e08801e29799198",
