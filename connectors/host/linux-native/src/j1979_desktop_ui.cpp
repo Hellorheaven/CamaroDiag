@@ -1176,6 +1176,10 @@ public:
 };
 }
 int main(int argc,char** argv){
+    if(argc==2&&(QString::fromLocal8Bit(argv[1])=="--version"||QString::fromLocal8Bit(argv[1])=="-V")){
+        puts("CamaroDiag "+CAMARODIAG_VERSION);
+        return 0;
+    }
     QApplication app(argc,argv);
     app.setApplicationName("CamaroDiag J1979");app.setOrganizationName("CamaroDiag");
     app.setStyle("Fusion");
