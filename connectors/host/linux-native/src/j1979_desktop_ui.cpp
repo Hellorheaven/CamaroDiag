@@ -1183,6 +1183,7 @@ int main(int argc,char** argv){
     }
     QApplication app(argc,argv);
     app.setApplicationName("CamaroDiag J1979");app.setOrganizationName("CamaroDiag");
+    app.setApplicationVersion(QStringLiteral(CAMARODIAG_VERSION));
     app.setStyle("Fusion");
     app.setStyleSheet(QStringLiteral(R"CAMARO(
         QWidget { background-color: #0B0E14; color: #F1F5F9; }
