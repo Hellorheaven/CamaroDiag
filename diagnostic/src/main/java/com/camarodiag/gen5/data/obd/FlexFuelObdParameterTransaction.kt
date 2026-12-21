@@ -1,5 +1,6 @@
 package com.camarodiag.gen5.data.obd
 
+import com.camarodiag.gen5.data.obd.EcuWriteConsentFlow
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -114,8 +115,8 @@ object FlexFuelObdParameterTransaction {
             expected.calibrationId == observed.calibrationId
 
     suspend fun execute(definition: Definition, reviewedOriginal: ByteArray, requested: ByteArray,
-        explicitlyConfirmed: Boolean, session: PhysicalSession): Result {
-        if (!explicitlyConfirmed || reviewedOriginal.size != definition.byteCount ||
+        approval: EcuWriteConsentFlow.Approval?, session: PhysicalSession): Result {
+        if (approval == null || reviewedOriginal.size != definition.byteCount ||
             requested.size != definition.byteCount || !session.authorizedOwnerAndStationary())
             return Result(Outcome.REFUSED)
         val expected = reviewedOriginal.copyOf()
@@ -190,8 +191,13 @@ object FlexFuelObdParameterTransaction {
                     }
 
                     // The value read itself can take time. Revalidate the ECU
-                    // identity after it, immediately before sending any write.
+                    // identity and the explicit warning + separate YES approval
+                    // immediately before sending any write.
                     if (!identityMatches()) return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
+                    val consentCurrent = runCatching {
+                        EcuWriteConsentFlow.requireCurrentForTransmit(approval) { current() }
+                    }.isSuccess
+                    if (!consentCurrent) return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
                     // Exactly one parameter write, no automatic retry or rollback.
                     val acknowledged = try {
                         when (definition.service) {
