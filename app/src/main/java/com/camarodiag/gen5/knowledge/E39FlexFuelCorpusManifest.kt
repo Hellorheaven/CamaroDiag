@@ -57,12 +57,14 @@ internal object E39FlexFuelCorpusManifest {
             "2012 Chevy Camaro 3.6 with Flex Fuel - 12648907 - [VIN].bin")
     )
 
-    data class RawHptSample(val binSampleId: String, val sha256: String, val bytes: Int)
+    data class RawHptSample(val binSampleId: String, val sha256: String, val bytes: Int, val sourceLabel: String)
     val rawHpts = listOf(
         RawHptSample("3148-transition-2l",
-            "c462a8d17b9486b8e35b5bac9733b2489cf09065e9dd979655a8d02b52b6c3b4", 1_331_144),
+            "c462a8d17b9486b8e35b5bac9733b2489cf09065e9dd979655a8d02b52b6c3b4", 1_331_144,
+            "2012 Chevy Camaro 3.6 3148 a 2L- 12648907 - [VIN].hpt"),
         RawHptSample("330-diagnostic",
-            "43e7335d3f1208e937506bb69b17d48f00bdafcf275486804e08801e29799198", 1_331_112)
+            "43e7335d3f1208e937506bb69b17d48f00bdafcf275486804e08801e29799198", 1_331_112,
+            "2012 Chevy Camaro 3.6 330 - 12648907 - [VIN](1).hpt")
     )
 
     enum class HptEvidence { LIBRARY_FILENAME_ONLY, RAW_ARCHIVE_BYTES_VERIFIED, NO_EXACT_EDITOR_LABEL_FOUND }
