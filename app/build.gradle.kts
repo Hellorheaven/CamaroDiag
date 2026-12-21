@@ -22,7 +22,9 @@ val appVersionPrefix = appVersionProperties.getProperty("VERSION_PREFIX")
     ?: error("VERSION_PREFIX is missing from version.properties")
 val appVersionCodeBase = appVersionProperties.getProperty("VERSION_CODE_BASE")?.toIntOrNull()
     ?: error("VERSION_CODE_BASE is missing or invalid in version.properties")
-val releasePatch = providers.gradleProperty("releasePatch").orElse("0").get().toIntOrNull()
+val configuredReleasePatch = appVersionProperties.getProperty("VERSION_PATCH")?.toIntOrNull()
+    ?: error("VERSION_PATCH is missing or invalid in version.properties")
+val releasePatch = providers.gradleProperty("releasePatch").orElse(configuredReleasePatch.toString()).get().toIntOrNull()
     ?: error("releasePatch must be a non-negative integer")
 require(releasePatch >= 0) { "releasePatch must be non-negative" }
 
