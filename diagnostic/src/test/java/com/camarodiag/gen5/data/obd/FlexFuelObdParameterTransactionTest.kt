@@ -10,7 +10,8 @@ class FlexFuelObdParameterTransactionTest {
     private val identity = UdsEcuIdentity("E39", "HW-TEST", "12648907", "CAL-TEST", "AB12", vin)
     private fun bytes(vararg values: Int) = values.map { it.toByte() }.toByteArray()
     private fun approval() = EcuWriteConsentFlow.approval(
-        EcuWriteConsentFlow.Step.CONFIRMATION, confirmedYes = true, sameConnection = true
+        EcuWriteConsentFlow.afterWarningOk(EcuWriteConsentFlow.Step.WARNING),
+        confirmedYes = true, sameConnection = true
     )!!
 
     private fun policy(legacy: Map<Int, Int> = mapOf(0xA1 to 1),
