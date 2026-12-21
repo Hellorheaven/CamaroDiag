@@ -587,3 +587,11 @@ Revue statique et correction documentaire seulement. Aucun test/build, aucun sec
 ### Suite
 - Terminer la revue des autres exécutables/outils réellement distribués afin de confirmer qu'aucun autre composant hôte ne conserve un numéro indépendant.
 - Lancer uniquement la campagne groupée de validation lorsque le lot 2.1.2 est prêt ; ne pas merger ni publier avant fermeture des critères.
+
+
+### Addendum de contrôle — 21 décembre 2026
+- Correction des expressions Make/PowerShell de validation de version (échappement des points et du séparateur de ligne).
+- Le Makefile injecte désormais la macro de version dans toutes les règles de compilation concernées, y compris les objets de la GUI.
+- Le script Debian lit les métadonnées centrales et refuse explicitement une variable `CAMARODIAG_PACKAGE_VERSION` divergente.
+- Le workflow PR Windows lit la version centrale ; suppression du numéro artificiel `0.0.0`.
+- Vérification statique finale des chemins Linux, Windows, Android et des workflows. Toujours aucun build/test exécuté localement ou sur Actions par cette session.
