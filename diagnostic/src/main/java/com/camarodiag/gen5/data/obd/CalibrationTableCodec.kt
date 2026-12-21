@@ -263,16 +263,23 @@ object CalibrationTableCodec {
             add("L'empreinte SHA-256 des définitions ne correspond pas à l'image BIN active.")
         }
 
+        val expectedCalibrationId = metadata.calibrationId.trim().uppercase(Locale.ROOT)
+        val expectedCvn = metadata.cvn.trim().uppercase(Locale.ROOT)
         val knownCalibrationIds = ecuCalibrationIds.map { it.trim().uppercase(Locale.ROOT) }
         val knownCvns = ecuCvns.map { it.trim().uppercase(Locale.ROOT) }
-        val calibrationIdIndex = knownCalibrationIds.indexOf(metadata.calibrationId.trim().uppercase(Locale.ROOT))
-        if (calibrationIdIndex < 0) {
+        val matchingCalibrationIndexes = knownCalibrationIds.indices.filter {
+            knownCalibrationIds[it] == expectedCalibrationId
+        }
+        if (matchingCalibrationIndexes.isEmpty()) {
             add("Le CAL ID des définitions ne correspond à aucun CAL ID lu sur le calculateur.")
-            if (knownCvns.none { it == metadata.cvn.trim().uppercase(Locale.ROOT) }) {
+            if (knownCvns.none { it == expectedCvn }) {
                 add("Le CVN des définitions ne correspond à aucun CVN lu sur le calculateur.")
+            } else {
+                add("Le CVN existe dans les réponses Mode 09, mais il n'est associé à aucun CAL ID correspondant aux définitions.")
             }
-        } else if (calibrationIdIndex >= knownCvns.size ||
-            knownCvns[calibrationIdIndex] != metadata.cvn.trim().uppercase(Locale.ROOT)
+        } else if (matchingCalibrationIndexes.none { index ->
+                index < knownCvns.size && knownCvns[index] == expectedCvn
+            }
         ) {
             add("Le CVN des définitions n'est pas associé au CAL ID correspondant dans les réponses Mode 09.")
         }
