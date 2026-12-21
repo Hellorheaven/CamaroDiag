@@ -97,6 +97,7 @@ class GmlanFlexFuelCandidateReadTest {
         assertTrue(r.finalIdentityMatched)
         assertEquals(0x7E0,r.requestCanId)
         assertEquals(0x7E8,r.responseCanId)
+        assertEquals(false,r.extendedCanId)
         assertFalse(r.permitsWriting)
         assertFalse(r.parameterSemanticsVerified)
         assertEquals("5A",r.observations.first().bytesHex)
