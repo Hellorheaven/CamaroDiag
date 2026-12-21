@@ -43,8 +43,8 @@ internal object E39FlexFuelBinaryEvidence {
     // calibration layouts even if their advertised OS is identical.
     // Two independently observed 2012 E39 calibration marker sets under
     // OS 12648907. The same 15 candidate FlexFuel-position bytes occur in
-    // all three examined ECM BINs; their FUNCTION remains unverified.
-    // The independently examined three 2012 LFX E39 ECM BINs have six
+    // all ten examined ECM BINs; their FUNCTION remains unverified.
+    // The independently examined ten 2012 LFX E39 ECM BINs have six
     // jointly observed file markers: System, Fuel, Speedo, EngineDiag,
     // Engine and OS. The two variant-specific triples must remain coherent.
     // OS is at 0xCB010 (0xCAF70 in short source); other markers are start+16.
