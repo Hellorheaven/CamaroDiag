@@ -37,7 +37,7 @@ build/knowledge_native.o: src/knowledge_native.cpp $(wildcard build/knowledge_bu
 	$(CXX) $(CPPFLAGS) $(VERSION_CPPFLAGS) $(INCLUDES) -Ibuild $(CXXFLAGS) $(CXXSTRICT) -c $< -o $@
 
 build/%.o: src/%.cpp | build
-	$(CXX) $(CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) -c $< -o $@
+	$(CXX) $(CPPFLAGS) $(VERSION_CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) -c $< -o $@
 
 build/main.o build/test_flexfuel_cross_os.o: include/flexfuel_cross_os.hpp include/native_evidence_io.hpp
 build/main.o: include/e39_diagnostic_dispatch.hpp
