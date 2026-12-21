@@ -48,7 +48,7 @@ build/socketcan_passive_capture.o: include/j1979_socketcan_bitrate.hpp include/n
 build/qualified_physical.o: include/qualified_physical.hpp include/qualified_socket_internal.hpp include/qualified_transactions.hpp include/native_evidence_io.hpp include/native_json.hpp include/j1979_socketcan_bitrate.hpp
 
 build/test_%.o: tests/test_%.cpp | build
-	$(CXX) $(CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) -c $< -o $@
+	$(CXX) $(CPPFLAGS) $(VERSION_CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) -c $< -o $@
 
 $(TARGET): $(CXX_OBJECTS)
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(TLS_LIBS) $(LDLIBS) $(UPDATE_LIBS) $(JOURNAL_LIBS) $(ZIP_LIBS) $(KNOWLEDGE_LIBS) -o $@
@@ -361,7 +361,7 @@ QT_LIBS = $(shell pkg-config --libs Qt6Widgets)
 DESKTOP_OBJECTS = build/j1979_desktop_commands.o build/j1979_desktop_process.o build/j1979_desktop_ui.o build/native_evidence_io.o build/j1979_can_network.o build/j1979_can.o build/j1979_isotp.o build/j1979_policy.o $(DECODER_OBJECTS)
 
 build/j1979_desktop_ui.o: src/j1979_desktop_ui.cpp | build
-	$(CXX) $(CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) $(QT_CFLAGS) -fPIC -c $< -o $@
+	$(CXX) $(CPPFLAGS) $(VERSION_CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) $(QT_CFLAGS) -fPIC -c $< -o $@
 
 camarodiag-j1979-desktop: $(DESKTOP_OBJECTS)
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) $(QT_LIBS) -lutil -o $@
