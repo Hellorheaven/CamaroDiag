@@ -1,0 +1,17 @@
+<Project>
+  <!-- Product version metadata is read from the repository's canonical version.properties. -->
+  <PropertyGroup>
+    <CamaroDiagVersionFile>$(MSBuildThisFileDirectory)version.properties</CamaroDiagVersionFile>
+    <CamaroDiagVersionText>$([System.IO.File]::ReadAllText('$(CamaroDiagVersionFile)'))</CamaroDiagVersionText>
+    <CamaroDiagVersionPrefix>$([System.Text.RegularExpressions.Regex]::Match('$(CamaroDiagVersionText)', '(?m)^VERSION_PREFIX=([0-9]+\.[0-9]+)$').Groups[1].Value)</CamaroDiagVersionPrefix>
+    <CamaroDiagVersionPatch>$([System.Text.RegularExpressions.Regex]::Match('$(CamaroDiagVersionText)', '(?m)^VERSION_PATCH=([0-9]+)$').Groups[1].Value)</CamaroDiagVersionPatch>
+    <CamaroDiagVersion Condition="'$(CamaroDiagVersionPrefix)' != '' and '$(CamaroDiagVersionPatch)' != ''">$(CamaroDiagVersionPrefix).$(CamaroDiagVersionPatch)</CamaroDiagVersion>
+    <Version Condition="'$(Version)' == ''">$(CamaroDiagVersion)</Version>
+    <AssemblyVersion Condition="'$(AssemblyVersion)' == '' and '$(CamaroDiagVersion)' != ''">$(CamaroDiagVersion).0</AssemblyVersion>
+    <FileVersion Condition="'$(FileVersion)' == '' and '$(CamaroDiagVersion)' != ''">$(CamaroDiagVersion).0</FileVersion>
+    <InformationalVersion Condition="'$(InformationalVersion)' == '' and '$(CamaroDiagVersion)' != ''">$(CamaroDiagVersion)</InformationalVersion>
+  </PropertyGroup>
+  <Target Name="ValidateCamaroDiagProductVersion" BeforeTargets="PrepareForBuild" Condition="'$(CamaroDiagVersion)' == ''">
+    <Error Text="Could not read VERSION_PREFIX and VERSION_PATCH from version.properties." />
+  </Target>
+</Project>
