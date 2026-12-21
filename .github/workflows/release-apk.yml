@@ -96,6 +96,7 @@ jobs:
 
           VERSION_PREFIX="$(sed -n 's/^VERSION_PREFIX=//p' version.properties | head -n 1 | tr -d '\r')"
           VERSION_CODE_BASE="$(sed -n 's/^VERSION_CODE_BASE=//p' version.properties | head -n 1 | tr -d '\r')"
+          VERSION_PATCH="$(sed -n 's/^VERSION_PATCH=//p' version.properties | head -n 1 | tr -d '\r')"
 
           if [[ ! "$VERSION_PREFIX" =~ ^[0-9]+\.[0-9]+$ ]]; then
             echo "VERSION_PREFIX must use MAJOR.MINOR format (for example 1.6)." >&2
@@ -103,6 +104,10 @@ jobs:
           fi
           if [[ ! "$VERSION_CODE_BASE" =~ ^[0-9]+$ ]]; then
             echo "VERSION_CODE_BASE must be a positive integer." >&2
+            exit 1
+          fi
+          if [[ ! "$VERSION_PATCH" =~ ^(0|[1-9][0-9]*)$ ]]; then
+            echo "VERSION_PATCH must be a non-negative integer in version.properties." >&2
             exit 1
           fi
 
@@ -148,6 +153,11 @@ jobs:
               echo "Computed version ${VERSION_PREFIX}.${NEXT_PATCH} differs from requested $EXPECTED_VERSION." >&2
               exit 1
             fi
+          fi
+
+          if [[ "$NEXT_PATCH" != "$VERSION_PATCH" ]]; then
+            echo "Computed release patch $NEXT_PATCH differs from VERSION_PATCH=$VERSION_PATCH in version.properties." >&2
+            exit 1
           fi
 
           VERSION_CODE=$((VERSION_CODE_BASE + NEXT_PATCH))
