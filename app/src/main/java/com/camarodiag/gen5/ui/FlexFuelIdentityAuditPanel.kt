@@ -100,10 +100,15 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         java.text.DateFormat.getDateTimeInstance().format(
                             java.util.Date(report.capturedAtEpochMillis)),
                         fontSize=11.sp,color=TextMuted)
-                    if(report.requestCanId!=null && report.responseCanId!=null && report.protocolNumber!=null)
-                        Text("CAN %03X → %03X · protocol %d".format(
-                            report.requestCanId,report.responseCanId,report.protocolNumber),
-                            fontSize=11.sp,color=TextMuted)
+                    if(report.requestCanId!=null && report.responseCanId!=null) {
+                        val canFormat = when(report.extendedCanId) {
+                            true -> "%08X → %08X".format(report.requestCanId,report.responseCanId)
+                            false -> "%03X → %03X".format(report.requestCanId,report.responseCanId)
+                            null -> "%X → %X".format(report.requestCanId,report.responseCanId)
+                        }
+                        val protocol = report.protocolNumber?.let { " · protocol $it" } ?: ""
+                        Text("CAN $canFormat"+protocol,fontSize=11.sp,color=TextMuted)
+                    }
                     Text(if (report.finalIdentityMatched) {
                         if (frenchGmlan) "Identité ECM confirmée avant et après lecture." else "ECM identity confirmed before and after read."
                     } else {
@@ -185,7 +190,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                 com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.MALFORMED ->
                                     if(frenchGmlan) "invalide" else "invalid"
                             }
-                            Text("ECM "+row.field.editorNumber+" · "+detail,fontSize=12.sp)
+                            Text("ECM "+row.field.editorNumber+" · 0x%05X · %d octet(s) · ".format(
+                                row.field.address,row.field.width)+detail,fontSize=12.sp)
                             Text("TX "+(row.requestHex ?: "—")+
                                 "  /  RX "+(row.responseHex ?: "—"),
                                 fontSize=10.sp,color=TextMuted)
