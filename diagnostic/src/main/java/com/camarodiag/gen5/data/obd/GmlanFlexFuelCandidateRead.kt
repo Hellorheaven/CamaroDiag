@@ -141,7 +141,8 @@ object GmlanFlexFuelCandidateRead {
             identityStatus:FinalIdentityStatus=if(matched) FinalIdentityStatus.MATCHED
                 else FinalIdentityStatus.UNCONFIRMED)=Report(before.vin,before.osid,
             observations.toList(),matched,stopped,memoryAvailable,memory.toList(),bootAvailable,
-            bootBefore,bootAfter,finalIdentityStatus=identityStatus)
+            bootBefore,bootAfter,requestCanId=client.physicalRequestCanId,
+            responseCanId=client.physicalResponseCanId,finalIdentityStatus=identityStatus)
         suspend fun readBoot():BootPartObservation {
             requireCurrent()
             val reply=client.observeE39BootPartRead(before.vin,5_000)
