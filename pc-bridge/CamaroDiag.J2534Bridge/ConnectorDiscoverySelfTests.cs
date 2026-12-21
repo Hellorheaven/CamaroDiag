@@ -22,7 +22,7 @@ internal static class ConnectorDiscoverySelfTests
             if(count!=12||buffer[offset+3]!=Commands+1||buffer[offset+4]!=Commands)
                 throw new IOException("Invalid request");
             string[] payloads=[
-              "PONG CamaroDiagConnectors 0.1.0",
+              "PONG CamaroDiagConnectors 2.1.2",
               "CAPS hs_can=disabled sw_can=disabled eeprom_read=disabled eeprom_write=disabled ecu_flash=disabled j2534=disabled",
               "STATUS mode=prototype write=disabled"];
             reply=ConnectorBinaryDiscovery.Encode((byte)(Commands+1),(ushort)(wrongSequence?Commands+1:Commands),
