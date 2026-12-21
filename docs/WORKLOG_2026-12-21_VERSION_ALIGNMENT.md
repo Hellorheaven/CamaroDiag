@@ -207,3 +207,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 
 - Complément dans le même lot : le rapport conserve également le format d'identifiant CAN standard/étendu (`extendedCanId`), nullable pour les transports qui ne peuvent pas l'indiquer ; le test d'acquisition vérifie le format standard.
 - Commits complémentaires : `d1dcddfebe692a898fe2428b7caa5b63597d3802`, `ce69536977d8a3b2f9204542df98a4b41760a582`.
+
+
+## FlexFuel — restitution UI de la route physique et des fenêtres mémoire (21/12/2026)
+
+- Correction de l'affichage : les identifiants CAN physiques étaient masqués si `protocolNumber` était absent, alors que le couple requête/réponse est une preuve exploitable en soi. L'interface affiche maintenant le couple dès qu'il est connu, avec largeur adaptée au format CAN standard/étendu et le numéro de protocole seulement lorsqu'il existe.
+- Les sept observations mémoire GM affichent désormais l'adresse et la largeur effectivement interrogées, en plus du numéro d'éditeur, de la valeur brute/NRC et des octets TX/RX. Cela évite de laisser l'utilisateur rapprocher les valeurs à partir du seul numéro HPT.
+- Aucun sens fonctionnel, unité, DID d'écriture ou profil de programmation n'est déduit de ces adresses. L'écran continue d'indiquer explicitement que les paramètres/unités restent à confirmer et qu'aucune écriture n'est effectuée.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
+- Commit : `e48771e136799c5628cb1e8efd903b88d4444327`.
+- Validation : revue statique du rendu et des champs du modèle ; aucun test Compose/Gradle ni build exécuté.
