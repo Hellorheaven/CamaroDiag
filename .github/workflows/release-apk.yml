@@ -411,6 +411,10 @@ jobs:
               echo "::error::Release identity is absent from the compiled connector image ($variant)"
               exit 1
             }
+            grep -aFq -- "PONG CamaroDiagConnectors $VERSION" "$image" || {
+              echo "::error::Connector discovery identity does not match product release $VERSION ($variant)"
+              exit 1
+            }
           done
       - name: Prepare checksum-verifiable bench images
         shell: bash
@@ -421,11 +425,11 @@ jobs:
             source="connectors/firmware/esp32s3/.pio/build/$variant"
             test -s "$source/firmware.bin"
             test -s "$source/firmware.elf"
-            cp "$source/firmware.bin" "dist/CamaroDiagConnectors-$variant-0.1.0-firmware.bin"
+            cp "$source/firmware.bin" "dist/CamaroDiagConnectors-$variant-$VERSION-firmware.bin"
           done
           (cd dist && for bin in *.bin; do sha256sum "$bin" > "$bin.sha256"; done && sha256sum ./*.bin > SHA256SUMS.txt)
           cp connectors/docs/user/flasher-prototype-esp32s3.md dist/FLASHING-INSTRUCTIONS.md
-          printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=0.1.0\nBOARD=esp32-s3-devkitc-1\nVALIDATION=HOST_TESTS_AND_PLATFORMIO_BUILD_ONLY\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" > dist/BUILD-INFO.txt
+          printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=$VERSION\nBOARD=esp32-s3-devkitc-1\nVALIDATION=HOST_TESTS_AND_PLATFORMIO_BUILD_ONLY\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" > dist/BUILD-INFO.txt
           (cd dist && sha256sum -c SHA256SUMS.txt)
       - name: Assemble complete unsigned first-install bench bundles
         shell: bash
@@ -457,7 +461,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p public
-          cp dist/CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin public/CamaroDiag-Connecteur-firmware.bin
+          cp dist/CamaroDiagConnectors-esp32s3-binary-discovery-$VERSION-firmware.bin public/CamaroDiag-Connecteur-firmware.bin
           (cd public && sha256sum CamaroDiag-Connecteur-firmware.bin > CamaroDiag-Connecteur-firmware.bin.sha256 && sha256sum -c CamaroDiag-Connecteur-firmware.bin.sha256)
           printf '%s\n' "$VERSION" > bootstrap/esp32s3-binary-discovery/RELEASE-VERSION.txt
           (cd bootstrap/esp32s3-binary-discovery && zip -q "../../public/CamaroDiag-Connecteur-premiere-installation.zip" bootloader.bin partitions.bin boot_app0.bin firmware.bin *.bin.sha256 RELEASE-VERSION.txt)
