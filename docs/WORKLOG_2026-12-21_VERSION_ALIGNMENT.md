@@ -204,3 +204,6 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `ReadOnlyUdsDiagnostics.kt`, `UdsClient.kt`, `GmlanFlexFuelCandidateRead.kt`, `GmlanFlexFuelCandidateReadTest.kt`.
 - Commits : `32407e29bd9067606060d04d9a697763bea1e5fb`, `dd2af092ef0058631522603b79cd434cd5377f53`, `79db744d06c39b864a94de5b2abf08b7513f332d`, `b1b6c2c447133648422690c86bd6c063940e9859`.
 - Validation : relecture des modifications et cohérence des signatures/constructeurs uniquement ; aucun test Gradle/Kotlin, build, CI ni essai véhicule exécuté. Le format CAN étendu reste explicitement nullable dans le rapport actuel ; aucun DID/service d'écriture n'a été ajouté. Aucun merge, release ou accès Firebase.
+
+- Complément dans le même lot : le rapport conserve également le format d'identifiant CAN standard/étendu (`extendedCanId`), nullable pour les transports qui ne peuvent pas l'indiquer ; le test d'acquisition vérifie le format standard.
+- Commits complémentaires : `d1dcddfebe692a898fe2428b7caa5b63597d3802`, `ce69536977d8a3b2f9204542df98a4b41760a582`.
