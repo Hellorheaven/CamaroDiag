@@ -73,3 +73,13 @@ Aucune exception autonome `0.1.0` n'est conservée pour le firmware ou le simula
 ## Suite
 
 Poursuivre l'inventaire statique des métadonnées et noms d'artefacts restants, puis lancer la validation groupée unique de la 2.1.2 une fois le chantier logiciel complet.
+
+## Revue complémentaire — consentement FlexFuel / opérations physiques
+
+- Relecture de `CalibrationViewModel.kt` : `readFlexFuelIdentification()`, `readCalibrationIdentification()` et `readFlexFuelVatCandidates()` sont des lectures physiques/diagnostiques. Elles vérifient le profil véhicule, le VIN, l'ECM répondant, le mode physique et le compte/licence ; elles ne passent pas par `EcuWriteConsentFlow` et n'affichent donc pas de demande de consentement artificielle avant lecture.
+- `EcuWriteConsentFlow.kt` limite explicitement le parcours avertissement + YES aux écritures ECU et commandes mutatrices. Les autres écrans de mutation (effacement DTC, EVAP, trames brutes/DoIP concernées) utilisent ce parcours.
+- La transaction FlexFuel ciblée n'a toujours aucun profil E39/E39A qualifié activé : `qualifiedEditorNumbers` reste vide et le plan E39 OS 12648907 retourne l'absence de profil de programmation calibré. Aucun identifiant ou DID de production n'a été ajouté.
+- Durcissement de la future transaction : le paramètre booléen `explicitlyConfirmed` a été remplacé par `EcuWriteConsentFlow.Approval?`. L'écriture exige maintenant un objet d'approbation issu du parcours de consentement et réévalue le contexte juste avant l'émission. Les fixtures synthétiques utilisent l'approbation du flux ; l'absence d'approbation est refusée avant toute requête.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransaction.kt`, `diagnostic/src/test/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransactionTest.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/EcuWriteConsentFlow.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commits : `53c54429c9f365915222a351ab118d8d0c8ca48b`, `43da6472d4bfc51ad33b513ae07ef6decc376840`, `840e4993c52239415536cdba49e652f733383cff`, `1201d737f6c11bf2c3875de7bdc6cbcf25addd9a`.
+- Revue statique seulement : aucune campagne de tests, compilation, lecture sur véhicule ni écriture ECU exécutée.
