@@ -7,10 +7,14 @@ import org.junit.Test
 class GmlanFlexFuelCandidateReadTest {
     private val vin="2G1FA1E3XC0000001"
     private fun bytes(vararg v:Int)=v.map(Int::toByte).toByteArray()
-    private inner class Wire:UdsPayloadTransport {
-        override val physicalRequestCanId:Int? get()=0x7E0
-        override val physicalResponseCanId:Int? get()=0x7E8
-        override val physicalCanIdExtended:Boolean? get()=false
+    private inner class Wire(
+        private val requestId:Int=0x7E0,
+        private val responseId:Int=0x7E8,
+        private val extended:Boolean?=false
+    ):UdsPayloadTransport {
+        override val physicalRequestCanId:Int? get()=requestId
+        override val physicalResponseCanId:Int? get()=responseId
+        override val physicalCanIdExtended:Boolean? get()=extended
         val requests=mutableListOf<List<Int>>()
         var pending=false
         var wrongOs=false
@@ -111,6 +115,16 @@ class GmlanFlexFuelCandidateReadTest {
         assertTrue(r.memoryObservations.isEmpty())
         assertTrue(wire.requests.all { it.first() in setOf(0x1A,0x22) })
     }
+    @Test fun reportPreservesExtendedPhysicalCanEndpointWithoutGuessingProtocol()=runBlocking {
+        val wire=Wire(requestId=0x18DA10F1,responseId=0x18DAF110,extended=true)
+        val report=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
+        assertTrue(report.finalIdentityMatched)
+        assertEquals(0x18DA10F1,report.requestCanId)
+        assertEquals(0x18DAF110,report.responseCanId)
+        assertEquals(true,report.extendedCanId)
+        assertNull(report.protocolNumber)
+    }
+
     @Test fun vatCandidatePositiveReplyPreservesUnknownWidthWithoutAssigningSemantics()=runBlocking {
         val wire=Wire().apply{vat4d04Positive=true}
         val report=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
