@@ -1,6 +1,5 @@
 package com.camarodiag.gen5.data.obd
 
-import com.camarodiag.gen5.data.obd.EcuWriteConsentFlow
 import kotlinx.coroutines.CancellationException
 
 /**
