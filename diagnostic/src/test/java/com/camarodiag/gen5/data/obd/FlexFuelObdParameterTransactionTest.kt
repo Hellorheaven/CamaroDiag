@@ -9,6 +9,9 @@ class FlexFuelObdParameterTransactionTest {
     private val vin = "2G1FA1E3XC0000001"
     private val identity = UdsEcuIdentity("E39", "HW-TEST", "12648907", "CAL-TEST", "AB12", vin)
     private fun bytes(vararg values: Int) = values.map { it.toByte() }.toByteArray()
+    private fun approval() = EcuWriteConsentFlow.approval(
+        EcuWriteConsentFlow.Step.CONFIRMATION, confirmedYes = true, sameConnection = true
+    )!!
 
     private fun policy(legacy: Map<Int, Int> = mapOf(0xA1 to 1),
         uds: Set<Int> = emptySet()) = UdsAccessPolicy.verified(
@@ -93,7 +96,7 @@ class FlexFuelObdParameterTransactionTest {
 
     @Test fun targetedGmlanWriteRequiresBackupAndReadbackAndNeverFlashes() = runBlocking {
         val session = Session()
-        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, session)
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), approval(), session)
         assertEquals(FlexFuelObdParameterTransaction.Outcome.REQUESTED_VALUE_OBSERVED, result.outcome)
         assertTrue(result.parameterReadbackVerified)
         assertFalse(result.physicalFlexFuelActivationVerified)
@@ -108,7 +111,7 @@ class FlexFuelObdParameterTransactionTest {
         val requested = bytes(1)
         val session = Session()
         val result = FlexFuelObdParameterTransaction.execute(
-            definition(), reviewedOriginal, requested, true, session
+            definition(), reviewedOriginal, requested, approval(), session
         )
         assertEquals(FlexFuelObdParameterTransaction.Outcome.REQUESTED_VALUE_OBSERVED, result.outcome)
         assertArrayEquals(bytes(0), reviewedOriginal)
@@ -120,7 +123,7 @@ class FlexFuelObdParameterTransactionTest {
         for (d in listOf(definition(), udsDefinition())) {
             val unconfirmed = Session()
             val refusedWithoutConfirmation = FlexFuelObdParameterTransaction.execute(
-                d, bytes(0), bytes(1), false, unconfirmed
+                d, bytes(0), bytes(1), null, unconfirmed
             )
             assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, refusedWithoutConfirmation.outcome)
             assertFalse(refusedWithoutConfirmation.writeAttempted)
@@ -129,7 +132,7 @@ class FlexFuelObdParameterTransactionTest {
 
             val unlisted = Session()
             val refusedUnlistedValue = FlexFuelObdParameterTransaction.execute(
-                d, bytes(0), bytes(2), true, unlisted
+                d, bytes(0), bytes(2), approval(), unlisted
             )
             assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, refusedUnlistedValue.outcome)
             assertFalse(refusedUnlistedValue.writeAttempted)
@@ -141,7 +144,7 @@ class FlexFuelObdParameterTransactionTest {
     @Test fun deniedAdmissionAndRevocationDuringBackupNeverSendEitherWriteDialect() = runBlocking {
         for (d in listOf(definition(), udsDefinition())) {
             val denied = Session().apply { owner = false }
-            val refused = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), true, denied)
+            val refused = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), approval(), denied)
             assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, refused.outcome)
             assertFalse(refused.writeAttempted)
             assertNull(denied.backup)
@@ -149,7 +152,7 @@ class FlexFuelObdParameterTransactionTest {
             assertEquals(0, denied.wire.value)
             val revoked = Session()
             revoked.onBackup = { revoked.owner = false }
-            val stopped = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), true, revoked)
+            val stopped = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), approval(), revoked)
             assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, stopped.outcome)
             assertTrue(stopped.originalBackupPersisted)
             assertFalse(stopped.writeAttempted)
@@ -162,7 +165,7 @@ class FlexFuelObdParameterTransactionTest {
         for (d in listOf(definition(), udsDefinition())) {
             val stopped = Session()
             stopped.wire.onRead = { if(stopped.wire.requests.size == 2) stopped.owner = false }
-            val result = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), true, stopped)
+            val result = FlexFuelObdParameterTransaction.execute(d, bytes(0), bytes(1), approval(), stopped)
             assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
             assertTrue(result.originalBackupPersisted)
             assertFalse(result.writeAttempted)
@@ -230,24 +233,24 @@ class FlexFuelObdParameterTransactionTest {
 
     @Test fun staleOriginalOrFailedBackupNeverSendsWrite() = runBlocking {
         val stale = Session()
-        val changed = FlexFuelObdParameterTransaction.execute(definition(), bytes(1), bytes(0), true, stale)
+        val changed = FlexFuelObdParameterTransaction.execute(definition(), bytes(1), bytes(0), approval(), stale)
         assertEquals(FlexFuelObdParameterTransaction.Outcome.ORIGINAL_CHANGED, changed.outcome)
         assertEquals(1, stale.wire.requests.size)
         val failed = Session().apply { persist = false }
-        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, failed)
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), approval(), failed)
         assertEquals(FlexFuelObdParameterTransaction.Outcome.BACKUP_FAILED, result.outcome)
         assertEquals(1, failed.wire.requests.size)
     }
 
     @Test fun wrongAckOrLostSessionIsNeverReportedAsSuccessOrRetried() = runBlocking {
         val wrong = Session().apply { wire.returnWrongAck = true }
-        val unconfirmed = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, wrong)
+        val unconfirmed = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), approval(), wrong)
         assertEquals(FlexFuelObdParameterTransaction.Outcome.WRITE_UNCONFIRMED, unconfirmed.outcome)
         assertFalse(unconfirmed.parameterReadbackVerified)
         assertEquals(1, wrong.wire.requests.count { it.first() == 0x3B })
         val lost = Session()
         lost.wire.onWrite = { lost.attached = false }
-        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), true, lost)
+        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), approval(), lost)
         assertEquals(FlexFuelObdParameterTransaction.Outcome.READBACK_UNCONFIRMED, result.outcome)
         assertEquals(3, lost.wire.requests.size)
     }
