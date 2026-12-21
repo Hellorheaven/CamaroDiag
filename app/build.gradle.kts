@@ -27,6 +27,9 @@ val configuredReleasePatch = appVersionProperties.getProperty("VERSION_PATCH")?.
 val releasePatch = providers.gradleProperty("releasePatch").orElse(configuredReleasePatch.toString()).get().toIntOrNull()
     ?: error("releasePatch must be a non-negative integer")
 require(releasePatch >= 0) { "releasePatch must be non-negative" }
+require(releasePatch == configuredReleasePatch) {
+    "releasePatch must match VERSION_PATCH in version.properties so every CamaroDiag product shares one version"
+}
 
 // Optional trusted service origin. Never accept a runtime/model-selected URL
 // for a bearer-authenticated request. Empty means feature disabled.
