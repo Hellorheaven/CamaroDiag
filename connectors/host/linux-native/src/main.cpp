@@ -4818,7 +4818,7 @@ int offline_cli(int argc,char** argv){
 
 static void usage(FILE *stream) {
     fprintf(stream,
-        "CamaroDiag Linux native C++20 — SAE J1979\n"
+        "CamaroDiag Linux native C++20 — SAE J1979 v" CAMARODIAG_VERSION "\\n"
         "Usage:\n"
         "  camarodiag-native --knowledge-compare REFERENCE CANDIDATE (local binary comparison)\n"
         "  camarodiag-native --knowledge-key-status\n"
