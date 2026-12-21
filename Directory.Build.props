@@ -11,7 +11,10 @@
     <FileVersion Condition="'$(FileVersion)' == '' and '$(CamaroDiagVersion)' != ''">$(CamaroDiagVersion).0</FileVersion>
     <InformationalVersion Condition="'$(InformationalVersion)' == '' and '$(CamaroDiagVersion)' != ''">$(CamaroDiagVersion)</InformationalVersion>
   </PropertyGroup>
-  <Target Name="ValidateCamaroDiagProductVersion" BeforeTargets="PrepareForBuild" Condition="'$(CamaroDiagVersion)' == ''">
-    <Error Text="Could not read VERSION_PREFIX and VERSION_PATCH from version.properties." />
+  <Target Name="ValidateCamaroDiagProductVersion" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(CamaroDiagVersion)' == ''" Text="Could not read VERSION_PREFIX and VERSION_PATCH from version.properties." />
+    <Error Condition="'$(Version)' != '$(CamaroDiagVersion)'" Text="Version must match the canonical CamaroDiag version $(CamaroDiagVersion)." />
+    <Error Condition="'$(AssemblyVersion)' != '$(CamaroDiagVersion).0'" Text="AssemblyVersion must match the canonical CamaroDiag version $(CamaroDiagVersion).0." />
+    <Error Condition="'$(FileVersion)' != '$(CamaroDiagVersion).0'" Text="FileVersion must match the canonical CamaroDiag version $(CamaroDiagVersion).0." />
   </Target>
 </Project>
