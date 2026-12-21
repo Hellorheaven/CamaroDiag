@@ -13,7 +13,7 @@ class E39FlexFuelBinaryEvidenceTest {
         "12645286".toByteArray().copyInto(this, 0x27810)
         "12655337".toByteArray().copyInto(this, 0x28010)
         "12650588".toByteArray().copyInto(this, 0x38010)
-        // OS text is independently observed in all three 2012 LFX ECM BINs.
+        // OS text is independently observed in all ten 2012 LFX ECM BINs.
         "12648907".toByteArray().copyInto(this, 0xCB010)
         byteArrayOf(0, 0x0c, 0xcc.toByte(), 0xcd.toByte(),
             0, 0x29, 0x99.toByte(), 0x9a.toByte()).copyInto(this, 0x48310)
