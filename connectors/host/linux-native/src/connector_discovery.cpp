@@ -9,7 +9,7 @@ namespace cd::usbdiscovery {
 namespace {
 constexpr std::array<std::string_view,3> commands{"PING","CAPS","STATUS"};
 constexpr std::array<std::string_view,3> expected{
-    "PONG CamaroDiagConnectors 0.1.0",
+    "PONG CamaroDiagConnectors 2.1.2",
     "CAPS hs_can=disabled sw_can=disabled eeprom_read=disabled eeprom_write=disabled ecu_flash=disabled j2534=disabled",
     "STATUS mode=prototype write=disabled"};
 constexpr std::array<std::string_view,6> names{"hs_can","sw_can","eeprom_read","eeprom_write","ecu_flash","j2534"};
