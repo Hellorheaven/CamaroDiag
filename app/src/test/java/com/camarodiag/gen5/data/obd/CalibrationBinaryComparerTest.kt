@@ -73,6 +73,19 @@ class CalibrationBinaryComparerTest {
     }
 
     @Test
+    fun comparisonInvokesCancellationGuardAtBoundedIntervals() {
+        var guardCalls = 0
+        val error = runCatching {
+            CalibrationBinaryComparer.compare(ByteArray(16_385), ByteArray(16_385)) {
+                guardCalls++
+                if (guardCalls == 2) error("cancelled")
+            }
+        }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+        assertEquals(2, guardCalls)
+    }
+
+    @Test
     fun emptyAndIdenticalCommonRangesDoNotInventChanges() {
         val empty=requireNotNull(CalibrationBinaryComparer.compare(byteArrayOf(),byteArrayOf(1)).distribution)
         assertEquals(CalibrationDifferenceDistribution(0,0,0,0),empty)
