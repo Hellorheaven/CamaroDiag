@@ -392,6 +392,7 @@ object CalibrationFileInspector {
         var terminationSeen = false
         var dataRecordCount = 0
         var countRecordSeen = false
+        var dataRecordType: Int? = null
         val ranges = mutableListOf<CalibrationAddressRange>()
         val warnings = mutableListOf<String>()
         for ((lineIndex, line) in lines.withIndex()) {
@@ -426,13 +427,28 @@ object CalibrationFileInspector {
             }
             if (type in 1..3 && dataLength > 0) {
                 if (countRecordSeen) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Données présentes après l'enregistrement de comptage S5/S6.", "Data found after S5/S6 count record.")
+                if (dataRecordType != null && dataRecordType != type) {
+                    return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Types d'enregistrements de données S1/S2/S3 mélangés.", "Mixed S1/S2/S3 data record types.")
+                }
+                dataRecordType = type
                 dataRecordCount++
                 val end = address + dataLength - 1
                 if (end < address || end > 0xFFFFFFFFL) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Adresse S-record hors limite.", "S-record address out of range.")
                 ranges += CalibrationAddressRange(address, end)
                 dataBytes += dataLength
             }
-            if (type in setOf(7, 8, 9)) terminationSeen = true
+            if (type in setOf(7, 8, 9)) {
+                val expectedTermination = when (dataRecordType) {
+                    1 -> 9
+                    2 -> 8
+                    3 -> 7
+                    else -> null
+                }
+                if (expectedTermination == null || type != expectedTermination) {
+                    return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Type de terminaison S$type incompatible avec les enregistrements de données.", "S$type termination type does not match data record type.")
+                }
+                terminationSeen = true
+            }
         }
         if (!terminationSeen) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Enregistrement de terminaison absent.", "Missing termination record.")
         if (ranges.isEmpty()) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Aucune donnée dans le fichier S-record.", "No data records in S-record file.")
