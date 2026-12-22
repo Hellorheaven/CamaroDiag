@@ -136,6 +136,21 @@ class CalibrationTableCodecTest {
     }
 
     @Test
+    fun rejectsMalformedCsvQuotingInsteadOfSilentlyChangingFields() {
+        val header = "id;name;offset;rows;columns;type;endian;scale;bias;unit"
+        val malformed = listOf(
+            "fuel;Fuel\"quoted;0;1;1;U8;LE;1;0;x",
+            "fuel;\"Fuel\"trailing;0;1;1;U8;LE;1;0;x",
+            "fuel;\"Fuel;0;1;1;U8;LE;1;0;x"
+        )
+        for (row in malformed) {
+            assertFalse(runCatching {
+                CalibrationTableCodec.parseDefinitions(header + "\n" + row)
+            }.isSuccess)
+        }
+    }
+
+    @Test
     fun parsesTsvDefinitionsWithClassicCarriageReturnLineEndings() {
         val classic = CalibrationTableCodec.template.replace("\n", "\r")
         val parsed = CalibrationTableCodec.parseDefinitions(classic)
