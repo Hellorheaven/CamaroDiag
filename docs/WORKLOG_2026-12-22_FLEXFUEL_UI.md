@@ -210,3 +210,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Clarification essentielle : le banc en mémoire ajouté précédemment est une répétition logicielle seulement ; il ne valide ni l'émulateur externe chargé du firmware, ni une écriture sur le Camaro.
 - Aucun paramètre, DID ou service arbitraire n'est choisi. Aucun essai physique et aucune écriture ECU exécutés.
 - Commit : `2bf33a83d732e572a8a4f008ed540ffa134f2ea6`.
+
+
+## 2026-12-22 — exécution réelle du bouton « Premier essai » dans Tests fonctionnels
+
+- Le bouton de la page **Tests fonctionnels** appelait `MainViewModel.runFirstWriteBench()`, mais l'implémentation `FirstWriteBench` n'existait pas dans l'arbre source. Ajout de l'objet manquant et raccordement effectif au bac à sable `FlexFuelWriteSandbox`.
+- Le bouton exécute maintenant quatre contrôles en mémoire et affiche leurs résultats : transition synthétique unique avec relecture, restauration explicite vers la valeur initiale immuable, demande identique sans écriture, absence de méthodes de transport véhicule.
+- Renforcement du sandbox : une seule écriture aller par session ; restauration limitée à la valeur initiale capturée à la création ; session clôturée après restauration ; aucune seconde écriture aller possible dans la même session.
+- Ajout de tests de régression pour la machine d'état du sandbox et pour le runner utilisé par l'écran.
+- Important : cette action ne nécessite pas de véhicule branché, car elle n'émet aucune communication. Elle ne constitue pas le premier essai d'écriture sur l'émulateur firmware ni sur l'ECU. Les essais physiques continuent exclusivement depuis **Tests fonctionnels** avec véhicule et adaptateur connectés, après qualification.
+- Tests ajoutés mais non exécutés ; compilation non exécutée ; aucun essai physique ni écriture ECU.
+- Commits : `58412d2beaf594d46db71124b22d15b1a593c988`, `9fd9c7aa282ca33dc8314843d000091968cbfda9`, `ae5b5d92a097023e233be206df2059aa7631ddb2`, `dcd026d151ef7c2cd69f61012b24192d84e5c3da`, `382f3afe1e75f01cbdfa18c450fc06ef756d8c2b`.
