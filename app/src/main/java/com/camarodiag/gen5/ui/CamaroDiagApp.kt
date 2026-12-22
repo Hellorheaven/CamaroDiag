@@ -906,6 +906,7 @@ fun CamaroDiagApp(
                         onRunNativeMaintenance = viewModel::runNativeMaintenanceFunctionalTest,
                         onRunNativeLive = viewModel::runNativeLiveFunctionalTest,
                         onRunAll = { viewModel.runFunctionalTests() },
+                        onRunFirstWriteBench = viewModel::runFirstWriteBench,
                         onRunAccountChecks = viewModel::runLocalAccountChecks,
                         onRunProtocol = { protocol, target -> viewModel.runFunctionalTests(protocol, target) },
                         onStop = { viewModel.cancelFunctionalTests() },

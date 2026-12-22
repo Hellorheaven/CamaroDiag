@@ -1745,6 +1745,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Independent of OBD state, vehicle selection and any running physical test.
      * Does not replace or cancel the existing vehicle campaign or its evidence. */
+    fun runFirstWriteBench(): List<FunctionalTestCheck> = FirstWriteBench.run()
+
     fun runLocalAccountChecks(): List<FunctionalTestCheck> {
         val access = currentAccess()
         return FunctionalTestPlanner.accountChecks(access)

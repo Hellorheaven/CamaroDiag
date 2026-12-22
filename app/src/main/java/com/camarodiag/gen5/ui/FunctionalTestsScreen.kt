@@ -47,6 +47,7 @@ import com.camarodiag.gen5.domain.model.VehicleProfile
 fun FunctionalTestsScreen(
     state: FunctionalTestState,
     onRunAll: () -> Unit,
+    onRunFirstWriteBench: () -> List<FunctionalTestCheck>,
     onRunAccountChecks: () -> List<FunctionalTestCheck>,
     onStop: () -> Unit,
     onExport: () -> Unit,
@@ -115,58 +116,7 @@ fun FunctionalTestsScreen(
     var readProfileConfirmed by remember { mutableStateOf(false) }
     var legacyPending by remember { mutableStateOf<Triple<Long, VehicleProfile, LegacyMutationTarget>?>(null) }
     var legacyStep by remember { mutableStateOf(EcuWriteConsentFlow.Step.WARNING) }
-    var firstWriteBenchInfo by remember { mutableStateOf(false) }
-    val firstWriteSandbox = remember { FlexFuelWriteSandbox.Session.create() }
-    var firstWriteSandboxSnapshot by remember { mutableStateOf(firstWriteSandbox.snapshot()) }
-    val fr = LocalConfiguration.current.locales[0].language == "fr"
-    if (firstWriteBenchInfo) {
-        AlertDialog(
-            onDismissRequest = { firstWriteBenchInfo = false },
-            title = { Text(stringResource(R.string.functional_first_write_bench_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.functional_first_write_bench_description))
-                    Text(
-                        (if (fr) "Valeur synthétique actuelle : " else "Current synthetic value: ") +
-                            firstWriteSandboxSnapshot.value.name +
-                            (if (fr) " · écritures : " else " · writes: ") +
-                            firstWriteSandboxSnapshot.writeCount
-                    )
-                    Text(
-                        (if (fr) "Journal : " else "Audit: ") +
-                            firstWriteSandboxSnapshot.audit.joinToString(" → ")
-                    )
-                }
-            },
-            confirmButton = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        firstWriteSandbox.apply(
-                            firstWriteSandboxSnapshot.value,
-                            FlexFuelWriteSandbox.Value.ENABLED
-                        )
-                        firstWriteSandboxSnapshot = firstWriteSandbox.snapshot()
-                    }, enabled = firstWriteSandboxSnapshot.value != FlexFuelWriteSandbox.Value.ENABLED,
-                        modifier = Modifier.fillMaxWidth()) {
-                        Text(if (fr) "Écrire activé (banc)" else "Write enabled (bench)")
-                    }
-                    OutlinedButton(onClick = {
-                        firstWriteSandbox.restore(
-                            firstWriteSandboxSnapshot.value,
-                            FlexFuelWriteSandbox.Value.DISABLED
-                        )
-                        firstWriteSandboxSnapshot = firstWriteSandbox.snapshot()
-                    }, enabled = firstWriteSandboxSnapshot.value != FlexFuelWriteSandbox.Value.DISABLED,
-                        modifier = Modifier.fillMaxWidth()) {
-                        Text(if (fr) "Restaurer" else "Restore")
-                    }
-                    TextButton(onClick = { firstWriteBenchInfo = false }) {
-                        Text(stringResource(R.string.functional_evap_cancel))
-                    }
-                }
-            }
-        )
-    }
+    var firstWriteBenchChecks by remember { mutableStateOf<List<FunctionalTestCheck>>(emptyList()) }
     LaunchedEffect(vehicle, connectionGeneration, legacyAvailableProtocol, selected) {
         legacyPending = null
         showPhysicalDetails = false
@@ -287,9 +237,27 @@ fun FunctionalTestsScreen(
                         Text(stringResource(R.string.functional_first_write_bench_hint),
                             style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(
-                            onClick = { firstWriteBenchInfo = true },
+                            onClick = { firstWriteBenchChecks = onRunFirstWriteBench() },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(stringResource(R.string.functional_first_write_bench_button)) }
+                    }
+                }
+                if (firstWriteBenchChecks.isNotEmpty()) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(stringResource(R.string.functional_first_write_bench_result_title),
+                                style = MaterialTheme.typography.titleMedium)
+                            firstWriteBenchChecks.forEach { check ->
+                                Text(
+                                    (if (check.outcome == FunctionalTestOutcome.PASSED) "✓ " else "✕ ") +
+                                        (if (fr) check.labelFr else check.labelEn),
+                                    color = if (check.outcome == FunctionalTestOutcome.PASSED)
+                                        MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                )
+                                Text(if (fr) check.detailFr else check.detailEn,
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
                 // Keep the safe, one-tap workflow above every expert control.

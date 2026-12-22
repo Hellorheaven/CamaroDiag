@@ -193,3 +193,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction des descriptions EN/FR : l'écran indique désormais explicitement que le banc est uniquement en mémoire, que le réglage n'est pas OEM, et qu'aucune trame CAN/UDS, commande adaptateur ou écriture ECU n'est envoyée. L'interface d'émulateur externe n'est pas encore intégrée.
 - Tests de non-régression UI ajustés pour vérifier les actions apply/restore et leur séparation du Run All. Tests non exécutés.
 - Commits UI : `45c8ee698793723aea912c10e5182a9413002fa3`, `d6dad517836efcf5bbdfd642128e9725ddc4fe9b`, `c9132597a4ce43ae4e92bf456ed8cbd530f28083`, `5d49fd3f5fc97fa01b20e6706063a37098e0a4b2`, `5f512ac48ea620668cec1648ab4147b36c892b85`.
+
+
+## 2026-12-22 — premier scénario d'écriture logiciel depuis Tests fonctionnels
+
+- Le bouton dédié ne se limite plus à ouvrir une boîte de dialogue : il lance FirstWriteBench.run() et affiche les résultats étape par étape dans la page Tests fonctionnels, indépendamment de « Tout exécuter ».
+- Le simulateur CDPT/1 J2534 interne implémente maintenant le DID fictif F1A0 : lecture UDS 22 et écriture UDS 2E sur deux octets de RAM volatile. L'écriture n'est acceptée que sur l'adresse physique de l'ECM synthétique, jamais en adressage fonctionnel/broadcast.
+- Le scénario lit 0000, écrit 5AA5, effectue une relecture indépendante, restaure 0000, vérifie la restauration par une nouvelle lecture, puis ferme la session.
+- Aucun flash, aucune calibration, aucun actionneur, aucun ECU physique et aucun émulateur externe chargé avec un firmware ne sont sollicités. Il s'agit d'un banc logiciel contrôlé, pas encore du test sur émulateur externe demandé.
+- Régressions ajoutées pour la séquence complète, l'adressage physique uniquement et la restauration.
+- Build Android et tests automatisés non exécutés dans cette session distante ; aucun résultat n'est déclaré validé sur appareil.

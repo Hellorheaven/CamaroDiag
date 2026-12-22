@@ -62,24 +62,17 @@ class FunctionalTestsQuickAccessTest {
         assertTrue(source.contains("onRunEvap(it, epoch, profile)"))
         assertTrue(source.contains("legacyPending"))
     }
-    @Test fun firstWriteBenchHasItsOwnEntryAndNeverRunsWithRunAll() {
-        val dedicated = source.indexOf("firstWriteBenchInfo = true")
+    @Test fun firstWriteBenchExecutesFromItsOwnEntryAndNeverRunsWithRunAll() {
+        val dedicated = source.indexOf("onClick = { firstWriteBenchChecks = onRunFirstWriteBench() }")
         val runAll = source.indexOf("Button(onClick = onRunAll")
-        assertTrue("Dedicated emulator write entry must exist", dedicated >= 0)
+        assertTrue("Dedicated first-write action must execute a scenario", dedicated >= 0)
         assertTrue("Dedicated entry must be rendered before the general campaign", dedicated < runAll)
         assertTrue(source.contains("functional_first_write_bench_button"))
-        assertTrue(source.contains("functional_first_write_bench_description"))
-        assertTrue(source.contains("FlexFuelWriteSandbox.Value.ENABLED"))
-        assertTrue(source.contains("FlexFuelWriteSandbox.Value.DISABLED"))
-        assertTrue(source.contains("This control is deliberately isolated from Run All"))
+        assertTrue(source.contains("functional_first_write_bench_result_title"))
+        assertTrue(source.contains("firstWriteBenchChecks.forEach"))
         val dedicatedCard = source.substring(source.indexOf("This control is deliberately isolated from Run All"), runAll)
         assertFalse("Dedicated entry must not be disabled by the campaign state", dedicatedCard.contains("enabled = !state.running"))
-        assertTrue(source.contains("FlexFuelWriteSandbox.Session.create()"))
-        assertTrue(source.contains("firstWriteSandbox.apply("))
-        assertTrue(source.contains("firstWriteSandbox.restore("))
-        assertTrue(source.contains("firstWriteSandboxSnapshot.writeCount"))
         assertEquals("The dedicated entry must not add another Run All callback", 1,
-            Regex("Button\\(onClick = onRunAll").findAll(source).count())
+            Regex("Button\\\\(onClick = onRunAll").findAll(source).count())
     }
-
 }

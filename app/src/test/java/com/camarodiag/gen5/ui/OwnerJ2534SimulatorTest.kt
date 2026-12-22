@@ -58,6 +58,27 @@ class OwnerJ2534SimulatorTest {
             assertEquals("ERR_DEVICE_NOT_OPEN",cmd("READ"))
         }
     }
+    @Test fun firstWriteBenchUsesOnlyPhysicalSyntheticEcmVolatileRamAndRestoresIt(){
+        val s=OwnerJ2534Simulator(false,OwnerSimBus.CAN11_500)
+        fun cmd(c:String)=s.exchange(c,fixture).removeSuffix("\\r>")
+        assertEquals("OK CDPT/1 SYNTHETIC ISO15765",cmd("HELLO"))
+        assertEquals("OK",cmd("OPEN"))
+        assertEquals("OK",cmd("CONNECT 6 11 500000"))
+        assertEquals("OK",cmd("FILTER 000007E8"))
+        assertEquals("ERR_INVALID_ADDRESS",cmd("WRITE 000007DF 2EF1A05AA5"))
+        assertEquals("ERR_NOT_SUPPORTED",cmd("WRITE 000007E0 2EF1A05A"))
+        assertEquals("OK",cmd("WRITE 000007E0 22F1A0"))
+        assertEquals("OK 000007E8 62F1A00000",cmd("READ"))
+        assertEquals("OK",cmd("WRITE 000007E0 2EF1A05AA5"))
+        assertEquals("OK 000007E8 6EF1A0",cmd("READ"))
+        assertEquals("OK",cmd("WRITE 000007E0 22F1A0"))
+        assertEquals("OK 000007E8 62F1A05AA5",cmd("READ"))
+        assertEquals("OK",cmd("WRITE 000007E0 2EF1A00000"))
+        assertEquals("OK 000007E8 6EF1A0",cmd("READ"))
+        assertEquals("OK",cmd("WRITE 000007E0 22F1A0"))
+        assertEquals("OK 000007E8 62F1A00000",cmd("READ"))
+        assertEquals("OK",cmd("CLOSE"))
+    }
     @Test fun queueCapacityIsAtomicAndFaultsDoNotInventReplies(){
         val s=OwnerJ2534Simulator(false,OwnerSimBus.AUTO)
         fun cmd(c:String,p:OwnerSimParameters=fixture)=s.exchange(c,p).removeSuffix("\r>")

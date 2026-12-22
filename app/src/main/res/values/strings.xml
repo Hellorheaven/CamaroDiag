@@ -2052,7 +2052,8 @@
     <string name="dtc_short_unavailable">Description unavailable</string>
     <string name="flexfuel_obd_parameters_first_write_safety">Blocked: first-write safety proof is incomplete. Evidence must establish no unintended actuation or persistent side effect and an independent readback.</string>
     <string name="functional_first_write_bench_title">First ECU write — emulator bench only</string>
-    <string name="functional_first_write_bench_hint">Dedicated entry, separate from Run All and all vehicle tests. Open it whenever you choose to work on the emulator write test.</string>
+    <string name="functional_first_write_bench_hint">Controlled volatile-RAM write/readback/restore on the internal synthetic ECU. No vehicle or external emulator is contacted.</string>
     <string name="functional_first_write_bench_button">Open first-write bench test</string>
-    <string name="functional_first_write_bench_description">This is an isolated in-memory rehearsal, not a connection to your firmware-loaded emulator or vehicle. The synthetic setting is not an OEM parameter. The controls change only local sandbox state; no CAN/UDS frame, adapter command or ECU write is sent. The emulator transport is not yet integrated.</string>
+    <string name="functional_first_write_bench_description">Internal software-bench test only: writes a two-byte value to synthetic DID F1A0 in the simulator ECU's volatile RAM, reads it back independently, then restores and verifies the original value. It does not write flash, calibration, actuators, a physical ECU, or an external firmware-loaded emulator.</string>
+    <string name="functional_first_write_bench_result_title">First-write bench result</string>
 </resources>
