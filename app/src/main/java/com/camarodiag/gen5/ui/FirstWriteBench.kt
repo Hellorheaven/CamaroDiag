@@ -81,8 +81,10 @@ internal object FirstWriteBench {
         labelEn = en,
         labelFr = fr,
         outcome = if (passed) FunctionalTestOutcome.PASSED else FunctionalTestOutcome.FAILED,
-        detailEn = detailEn,
-        detailFr = detailFr
+        detailEn = if (passed) detailEn else
+            "Expected loopback response or capture evidence was missing. The check did not pass; no physical transport was used.",
+        detailFr = if (passed) detailFr else
+            "Une réponse locale ou une preuve de capture attendue manque. Le contrôle échoue ; aucun transport physique n'a été utilisé."
     )
 
     fun run(): List<FunctionalTestCheck> {
