@@ -2054,9 +2054,9 @@
     <string name="dtc_documentation_assistant">Assistant documentaire</string>
     <string name="dtc_short_unavailable">Description indisponible</string>
     <string name="flexfuel_obd_parameters_first_write_safety">Bloqué : les preuves de sécurité du premier essai sont incomplètes. Elles doivent établir l’absence d’actionnement parasite ou d’effet persistant ainsi qu’une relecture indépendante.</string>
-    <string name="functional_first_write_bench_title">Répétition du premier essai — simulation isolée uniquement</string>
-    <string name="functional_first_write_bench_hint">Exécute une écriture synthétique puis une restauration explicite entièrement en mémoire. Aucun calculateur, adaptateur, émulateur firmware ou véhicule n'est contacté.</string>
-    <string name="functional_first_write_bench_button">Lancer la répétition d'écriture isolée</string>
+    <string name="functional_first_write_bench_title">Essai d’écriture UDS — simulateur ECU local</string>
+    <string name="functional_first_write_bench_hint">Utilise le même moteur ECU ELM/UDS que le simulateur OBD intégré : écriture d’un octet RAM fictif et volatil, relecture, restauration, puis vérification qu’une nouvelle session repart à zéro. Aucun adaptateur véhicule n’est ouvert.</string>
+    <string name="functional_first_write_bench_button">Tester écriture / relecture / restauration</string>
     <string name="functional_first_write_bench_description">Cette action modifie uniquement une valeur synthétique en mémoire. Ce n'est pas un essai sur l'émulateur chargé du firmware ni sur le véhicule, et cela ne constitue aucune preuve d'un paramètre OEM ou d'une écriture ECU.</string>
     <string name="functional_first_write_bench_result_title">Résultat du banc de premier essai d'écriture</string>
 </resources>
