@@ -20,7 +20,7 @@ internal fun FlexFuelOperatingContextPanel(readings:List<Lfx2012FuelReadOnly.Con
     readings.forEach{r->
         val title=fuelContextTitle(r.pid)
         val label=fuelContextValue(r)
-        Text("$title: $label",fontSize=12.sp,color=TextPrimary)
+        Text(stringResource(R.string.flexfuel_context_row,title,label),fontSize=12.sp,color=TextPrimary)
     }
     Text(stringResource(R.string.flexfuel_context_notice),fontSize=11.sp,color=TextMuted)
 }
