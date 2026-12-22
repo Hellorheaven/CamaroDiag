@@ -1710,6 +1710,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val ownerGeneration = accountSessionGeneration
         calibrationScope.launch(Dispatchers.IO) {
             val snapshot = _calibrationWorkspace.value
+            var originalBytes: ByteArray? = null
+            var modifiedBytes: ByteArray? = null
             try {
                 require(snapshot.inspectionFormat == "RAW_BINARY" &&
                     snapshot.comparisonFilePath != null) { "Two raw BIN files are required." }
@@ -1722,18 +1724,20 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     original.length() in 1..(32L * 1024 * 1024) &&
                     modified.length() in 1..(32L * 1024 * 1024)
                 ) { "Unsupported or missing ECU image." }
-                val originalBytes = original.readBytes()
-                val modifiedBytes = modified.readBytes()
+                val originalImage = original.readBytes()
+                originalBytes = originalImage
+                val modifiedImage = modified.readBytes()
+                modifiedBytes = modifiedImage
                 val plan = EcuPartialWritePlanner.preview(
                     EcuPartialWritePlanner.Layout(
                         regionStartAddress = regionStartAddress,
-                        regionSize = originalBytes.size.toLong(),
+                        regionSize = originalImage.size.toLong(),
                         eraseBlockBytes = eraseBlockBytes,
                         programBlockBytes = programBlockBytes,
                         mapVerifiedForTargetEcu = false
                     ),
-                    originalBytes,
-                    modifiedBytes
+                    originalImage,
+                    modifiedImage
                 )
                 if (!isCurrentAccountGeneration(ownerGeneration)) return@launch
                 if (_calibrationWorkspace.value.comparisonFilePath != snapshot.comparisonFilePath ||
@@ -1760,6 +1764,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     partialWriteChangedBytes = null,
                     partialWriteSectorAddresses = emptyList()
                 )
+            } finally {
+                originalBytes?.fill(0)
+                modifiedBytes?.fill(0)
             }
         }
     }
