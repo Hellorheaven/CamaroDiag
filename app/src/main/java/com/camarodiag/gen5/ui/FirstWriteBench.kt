@@ -58,10 +58,11 @@ internal object FirstWriteBench {
         try {
             awaitState(simulator) { it.status == OwnerObdSimulator.Status.LISTENING }
             val captureId = requireNotNull(simulator.state.value.captureId)
-            socket = Socket("127.0.0.1", simulator.state.value.port)
-            socket.soTimeout = 2_000
+            val connectedSocket = Socket("127.0.0.1", simulator.state.value.port)
+            socket = connectedSocket
+            connectedSocket.soTimeout = 2_000
             awaitState(simulator) { it.status == OwnerObdSimulator.Status.CONNECTED }
-            val session = Session(simulator, socket, captureId)
+            val session = Session(simulator, connectedSocket, captureId)
             check(session.command("ATE0") == "OK")
             check(session.command("ATS0") == "OK")
             check(session.command("ATSP6") == "OK")
