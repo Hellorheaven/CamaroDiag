@@ -53,11 +53,12 @@ internal object FirstWriteBench {
 
     private fun openSession(): Session {
         val simulator = OwnerObdSimulator(0)
+        var socket: Socket? = null
         check(simulator.start(false) { true }) { "Could not start isolated loopback simulator" }
         try {
             awaitState(simulator) { it.status == OwnerObdSimulator.Status.LISTENING }
             val captureId = requireNotNull(simulator.state.value.captureId)
-            val socket = Socket("127.0.0.1", simulator.state.value.port)
+            socket = Socket("127.0.0.1", simulator.state.value.port)
             socket.soTimeout = 2_000
             awaitState(simulator) { it.status == OwnerObdSimulator.Status.CONNECTED }
             val session = Session(simulator, socket, captureId)
@@ -67,6 +68,7 @@ internal object FirstWriteBench {
             check(session.command("ATSH7E0") == "OK")
             return session
         } catch (failure: Throwable) {
+            runCatching { socket?.close() }
             simulator.stop(clear = true)
             throw failure
         }
