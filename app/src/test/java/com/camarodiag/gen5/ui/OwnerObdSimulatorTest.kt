@@ -60,6 +60,27 @@ class OwnerObdSimulatorTest {
         assertEquals("62F20001\\r>",e.exchange("22F200"))
     }
 
+    @Test fun syntheticWriteFaultNeverMutatesScratchValue(){
+        val e=OwnerElmFixture(false)
+        e.exchange("ATE0");e.exchange("ATS0");e.exchange("ATSP6");e.exchange("ATSH7E0")
+        val admitted=OwnerSimParameters(labWriteAdmission=true)
+        assertEquals("NO DATA\\r>",e.exchange("2EF20001",admitted.copy(fault=OwnerSimFault.NO_DATA)))
+        assertEquals("BUS ERROR\\r>",e.exchange("2EF20001",admitted.copy(fault=OwnerSimFault.BUS_ERROR)))
+        assertEquals("UNABLE TO CONNECT\\r>",e.exchange("2EF20001",admitted.copy(fault=OwnerSimFault.UNABLE_TO_CONNECT)))
+        assertEquals("62F20000\\r>",e.exchange("22F200"))
+        assertEquals("6EF200\\r>",e.exchange("2EF20001",admitted))
+        assertEquals("62F20001\\r>",e.exchange("22F200"))
+    }
+
+    @Test fun syntheticWriteDefaultIsDeniedEvenWhenReadLabAdmissionIsEnabled(){
+        val e=OwnerElmFixture(false)
+        e.exchange("ATE0");e.exchange("ATS0");e.exchange("ATSP6");e.exchange("ATSH7E0")
+        val readOnlyLab=OwnerSimParameters(labAdmission=true)
+        assertEquals("62123601\\r>",e.exchange("221236",readOnlyLab))
+        assertEquals("7F2E22\\r>",e.exchange("2EF20001",readOnlyLab))
+        assertEquals("62F20000\\r>",e.exchange("22F200"))
+    }
+
     @Test fun volatileScratchWriteIsRestrictedToClassicElevenBitFiveHundredKCan(){
         val e=OwnerElmFixture(false)
         e.exchange("ATE0");e.exchange("ATS0")
