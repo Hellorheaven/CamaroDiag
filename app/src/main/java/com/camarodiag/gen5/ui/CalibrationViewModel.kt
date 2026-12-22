@@ -1735,6 +1735,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             val snapshot = _calibrationWorkspace.value
             var originalBytes: ByteArray? = null
             var modifiedBytes: ByteArray? = null
+            var sectorPlan: EcuPartialWritePlanner.Preview? = null
             try {
                 require(snapshot.inspectionFormat == "RAW_BINARY" &&
                     snapshot.comparisonFilePath != null) { "Two raw BIN files are required." }
@@ -1762,6 +1763,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     originalImage,
                     modifiedImage
                 )
+                sectorPlan = plan
                 if (!isCurrentAccountGeneration(ownerGeneration)) return@launch
                 if (_calibrationWorkspace.value.comparisonFilePath != snapshot.comparisonFilePath ||
                     _calibrationWorkspace.value.importedFilePath != snapshot.importedFilePath
@@ -1788,6 +1790,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     partialWriteSectorAddresses = emptyList()
                 )
             } finally {
+                sectorPlan?.affectedSectors?.forEach { sector ->
+                    sector.originalBytes.fill(0)
+                    sector.patchedBytes.fill(0)
+                }
                 originalBytes?.fill(0)
                 modifiedBytes?.fill(0)
             }
