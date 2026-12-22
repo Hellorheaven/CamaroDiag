@@ -96,6 +96,7 @@ object CalibrationFileInspector {
         inspect(fileName, content) {}
 
     fun inspect(fileName: String, content: ByteArray, guard: () -> Unit): CalibrationFileInspection {
+        guard()
         if (content.isEmpty()) return invalid(CalibrationFileFormat.UNKNOWN, "Fichier vide.", "Empty file.")
         val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
         if (extension == "xsd") {
@@ -229,6 +230,7 @@ object CalibrationFileInspector {
                     zip.closeEntry()
                 }
             }
+            guard()
             // The same small ZIPs used for DPS programming utilities contain
             // .bin files, but are not calibration dumps. Recognize before the
             // generic "importable calibration archive" branch, including when
@@ -380,6 +382,7 @@ object CalibrationFileInspector {
                 else -> return invalid(CalibrationFileFormat.INTEL_HEX, "Type d'enregistrement Intel HEX inconnu : $type.", "Unknown Intel HEX record type: $type.")
             }
         }
+        guard()
         if (!eofSeen) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement EOF absent.", "Missing EOF record.")
         if (ranges.isEmpty()) return invalid(CalibrationFileFormat.INTEL_HEX, "Aucune donnée dans le fichier HEX.", "No data records in HEX file.")
         val sorted = ranges.sortedBy { it.start }
@@ -483,6 +486,7 @@ object CalibrationFileInspector {
                 terminationSeen = true
             }
         }
+        guard()
         if (!terminationSeen) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Enregistrement de terminaison absent.", "Missing termination record.")
         if (ranges.isEmpty()) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Aucune donnée dans le fichier S-record.", "No data records in S-record file.")
         val sorted = ranges.sortedBy { it.start }
