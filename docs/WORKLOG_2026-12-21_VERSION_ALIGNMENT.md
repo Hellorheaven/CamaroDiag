@@ -726,3 +726,6 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Publication remplacée par une boucle `MutableStateFlow.compareAndSet` : le contexte (compte, licence, chemins source/comparaison) est revérifié à chaque tentative et le résultat n'est appliqué qu'à l'état exact qui vient d'être lu. Une modification concurrente ne peut plus recevoir un aperçu calculé sur une autre image.
 - Fichier : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt.
 - Validation : revue statique de la boucle CAS et du garde ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+- Cas limite ajouté au lot 51 : un fichier vide est refusé après le contrôle initial, avant ouverture/lecture du flux.
