@@ -84,3 +84,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - L'avertissement exporté précise qu'un composant EVAP peut être actionné, qu'un ACK ne prouve ni la fin du test de fuite ni la fin du moniteur, et qu'aucune nouvelle tentative automatique ne doit être faite après un résultat incertain.
 - Il s'agit d'une clarification additive du rapport ; la commande, ses conditions d'exécution et le protocole n'ont pas été changés. Aucun ordre physique envoyé.
 - Vérification statique de la zone modifiée effectuée par relecture du code source. Compilation et tests non exécutés ; campagne véhicule toujours réservée à la page **Tests fonctionnels**.
+
+
+## 2026-12-22 — restauration explicite d'un paramètre ECU ciblé
+
+- Ajout de `FlexFuelObdParameterTransaction.restore(...)` : restauration explicite d'une valeur antérieure, via une nouvelle transaction complète et une approbation distincte. Ce n'est pas un rollback automatique.
+- La restauration réutilise les gardes déjà présentes : valeur de destination dans l'allow-list exacte du profil, identité ECU et connexion physique revalidées, lecture de la valeur courante, sauvegarde durable de cette valeur, contrôle du consentement juste avant transmission, une seule écriture puis relecture.
+- Si la restauration n'est pas autorisée par l'allow-list, elle est refusée avant toute lecture ou écriture. Si le résultat est incertain, aucune nouvelle tentative automatique n'est effectuée.
+- Ajout de tests synthétiques pour la restauration confirmée et le refus d'une valeur non autorisée. Ces tests sont des tests de code sur transport simulé, pas des essais véhicule ; ils n'ont pas été exécutés dans cette session.
+- Aucun profil OEM E39/E39A réel n'est ajouté : aucun premier essai physique n'est donc déclaré prêt. Il faudra encore une définition OEM exacte et une procédure de restauration documentée et validée pour le paramètre choisi. Aucun ordre physique envoyé.
+- Les essais physiques restent exclusivement dans la page **Tests fonctionnels** de l'application, véhicule et adaptateur connectés.
