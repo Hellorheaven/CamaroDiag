@@ -57,11 +57,41 @@ internal object FirstWriteBench {
         Attempt(false, "${failure.javaClass.simpleName}: ${failure.message ?: "no diagnostic message"}")
     }
 
-    private fun lifecycleAttempt(block: () -> Pair<Attempt, Attempt>): Pair<Attempt, Attempt> = try {
-        block()
-    } catch (failure: Exception) {
-        val detail = "${failure.javaClass.simpleName}: ${failure.message ?: "no diagnostic message"}"
-        Attempt(false, detail) to Attempt(false, detail)
+    private fun lifecycleAttempt(): Pair<Attempt, Attempt> {
+        var write = Attempt(false, "write scenario did not complete")
+        var restore = Attempt(false, "restore scenario was not reached")
+        try {
+            openSession().use { session ->
+                session.configure(OwnerSimParameters(labWriteAdmission = true))
+                val before = session.command("22F200")
+                val writeAck = session.command("2EF20001")
+                val afterWrite = session.command("22F200")
+                val writeEvidence = session.evidence()
+                val writeCapture = writeEvidence.contains("SYNTHETIC_LOOPBACK_ONLY") &&
+                    writeEvidence.contains("RX_COMMAND") && writeEvidence.contains("TX_INTENT") &&
+                    writeEvidence.contains("3245463230303031")
+                write = Attempt(
+                    before == "62F20000" && writeAck == "6EF200" &&
+                        afterWrite == "62F20001" && writeCapture,
+                    "write(before=$before, ack=$writeAck, readback=$afterWrite); writeCaptureComplete=$writeCapture"
+                )
+
+                val restoreAck = session.command("2EF20000")
+                val afterRestore = session.command("22F200")
+                val restoreEvidence = session.evidence()
+                val restoreCapture = restoreEvidence.contains("3245463230303030")
+                restore = Attempt(
+                    restoreAck == "6EF200" && afterRestore == "62F20000" && restoreCapture,
+                    "restore(ack=$restoreAck, readback=$afterRestore); restoreCaptureComplete=$restoreCapture"
+                )
+            }
+        } catch (failure: Exception) {
+            val diagnostic = "${failure.javaClass.simpleName}: ${failure.message ?: "no diagnostic message"}"
+            if (write.detail == "write scenario did not complete") write = Attempt(false, diagnostic)
+            if (restore.detail == "restore scenario was not reached") restore = Attempt(false, diagnostic)
+            else if (!restore.passed) restore = restore.copy(detail = "${restore.detail}; session error: $diagnostic")
+        }
+        return write to restore
     }
 
     private fun awaitState(
@@ -122,32 +152,7 @@ internal object FirstWriteBench {
     )
 
     fun run(): List<FunctionalTestCheck> {
-        val lifecycle = lifecycleAttempt {
-            openSession().use { session ->
-                session.configure(OwnerSimParameters(labWriteAdmission = true))
-                val before = session.command("22F200")
-                val write = session.command("2EF20001")
-                val afterWrite = session.command("22F200")
-                val restore = session.command("2EF20000")
-                val afterRestore = session.command("22F200")
-                val evidence = session.evidence()
-                val writeCapture = evidence.contains("SYNTHETIC_LOOPBACK_ONLY") &&
-                    evidence.contains("RX_COMMAND") && evidence.contains("TX_INTENT") &&
-                    evidence.contains("3245463230303031")
-                val restoreCapture = evidence.contains("3245463230303030")
-                val writeOk = before == "62F20000" && write == "6EF200" &&
-                    afterWrite == "62F20001" && writeCapture
-                val restoreOk = restore == "6EF200" && afterRestore == "62F20000" &&
-                    restoreCapture
-                Attempt(
-                    writeOk,
-                    "write(before=$before, ack=$write, readback=$afterWrite); writeCaptureComplete=$writeCapture"
-                ) to Attempt(
-                    restoreOk,
-                    "restore(ack=$restore, readback=$afterRestore); restoreCaptureComplete=$restoreCapture"
-                )
-            }
-        }
+        val lifecycle = lifecycleAttempt()
 
         val defaultDeny = attempt {
             openSession().use { session ->
