@@ -16,6 +16,7 @@ private:
     unsigned protocol_=0;
     std::set<std::string> filters_;
     std::deque<std::string> queue_;
+    std::string first_write_bench_value_="0000";
     bool legacy()const{return protocol_>=1&&protocol_<=5;}
     bool extended()const{return protocol_==7||protocol_==9;}
     std::string ecm()const{return extended()?"18DAF110":"000007E8";}

@@ -546,3 +546,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout de `allowsUnscopedExchange` : les lectures DID/DTC restent possibles, mais `0x23` est refusé sur les transports sans admission mémoire dédiée. Le validateur de forme de base reste disponible au pont J2534, où le pilote Windows exige son profil mémoire courant et son VIN correspondant.
 - STN et ISO-TP CAN appliquent désormais cette variante non scopée avant toute configuration adaptateur ou trame CAN. Les routes E39 dédiées `observeE39CalibrationRead` / `observeE39BootPartRead` restent distinctes et conservent leurs contrôles exacts de requête et de contexte.
 - Tests ajoutés : la forme mémoire reste reconnue par le validateur de base, mais est refusée par la politique non scopée ; STN et ISO-TP prouvent le refus avant toute E/S. Aucun accès mémoire physique n'a été exécuté.
+
+
+## 2026-12-22 — lot CDPT/1 natif : premier cycle écriture / relecture / restauration sur banc
+
+- Extension du moteur C++ `CdptSession` du simulateur de banc : DID privé F1A0, scratchpad RAM volatile de deux octets, initialisé à 0000 et remis à zéro à la déconnexion/fermeture.
+- Les PDU 22F1A0 et 2EF1A0xxxx sont admis uniquement sur l'adresse physique ECM et avec filtre ECM. Les adresses fonctionnelles/broadcast et TCM sont refusées. Aucune autre écriture UDS n'est ajoutée.
+- Admission, état de faute et capacité de file sont vérifiés avant mutation. NO_DATA n'écrit pas ; BUS_ERROR refuse sans mutation. L'écriture n'est validée que par un acquittement de banc, puis par une nouvelle lecture indépendante.
+- Tests natifs CDPT couvrent CAN 11/29 bits, lecture initiale, écriture 5AA5, acquittement, relecture, restauration 0000, relecture de restauration, refus des autres cibles et absence de mutation sous fautes.
+- Tests du client DLL PassThru couvrent le même cycle sur les deux formats CAN, en passant par les appels PassThruWriteMsgs/ReadMsgs réels de la DLL virtuelle ; broadcast refusé.
+- Documentation du protocole et limites mises à jour.
+- Limite critique maintenue : CDPT/1 reste un émulateur synthétique de laboratoire, il ne charge pas de firmware OEM ou de l'émulateur ECU externe demandé dans l'issue #141. Le scénario valide l'intégration de transport virtuel PC, pas une écriture sur firmware cible. L'identifiant F1A0 ne doit jamais être repris comme DID GM.
+- Tests ajoutés mais non exécutés dans cet environnement ; compilation C++/Windows et campagne CI attendues. Aucun véhicule, VCI physique ou calculateur n'a été connecté.

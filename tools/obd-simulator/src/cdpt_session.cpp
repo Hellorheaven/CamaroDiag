@@ -8,7 +8,7 @@ namespace cd::sim {
 CdptSession::CdptSession(unsigned fixed_protocol):fixed_(fixed_protocol){
     if(fixed_>9)throw std::invalid_argument("Unsupported CDPT/1 profile");
 }
-void CdptSession::reset_channel(){protocol_=0;filters_.clear();queue_.clear();}
+void CdptSession::reset_channel(){protocol_=0;filters_.clear();queue_.clear();first_write_bench_value_="0000";}
 std::string CdptSession::exchange(const std::string& raw,const Vehicle& vehicle){
     if(raw.empty()||raw.size()>512||raw.front()==' '||raw.back()==' '||raw.find("  ")!=std::string::npos||
         std::any_of(raw.begin(),raw.end(),[](unsigned char c){return c<32||c>126;})||
@@ -68,6 +68,23 @@ std::string CdptSession::write(const std::string& id,const std::string& pdu,cons
     const std::string engine=extended()?"18DA10F1":"000007E0";
     const std::string transmission=extended()?"18DA11F1":"000007E1";
     if(id!=functional&&id!=engine&&id!=transmission)return "ERR_INVALID_ADDRESS";
+    // Private synthetic laboratory scratch DID: volatile RAM only.
+    const bool benchRead=pdu=="22F1A0";
+    const bool benchWrite=pdu.size()==10&&pdu.rfind("2EF1A0",0)==0&&
+        std::all_of(pdu.begin()+6,pdu.end(),[](char c){return (c>='0'&&c<='9')||(c>='A'&&c<='F');});
+    if(benchRead||benchWrite){
+        if(id!=engine)return "ERR_INVALID_ADDRESS";
+        if(!filters_.count(ecm()))return "ERR_NO_FLOW_CONTROL";
+        if(v.fault==Fault::NoData)return "OK";
+        if(v.fault!=Fault::None)return "ERR_FAILED";
+        if(queue_.size()>=32)return "ERR_BUFFER_FULL";
+        if(benchRead)queue_.push_back(ecm()+" 62F1A0"+first_write_bench_value_);
+        else {
+            queue_.push_back(ecm()+" 6EF1A0");
+            first_write_bench_value_=pdu.substr(6);
+        }
+        return "OK";
+    }
     static const std::set<std::string> read_only{
         "0100","0120","0140","0101","0104","0105","010B",
         "010C","010D","010F","0110","0111","0113","011C","0142","0151",

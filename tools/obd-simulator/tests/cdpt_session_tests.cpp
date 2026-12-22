@@ -23,6 +23,30 @@ int main(){
             check(cmd("WRITE "+functional+" 010D")=="ERR_NO_FLOW_CONTROL\r>");
             check(cmd("FILTER 000007EA")=="ERR_INVALID_FILTER\r>");
             check(cmd("FILTER "+ecm)=="OK\r>");
+            // Synthetic volatile RAM scratch DID: physical ECM only.
+            const std::string engineTx=ext?"18DA10F1":"000007E0";
+            check(cmd("WRITE "+functional+" 22F1A0")=="ERR_INVALID_ADDRESS\r>");
+            check(cmd("WRITE "+physical+" 2EF1A05AA5")=="ERR_INVALID_ADDRESS\r>");
+            check(cmd("WRITE "+engineTx+" 2EF1A05A")=="ERR_NOT_SUPPORTED\r>");
+            check(cmd("WRITE "+engineTx+" 22F1A0")=="OK\r>");
+            check(cmd("READ")=="OK "+ecm+" 62F1A00000\r>");
+            check(cmd("WRITE "+engineTx+" 2EF1A05AA5")=="OK\r>");
+            check(cmd("READ")=="OK "+ecm+" 6EF1A0\r>");
+            check(cmd("WRITE "+engineTx+" 22F1A0")=="OK\r>");
+            check(cmd("READ")=="OK "+ecm+" 62F1A05AA5\r>");
+            check(cmd("WRITE "+engineTx+" 2EF1A00000")=="OK\r>");
+            check(cmd("READ")=="OK "+ecm+" 6EF1A0\r>");
+            check(cmd("WRITE "+engineTx+" 22F1A0")=="OK\r>");
+            check(cmd("READ")=="OK "+ecm+" 62F1A00000\r>");
+            v.fault=Fault::NoData;
+            check(cmd("WRITE "+engineTx+" 2EF1A0BEEF")=="OK\r>");
+            check(cmd("READ")=="ERR_BUFFER_EMPTY\r>");
+            v.fault=Fault::BusError;
+            check(cmd("WRITE "+engineTx+" 2EF1A0BEEF")=="ERR_FAILED\r>");
+            v.fault=Fault::None;
+            check(cmd("WRITE "+engineTx+" 22F1A0")=="OK\r>");
+            check(cmd("READ")=="OK "+ecm+" 62F1A00000\r>");
+
             check(cmd("WRITE "+functional+" 010D")=="OK\r>");
             check(cmd("READ")=="OK "+ecm+" 410D3C\r>");
             check(cmd("READ")=="ERR_BUFFER_EMPTY\r>");
