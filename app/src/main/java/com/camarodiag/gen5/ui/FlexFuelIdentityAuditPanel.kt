@@ -79,14 +79,12 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     when {
                         state.flexFuelVatRead?.stoppedOnUnresolvedResponse == true ->
                             stringResource(R.string.flexfuel_identity_vat_pending)
-                        frenchGmlan -> "Lecture non confirmée ou interrompue."
-                        else -> "Read unconfirmed or interrupted."
+                        else -> stringResource(R.string.flexfuel_identity_vat_interrupted)
                     },color=WarnRed)
                 // A retained report is historical evidence. Its visibility is
                 // bound to its own VIN, not to the current transport/identity probe.
                 state.flexFuelVatRead?.takeIf { it.vin==selected }?.let { report ->
-                    Text(if(frenchGmlan) "Preuve historique · VIN ${report.vin} · OSID ${report.osid}"
-                        else "Historical evidence · VIN ${report.vin} · OSID ${report.osid}",
+                    Text(stringResource(R.string.flexfuel_identity_vat_history,report.vin,report.osid),
                         fontSize=11.sp,color=TextMuted)
                     Text(stringResource(R.string.flexfuel_identity_vat_observed,
                         java.text.DateFormat.getDateTimeInstance().format(java.util.Date(report.capturedAtEpochMillis))),
@@ -97,7 +95,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                             false -> "%03X → %03X".format(report.requestCanId,report.responseCanId)
                             null -> "%X → %X".format(report.requestCanId,report.responseCanId)
                         }
-                        val protocol = report.protocolNumber?.let { " · protocol $it" } ?: ""
+                        val protocol = report.protocolNumber?.let { stringResource(R.string.flexfuel_identity_vat_protocol,it) } ?: ""
                         Text(stringResource(R.string.flexfuel_identity_vat_can,canFormat,protocol),fontSize=11.sp,color=TextMuted)
                     }
                     Text(if (report.finalIdentityMatched) {
@@ -105,12 +103,10 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     } else {
                         stringResource(R.string.flexfuel_identity_vat_identity_unconfirmed)
                     },fontSize=12.sp,color=if(report.finalIdentityMatched) TextMuted else WarnRed)
-                    if(!report.bootPartTransportAvailable) Text(if(frenchGmlan)
-                        "DID C0 indisponible sur ce transport ; aucun essai effectué."
-                        else "DID C0 unavailable on this transport; no attempt made.",color=TextMuted,fontSize=11.sp)
+                    if(!report.bootPartTransportAvailable) Text(stringResource(R.string.flexfuel_identity_vat_c0_unavailable),color=TextMuted,fontSize=11.sp)
                     else {
                         fun bootDetail(row:com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.BootPartObservation?):String =
-                            row?.partNumber?.toString() ?: row?.negativeCode?.let { "NRC %02X".format(it) }
+                            row?.partNumber?.toString() ?: row?.negativeCode?.let { stringResource(R.string.flexfuel_identity_vat_nrc,it) }
                                 ?: row?.status?.name ?: "—"
                         Text(stringResource(R.string.flexfuel_identity_vat_c0_pair,bootDetail(report.bootPartBefore),bootDetail(report.bootPartAfter)),
                             fontSize=12.sp)
@@ -136,11 +132,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         Text(stringResource(R.string.flexfuel_identity_vat_projection_unavailable),
                             color=WarnRed,fontSize=11.sp)
                     com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.referenceSourceRange(report)?.let { range ->
-                        Text(if (frenchGmlan)
-                            "20A3 · Valeur brute interne compatible avec le BIN de référence entre ${range.first} et ${range.last}. Unité non confirmée. La fréquence par défaut reste inconnue par OBD."
-                        else
-                            "20A3 · Possible internal raw value in the reference BIN from ${range.first} to ${range.last}. Unit unconfirmed. Default frequency remains unknown over OBD.",
-                            fontSize=11.sp, color=TextMuted)
+                        Text(stringResource(R.string.flexfuel_identity_vat_projection_range,range.first,range.last),
+                            fontSize=11.sp,color=TextMuted)
                     }
                     report.observations.forEach { observation ->
                         val status = when(observation.status) {
@@ -315,7 +308,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 if (report.unchangedCalInventoryDifferentCvn) Text(
                     stringResource(R.string.flexfuel_identity_cal_cvn_limit),
                     color = CamaroAmber, fontSize = 12.sp)
-                if (report.ecuNameChanged == true) Text("ECU: " + stringResource(R.string.flexfuel_identity_value_changed))
+                if (report.ecuNameChanged == true) Text(stringResource(R.string.flexfuel_identity_ecu_value_changed))
                 else if (report.status != Lfx2012IdentityComparison.Status.INCOMPARABLE &&
                     report.ecuNameChanged == null)
                     Text(stringResource(R.string.flexfuel_identity_name_unavailable), color = TextMuted, fontSize = 12.sp)
@@ -330,12 +323,12 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
 
 @Composable
 private fun IdentityInventoryDelta(label: String, delta: Lfx2012IdentityComparison.InventoryDelta) {
-    if (delta.orderOnly) Text("$label: " + stringResource(R.string.flexfuel_identity_order_only),
+    if (delta.orderOnly) Text(stringResource(R.string.flexfuel_identity_delta_order_only,label),
         color = CamaroAmber, fontSize = 12.sp)
     if (delta.added.isNotEmpty())
-        Text("$label · " + stringResource(R.string.flexfuel_identity_added, delta.added.joinToString(", ")), fontSize = 12.sp)
+        Text(stringResource(R.string.flexfuel_identity_delta_added,label,delta.added.joinToString(", ")),fontSize=12.sp)
     if (delta.removed.isNotEmpty())
-        Text("$label · " + stringResource(R.string.flexfuel_identity_removed, delta.removed.joinToString(", ")), fontSize = 12.sp)
+        Text(stringResource(R.string.flexfuel_identity_delta_removed,label,delta.removed.joinToString(", ")),fontSize=12.sp)
 }
 
 @Composable
@@ -364,7 +357,7 @@ private fun IdentityCaptureDetails(title: String, capture: Lfx2012IdentityCompar
     Text(title, fontWeight = FontWeight.SemiBold)
     Text(stringResource(R.string.flexfuel_identity_capture_details,capture.source.name,capture.responder,
         java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis))), fontSize = 11.sp)
-    capture.ecuName?.let { Text("ECU: $it", fontSize = 12.sp) }
+    capture.ecuName?.let { Text(stringResource(R.string.flexfuel_identity_ecu_name,it),fontSize=12.sp) }
     val french = LocalConfiguration.current.locales[0].language == "fr"
     val families = Lfx2012ControllerReferences.candidateFamilyLabels(capture.ecuName)
     Text(when (families.size) {
@@ -373,6 +366,6 @@ private fun IdentityCaptureDetails(title: String, capture: Lfx2012IdentityCompar
         else -> stringResource(R.string.flexfuel_identity_ecu_family_ambiguous,families.sorted().joinToString())
     }, fontSize = 12.sp, color = CamaroAmber)
     Text(stringResource(R.string.flexfuel_identity_ecu_family_limit), fontSize = 11.sp, color = TextMuted)
-    Text("CALID: " + capture.calibrationIds.joinToString(", "), fontSize = 12.sp)
-    Text("CVN: " + capture.cvns.joinToString(", "), fontSize = 12.sp)
+    Text(stringResource(R.string.flexfuel_identity_calid_list,capture.calibrationIds.joinToString(", ")),fontSize=12.sp)
+    Text(stringResource(R.string.flexfuel_identity_cvn_list,capture.cvns.joinToString(", ")),fontSize=12.sp)
 }
