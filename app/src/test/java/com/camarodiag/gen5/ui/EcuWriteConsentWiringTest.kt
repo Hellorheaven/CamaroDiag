@@ -82,6 +82,18 @@ class EcuWriteConsentWiringTest {
         }
     }
 
+    @Test fun genericStnExchangeIsReadOnlyAndOperatorWritesUseGuardedInternalRoute() {
+        val stn = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/StnUdsPayloadTransport.kt").readText()
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val read = functionBody(stn, "override suspend fun exchange(")
+        val operator = functionBody(stn, "internal suspend fun exchangeOperator(")
+        assertTrue(read.contains("ReadOnlyUdsPayloadPolicy.allowsExchange(payload)"))
+        assertTrue(operator.contains("beforeTransmit: () -> Unit"))
+        assertTrue(operator.contains("beforeTransmit = beforeTransmit"))
+        assertTrue(functionBody(manager, "suspend fun executeQualifiedGmlanControl(").contains(".exchangeOperator(request"))
+        assertTrue(functionBody(manager, "suspend fun executeQualifiedFlexFuelParameter(").contains(".exchangeOperator(payload"))
+    }
+
     @Test fun publicAtCommandHelperRejectsRawEcuPayloadBeforeTransport() {
         val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
         val body = functionBody(manager, "suspend fun sendAtCommand(")
