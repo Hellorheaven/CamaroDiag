@@ -44,37 +44,42 @@ object FlexFuelObdParameterPlan {
         val independentReadbackVerified: Boolean = false
     )
 
-    /** Documentation-only gate; never sends bytes or grants permission. */
-    fun assess(evidence: Evidence): Status {
+    /**
+     * Returns every outstanding qualification prerequisite in operator order.
+     * This is a documentary checklist only: it never sends bytes or grants permission.
+     * Reporting all blockers avoids hiding later work behind the first failed gate.
+     */
+    fun missingRequirements(evidence: Evidence): List<Status> {
+        val missing = mutableListOf<Status>()
         val family = evidence.ecuFamily?.trim()?.uppercase(java.util.Locale.ROOT)
         val osId = evidence.operatingSystemId?.trim()
-        if (evidence.modelYear != 2012 ||
-            !evidence.engineRpo.trim().equals("LFX", ignoreCase = true) ||
-            family !in setOf("E39", "E39A") ||
-            // The currently supported 2012 E39/E39A documentary identity
-            // reports an eight-digit GM OS ID. Placeholders and BIN offsets
-            // are not physical ECU identity evidence. Normalize harmless
-            // surrounding whitespace, but never parse/truncate a different form.
-            osId?.matches(Regex("[0-9]{8}")) != true ||
-            osId == "00000000" ||
-            !evidence.vinCorroborated
-        ) return Status.MISSING_ECU_IDENTITY
-        // Vendor-documented calibration-area programming cannot be promoted
-        // to an executable plan: no E39 OS 12648907 loader/service, checksum
-        // or recovery has been qualified. Keep this ahead of any write gate.
-        if (evidence.service == ServiceFamily.DOCUMENTED_CALIBRATION_AREA_OBD)
-            return Status.MISSING_CALIBRATION_PROGRAMMING_PROFILE
-        if (evidence.service != ServiceFamily.VERIFIED_OEM_PARAMETER ||
-            !evidence.parameterIdentifierVerified || !evidence.targetedWriteVerified
-        ) return Status.MISSING_SERVICE_DEFINITION
-        if (!evidence.readbackVerified) return Status.MISSING_READBACK_DEFINITION
+        val identityValid = evidence.modelYear == 2012 &&
+            evidence.engineRpo.trim().equals("LFX", ignoreCase = true) &&
+            family in setOf("E39", "E39A") &&
+            // The currently supported documentary identity reports an eight-digit GM OS ID.
+            osId?.matches(Regex("[0-9]{8}")) == true &&
+            osId != "00000000" && evidence.vinCorroborated
+        if (!identityValid) missing += Status.MISSING_ECU_IDENTITY
+
+        when {
+            evidence.service == ServiceFamily.DOCUMENTED_CALIBRATION_AREA_OBD ->
+                missing += Status.MISSING_CALIBRATION_PROGRAMMING_PROFILE
+            evidence.service != ServiceFamily.VERIFIED_OEM_PARAMETER ||
+                !evidence.parameterIdentifierVerified || !evidence.targetedWriteVerified ->
+                missing += Status.MISSING_SERVICE_DEFINITION
+        }
+        if (!evidence.readbackVerified) missing += Status.MISSING_READBACK_DEFINITION
         if (!evidence.originalValueBackupVerified || !evidence.recoveryProcedureVerified)
-            return Status.MISSING_BACKUP_AND_RECOVERY
+            missing += Status.MISSING_BACKUP_AND_RECOVERY
         if (!evidence.noActuationOrPersistentSideEffectsVerified ||
             !evidence.independentReadbackVerified
-        ) return Status.MISSING_FIRST_WRITE_SAFETY_QUALIFICATION
-        return Status.READY_FOR_QUALIFIED_REVIEW
+        ) missing += Status.MISSING_FIRST_WRITE_SAFETY_QUALIFICATION
+        return missing
     }
+
+    /** Documentation-only gate; READY still means review, never write authorization. */
+    fun assess(evidence: Evidence): Status =
+        missingRequirements(evidence).firstOrNull() ?: Status.READY_FOR_QUALIFIED_REVIEW
 
     // Only a plan; the ECU write needs its own separately qualified,
     // account/session/vehicle-bound transport operation and consent.
