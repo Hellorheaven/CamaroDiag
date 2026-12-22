@@ -410,3 +410,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commit : `a6c7fe8983c4cfc8e491d3336b7137440d60f24d`.
 - Validation : revue statique des chemins succès/échec/annulation ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 21 — effacement du digest temporaire après sauvegarde de table (22/12/2026)
+
+- Le calcul SHA-256 de l'image BIN éditée conservait le tableau de 32 octets du digest jusqu'au GC. Le digest est maintenant effacé immédiatement après sa conversion en chaîne hexadécimale utilisée dans l'état UI.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commit : `293304728fc65a1746958f5c52a554b36c0e6db3`.
+- Validation : revue statique ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
