@@ -1638,7 +1638,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 check(reference.isFile && reference.exists()) { "Le fichier BIN de référence est introuvable." }
                 val referenceImage = reference.readBytes()
                 referenceBytes = referenceImage
-                val comparison = CalibrationBinaryComparer.compare(referenceImage, selectedBytes)
+                val comparisonContext = currentCoroutineContext()
+                val comparison = CalibrationBinaryComparer.compare(referenceImage, selectedBytes) {
+                    comparisonContext.ensureActive()
+                    check(current())
+                }
                 val storageDir = File(host.getApplication<Application>().filesDir, "calibrations")
                 check(storageDir.exists() || storageDir.mkdirs()) { "Impossible de créer le dossier local des cartographies." }
                 val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "modified.bin" }
