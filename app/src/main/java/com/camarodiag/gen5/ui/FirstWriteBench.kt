@@ -70,6 +70,21 @@ internal object FirstWriteBench {
         Attempt(false, "${failure.javaClass.simpleName}: ${failure.message ?: "no diagnostic message"}")
     }
 
+    /** Confirms the server completed the socket write for the matching response intent. */
+    private fun hasCompletedTransmit(evidence: String, payloadHexPrefix: String): Boolean {
+        val events = evidence.lineSequence().mapNotNull { line ->
+            val columns = line.split('\t')
+            if (columns.size != 5 || columns[0].toLongOrNull() == null) null
+            else columns[3] to columns[4]
+        }.toList()
+        val intent = events.indexOfLast { (direction, hex) ->
+            direction == "TX_INTENT" && hex.startsWith(payloadHexPrefix)
+        }
+        if (intent < 0) return false
+        return events.drop(intent + 1).takeWhile { it.first != "RX_COMMAND" }
+            .any { it.first == "TX_STREAM_WRITTEN" }
+    }
+
     private fun lifecycleAttempt(): Pair<Attempt, Attempt> {
         var write = Attempt(false, "write scenario did not complete")
         var restore = Attempt(false, "restore scenario was not reached")
@@ -276,11 +291,13 @@ internal object FirstWriteBench {
                 val evidence = session.evidence()
                 val delayedAckCaptured = evidence.contains("TX_DELAY_MS") &&
                     evidence.contains("364546323030")
+                val ackStreamWritten = hasCompletedTransmit(evidence, "364546323030")
                 Attempt(
                     timeout is SocketTimeoutException && delayedAck == "6EF200" &&
-                        readback == "62F20001" && delayedAckCaptured,
+                        readback == "62F20001" && delayedAckCaptured && ackStreamWritten,
                     "clientTimeout=${timeout?.javaClass?.simpleName ?: "none"}; " +
-                        "delayedAck=$delayedAck; readback=$readback; delayedAckCaptured=$delayedAckCaptured",
+                        "delayedAck=$delayedAck; readback=$readback; " +
+                        "delayedAckCaptured=$delayedAckCaptured; ackStreamWritten=$ackStreamWritten",
                     evidence
                 )
             }
