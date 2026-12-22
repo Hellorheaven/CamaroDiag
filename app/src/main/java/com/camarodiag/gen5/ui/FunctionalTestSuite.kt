@@ -237,12 +237,12 @@ object FunctionalTestPlanner {
     ).map { (id,en,fr) ->
         FunctionalTestCheck("release:$id","release",en,fr,FunctionalTestOutcome.NOT_TESTED,
             when (id) {
-                "flex-targeted-parameter" -> "Targeted transaction engine exists; no exact OEM parameter definition and physical write route qualified."
+                "flex-targeted-parameter" -> "Blocked: no exact OEM/OS parameter definition or physical write route is qualified. First write additionally requires evidence of no actuation or persistent side effects, verified restoration, OEM method, independent readback and recovery."
                 "hvac-controls" -> "HVAC buttons and command engine exist; exact OEM actuator profile and live transport not qualified."
                 else -> "No verified result in this campaign; compatible hardware and safe procedure required."
             },
             when (id) {
-                "flex-targeted-parameter" -> "Moteur de transaction ciblée présent ; aucune définition OEM exacte ni liaison physique d'écriture qualifiée."
+                "flex-targeted-parameter" -> "Bloqué : aucune définition de paramètre OEM/OS ni voie d'écriture physique qualifiée. Le premier essai exige aussi des preuves d'absence d'actionnement ou d'effet persistant, de restauration vérifiée, de méthode OEM, de relecture indépendante et de récupération."
                 "hvac-controls" -> "Boutons HVAC et moteur de commande présents ; profil OEM exact et transport physique non qualifiés."
                 else -> "Aucun résultat vérifié dans cette campagne ; matériel compatible et procédure sûre requis."
             })
