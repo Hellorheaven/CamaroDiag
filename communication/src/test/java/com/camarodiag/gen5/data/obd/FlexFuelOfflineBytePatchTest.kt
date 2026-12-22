@@ -67,6 +67,9 @@ class FlexFuelOfflineBytePatchTest {
         val checksum = FlexFuelOfflineBytePatch.sha256(source)
         val preview = FlexFuelOfflineBytePatch.prepare(source, checksum,
             listOf(FlexFuelOfflineBytePatch.Change("candidate", 1, expected, replacement)))
+        // Internal working copies are wiped; caller-owned arrays remain caller-owned.
+        assertArrayEquals(byteArrayOf(0x20, 0x30), expected)
+        assertArrayEquals(byteArrayOf(0x21, 0x31), replacement)
         expected.fill(0)
         replacement.fill(0)
         assertEquals("2030", preview.differences.single().beforeHex)
