@@ -306,3 +306,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`.
 - Commits : `cfb6c66d9c62f91ddd93300e427343986d5b4ccd`, `4cdbbeb834fa193461d7f1f69ed488fd90607ed1`.
 - Validation : relecture statique des blocs modifiés et des fixtures de test après correction des échappements. Aucun test Gradle/Kotlin, build, CI ou essai physique n'a été exécuté. Aucun accès ECU, écriture, merge, release ou accès Firebase.
+
+
+## Lot 10 — unicité des adresses de départ Intel HEX (22/12/2026)
+
+- L'inspecteur contrôlait la longueur, l'adresse de l'enregistrement et le checksum des types 03/05, mais acceptait plusieurs enregistrements d'adresse de départ dans le même fichier, y compris un type 03 suivi d'un type 05.
+- Il n'accepte désormais qu'un seul enregistrement d'adresse de départ (type 03 ou 05) par image Intel HEX. Les fichiers sans adresse de départ restent acceptés.
+- Tests ajoutés avec deux type 03 et avec un type 03 + type 05, checksums valides.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
+- Commits : `8637f4a362a17450e1161a159fd2ef192a1884c6`, `4b626b6f29a29f9f197f5492ef5a3b8cc5314c9e`, `48b4d58a1e9c4160dddd478fcf670ea98cfad8de`.
+- Validation : inspection statique des branches et des fixtures ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
