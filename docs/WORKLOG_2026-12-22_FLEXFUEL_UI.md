@@ -94,3 +94,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout de tests synthétiques pour la restauration confirmée et le refus d'une valeur non autorisée. Ces tests sont des tests de code sur transport simulé, pas des essais véhicule ; ils n'ont pas été exécutés dans cette session.
 - Aucun profil OEM E39/E39A réel n'est ajouté : aucun premier essai physique n'est donc déclaré prêt. Il faudra encore une définition OEM exacte et une procédure de restauration documentée et validée pour le paramètre choisi. Aucun ordre physique envoyé.
 - Les essais physiques restent exclusivement dans la page **Tests fonctionnels** de l'application, véhicule et adaptateur connectés.
+
+- Complément de traçabilité : le résultat de transaction distingue maintenant `APPLY` et `RESTORE`. Le marqueur `RESTORE` est conservé également lorsqu'une interruption survient après la frontière d'écriture et que le résultat doit rester classé inconnu. Les tests synthétiques vérifient le marqueur en cas de restauration confirmée et de refus. Aucun essai véhicule n'a été exécuté.
