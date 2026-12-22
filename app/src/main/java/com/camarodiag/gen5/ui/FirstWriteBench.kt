@@ -13,17 +13,20 @@ internal object FirstWriteBench {
         val captureId: String
     ) : AutoCloseable {
         fun command(value: String): String {
-            val bytes = (value + "\r").toByteArray(Charsets.US_ASCII)
-            socket.getOutputStream().write(bytes)
-            socket.getOutputStream().flush()
+            require(value.matches(Regex("[A-Z0-9]+"))) { "Invalid bench command token" }
+            val output = socket.getOutputStream()
+            output.write((value + "\r").toByteArray(Charsets.US_ASCII))
+            output.flush()
             val response = StringBuilder()
             while (!response.endsWith(">")) {
                 val next = socket.getInputStream().read()
                 check(next >= 0) { "Simulator socket closed before prompt for $value" }
+                check(response.length < 4096) { "Simulator response exceeded 4096 characters for $value" }
                 response.append(next.toChar())
             }
             return response.toString().substringBefore(">")
-                .split('\r').last { it.isNotBlank() }
+                .split('\r').lastOrNull { it.isNotBlank() }?.trim()
+                ?: error("Simulator returned an empty response for $value")
         }
 
         fun configure(parameters: OwnerSimParameters) {
@@ -42,7 +45,22 @@ internal object FirstWriteBench {
         }
     }
 
-    private fun awaitState(simulator: OwnerObdSimulator, predicate: (OwnerObdSimulator.State) -> Boolean) {
+    private data class Attempt(
+        val passed: Boolean,
+        val detail: String,
+        val evidence: String = ""
+    )
+
+    private fun attempt(block: () -> Attempt): Attempt = try {
+        block()
+    } catch (failure: Exception) {
+        Attempt(false, "${failure.javaClass.simpleName}: ${failure.message ?: "no diagnostic message"}")
+    }
+
+    private fun awaitState(
+        simulator: OwnerObdSimulator,
+        predicate: (OwnerObdSimulator.State) -> Boolean
+    ) {
         val deadline = System.nanoTime() + 3_000_000_000L
         while (System.nanoTime() < deadline) {
             if (predicate(simulator.state.value)) return
@@ -57,16 +75,18 @@ internal object FirstWriteBench {
         check(simulator.start(false) { true }) { "Could not start isolated loopback simulator" }
         try {
             awaitState(simulator) { it.status == OwnerObdSimulator.Status.LISTENING }
-            val captureId = requireNotNull(simulator.state.value.captureId)
+            val captureId = requireNotNull(simulator.state.value.captureId) {
+                "Simulator did not allocate a capture identifier"
+            }
             val connectedSocket = Socket("127.0.0.1", simulator.state.value.port)
             socket = connectedSocket
             connectedSocket.soTimeout = 2_000
             awaitState(simulator) { it.status == OwnerObdSimulator.Status.CONNECTED }
             val session = Session(simulator, connectedSocket, captureId)
-            check(session.command("ATE0") == "OK")
-            check(session.command("ATS0") == "OK")
-            check(session.command("ATSP6") == "OK")
-            check(session.command("ATSH7E0") == "OK")
+            check(session.command("ATE0") == "OK") { "ATE0 setup was rejected" }
+            check(session.command("ATS0") == "OK") { "ATS0 setup was rejected" }
+            check(session.command("ATSP6") == "OK") { "ATSP6 setup was rejected" }
+            check(session.command("ATSH7E0") == "OK") { "ATSH7E0 setup was rejected" }
             return session
         } catch (failure: Throwable) {
             runCatching { socket?.close() }
@@ -75,26 +95,27 @@ internal object FirstWriteBench {
         }
     }
 
-    private fun check(
-        key: String, en: String, fr: String, passed: Boolean,
-        detailEn: String, detailFr: String
+    private fun row(
+        key: String,
+        en: String,
+        fr: String,
+        attempt: Attempt,
+        successEn: String,
+        successFr: String
     ) = FunctionalTestCheck(
         key = "first-write-bench:$key",
         group = "first-write-bench",
         labelEn = en,
         labelFr = fr,
-        outcome = if (passed) FunctionalTestOutcome.PASSED else FunctionalTestOutcome.FAILED,
-        detailEn = if (passed) detailEn else
-            "Expected loopback response or capture evidence was missing. The check did not pass; no physical transport was used.",
-        detailFr = if (passed) detailFr else
-            "Une réponse locale ou une preuve de capture attendue manque. Le contrôle échoue ; aucun transport physique n'a été utilisé."
+        outcome = if (attempt.passed) FunctionalTestOutcome.PASSED else FunctionalTestOutcome.FAILED,
+        detailEn = if (attempt.passed) successEn else
+            "FAILED — ${attempt.detail}. Synthetic loopback only; no physical transport was used.",
+        detailFr = if (attempt.passed) successFr else
+            "ÉCHEC — ${attempt.detail}. Boucle locale fictive uniquement ; aucun transport physique n'a été utilisé."
     )
 
     fun run(): List<FunctionalTestCheck> {
-        var applied = false
-        var restored = false
-        var happyEvidence = ""
-        runCatching {
+        val writeAndRestore = attempt {
             openSession().use { session ->
                 session.configure(OwnerSimParameters(labWriteAdmission = true))
                 val before = session.command("22F200")
@@ -102,27 +123,38 @@ internal object FirstWriteBench {
                 val afterWrite = session.command("22F200")
                 val restore = session.command("2EF20000")
                 val afterRestore = session.command("22F200")
-                applied = before == "62F20000" && write == "6EF200" &&
+                val evidence = session.evidence()
+                val writeOk = before == "62F20000" && write == "6EF200" &&
                     afterWrite == "62F20001"
-                restored = restore == "6EF200" && afterRestore == "62F20000"
-                happyEvidence = session.evidence()
+                val restoreOk = restore == "6EF200" && afterRestore == "62F20000"
+                val evidenceOk = evidence.contains("SYNTHETIC_LOOPBACK_ONLY") &&
+                    evidence.contains("RX_COMMAND") && evidence.contains("TX_INTENT") &&
+                    evidence.contains("3245463230303031") && evidence.contains("3245463230303030")
+                Attempt(
+                    writeOk && restoreOk && evidenceOk,
+                    "write(before=$before, ack=$write, readback=$afterWrite); " +
+                        "restore(ack=$restore, readback=$afterRestore); captureComplete=$evidenceOk",
+                    evidence
+                )
             }
         }
 
-        var defaultDeny = false
-        var deniedEvidence = ""
-        runCatching {
+        val defaultDeny = attempt {
             openSession().use { session ->
                 val denied = session.command("2EF20001")
                 val unchanged = session.command("22F200")
-                defaultDeny = denied == "7F2E22" && unchanged == "62F20000"
-                deniedEvidence = session.evidence()
+                val evidence = session.evidence()
+                val evidenceOk = evidence.contains("4C41425F57524954455F41444D495353494F4E3D66616C7365") &&
+                    evidence.contains("374632453232")
+                Attempt(
+                    denied == "7F2E22" && unchanged == "62F20000" && evidenceOk,
+                    "response=$denied; readback=$unchanged; denialCaptureComplete=$evidenceOk",
+                    evidence
+                )
             }
         }
 
-        var failureSafe = false
-        var faultEvidence = ""
-        runCatching {
+        val failureIsolation = attempt {
             openSession().use { session ->
                 session.configure(OwnerSimParameters(labWriteAdmission = true, fault = OwnerSimFault.NO_DATA))
                 val noData = session.command("2EF20001")
@@ -132,14 +164,21 @@ internal object FirstWriteBench {
                 val unavailable = session.command("2EF20001")
                 session.configure(OwnerSimParameters(labWriteAdmission = true))
                 val unchanged = session.command("22F200")
-                failureSafe = noData == "NO DATA" && busError == "BUS ERROR" &&
-                    unavailable == "UNABLE TO CONNECT" && unchanged == "62F20000"
-                faultEvidence = session.evidence()
+                val evidence = session.evidence()
+                val evidenceOk = evidence.contains("4E4F2044415441") &&
+                    evidence.contains("425553204552524F52") &&
+                    evidence.contains("554E41424C4520544F20434F4E4E454354")
+                Attempt(
+                    noData == "NO DATA" && busError == "BUS ERROR" &&
+                        unavailable == "UNABLE TO CONNECT" && unchanged == "62F20000" && evidenceOk,
+                    "NO DATA=$noData; BUS ERROR=$busError; UNABLE TO CONNECT=$unavailable; " +
+                        "readback=$unchanged; faultCaptureComplete=$evidenceOk",
+                    evidence
+                )
             }
         }
 
-        var guarded = false
-        runCatching {
+        val allowlist = attempt {
             openSession().use { session ->
                 session.configure(OwnerSimParameters(labWriteAdmission = true))
                 val unknownDid = session.command("2E123401")
@@ -153,76 +192,73 @@ internal object FirstWriteBench {
                 session.command("ATSP8")
                 session.command("ATSH7E0")
                 val unsupportedBus = session.command("2EF20001")
-                guarded = unknownDid == "NO DATA" && unsupportedValue == "NO DATA" &&
-                    functional == "NO DATA" && extended == "NO DATA" && unsupportedBus == "NO DATA"
+                val passed = listOf(unknownDid, unsupportedValue, functional, extended, unsupportedBus)
+                    .all { it == "NO DATA" }
+                Attempt(
+                    passed,
+                    "unknownDID=$unknownDid; unsupportedValue=$unsupportedValue; " +
+                        "functional=$functional; extended=$extended; unsupportedBus=$unsupportedBus"
+                )
             }
         }
 
-        var volatileOnly = false
-        runCatching {
+        val volatileLifetime = attempt {
             openSession().use { session ->
                 val value = session.command("22F200")
-                volatileOnly = value == "62F20000"
+                Attempt(value == "62F20000", "freshInstanceReadback=$value")
             }
         }
 
-        val evidenceComplete = happyEvidence.contains("SYNTHETIC_LOOPBACK_ONLY") &&
-            happyEvidence.contains("RX_COMMAND") && happyEvidence.contains("TX_INTENT") &&
-            happyEvidence.contains("3245463230303031") && happyEvidence.contains("3245463230303030")
-        val evidenceDefaultDenied = deniedEvidence.contains("4C41425F57524954455F41444D495353494F4E3D66616C7365") &&
-            deniedEvidence.contains("374632453232")
-        val evidenceFaults = faultEvidence.contains("4E4F2044415441") &&
-            faultEvidence.contains("425553204552524F52") &&
-            faultEvidence.contains("554E41424C4520544F20434F4E4E454354")
-
         return listOf(
-            check(
+            row(
                 "uds-write-readback",
                 "Loopback UDS write and independent 0x22 readback",
                 "Écriture UDS en boucle locale et relecture indépendante 0x22",
-                applied && evidenceComplete,
-                "The app's TCP loopback server processed 0x2E; a separate 0x22 read confirmed the volatile byte. TX/RX evidence was captured.",
-                "Le serveur TCP local de l'application a traité 0x2E ; une lecture 0x22 distincte a confirmé l'octet volatil. Les échanges TX/RX ont été enregistrés."
+                writeAndRestore.copy(passed = writeAndRestore.passed &&
+                    writeAndRestore.detail.contains("write(before=62F20000, ack=6EF200, readback=62F20001)")),
+                "The app TCP loopback server processed 0x2E; a separate 0x22 read confirmed the volatile byte. TX/RX capture was checked.",
+                "Le serveur TCP local a traité 0x2E ; une lecture 0x22 distincte a confirmé l'octet volatil. La capture TX/RX a été contrôlée."
             ),
-            check(
+            row(
                 "explicit-restore",
                 "Explicit restore and independent readback",
                 "Restauration explicite et relecture indépendante",
-                restored,
+                writeAndRestore.copy(passed = writeAndRestore.passed &&
+                    writeAndRestore.detail.contains("restore(ack=6EF200, readback=62F20000)")),
                 "The loopback session restored the initial byte through 0x2E and verified zero through 0x22.",
                 "La session locale a restauré l'octet initial par 0x2E et vérifié zéro par 0x22."
             ),
-            check(
+            row(
                 "default-deny",
                 "Write admission is denied by default",
                 "L'autorisation d'écriture est refusée par défaut",
-                defaultDeny && evidenceDefaultDenied,
-                "Without explicit lab-write admission, the server returned NRC 0x22 and retained the original value; the capture records the denied setting.",
-                "Sans autorisation explicite du banc, le serveur a renvoyé NRC 0x22 et conservé la valeur initiale ; la capture enregistre ce réglage refusé."
+                defaultDeny,
+                "Without explicit lab admission, the server returned NRC 0x22 and retained the original value; the capture records the denied setting.",
+                "Sans autorisation explicite du banc, le serveur a renvoyé NRC 0x22 et conservé la valeur initiale ; la capture enregistre ce refus."
             ),
-            check(
+            row(
                 "failure-isolation",
                 "Transport failures never mutate the scratch value",
                 "Les erreurs de transport ne modifient jamais la valeur temporaire",
-                failureSafe && evidenceFaults,
-                "NO DATA, BUS ERROR and UNABLE TO CONNECT were injected through the server; readback confirmed no mutation and the capture retained fault evidence.",
-                "NO DATA, BUS ERROR et UNABLE TO CONNECT ont été injectés via le serveur ; la relecture confirme l'absence de modification et la capture conserve les preuves d'erreur."
+                failureIsolation,
+                "Injected NO DATA, BUS ERROR and UNABLE TO CONNECT responses left the value unchanged; the capture includes all three faults.",
+                "Les réponses injectées NO DATA, BUS ERROR et UNABLE TO CONNECT ont laissé la valeur inchangée ; la capture contient les trois erreurs."
             ),
-            check(
+            row(
                 "write-allowlist",
                 "Only the exact synthetic DID, values and CAN addressing are accepted",
                 "Seuls le DID fictif, les valeurs et l'adressage CAN exacts sont acceptés",
-                guarded,
+                allowlist,
                 "The loopback server refused unknown DIDs, other values, functional addressing, extended CAN and unsupported CAN rates.",
-                "Le serveur local a refusé les DID inconnus, les autres valeurs, l'adressage fonctionnel, le CAN étendu et les débits CAN non pris en charge."
+                "Le serveur local a refusé les DID inconnus, les autres valeurs, l'adressage fonctionnel, le CAN étendu et les débits non pris en charge."
             ),
-            check(
+            row(
                 "volatile-lifetime",
                 "Scratch value is isolated to one simulator instance",
                 "La valeur temporaire est isolée à une instance du simulateur",
-                volatileOnly,
+                volatileLifetime,
                 "A fresh TCP simulator instance starts at zero; no non-volatile storage or vehicle transport is involved.",
-                "Une nouvelle instance TCP du simulateur repart à zéro ; aucun stockage non volatil ni transport véhicule n'intervient."
+                "Une nouvelle instance TCP repart à zéro ; aucun stockage non volatil ni transport véhicule n'intervient."
             )
         )
     }
