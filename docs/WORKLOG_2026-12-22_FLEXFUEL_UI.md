@@ -286,3 +286,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Vérification effectuée : relecture du code écrit et contrôle des contenus GitHub après chaque mise à jour. **Aucune compilation, aucun test automatisé, aucune CI et aucun essai véhicule n'ont été exécutés.**
 - Limite inchangée : la capture est exportée depuis le simulateur pendant le scénario pour vérification, mais n'est pas encore remise à l'utilisateur comme fichier durable. Ce banc ne valide ni un firmware OEM ni une écriture ECU réelle.
 - Git : branche existante `chore/unified-ci`, PR #139 conservée en brouillon ; aucune branche supplémentaire, aucun changement Firebase.
+
+
+### Correction de la granularité des résultats écriture / restauration
+
+- Le résultat de l'écriture initiale et celui de la restauration sont maintenant calculés séparément. Un échec pendant la restauration ne rétrograde plus artificiellement une écriture déjà confirmée par sa relecture indépendante.
+- Si la session s'interrompt après une écriture confirmée mais avant la restauration, le banc conserve le PASS de l'écriture et marque la restauration en échec avec le diagnostic d'interruption ; il n'invente pas une restauration réussie.
+- La preuve de capture de la trame d'écriture est contrôlée après l'écriture ; la preuve de la trame de restauration est contrôlée après la restauration.
+- Source et journal relus après commit. Tests non exécutés ; comportement à confirmer dans la page **Tests fonctionnels** lors de la recette applicative.
