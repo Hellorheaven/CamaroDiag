@@ -2714,6 +2714,9 @@ class BluetoothObdManager(context: Context) {
         approval: EcuWriteConsentFlow.Approval,
         isOwnerAndStationaryContextCurrent: () -> Boolean
     ): FlexFuelObdParameterTransaction.Result {
+        fun refused() = FlexFuelObdParameterTransaction.Result(
+            FlexFuelObdParameterTransaction.Outcome.REFUSED
+        )
         val route = definition.physicalRoute ?: return refused()
         if (!approval.claimForOperation()) return refused()
         val epoch = transportSessionEpoch.capture()
