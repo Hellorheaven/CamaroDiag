@@ -82,6 +82,18 @@ class EcuWriteConsentWiringTest {
         }
     }
 
+    @Test fun genericFlashWriterRequiresSingleUseConsentAtEveryEraseAndWrite() {
+        val transaction = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/EcuWriteTransaction.kt").readText()
+        val entry = functionBody(transaction,
+            "suspend fun execute(\n        request: Request,\n        journalFile:")
+        assertTrue(entry.contains("approval.claimForOperation()"))
+        assertTrue(entry.contains("EcuWriteConsentFlow.requireCurrentForTransmit(approval, isOperatorContextCurrent)"))
+        assertTrue(entry.contains("beforeDestructiveCommand"))
+        val engine = transaction.substring(transaction.indexOf("internal class EcuWriteExecutionEngine"))
+        assertTrue(functionBody(engine, "private suspend fun eraseSector(").contains("beforeDestructiveCommand()"))
+        assertTrue(functionBody(engine, "private suspend fun writeUnit(").contains("beforeDestructiveCommand()"))
+    }
+
     @Test fun genericStnExchangeIsReadOnlyAndOperatorWritesUseGuardedInternalRoute() {
         val stn = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/StnUdsPayloadTransport.kt").readText()
         val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
