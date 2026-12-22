@@ -61,6 +61,31 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun rejectsIntelHexDataRecordCrossing64KiBBoundary() {
+        val input = ":02FFFF000102FD\n:00000001FF\n".toByteArray()
+        val result = CalibrationFileInspector.inspect("cross-boundary.hex", input)
+        assertFalse(result.valid)
+        assertTrue(result.summary.contains("64 Kio"))
+    }
+
+    @Test
+    fun checksCancellationDuringIntelHexRecordParsing() {
+        val records = buildString {
+            repeat(300) { append(":0100000001FE\\n") }
+            append(":00000001FF\\n")
+        }.toByteArray()
+        var checks = 0
+        val error = runCatching {
+            CalibrationFileInspector.inspect("large.hex", records) {
+                checks++
+                if (checks == 2) throw IllegalStateException("cancelled")
+            }
+        }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+        assertEquals(2, checks)
+    }
+
+    @Test
     fun rejectsIntelHexWithBadChecksum() {
         val input = ":0100000001FF\n:00000001FF\n".toByteArray()
         val result = CalibrationFileInspector.inspect("bad.hex", input)
@@ -152,6 +177,37 @@ class CalibrationFileInspectorTest {
         assertTrue(CalibrationFileInspector.inspect("without-header.s19", validData.toByteArray()).valid)
         val withHeader = "S0030000FC\n" + validData
         assertTrue(CalibrationFileInspector.inspect("with-header.s19", withHeader.toByteArray()).valid)
+    }
+
+    @Test
+    fun rejectsMotorolaDataRecordsThatOverflowTheirAddressWidth() {
+        val cases = listOf(
+            "S105FFFF0102F9\\nS9030000FC\\n",
+            "S206FFFFFF0102F9\\nS804000000FB\\n",
+            "S307FFFFFFFF01FC\\nS70500000000FA\\n"
+        )
+        for (input in cases) {
+            val result = CalibrationFileInspector.inspect("address-overflow.srec", input.toByteArray())
+            assertFalse(result.valid)
+            assertTrue(result.summary.contains("hors limite"))
+        }
+    }
+
+    @Test
+    fun checksCancellationDuringMotorolaRecordParsing() {
+        val records = buildString {
+            repeat(300) { append("S1061000010203E3\\n") }
+            append("S9031000EC\\n")
+        }.toByteArray()
+        var checks = 0
+        val error = runCatching {
+            CalibrationFileInspector.inspect("large.s19", records) {
+                checks++
+                if (checks == 2) throw IllegalStateException("cancelled")
+            }
+        }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+        assertEquals(2, checks)
     }
 
     @Test
