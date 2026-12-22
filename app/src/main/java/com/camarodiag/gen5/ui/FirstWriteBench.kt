@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import java.net.Socket
+import java.net.SocketTimeoutException
 
 /**
  * End-to-end write-path rehearsal through the app's real loopback TCP server.
@@ -201,6 +202,52 @@ internal object FirstWriteBench {
             }
         }
 
+        val silentLink = attempt {
+            openSession().use { session ->
+                session.configure(OwnerSimParameters(
+                    labWriteAdmission = true,
+                    linkFault = OwnerSimLinkFault.SILENT
+                ))
+                val timeout = runCatching { session.command("2EF20001") }.exceptionOrNull()
+                session.configure(OwnerSimParameters(labWriteAdmission = true))
+                val unchanged = session.command("22F200")
+                val evidence = session.evidence()
+                val droppedCapture = evidence.contains("RX_DROPPED") &&
+                    evidence.contains("DROPPED_REQUESTS=1")
+                Attempt(
+                    timeout is SocketTimeoutException && unchanged == "62F20000" && droppedCapture,
+                    "timeout=${timeout?.javaClass?.simpleName ?: "none"}; readback=$unchanged; " +
+                        "droppedRequestCapture=$droppedCapture",
+                    evidence
+                )
+            }
+        }
+
+        val disconnectLink = attempt {
+            openSession().use { session ->
+                session.configure(OwnerSimParameters(
+                    labWriteAdmission = true,
+                    linkFault = OwnerSimLinkFault.DISCONNECT
+                ))
+                val failure = runCatching { session.command("2EF20001") }.exceptionOrNull()
+                val evidence = session.evidence()
+                val commandCaptured = evidence.contains("3245463230303031")
+                val disconnectCaptured = evidence.contains("CLIENT_DISCONNECT_INJECTED") &&
+                    evidence.contains("INJECTED_DISCONNECTS=1")
+                // A disconnect is injected before fixture dispatch. Therefore no
+                // positive UDS write acknowledgement may appear in the capture.
+                val noWriteAck = !evidence.contains("364546323030")
+                Attempt(
+                    failure is IllegalStateException && commandCaptured &&
+                        disconnectCaptured && noWriteAck,
+                    "clientFailure=${failure?.javaClass?.simpleName ?: "none"}; " +
+                        "commandCaptured=$commandCaptured; disconnectCaptured=$disconnectCaptured; " +
+                        "writeAckAbsent=$noWriteAck",
+                    evidence
+                )
+            }
+        }
+
         val allowlist = attempt {
             openSession().use { session ->
                 session.configure(OwnerSimParameters(labWriteAdmission = true))
@@ -264,6 +311,22 @@ internal object FirstWriteBench {
                 failureIsolation,
                 "Injected NO DATA, BUS ERROR and UNABLE TO CONNECT responses left the value unchanged; the capture includes all three faults.",
                 "Les réponses injectées NO DATA, BUS ERROR et UNABLE TO CONNECT ont laissé la valeur inchangée ; la capture contient les trois erreurs."
+            ),
+            row(
+                "silent-link",
+                "A silent link timeout leaves the scratch value unchanged",
+                "Une absence de réponse laisse la valeur temporaire inchangée",
+                silentLink,
+                "The client timed out after a deliberately dropped request; the same session then read the original byte and the capture recorded RX_DROPPED.",
+                "Le client a expiré après une requête volontairement abandonnée ; la même session a relu l'octet initial et la capture indique RX_DROPPED."
+            ),
+            row(
+                "disconnect-link",
+                "A forced disconnect happens before write dispatch",
+                "Une déconnexion forcée intervient avant le traitement de l'écriture",
+                disconnectLink,
+                "The server captured the write request and injected disconnect, with no positive UDS write acknowledgement in the capture.",
+                "Le serveur a capturé la requête d'écriture puis injecté la déconnexion, sans accusé positif UDS d'écriture dans la capture."
             ),
             row(
                 "write-allowlist",
