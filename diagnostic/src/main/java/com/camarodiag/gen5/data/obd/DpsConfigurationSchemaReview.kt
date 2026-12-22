@@ -72,11 +72,18 @@ object DpsConfigurationSchemaReview {
         "09.00.01" to "9e09447431d76758302aeef65ac09c2e1d298864c8f171b8b4d3d81e2f1d1c84",
         "09.00.03" to "db0dcd763c62e657a38e3f3ffef151f468115e7f7900107c9f2a13802e705ab7"
     )
-    private fun sha256(bytes: ByteArray): String = buildString(64) {
-        for (byte in MessageDigest.getInstance("SHA-256").digest(bytes)) {
-            val value = byte.toInt() and 0xff
-            append("0123456789abcdef"[value ushr 4])
-            append("0123456789abcdef"[value and 15])
+    private fun sha256(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return try {
+            buildString(64) {
+                for (byte in digest) {
+                    val value = byte.toInt() and 0xff
+                    append("0123456789abcdef"[value ushr 4])
+                    append("0123456789abcdef"[value and 15])
+                }
+            }
+        } finally {
+            digest.fill(0)
         }
     }
 
