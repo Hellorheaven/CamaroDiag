@@ -8,7 +8,24 @@ class EcuWriteConsentWiringTest {
     private fun functionBody(source: String, signature: String): String {
         val start = source.indexOf(signature)
         assertTrue("Missing function: $signature", start >= 0)
-        val open = source.indexOf('{', start)
+        val parameters = source.indexOf('(', start)
+        assertTrue("Missing function parameters: $signature", parameters >= 0)
+        var parameterDepth = 0
+        var closeParameters = -1
+        for (index in parameters until source.length) {
+            when (source[index]) {
+                '(' -> parameterDepth++
+                ')' -> {
+                    parameterDepth--
+                    if (parameterDepth == 0) {
+                        closeParameters = index
+                        break
+                    }
+                }
+            }
+        }
+        assertTrue("Unclosed function parameters: $signature", closeParameters >= 0)
+        val open = source.indexOf('{', closeParameters + 1)
         assertTrue("Missing function body: $signature", open >= 0)
         var depth = 0
         for (index in open until source.length) {
