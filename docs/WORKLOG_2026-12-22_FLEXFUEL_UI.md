@@ -116,3 +116,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout d'un test synthétique de non-transfert de qualification entre deux paramètres. La qualification de fixture reste explicitement artificielle et ne qualifie aucun véhicule.
 - Le premier essai réel reste bloqué : les sources de recherche confirment une programmation de zone de calibration E39 2012, mais ne fournissent pas de procédure OEM d'écriture individuelle sûre et réversible sur OS 12648907. Un « no-op » n'est pas assimilé à une opération sans risque : l'écriture peut tout de même provoquer une programmation ou un effet non réversible.
 - Aucun test physique ni aucune commande ECU n'ont été exécutés. Les tests fonctionnels physiques restent exclusivement lancés depuis la page « Tests fonctionnels » lorsque le véhicule et l'interface sont connectés. Les tests JUnit ajoutés sont à intégrer à la campagne logicielle groupée, pas exécutés à chaque commit.
+
+
+## 2026-12-22 — qualification de sécurité propagée jusqu'au statut FlexFuel
+
+- Renforcement du contrat documentaire `FlexFuelObdParameterPlan` : même avec identité, méthode OEM, paramètre ciblé, sauvegarde, récupération et readback renseignés, le plan reste bloqué tant que deux preuves supplémentaires manquent : absence d'actionnement/effet persistant et relecture indépendante.
+- Nouveau statut `MISSING_FIRST_WRITE_SAFETY_QUALIFICATION`, affiché dans le panneau FlexFuel avec textes anglais/français. Le statut « prêt pour revue qualifiée » ne peut être atteint que si ces critères sont présents ; cela ne constitue toujours pas une autorisation d'écriture.
+- Tests synthétiques ajoutés pour les preuves absentes, indépendantes et les effets secondaires. Ils vérifient que l'ancien jeu de prérequis ne suffit plus.
+- Le verrou d'exécution dans `FlexFuelObdParameterTransaction` reste plus strict : qualification liée à l'identité ECU, au numéro de paramètre, au DID, au service et à la révision de procédure exacte.
+- Contrôles effectués dans les sources GitHub : branche, références de statut, branche UI, ressources EN/FR et présence des tests relues. **Aucune compilation ni exécution Gradle/JUnit n'a été effectuée** ; aucun essai physique n'a été lancé.
+- Les tests véhicule restent exclusivement dans la page **Tests fonctionnels**, avec adaptateur et véhicule connectés. Aucun candidat de première écriture E39/E39A n'est qualifié à ce jour ; aucune écriture physique autorisée ou envoyée.
