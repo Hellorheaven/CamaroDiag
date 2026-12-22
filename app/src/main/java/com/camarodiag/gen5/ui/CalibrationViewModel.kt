@@ -1467,6 +1467,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             hasPremiumLicense()
         calibrationScope.launch(Dispatchers.IO) {
             var staged: File? = null
+            var importedBytes: ByteArray? = null
             try {
                 if (!current()) return@launch
                 val resolver = host.getApplication<Application>().contentResolver
@@ -1474,32 +1475,42 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     ?.use { cursor ->
                         if (cursor.moveToFirst()) cursor.getString(0) else null
                     } ?: uri.lastPathSegment ?: "calibration.bin"
-                val bytes = resolver.openInputStream(uri)?.use { input ->
-                    val output = java.io.ByteArrayOutputStream()
+                val selectedBytes = resolver.openInputStream(uri)?.use { input ->
+                    val output = WipingByteArrayOutputStream()
                     val buffer = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        check(current())
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        require(total <= 32 * 1024 * 1024) { "Fichier trop volumineux (limite locale : 32 Mio)." }
-                        output.write(buffer, 0, count)
+                    try {
+                        var total = 0
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            check(current())
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 32 * 1024 * 1024) { "Fichier trop volumineux (limite locale : 32 Mio)." }
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    } finally {
+                        buffer.fill(0)
+                        output.wipe()
                     }
-                    output.toByteArray()
                 } ?: error("Impossible d'ouvrir le fichier sélectionné.")
-                require(bytes.isNotEmpty()) { "Le fichier sélectionné est vide." }
-                val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes)
-                    .joinToString("") { "%02x".format(it) }
+                importedBytes = selectedBytes
+                require(selectedBytes.isNotEmpty()) { "Le fichier sélectionné est vide." }
+                val digest = MessageDigest.getInstance("SHA-256").digest(selectedBytes)
+                val sha256 = try {
+                    digest.joinToString("") { "%02x".format(it) }
+                } finally {
+                    digest.fill(0)
+                }
                 val phz = if (displayName.endsWith(".phz", ignoreCase = true)) {
                     val context = currentCoroutineContext()
-                    PcmHammerPackageInspection.inspect(bytes) { context.ensureActive(); check(current()) }
+                    PcmHammerPackageInspection.inspect(selectedBytes) { context.ensureActive(); check(current()) }
                 } else null
                 val inspection = if (phz != null) CalibrationFileInspection(
                     CalibrationFileFormat.ZIP_ARCHIVE, true, "PHZ v1",
                     phz.verifiedBytes, phz.images.size, emptyList(), "SHA-256", emptyList()
-                ) else CalibrationFileInspector.inspect(displayName, bytes)
+                ) else CalibrationFileInspector.inspect(displayName, selectedBytes)
                 val phzWarnings = phz?.let { packageReport ->
                     buildList {
                         add(localizedContext.getString(R.string.cal_phz_notice))
@@ -1525,12 +1536,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "calibration.bin" }
                 val storedFile = File.createTempFile("original_", "_$safeName", storageDir)
                 staged = storedFile
-                storedFile.writeBytes(bytes)
+                storedFile.writeBytes(selectedBytes)
                 // GM DPS utility opcodes/action bytes are not ECU maps and
                 // must not appear in the calibration hex preview.
                 val preview = if (inspection.maintenanceUtilityNotCalibration ||
                     inspection.gmDpsSchemaEvidence != null) ""
-                    else bytes.take(64).joinToString(" ") { "%02X".format(it) }
+                    else selectedBytes.take(64).joinToString(" ") { "%02X".format(it) }
                 withContext(Dispatchers.Main) {
                     if (!current()) return@withContext
                     val previousState = _calibrationWorkspace.value
@@ -1546,7 +1557,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 }
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     importedFileName = displayName,
-                    importedFileSize = bytes.size.toLong(),
+                    importedFileSize = selectedBytes.size.toLong(),
                     importedFileSha256 = sha256,
                     importedFilePreview = preview,
                     importedFilePath = storedFile.absolutePath,
@@ -1591,6 +1602,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     it.copy(message = localizedContext.getString(R.string.msg_cal_file_import_failed))
                 }
             } finally {
+                importedBytes?.fill(0)
                 staged?.let { runCatching { it.delete() } }
             }
         }
