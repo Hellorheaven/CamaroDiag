@@ -219,6 +219,19 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun acceptsValidMotorolaS2AndS3AddressWidths() {
+        val cases = listOf(
+            "S2060010000102E6\nS804001000EB\n",
+            "S307000010000102E5\nS70500001000EA\n"
+        )
+        for (input in cases) {
+            val result = CalibrationFileInspector.inspect("wide-address.srec", input.toByteArray())
+            assertTrue(result.summary, result.valid)
+            assertEquals(2L, result.payloadBytes)
+        }
+    }
+
+    @Test
     fun rejectsMotorolaDataRecordsThatOverflowTheirAddressWidth() {
         val cases = listOf(
             "S105FFFF0102F9\nS9030000FC\n",
