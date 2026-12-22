@@ -288,3 +288,10 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Tests de régression ajoutés : S1 terminé par S8, et mélange S1/S2 avec checksums valides.
 - Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt ; app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
 - Commits : 551d31b5f2c8dc2229724d7fd0c8064c7b3b2254 ; faefa7f3d78aa48539e3e4fd1dc78f610e397e72.
+## Lot 7 — durcissement des copies temporaires FlexFuel hors ligne (22/12/2026)
+
+- Revue de FlexFuelOfflineBytePatch : prepare() créait des copies privées des octets attendus et de remplacement pour se protéger des mutations concurrentes, mais ne les effaçait pas après validation/application.
+- Encapsulation de l'ensemble du parcours après création des snapshots dans un finally qui remet à zéro chaque buffer temporaire, en succès comme en échec. Les buffers appartenant à l'appelant restent inchangés ; le résultat Preview conserve uniquement le binaire de sortie explicitement destiné à l'inspection hors ligne.
+- Test renforcé pour vérifier que les buffers originaux fournis par l'appelant ne sont pas altérés et que l'aperçu indépendant reste exploitable après préparation.
+- Fichiers : communication/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelOfflineBytePatch.kt ; communication/src/test/java/com/camarodiag/gen5/data/obd/FlexFuelOfflineBytePatchTest.kt.
+- Commits : 80831405857aa6d80a668fc0ab4b6a0e544d01b9 ; 2d902b9225a8b2e3805afa77549d50981ba11d8b.
