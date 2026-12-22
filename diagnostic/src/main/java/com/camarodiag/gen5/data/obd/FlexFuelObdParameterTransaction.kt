@@ -42,15 +42,26 @@ object FlexFuelObdParameterTransaction {
         val oemWriteMethodVerified: Boolean,
         val independentReadbackVerified: Boolean,
         val recoveryProcedureVerified: Boolean,
-        val evidenceReference: String
+        val evidenceReference: String,
+        /** Qualification is bound to one exact ECU identity and one exact parameter route. */
+        val qualifiedIdentity: UdsEcuIdentity,
+        val qualifiedEditorNumber: Int,
+        val qualifiedWriteDid: Int,
+        val qualifiedService: WriteService,
+        val procedureRevision: String
     ) {
-        val complete: Boolean get() =
+        fun isCompleteFor(definition: Definition): Boolean =
             noActuationOrPersistentSideEffectsVerified &&
             reversibleWithVerifiedRestore &&
             oemWriteMethodVerified &&
             independentReadbackVerified &&
             recoveryProcedureVerified &&
-            evidenceReference.isNotBlank()
+            evidenceReference.isNotBlank() &&
+            procedureRevision.isNotBlank() &&
+            qualifiedIdentity == definition.identity &&
+            qualifiedEditorNumber == definition.editorNumber &&
+            qualifiedWriteDid == definition.writeDid &&
+            qualifiedService == definition.service
     }
 
     class Definition internal constructor(
@@ -154,7 +165,7 @@ object FlexFuelObdParameterTransaction {
 
     suspend fun execute(definition: Definition, reviewedOriginal: ByteArray, requested: ByteArray,
         approval: EcuWriteConsentFlow.Approval?, session: PhysicalSession): Result {
-        if (approval == null || definition.firstWriteQualification?.complete != true ||
+        if (approval == null || definition.firstWriteQualification?.isCompleteFor(definition) != true ||
             reviewedOriginal.size != definition.byteCount ||
             requested.size != definition.byteCount || !session.authorizedOwnerAndStationary())
             return Result(Outcome.REFUSED)
