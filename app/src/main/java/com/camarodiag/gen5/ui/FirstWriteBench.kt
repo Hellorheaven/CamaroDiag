@@ -155,9 +155,9 @@ internal object FirstWriteBench {
         labelEn = en,
         labelFr = fr,
         outcome = if (attempt.passed) FunctionalTestOutcome.PASSED else FunctionalTestOutcome.FAILED,
-        detailEn = if (attempt.passed) successEn else
+        detailEn = if (attempt.passed) "$successEn\nObserved: ${attempt.detail}" else
             "FAILED — ${attempt.detail}. Synthetic loopback only; no physical transport was used.",
-        detailFr = if (attempt.passed) successFr else
+        detailFr = if (attempt.passed) "$successFr\nObservé : ${attempt.detail}" else
             "ÉCHEC — ${attempt.detail}. Boucle locale fictive uniquement ; aucun transport physique n'a été utilisé."
     )
 
