@@ -46,6 +46,7 @@ object FlexFuelObdParameterTransaction {
         /** Qualification is bound to one exact ECU identity and one exact parameter route. */
         val qualifiedIdentity: UdsEcuIdentity,
         val qualifiedEditorNumber: Int,
+        val qualifiedReadDid: Int,
         val qualifiedWriteDid: Int,
         val qualifiedService: WriteService,
         val procedureRevision: String
@@ -57,9 +58,11 @@ object FlexFuelObdParameterTransaction {
             independentReadbackVerified &&
             recoveryProcedureVerified &&
             evidenceReference.isNotBlank() &&
+            evidenceReference == definition.evidenceReference &&
             procedureRevision.isNotBlank() &&
             qualifiedIdentity == definition.identity &&
             qualifiedEditorNumber == definition.editorNumber &&
+            qualifiedReadDid == definition.readDid &&
             qualifiedWriteDid == definition.writeDid &&
             qualifiedService == definition.service
     }
