@@ -274,3 +274,10 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt ; app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
 - Commits : ad3dc129b1c8a0b84fd5889767fa5fc78fe9dd16 ; 9f7e8e6902e3307227e01f59fc2f61f67920abd3.
 - Validation statique uniquement ; tests et compilation non exécutés.
+## Lot 5 — validation des adresses de départ Intel HEX (22/12/2026)
+
+- Même famille de défaut sur les enregistrements Intel HEX 03/05 : leur longueur était vérifiée, mais le champ adresse de l'enregistrement n'était pas contrôlé.
+- L'inspecteur exige désormais un champ adresse nul pour les enregistrements de départ segmentés/linéaires, en plus de la longueur de données attendue. Test de régression ajouté avec checksum valide et champ adresse non nul.
+- Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt ; app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
+- Commits : 90e8bf43ce9db76a026319f4253029ee5f67570a ; 8cf605013cf86c191f828d35f09cc2e81cc1cd97.
+- Contrôle statique uniquement ; tests et compilation non exécutés.
