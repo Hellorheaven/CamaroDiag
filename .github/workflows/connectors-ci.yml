@@ -410,6 +410,7 @@ jobs:
               test "$(dpkg --print-architecture)" = "$TARGET_ARCH"
               mkdir -p /tmp/work
               cp -a /source/connectors /tmp/work/
+              cp /source/version.properties /tmp/work/version.properties
               cd /tmp/work/connectors/host/linux-native
               jobs=$(nproc)
               if [ "$jobs" -gt 4 ]; then jobs=4; fi
