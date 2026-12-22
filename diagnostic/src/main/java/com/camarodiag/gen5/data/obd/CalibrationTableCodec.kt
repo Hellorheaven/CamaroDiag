@@ -379,23 +379,30 @@ object CalibrationTableCodec {
             "Modification refusée : la zone de la table chevauche un axe ou une autre table du catalogue."
         }
         val edited = binary.copyOf()
-        values.forEachIndexed { row, rowValues ->
-            rowValues.forEachIndexed { column, engineeringValue ->
-                validateEngineeringValue(definition, engineeringValue)
-                val cellIndex = row * definition.columns + column
-                val byteOffset = safeByteOffset(definition.fileOffset, cellIndex, definition.valueType.byteWidth)
-                writeEngineeringValue(
-                    edited,
-                    byteOffset,
-                    definition.valueType,
-                    definition.endian,
-                    definition.scale,
-                    definition.bias,
-                    engineeringValue
-                )
+        try {
+            values.forEachIndexed { row, rowValues ->
+                rowValues.forEachIndexed { column, engineeringValue ->
+                    validateEngineeringValue(definition, engineeringValue)
+                    val cellIndex = row * definition.columns + column
+                    val byteOffset = safeByteOffset(definition.fileOffset, cellIndex, definition.valueType.byteWidth)
+                    writeEngineeringValue(
+                        edited,
+                        byteOffset,
+                        definition.valueType,
+                        definition.endian,
+                        definition.scale,
+                        definition.bias,
+                        engineeringValue
+                    )
+                }
             }
+            return edited
+        } catch (error: Throwable) {
+            // A rejected edit must not leave a disposable full-image copy
+            // containing calibration bytes waiting for garbage collection.
+            edited.fill(0)
+            throw error
         }
-        return edited
     }
 
     private fun validateEngineeringValue(definition: CalibrationMapDefinition, value: Double) {
