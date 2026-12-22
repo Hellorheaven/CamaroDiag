@@ -1855,7 +1855,7 @@ internal class FunctionalTestsViewModel(private val host: MainViewModel) : ViewM
                 .put("warning", when {
                     snapshot.legacyTarget != null -> "Functional vehicle-wide scope; silent ECUs may be affected. No automatic retry or whole-vehicle coverage claim."
                     snapshot.clearCampaign -> "Mode 04 ACK is not evidence of all faults being absent. Permanent DTCs are observed only. Do not retry uncertain commands automatically."
-                    snapshot.evapCampaign -> "EVAP acknowledgment is not monitor completion. Do not retry uncertain commands automatically."
+                    snapshot.evapCampaign -> "TEMPORARY_MODE08_ACTUATION_REQUEST: an EVAP component may be actuated; acknowledgment is not leak-test or monitor completion. No calibration write or persistent setting change is performed by this recipe. Do not retry uncertain commands automatically."
                     else -> "NOT_TESTED is not a PASS. No write or actuation was tested."
                 })
             val checks = JSONArray()
@@ -1900,6 +1900,9 @@ internal class FunctionalTestsViewModel(private val host: MainViewModel) : ViewM
             }
             if (snapshot.evapCampaign) {
                 json.put("monitorCompletionVerified", false)
+                    .put("commandSemantics", "TEMPORARY_MODE08_ACTUATION_REQUEST")
+                    .put("calibrationWritePerformed", false)
+                    .put("persistentSettingChangePerformed", false)
                 json.put("evap", snapshot.evapResult?.let { result ->
                     JSONObject().put("outcome", result.outcome).put("commandAttempted", result.attempted)
                         .put("reason", result.reason ?: JSONObject.NULL)
