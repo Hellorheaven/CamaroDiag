@@ -81,57 +81,64 @@ object FlexFuelOfflineBytePatch {
         // Copy the bounded edit bytes before validating/applying them; the
         // caller must not be able to change a validated replacement in place.
         val sorted = changes.map { it.copy(expected = it.expected.copyOf(),
-            replacement = it.replacement.copyOf()) }.sortedBy { it.offset }
-        var previousEnd = 0
-        // Fully validate every requested window before cloning a multi-MB
-        // source. Rejected edits must not allocate a disposable firmware copy.
-        sorted.forEachIndexed { index, change ->
-            require(change.field.isNotBlank()) { "Unnamed calibration field" }
-            require(change.expected.isNotEmpty()) { "Empty field" }
-            require(change.expected.size == change.replacement.size) {
-                "Field length must not change"
-            }
-            require(change.offset >= 0 &&
-                change.offset.toLong() + change.expected.size <= original.size.toLong()) {
-                "Field outside source image"
-            }
-            require(index == 0 || change.offset >= previousEnd) {
-                "Overlapping calibration fields"
-            }
-            require(!change.expected.contentEquals(change.replacement)) {
-                "Unchanged field"
-            }
-            for (i in change.expected.indices) {
-                require(original[change.offset + i] == change.expected[i]) {
-                    "Unexpected original field bytes"
-                }
-            }
-            previousEnd = change.offset + change.expected.size
-        }
-        val output = original.copyOf()
         try {
-            require(sha256(output) == sourceHash) { "Source image mutated after inspection" }
-            val differences = ArrayList<Difference>(sorted.size)
-            for (change in sorted) {
-                // Earlier validation was performed on the caller's array.
-                // Recheck the approved bytes on this authenticated snapshot.
+                replacement = it.replacement.copyOf()) }.sortedBy { it.offset }
+            var previousEnd = 0
+            // Fully validate every requested window before cloning a multi-MB
+            // source. Rejected edits must not allocate a disposable firmware copy.
+            sorted.forEachIndexed { index, change ->
+                require(change.field.isNotBlank()) { "Unnamed calibration field" }
+                require(change.expected.isNotEmpty()) { "Empty field" }
+                require(change.expected.size == change.replacement.size) {
+                    "Field length must not change"
+                }
+                require(change.offset >= 0 &&
+                    change.offset.toLong() + change.expected.size <= original.size.toLong()) {
+                    "Field outside source image"
+                }
+                require(index == 0 || change.offset >= previousEnd) {
+                    "Overlapping calibration fields"
+                }
+                require(!change.expected.contentEquals(change.replacement)) {
+                    "Unchanged field"
+                }
                 for (i in change.expected.indices) {
-                    require(output[change.offset + i] == change.expected[i]) {
-                        "Unexpected original field bytes in snapshot"
+                    require(original[change.offset + i] == change.expected[i]) {
+                        "Unexpected original field bytes"
                     }
                 }
-                change.replacement.copyInto(output, change.offset)
-                differences += Difference(
-                    field = change.field,
-                    offset = change.offset,
-                    beforeHex = hex(change.expected),
-                    afterHex = hex(change.replacement)
-                )
+                previousEnd = change.offset + change.expected.size
             }
-            return Preview(sourceHash, sha256(output), differences, output)
-        } catch (error: Throwable) {
-            output.fill(0)
-            throw error
+            val output = original.copyOf()
+            try {
+                require(sha256(output) == sourceHash) { "Source image mutated after inspection" }
+                val differences = ArrayList<Difference>(sorted.size)
+                for (change in sorted) {
+                    // Earlier validation was performed on the caller's array.
+                    // Recheck the approved bytes on this authenticated snapshot.
+                    for (i in change.expected.indices) {
+                        require(output[change.offset + i] == change.expected[i]) {
+                            "Unexpected original field bytes in snapshot"
+                        }
+                    }
+                    change.replacement.copyInto(output, change.offset)
+                    differences += Difference(
+                        field = change.field,
+                        offset = change.offset,
+                        beforeHex = hex(change.expected),
+                        afterHex = hex(change.replacement)
+                    )
+                }
+                return Preview(sourceHash, sha256(output), differences, output)
+            } catch (error: Throwable) {
+                output.fill(0)
+                throw error
+            }
+        } finally {
+            sorted.forEach { change ->
+                change.expected.fill(0)
+                change.replacement.fill(0)
+            }
         }
     }
 
