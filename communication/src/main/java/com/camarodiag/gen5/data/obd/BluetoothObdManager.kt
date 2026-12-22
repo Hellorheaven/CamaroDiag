@@ -2192,6 +2192,10 @@ class BluetoothObdManager(context: Context) {
         timeoutMs: Long = 1200L,
         beforeTransmit: () -> Unit = {}
     ): String {
+        // This public helper is strictly for ELM/STN adapter configuration.
+        // ECU payloads, including OBD/UDS reads and every mutation, must use
+        // their typed transport entry point so policy and consent cannot be bypassed.
+        val adapterCommand = AdapterAtCommandPolicy.validate(command)
         val requestedEpoch = transportSessionEpoch.capture()
         return withContext(Dispatchers.IO) {
             commandSessionMutex.withLock {
@@ -2200,7 +2204,7 @@ class BluetoothObdManager(context: Context) {
                 // demo mode. The epoch check is valid here; a channel-available
                 // check would incorrectly reject every initial ATZ/0100 probe.
                 sendAtCommandInternal(
-                    command, timeoutMs, expectedEpoch = requestedEpoch,
+                    adapterCommand, timeoutMs, expectedEpoch = requestedEpoch,
                     beforeTransmit = beforeTransmit
                 )
             }
