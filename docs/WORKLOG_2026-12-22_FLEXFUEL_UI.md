@@ -44,3 +44,16 @@ Poursuite du chantier fonctionnel FlexFuel #52 sur la branche existante `chore/u
 - Branches simultanées : `main` et `chore/unified-ci` uniquement.
 - Aucun tag, merge, release, changement Firebase ou modification du dépôt Knowledge.
 - Suite du chantier : poursuivre les critères fonctionnels FlexFuel 2.1.2 à partir des preuves et contrats déjà présents ; ne pas déclarer l'activation réelle terminée sans définition OEM et qualification matérielle exactes.
+
+
+## 2026-12-22 — interruption during an ECU parameter write
+
+Continuation of the existing FlexFuel transaction work (no new numbered micro-lot).
+
+- In `FlexFuelObdParameterTransaction`, cancellation after crossing the physical write boundary is no longer propagated as an ordinary cancellation with no transaction context. It now throws `WriteInterruptedException`, still a `CancellationException`, carrying `Outcome.WRITE_OUTCOME_UNKNOWN` and the durable facts known at interruption: write attempted, original backup persisted, and whether a positive write acknowledgement had already arrived.
+- The exception explicitly warns callers not to retry automatically. This matters when a transport cancellation occurs after ECU receipt, and when cancellation interrupts the subsequent readback. The transaction still performs no automatic rollback or retry.
+- Added regression coverage for both interruption windows: after the synthetic ECU has applied the write but before the transport returns its acknowledgement, and during the final readback after a positive acknowledgement. Both cases assert one write only and preserve the unknown outcome; the second retains the acknowledgement fact.
+- Commits: `58702321d677658a7276452f10d245edcd6c00d4` (transaction outcome), `bf1d0b2bc557a5d4e8eb8b5a999dce2f12e7b125` (retain acknowledgement state), `32733ebb82cc711b50c56e207a30774419990630` (regression cases).
+- Review status: source changes inspected after commit. Automated tests, Android build, grouped in-app Functional Tests campaign, adapter/vehicle tests, and physical ECU validation were NOT run.
+- This is transaction-safety hardening only. It does not create an OEM FlexFuel parameter definition, does not qualify E39/E39A write identifiers, and does not authorize or perform a vehicle write. The synthetic fixtures remain test-only.
+- Functional validation remains grouped in the application's **Tests fonctionnels** page, to be run with the vehicle/adapter connected as agreed. No merge or release; PR #139 remains draft.
