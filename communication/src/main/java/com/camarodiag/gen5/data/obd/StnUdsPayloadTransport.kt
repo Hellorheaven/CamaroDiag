@@ -34,8 +34,22 @@ class StnUdsPayloadTransport(
         }
     }
 
-    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
-        exchangeInternal(payload, timeoutMs, observation = false)
+    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require(ReadOnlyUdsPayloadPolicy.allowsExchange(payload)) {
+            "Generic STN UDS exchange is read-only; state-changing services require the qualified operator route."
+        }
+        return exchangeInternal(payload, timeoutMs, observation = false)
+    }
+
+    /** Internal state-changing route; callers must supply the live operator-consent guard. */
+    internal suspend fun exchangeOperator(
+        payload: ByteArray,
+        timeoutMs: Long,
+        beforeTransmit: () -> Unit
+    ): ByteArray {
+        require(payload.isNotEmpty() && payload.size <= 4095)
+        return exchangeInternal(payload, timeoutMs, observation = false, beforeTransmit = beforeTransmit)
+    }
 
     override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
         require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
@@ -54,7 +68,12 @@ class StnUdsPayloadTransport(
         return exchangeInternal(E39BootProgrammingTrace.bootPartRequest(),timeoutMs,observation=true)
     }
 
-    private suspend fun exchangeInternal(payload: ByteArray, timeoutMs: Long, observation: Boolean): ByteArray = mutex.withLock {
+    private suspend fun exchangeInternal(
+        payload: ByteArray,
+        timeoutMs: Long,
+        observation: Boolean,
+        beforeTransmit: (() -> Unit)? = null
+    ): ByteArray = mutex.withLock {
         require(payload.isNotEmpty() && payload.size <= 4095)
         val deadline = if (observation) DiagnosticReadDeadline(timeoutMs) else null
         suspend fun commandWithinBudget(command: String, timeout: Long): String =
@@ -62,6 +81,7 @@ class StnUdsPayloadTransport(
         ensureConfigured(timeoutMs, ::commandWithinBudget)
         val remaining = deadline?.remainingMs() ?: timeoutMs
         val command = "STPX h:${formatId(requestCanId)}, d:${payload.toHex()}, t:${remaining.coerceIn(1L, 65535L)}, r:1"
+        beforeTransmit?.invoke()
         val output = sendCommand(command, remaining)
         var response = try {
             parseResponse(output, responseCanId)
