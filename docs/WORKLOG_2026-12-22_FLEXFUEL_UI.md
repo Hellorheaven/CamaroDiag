@@ -177,3 +177,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le bouton reste distinct de « Tout exécuter » et n'appelle aucune campagne véhicule.
 - Régression statique ajustée pour vérifier que l'entrée dédiée ne dépend pas de `state.running`.
 - Aucun test automatisé/build/essai physique exécuté.
+
+
+## 2026-12-22 — banc logiciel isolé pour le premier essai d’écriture FlexFuel
+
+- Ajout de `FlexFuelWriteSandbox`, un bac à sable déterministe en mémoire : valeur synthétique binaire, pré-image obligatoire, refus si la valeur a changé, arrêt sans écriture si la valeur est déjà identique, une seule transition par appel et relecture immédiate.
+- La restauration est une opération distincte, explicite et relue ; elle apparaît comme une seconde écriture synthétique dans le journal d'audit.
+- Isolation structurelle : le sandbox n'expose aucun `UdsClient`, adaptateur, socket, identifiant CAN/DID, service diagnostic, accès firmware ou point d'injection vers un transport physique. Ce n'est pas un profil OEM, pas un test ECU et pas une preuve de compatibilité E39/E39A.
+- Ajout de cinq tests JUnit : première transition + readback, pré-image modifiée refusée, valeur identique sans écriture, restauration distincte, absence de surface transport véhicule.
+- Tests ajoutés mais non exécutés ; compilation non exécutée. Aucun test physique, aucune commande véhicule et aucune écriture ECU. La campagne physique reste exclusivement dans la page **Tests fonctionnels**, véhicule et adaptateur connectés.
+- Commits : `8155c34cd8652e7473cd2ae04bfed2de064a9c99` (sandbox), `1b8538b68654d2bfe353041bf65a11200ab88fb2` (tests).
