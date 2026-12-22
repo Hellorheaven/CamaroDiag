@@ -168,3 +168,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Textes externalisés en anglais et français. Régression statique ajoutée pour l'existence de l'entrée dédiée, sa séparation de Run All et l'absence de second bouton Run All.
 - **Non réalisé dans cette modification :** raccordement au protocole du logiciel/boîtier d'émulation externe et transmission d'une écriture réelle vers son firmware. Il faut identifier son interface de communication avant d'implémenter ce transport ; aucune commande n'a été envoyée.
 - Aucun test automatisé, build Android, test fonctionnel applicatif ni test matériel exécuté. Les tests fonctionnels véhicule restent à lancer uniquement depuis la page de l'application, une fois l'adaptateur et le véhicule connectés. Pour le premier essai d'écriture, la cible prévue est l'émulateur firmware, pas le véhicule.
+
+
+## 2026-12-22 — correction du parcours du premier essai
+
+- Retrait du caractère bloquant du bouton dédié : il reste cliquable indépendamment de l'état de la campagne générale. L'ouverture présente l'espace de travail du premier essai, sans lancer de commande.
+- Remplacement du libellé « bloqué » par une description honnête de l'état du raccordement : le simulateur Android existant est en lecture seule ; l'interface et le protocole de l'émulateur firmware doivent encore être intégrés.
+- Le bouton reste distinct de « Tout exécuter » et n'appelle aucune campagne véhicule.
+- Régression statique ajustée pour vérifier que l'entrée dédiée ne dépend pas de `state.running`.
+- Aucun test automatisé/build/essai physique exécuté.
