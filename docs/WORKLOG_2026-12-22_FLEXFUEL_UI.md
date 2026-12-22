@@ -432,3 +432,4 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le job Linux compilait aussi le même affichage de version défectueux dans l'interface Qt que celui corrigé précédemment dans le CLI. Remplacement de la concaténation illégale de chaînes C par `printf` avec format explicite.
 - La CI précédente avait aussi signalé le même échec de compilation pour AMD64 et ARM64. Ces correctifs portent sur les sources communes ; la validation doit encore confirmer les trois architectures.
 - Aucun test ECU physique et aucune écriture de calculateur. Le consentement double reste inchangé et obligatoire uniquement pour les opérations mutantes ; les lectures diagnostiques restent sans consentement.
+- Durcissement complémentaire de l'ISO-TP : les identifiants TX/RX sont contrôlés dès la construction du canal selon le format 11/29 bits et doivent être distincts. Le test vérifie aussi le rejet d'un couple TX/RX identique, avant tout trafic CAN.
