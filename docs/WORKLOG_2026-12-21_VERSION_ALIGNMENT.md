@@ -672,3 +672,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 
 - Le nouveau scanner ajoute un point de contrôle à l'octet 0 avant les contrôles historiques par groupes de 256 lignes. Les tests de lignes vides et de parcours multi-enregistrements ont été ajustés pour déclencher l'annulation au contrôle correspondant réellement à la ligne 257, et non au premier enregistrement.
 - Le test de parcours HEX passe à 600 enregistrements afin que le contrôle périodique par nombre de lignes soit effectivement exercé indépendamment du contrôle par octets.
+
+
+## Lot 49 — couverture des longueurs maximales légales (22/12/2026)
+
+- Ajout de fixtures positives aux limites de format : enregistrement Intel HEX de 255 octets de données (521 caractères encodés) et enregistrement S3 de 250 octets de données (514 caractères encodés), avec checksums recalculés dans le test.
+- Ces cas vérifient que le plafond mémoire du scanner ne rejette pas les plus grands enregistrements légaux, en complément des tests de rejet des lignes démesurées.
+- Fichier : app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
+- Validation : calcul des longueurs et checksums vérifié par lecture statique ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
