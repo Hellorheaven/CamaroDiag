@@ -1602,6 +1602,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             _calibrationWorkspace.value.activeFilePath == snapshot.activeFilePath
         calibrationScope.launch(Dispatchers.IO) {
             var staged: File? = null
+            var comparisonBytes: ByteArray? = null
+            var referenceBytes: ByteArray? = null
             try {
                 if (!current()) return@launch
                 require(snapshot.importedFilePath != null && snapshot.inspectionFormat == "RAW_BINARY") {
@@ -1611,7 +1613,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                     ?: uri.lastPathSegment ?: "modified.bin"
-                val bytes = resolver.openInputStream(uri)?.use { input ->
+                val selectedBytes = resolver.openInputStream(uri)?.use { input ->
                     val output = java.io.ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
                     var total = 0
@@ -1626,21 +1628,23 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     }
                     output.toByteArray()
                 } ?: error("Impossible d'ouvrir le second fichier.")
-                require(bytes.isNotEmpty()) { "Le fichier sélectionné est vide." }
-                val inspection = CalibrationFileInspector.inspect(displayName, bytes)
+                comparisonBytes = selectedBytes
+                require(selectedBytes.isNotEmpty()) { "Le fichier sélectionné est vide." }
+                val inspection = CalibrationFileInspector.inspect(displayName, selectedBytes)
                 require(inspection.format.name == "RAW_BINARY") {
                     "La comparaison octet par octet nécessite un second fichier BIN brut."
                 }
                 val reference = File(snapshot.activeFilePath ?: snapshot.importedFilePath)
                 check(reference.isFile && reference.exists()) { "Le fichier BIN de référence est introuvable." }
-                val referenceBytes = reference.readBytes()
-                val comparison = CalibrationBinaryComparer.compare(referenceBytes, bytes)
+                val referenceImage = reference.readBytes()
+                referenceBytes = referenceImage
+                val comparison = CalibrationBinaryComparer.compare(referenceImage, selectedBytes)
                 val storageDir = File(host.getApplication<Application>().filesDir, "calibrations")
                 check(storageDir.exists() || storageDir.mkdirs()) { "Impossible de créer le dossier local des cartographies." }
                 val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "modified.bin" }
                 val storedFile = File.createTempFile("comparison_", "_$safeName", storageDir)
                 staged = storedFile
-                storedFile.writeBytes(bytes)
+                storedFile.writeBytes(selectedBytes)
                 val summary = when {
                     comparison.identical -> localizedContext.getString(R.string.cal_comparison_identical)
                     comparison.referenceSize != comparison.modifiedSize -> localizedContext.getString(
@@ -1668,7 +1672,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     _calibrationWorkspace.value = previous.copy(
                     comparisonFileName = displayName,
                     comparisonFilePath = storedFile.absolutePath,
-                    comparisonFileSize = bytes.size.toLong(),
+                    comparisonFileSize = selectedBytes.size.toLong(),
                     comparisonSummary = summary,
                     comparisonChangedBytes = comparison.changedBytes,
                     comparisonAppendedBytes = comparison.appendedBytes,
@@ -1692,6 +1696,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     it.copy(message = localizedContext.getString(R.string.msg_cal_comparison_failed))
                 }
             } finally {
+                comparisonBytes?.fill(0)
+                referenceBytes?.fill(0)
                 staged?.let { runCatching { it.delete() } }
             }
         }
