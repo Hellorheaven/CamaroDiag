@@ -43,6 +43,9 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
     private var header=defaultHeader(protocol)
     private var filter=""
     private var previous=""
+    // Fictional volatile RAM scratch byte reserved exclusively for write-path bench tests.
+    // It is neither an OEM DID nor persistent ECU storage.
+    private var labScratchByte=0
     private val singleFrameReads=setOf("0100","0120","0140","0101","0104","0105","010B",
         "010C","010D","010F","0110","0111","0113","011C","0142","0151","03","07","0A",
         "0600","0800","0900","0906")
@@ -184,6 +187,17 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             return "?"
         }
         if(!c.matches(Regex("(?:[0-9A-F]{2})+")))return "?"
+        // One deliberately fictional, volatile-only UDS DID for exercising
+        // the write/readback/restore path against this simulator. Never map
+        // this DID to a physical ECU or describe it as an OEM parameter.
+        val physicalEcuHeader = header == "7E0" || (extended && header == "18DA10F1")
+        if(physicalEcuHeader && (protocol in setOf(6,7,8,9))) {
+            if(c == "22F200")return format(listOf(0x62,0xF2,0x00,labScratchByte))
+            if(c.matches(Regex("2EF2000[01]"))) {
+                labScratchByte=c.takeLast(2).toInt(16)
+                return format(listOf(0x6E,0xF2,0x00))
+            }
+        }
         return diagnostic(c,p,null)
     }
     private fun admitsResponse(responder:String)=filter.isEmpty()||
