@@ -97,3 +97,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Complément de traçabilité : le résultat de transaction distingue maintenant `APPLY` et `RESTORE`. Le marqueur `RESTORE` est conservé également lorsqu'une interruption survient après la frontière d'écriture et que le résultat doit rester classé inconnu. Les tests synthétiques vérifient le marqueur en cas de restauration confirmée et de refus. Aucun essai véhicule n'a été exécuté.
 - Test supplémentaire : interruption de la restauration après émission de la commande ; le résultat conserve le type `RESTORE`, reste `WRITE_OUTCOME_UNKNOWN` et n'autorise aucune relance automatique.
+
+
+## 2026-12-22 — verrou de qualification du premier essai d'écriture
+
+- Le moteur `FlexFuelObdParameterTransaction.execute` refuse désormais toute écriture si la définition OEM/OS ne transporte pas une qualification complète du premier essai.
+- Les cinq preuves obligatoires sont : absence d'actionnement ou d'effet persistant, restauration vérifiée, méthode d'écriture OEM vérifiée, relecture indépendante vérifiée et procédure de récupération vérifiée. Une simple référence de fichier BIN, un numéro HP Tuners ou un DID supposé ne satisfait pas ce verrou.
+- Le refus intervient avant toute communication ECU. Une qualification absente ou incomplète ne peut donc pas produire de trame de lecture ou d'écriture via cette transaction.
+- Deux tests synthétiques ajoutés : qualification absente et qualification incomplète, avec vérification de zéro échange ECU. Les tests de transaction existants utilisent une qualification de fixture explicitement synthétique ; cela ne qualifie aucun véhicule.
+- Le statut de la page « Tests fonctionnels » précise maintenant les conditions bloquantes du premier essai. Les tests physiques restent à exécuter depuis cette page, véhicule connecté, et n'ont pas été lancés ici.
+- Aucun profil de production E39/E39A n'est qualifié à ce stade. Aucune écriture physique n'est autorisée par ces changements.
