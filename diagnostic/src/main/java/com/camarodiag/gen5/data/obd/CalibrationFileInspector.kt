@@ -59,11 +59,11 @@ object CalibrationFileInspector {
     private fun isKnownUtilityName(name: String): Boolean {
         val base = name.substringAfterLast('/').substringAfterLast('\\')
         return Regex("""calfil[0-9]{2}\.DTM""", RegexOption.IGNORE_CASE).matches(base) ||
-            base.startsWith("Set_MEC_to_zero_") ||
-            base.startsWith("UDS_SetMecToZero_") ||
-            base.startsWith("SetMecToZero_") ||
-            base.startsWith("ClearSBAT_DID_") ||
-            base.endsWith("_MecToZero.bin")
+            base.startsWith("Set_MEC_to_zero_", ignoreCase = true) ||
+            base.startsWith("UDS_SetMecToZero_", ignoreCase = true) ||
+            base.startsWith("SetMecToZero_", ignoreCase = true) ||
+            base.startsWith("ClearSBAT_DID_", ignoreCase = true) ||
+            base.endsWith("_MecToZero.bin", ignoreCase = true)
     }
 
     private fun utilityNotCalibration(bytes: Long, count: Int,
