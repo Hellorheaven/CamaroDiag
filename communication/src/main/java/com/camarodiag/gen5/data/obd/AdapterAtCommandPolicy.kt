@@ -11,9 +11,9 @@ object AdapterAtCommandPolicy {
         val normalized = command.trim().uppercase(Locale.ROOT)
         require(normalized.length in 3..64) { "Adapter AT command must contain 3 to 64 characters." }
         require(normalized.startsWith("AT")) { "Only adapter AT commands are accepted here; ECU payloads require a typed diagnostic route." }
-        require(normalized.none { it == '\r' || it == '\n' || it == '>' || it == '\u0000' }) {
-            "Adapter command must be a single bounded line."
-        }
+        require(normalized.all {
+            it in 'A'..'Z' || it in '0'..'9' || it == ' ' || it == '@'
+        }) { "Adapter AT command contains unsupported characters." }
         require(normalized.drop(2).any { it.isLetterOrDigit() }) {
             "Adapter AT command is incomplete."
         }
