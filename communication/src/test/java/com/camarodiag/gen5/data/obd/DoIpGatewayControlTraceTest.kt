@@ -276,6 +276,29 @@ class DoIpGatewayControlTraceTest {
         assertTrue(runCatching { read(archive(first, first, extra = true)) }.isFailure)
     }
 
+    @Test fun doIpProfileReaderAcceptsExactSchemaAndRejectsMalformedOrOversizedInput() {
+        val valid = """{"vin":"$vin","gateway":"1000","tester":"0E80","ecu":"1234","identityDid":"1235","identityHex":"A1B2","startAddress":"00000100","lengthBytes":4,"blockSize":2,"region":"CALIBRATION"}"""
+        val scope = DoIpMemoryBackup.load(valid.byteInputStream())
+        assertEquals(vin, scope.vin)
+        assertEquals(0x100L, scope.start)
+        assertEquals(4, scope.length)
+        assertEquals("CALIBRATION", scope.region)
+
+        val duplicate = valid.replace("\"gateway\":\"1000\"",
+            "\"gateway\":\"1000\",\"gateway\":\"1001\"")
+        val unknown = valid.replace("\"region\":\"CALIBRATION\"",
+            "\"unexpected\":true,\"region\":\"CALIBRATION\"")
+        for (invalid in listOf(duplicate, unknown, valid.dropLast(1), "")) {
+            assertTrue(runCatching { DoIpMemoryBackup.load(invalid.byteInputStream()) }.isFailure)
+        }
+        assertTrue(runCatching {
+            DoIpMemoryBackup.load(ByteArray(16 * 1024 + 1).inputStream())
+        }.isFailure)
+        assertTrue(runCatching {
+            DoIpMemoryBackup.load(byteArrayOf(0xC3.toByte(), 0x28).inputStream())
+        }.isFailure)
+    }
+
     @Test fun archiveReaderAndStagedVerifierRejectIncompleteOrContradictoryZipDirectory() {
         val scope = DoIpMemoryBackup.Scope(vin, 0x1000, 0x0E80, 0x1234, 0x1235,
             "A1B2", 0x100, 4, 2, "CALIBRATION")
