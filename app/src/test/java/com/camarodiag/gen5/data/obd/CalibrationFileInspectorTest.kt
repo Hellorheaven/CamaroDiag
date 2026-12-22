@@ -87,9 +87,9 @@ class CalibrationFileInspectorTest {
         }
         assertFalse(hex.valid)
         assertTrue(hex.summary.contains("longueur maximale"))
-        // Initial inspection, XML sniff, byte scanner and parser checkpoints;
+        // Initial inspection, byte scanner and parser checkpoints;
         // the remaining 2 MB of the line are never traversed.
-        assertEquals(4, guardCalls)
+        assertEquals(3, guardCalls)
 
         val oversizedSrec = "S1" + "A".repeat(2_000_000)
         val srec = CalibrationFileInspector.inspect("oversized.s19", oversizedSrec.toByteArray())
