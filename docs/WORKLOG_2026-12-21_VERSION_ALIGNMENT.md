@@ -690,3 +690,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 ### Ajustement du contrôle périodique sur 600 enregistrements
 
 - Le scanner byte-level effectue un contrôle initial avant le contrôle par lots de 256 lignes. Le test d'annulation sur 600 enregistrements déclenche désormais le cinquième garde (entrée inspection, pré-scan XML, scanner octets, ligne 1, ligne 257) afin de couvrir effectivement la borne périodique du parseur.
+
+
+## Lot 50 — arrêt immédiat sur ligne de dump hors limite (22/12/2026)
+
+- Le scanner borné détectait les lignes trop longues sans allocation non bornée, mais continuait à parcourir le reste d'une ligne déjà invalide. Il émet maintenant le résultat `exceedsLimit` dès que le 522e caractère utile est observé et termine la séquence ; le parseur rejette immédiatement l'enregistrement.
+- Le test d'une ligne HEX de 2 millions de caractères vérifie maintenant que seuls quatre contrôles de garde ont lieu (entrée inspection, pré-scan XML, scanner octets, entrée parseur), donc que le reste de la ligne n'est pas parcouru.
+- Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt, app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
+- Validation : revue statique du chemin de sortie anticipée et du nombre de contrôles attendu ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
