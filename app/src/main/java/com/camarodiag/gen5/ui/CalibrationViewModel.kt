@@ -1885,7 +1885,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         }
                         result.toString()
                     } finally {
-                        buffer.fill('\\u0000')
+                        buffer.fill('\u0000')
                     }
                 } ?: error("Impossible d'ouvrir le fichier de définitions.")
                 val parsed = CalibrationTableCodec.parseDefinitions(text)
