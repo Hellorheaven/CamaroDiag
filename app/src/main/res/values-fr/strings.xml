@@ -2057,7 +2057,7 @@
     <string name="functional_first_write_bench_title">Essai UDS — serveur simulateur TCP local</string>
     <string name="functional_first_write_bench_hint">Exécute le scénario complet via le serveur TCP en boucle locale du simulateur OBD : écriture d’un octet RAM fictif et volatil, relecture, restauration, vérification qu’une nouvelle instance repart à zéro et contrôle de la capture TX/RX du serveur. Aucun adaptateur véhicule n’est ouvert.</string>
     <string name="functional_first_write_bench_button">Tester écriture / relecture / restauration en local</string>
-    <string name="functional_first_write_bench_description">Cette action modifie uniquement une valeur synthétique en mémoire. Ce n'est pas un essai sur l'émulateur chargé du firmware ni sur le véhicule, et cela ne constitue aucune preuve d'un paramètre OEM ou d'une écriture ECU.</string>
+    <string name="functional_first_write_bench_description">Cette action modifie uniquement une valeur synthétique en mémoire. Ce n’est pas un essai sur l’émulateur chargé du firmware ni sur le véhicule, et cela ne constitue aucune preuve d’un paramètre OEM ou d’une écriture ECU.</string>
     <string name="functional_first_write_bench_error">Le banc d’écriture local n’a pas pu aboutir : %1$s</string>
-    <string name="functional_first_write_bench_result_title">Résultat du banc de premier essai d'écriture</string>
+    <string name="functional_first_write_bench_result_title">Résultat du banc de premier essai d’écriture</string>
 </resources>
