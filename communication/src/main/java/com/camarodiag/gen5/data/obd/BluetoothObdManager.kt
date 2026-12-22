@@ -2410,7 +2410,6 @@ class BluetoothObdManager(context: Context) {
         }
     }
 
-        }
     /**
      * Connects to the Windows J2534 bridge. The selected PC driver performs ISO-TP;
      * the Android side exchanges complete UDS payloads only.

@@ -615,3 +615,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La correction de portée Kotlin ajoute la fermeture du bloc `run` autour de l'opération CAN ; le bloc `withContext(IO)` et le verrou de session restent tous deux bornés avant la déclaration des méthodes suivantes.
 - Le littéral C++ du test catalogue produit désormais un JSON valide avec des guillemets échappés une seule fois.
 - La révision de correction doit être revalidée par une nouvelle exécution complète de CI ; le run précédent était attaché au SHA antérieur et ne peut pas valider ces changements.
+
+
+### Correction finale de portée Kotlin et parité CAN étendu
+
+- La première correction de portée a révélé une accolade devenue surnuméraire après la fermeture correcte de `run { withContext { ... }}) : l'ancienne accolade de compensation, située après `sendAtCommandInternal`, fermait désormais prématurément la classe. Elle est supprimée ; toutes les méthodes qui suivent restent membres de `BluetoothObdManager`.
+- Test Android supplémentaire du scénario F1A0 en CAN 29 bits / 500 kbit/s : filtre ECM étendu, lecture initiale, écriture 5AA5, acquittement, relecture, restauration 0000 et relecture finale ; les cibles fonctionnelle/broadcast et TCM sont refusées.
+- La couverture du premier essai Android correspond désormais aux deux formats d'adressage classiques CAN 11/29 bits déjà exercés par le moteur C++ et la DLL PassThru Windows.
+- Une nouvelle CI complète est nécessaire sur cette révision, car la précédente a mis en évidence cette accolade résiduelle.
