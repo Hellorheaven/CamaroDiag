@@ -81,7 +81,7 @@ class OwnerJ2534SimulatorTest {
     }
     @Test fun firstWriteScratchpadIsResetWhenChannelDisconnects(){
         val s=OwnerJ2534Simulator(false,OwnerSimBus.CAN11_500)
-        fun cmd(c:String)=s.exchange(c,fixture).removeSuffix("\\r>")
+        fun cmd(c:String)=s.exchange(c,fixture).removeSuffix("\r>")
         assertEquals("OK CDPT/1 SYNTHETIC ISO15765",cmd("HELLO"))
         assertEquals("OK",cmd("OPEN"))
         assertEquals("OK",cmd("CONNECT 6 11 500000"))
