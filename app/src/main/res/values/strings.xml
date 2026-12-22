@@ -1569,9 +1569,9 @@
     <string name="obd_mode08_no_execution">No control test executed.</string>
     <string name="msg_dtc_clear_stationary_required">Keep ignition on and the engine off. Fresh zero speed and RPM readings are required before ELM clearing.</string>
     <string name="functional_evap_run">Mode 08 — EVAP</string>
-    <string name="functional_evap_scope">Separate physical CAN ECM test; available only on a compatible ELM/STN adapter.</string>
+    <string name="functional_evap_scope">One temporary SAE J1979 Mode 08 EVAP control request to the physical primary ECM; not a calibration write or persistent setting change. Available only on a compatible ELM/STN adapter.</string>
     <string name="functional_evap_profile">I verified the primary ECM and the selected vehicle VIN: %1$s</string>
-    <string name="functional_evap_warning">This request prepares EVAP leak-test conditions; it does not perform the test. Follow the manufacturer’s EVAP procedure. Vehicle stationary, engine stopped, ventilated area and safe conditions. The ECU may refuse the test. No automatic retry.</string>
+    <string name="functional_evap_warning">This sends one temporary Mode 08 EVAP control request; the ECU may actuate an EVAP component. It does not complete or verify an EVAP leak test and is not a calibration write. Follow the vehicle manufacturer’s procedure and confirm this command is appropriate for this exact vehicle. Vehicle stationary, engine stopped, ignition and ventilation as specified by the manufacturer, with the area clear and safe. The ECU may refuse the request. If the reply is lost, the outcome is uncertain; CamaroDiag will not retry automatically.</string>
     <string name="functional_evap_confirm">Request EVAP test conditions once on vehicle %1$s?</string>
     <string name="functional_evap_ok">OK</string>
     <string name="functional_evap_yes">Yes</string>
