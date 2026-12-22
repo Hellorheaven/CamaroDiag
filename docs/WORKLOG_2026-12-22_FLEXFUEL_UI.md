@@ -294,3 +294,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Si la session s'interrompt après une écriture confirmée mais avant la restauration, le banc conserve le PASS de l'écriture et marque la restauration en échec avec le diagnostic d'interruption ; il n'invente pas une restauration réussie.
 - La preuve de capture de la trame d'écriture est contrôlée après l'écriture ; la preuve de la trame de restauration est contrôlée après la restauration.
 - Source et journal relus après commit. Tests non exécutés ; comportement à confirmer dans la page **Tests fonctionnels** lors de la recette applicative.
+
+
+## 2026-12-22 — extension du banc loopback aux pannes de liaison
+
+- Extension du runner appelé depuis **Tests fonctionnels** : deux scénarios supplémentaires exercent maintenant les pannes de liaison déjà prises en charge par le serveur de simulation, sans transport physique.
+- **Silence / délai dépassé :** le serveur capture la commande puis l'abandonne sans réponse (RX_DROPPED). Le client doit obtenir un SocketTimeoutException ; le banc rétablit ensuite la liaison dans la même session et relit le DID fictif pour confirmer que l'octet est resté à 00.
+- **Déconnexion injectée :** le serveur capture la demande puis injecte CLIENT_DISCONNECT_INJECTED avant le traitement de la fixture. Le contrôle exige la fermeture du socket, la preuve de la demande et l'absence d'accusé UDS positif d'écriture dans la capture.
+- Le résultat visible passe de six à huit contrôles : cycle écriture/relecture, restauration, refus par défaut, erreurs de réponse, silence de liaison, déconnexion de liaison, allowlist/adressage, durée de vie volatile.
+- Le test JUnit du runner vérifie maintenant les huit clés dans l'ordre, leur statut PASS, le groupe, les libellés de diagnostic et la présence des nouveaux cas de panne.
+- Les deux nouveaux scénarios sont isolés dans des instances loopback jetables et restent hors de **Run All** et de toute campagne physique. F200 reste un octet fictif en RAM ; aucune commande adaptateur, aucun DID OEM et aucune écriture véhicule ne sont impliqués.
+- Vérification effectuée dans cette session : lecture des sources avant modification, mise à jour des deux fichiers Kotlin et relecture des changements sur GitHub. **Compilation, tests JUnit, CI et tests sur appareil non exécutés** ; aucun résultat d'exécution n'est revendiqué.
+- Git : branche existante chore/unified-ci, PR #139 conservée en brouillon ; aucune branche supplémentaire, aucun changement Firebase.
