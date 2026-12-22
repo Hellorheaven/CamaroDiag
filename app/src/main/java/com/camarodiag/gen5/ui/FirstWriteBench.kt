@@ -75,7 +75,7 @@ internal object FirstWriteBench {
      * server's completed local stream write. This deliberately does not claim
      * that the TCP peer received or acknowledged the bytes.
      */
-    private fun hasCompletedResponse(
+    internal fun hasCompletedResponse(
         evidence: String,
         commandHex: String,
         responseHexPrefix: String
