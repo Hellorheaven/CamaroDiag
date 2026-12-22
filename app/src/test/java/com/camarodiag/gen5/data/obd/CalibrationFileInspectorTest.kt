@@ -94,6 +94,22 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun rejectsMotorolaTerminationTypeThatDoesNotMatchDataAddressWidth() {
+        val input = "S1061000010203E3\nS8041000EB\n".toByteArray()
+        val result = CalibrationFileInspector.inspect("wrong-termination.s19", input)
+        assertFalse(result.valid)
+        assertTrue(result.summary.contains("terminaison S8"))
+    }
+
+    @Test
+    fun rejectsMixedMotorolaDataRecordAddressWidths() {
+        val input = "S1061000010203E3\nS20500100001E9\nS9031000EC\n".toByteArray()
+        val result = CalibrationFileInspector.inspect("mixed-width.s19", input)
+        assertFalse(result.valid)
+        assertTrue(result.summary.contains("mélangés"))
+    }
+
+    @Test
     fun rejectsMotorolaSRecordWithBadChecksum() {
         val input = "S1061000010203E4\nS9031000EC\n".toByteArray()
         val result = CalibrationFileInspector.inspect("bad.s19", input)
