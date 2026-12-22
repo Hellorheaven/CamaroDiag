@@ -35,7 +35,12 @@ internal object FirstWriteBench {
         }
 
         /** Reads a delayed response left pending after the caller's first timeout. */
-        fun readDelayedResponse(): String = readPrompt("delayed response")
+        fun readDelayedResponse(): String {
+            // The first 2 s timeout is the condition under test. Allow a fresh
+            // bounded window for the already-dispatched server response to arrive.
+            socket.soTimeout = 5_000
+            return readPrompt("delayed response")
+        }
 
         fun configure(parameters: OwnerSimParameters) {
             check(simulator.updateParameters(parameters) { true }) {
