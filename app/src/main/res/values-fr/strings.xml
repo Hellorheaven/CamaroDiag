@@ -2055,7 +2055,7 @@
     <string name="dtc_short_unavailable">Description indisponible</string>
     <string name="flexfuel_obd_parameters_first_write_safety">Bloqué : les preuves de sécurité du premier essai sont incomplètes. Elles doivent établir l’absence d’actionnement parasite ou d’effet persistant ainsi qu’une relecture indépendante.</string>
     <string name="functional_first_write_bench_title">Premier essai d’écriture — banc émulateur ECU uniquement</string>
-    <string name="functional_first_write_bench_hint">Accès dédié, séparé de Tout exécuter et de tous les tests véhicule. L’adaptateur vers l’émulateur ECU chargé avec le firmware n’est pas encore raccordé.</string>
+    <string name="functional_first_write_bench_hint">Accès dédié, séparé de Tout exécuter et de tous les tests véhicule. Ouvre-le quand tu souhaites travailler sur le test d’écriture de l’émulateur.</string>
     <string name="functional_first_write_bench_button">Ouvrir le test du premier essai d’écriture</string>
-    <string name="functional_first_write_bench_blocked">Aucune écriture n’a été envoyée. Le simulateur OBD intégré est en lecture seule et refuse les commandes de programmation. Ce test dédié reste bloqué tant que le transport vers un émulateur ECU chargé avec le firmware, l’identité ECU exacte, un paramètre OEM qualifié, la relecture indépendante et la procédure de restauration vérifiée ne sont pas raccordés. Ce bouton n’appelle jamais Tout exécuter ni une écriture sur véhicule.</string>
+    <string name="functional_first_write_bench_description">Cet espace est réservé au premier essai d’écriture sur ton émulateur ECU chargé avec ton firmware. Il est indépendant de Tout exécuter et des tests sur véhicule. Le simulateur OBD intégré actuel est en lecture seule ; il reste à raccorder l’interface de communication de l’émulateur et son protocole d’écriture/relecture. Ouvrir cet espace n’envoie aucune commande.</string>
 </resources>
