@@ -57,6 +57,13 @@ internal object FirstWriteBench {
         Attempt(false, "${failure.javaClass.simpleName}: ${failure.message ?: "no diagnostic message"}")
     }
 
+    private fun lifecycleAttempt(block: () -> Pair<Attempt, Attempt>): Pair<Attempt, Attempt> = try {
+        block()
+    } catch (failure: Exception) {
+        val detail = "${failure.javaClass.simpleName}: ${failure.message ?: "no diagnostic message"}"
+        Attempt(false, detail) to Attempt(false, detail)
+    }
+
     private fun awaitState(
         simulator: OwnerObdSimulator,
         predicate: (OwnerObdSimulator.State) -> Boolean
@@ -115,7 +122,7 @@ internal object FirstWriteBench {
     )
 
     fun run(): List<FunctionalTestCheck> {
-        val writeAndRestore = attempt {
+        val lifecycle = lifecycleAttempt {
             openSession().use { session ->
                 session.configure(OwnerSimParameters(labWriteAdmission = true))
                 val before = session.command("22F200")
@@ -124,17 +131,20 @@ internal object FirstWriteBench {
                 val restore = session.command("2EF20000")
                 val afterRestore = session.command("22F200")
                 val evidence = session.evidence()
-                val writeOk = before == "62F20000" && write == "6EF200" &&
-                    afterWrite == "62F20001"
-                val restoreOk = restore == "6EF200" && afterRestore == "62F20000"
-                val evidenceOk = evidence.contains("SYNTHETIC_LOOPBACK_ONLY") &&
+                val writeCapture = evidence.contains("SYNTHETIC_LOOPBACK_ONLY") &&
                     evidence.contains("RX_COMMAND") && evidence.contains("TX_INTENT") &&
-                    evidence.contains("3245463230303031") && evidence.contains("3245463230303030")
+                    evidence.contains("3245463230303031")
+                val restoreCapture = evidence.contains("3245463230303030")
+                val writeOk = before == "62F20000" && write == "6EF200" &&
+                    afterWrite == "62F20001" && writeCapture
+                val restoreOk = restore == "6EF200" && afterRestore == "62F20000" &&
+                    restoreCapture
                 Attempt(
-                    writeOk && restoreOk && evidenceOk,
-                    "write(before=$before, ack=$write, readback=$afterWrite); " +
-                        "restore(ack=$restore, readback=$afterRestore); captureComplete=$evidenceOk",
-                    evidence
+                    writeOk,
+                    "write(before=$before, ack=$write, readback=$afterWrite); writeCaptureComplete=$writeCapture"
+                ) to Attempt(
+                    restoreOk,
+                    "restore(ack=$restore, readback=$afterRestore); restoreCaptureComplete=$restoreCapture"
                 )
             }
         }
@@ -214,8 +224,7 @@ internal object FirstWriteBench {
                 "uds-write-readback",
                 "Loopback UDS write and independent 0x22 readback",
                 "Écriture UDS en boucle locale et relecture indépendante 0x22",
-                writeAndRestore.copy(passed = writeAndRestore.passed &&
-                    writeAndRestore.detail.contains("write(before=62F20000, ack=6EF200, readback=62F20001)")),
+                lifecycle.first,
                 "The app TCP loopback server processed 0x2E; a separate 0x22 read confirmed the volatile byte. TX/RX capture was checked.",
                 "Le serveur TCP local a traité 0x2E ; une lecture 0x22 distincte a confirmé l'octet volatil. La capture TX/RX a été contrôlée."
             ),
@@ -223,8 +232,7 @@ internal object FirstWriteBench {
                 "explicit-restore",
                 "Explicit restore and independent readback",
                 "Restauration explicite et relecture indépendante",
-                writeAndRestore.copy(passed = writeAndRestore.passed &&
-                    writeAndRestore.detail.contains("restore(ack=6EF200, readback=62F20000)")),
+                lifecycle.second,
                 "The loopback session restored the initial byte through 0x2E and verified zero through 0x22.",
                 "La session locale a restauré l'octet initial par 0x2E et vérifié zéro par 0x22."
             ),
