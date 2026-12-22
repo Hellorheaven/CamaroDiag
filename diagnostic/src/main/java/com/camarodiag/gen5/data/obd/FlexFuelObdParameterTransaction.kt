@@ -94,6 +94,9 @@ object FlexFuelObdParameterTransaction {
         WRITE_UNCONFIRMED, WRITE_OUTCOME_UNKNOWN, READBACK_UNCONFIRMED, READBACK_MISMATCH, REQUESTED_VALUE_OBSERVED
     }
 
+    /** Distinguishes a first application from an operator-requested restoration in evidence. */
+    enum class Operation { APPLY, RESTORE }
+
     /**
      * Cancellation after the write boundary is not evidence that the ECU did
      * not receive the command. Preserve coroutine cancellation while carrying
@@ -111,7 +114,8 @@ object FlexFuelObdParameterTransaction {
         val writeAttempted: Boolean = false,
         val writeAcknowledged: Boolean = false,
         val originalBackupPersisted: Boolean = false,
-        val readback: FlexFuelObdReadbackReview.Outcome? = null
+        val readback: FlexFuelObdReadbackReview.Outcome? = null,
+        val operation: Operation = Operation.APPLY
     ) {
         // A matched parameter is not a vehicle E85 validation.
         val parameterReadbackVerified get() = outcome == Outcome.REQUESTED_VALUE_OBSERVED
@@ -286,8 +290,16 @@ object FlexFuelObdParameterTransaction {
      */
     suspend fun restore(definition: Definition, reviewedCurrent: ByteArray, originalValue: ByteArray,
         approval: EcuWriteConsentFlow.Approval?, session: PhysicalSession): Result {
-        if (!definition.permits(originalValue)) return Result(Outcome.REFUSED)
-        return execute(definition, reviewedCurrent, originalValue, approval, session)
+        if (!definition.permits(originalValue))
+            return Result(Outcome.REFUSED, operation = Operation.RESTORE)
+        return try {
+            execute(definition, reviewedCurrent, originalValue, approval, session)
+                .copy(operation = Operation.RESTORE)
+        } catch (interrupted: WriteInterruptedException) {
+            throw WriteInterruptedException(
+                interrupted.transactionResult.copy(operation = Operation.RESTORE), interrupted
+            )
+        }
     }
 
     // Exact OEM CTS definitions are still absent. Neither this engine nor
