@@ -78,7 +78,15 @@ object DpsConfigurationDocumentReview {
         if (source.size !in 1..MAX_BYTES) return null
         // Do not hand arbitrary firmware or ZIP payloads to an XML parser.
         // UTF-8/ASCII and UTF-16 BOMs are recognized without decoding a copy.
-        val first = source.indexOfFirst { (it.toInt() and 255) !in setOf(9,10,13,32) }
+        var first = -1
+        for (index in source.indices) {
+            if ((index and 0xFFF) == 0) guard()
+            val value = source[index].toInt() and 255
+            if (value != 9 && value != 10 && value != 13 && value != 32) {
+                first = index
+                break
+            }
+        }
         val xmlPrefix = first >= 0 && (source[first] == '<'.code.toByte() ||
             (first == 0 && source.size >= 3 && source[0] == 0xEF.toByte() &&
                 source[1] == 0xBB.toByte() && source[2] == 0xBF.toByte()) ||
