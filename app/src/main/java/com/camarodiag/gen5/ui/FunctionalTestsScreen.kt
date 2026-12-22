@@ -139,14 +139,15 @@ fun FunctionalTestsScreen(
                 }
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         firstWriteSandbox.apply(
                             firstWriteSandboxSnapshot.value,
                             FlexFuelWriteSandbox.Value.ENABLED
                         )
                         firstWriteSandboxSnapshot = firstWriteSandbox.snapshot()
-                    }, enabled = firstWriteSandboxSnapshot.value != FlexFuelWriteSandbox.Value.ENABLED) {
+                    }, enabled = firstWriteSandboxSnapshot.value != FlexFuelWriteSandbox.Value.ENABLED,
+                        modifier = Modifier.fillMaxWidth()) {
                         Text(if (fr) "Écrire activé (banc)" else "Write enabled (bench)")
                     }
                     OutlinedButton(onClick = {
@@ -155,7 +156,8 @@ fun FunctionalTestsScreen(
                             FlexFuelWriteSandbox.Value.DISABLED
                         )
                         firstWriteSandboxSnapshot = firstWriteSandbox.snapshot()
-                    }, enabled = firstWriteSandboxSnapshot.value != FlexFuelWriteSandbox.Value.DISABLED) {
+                    }, enabled = firstWriteSandboxSnapshot.value != FlexFuelWriteSandbox.Value.DISABLED,
+                        modifier = Modifier.fillMaxWidth()) {
                         Text(if (fr) "Restaurer" else "Restore")
                     }
                     TextButton(onClick = { firstWriteBenchInfo = false }) {
