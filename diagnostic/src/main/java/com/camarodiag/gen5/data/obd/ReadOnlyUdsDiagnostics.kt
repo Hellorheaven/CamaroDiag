@@ -50,9 +50,9 @@ interface UdsPayloadTransport {
 /** Adapts a raw Classical CAN provider to complete UDS payload exchanges using ISO-TP. */
 class IsoTpUdsPayloadTransport(
     transport: RawCanFrameTransport,
-    requestCanId: Int,
-    responseCanId: Int,
-    extendedCanId: Boolean = false
+    private val requestCanId: Int,
+    private val responseCanId: Int,
+    private val extendedCanId: Boolean = false
 ) : UdsPayloadTransport {
     private val channel = IsoTpChannel(transport, requestCanId, responseCanId, extendedCanId)
     override val physicalRequestCanId: Int get() = requestCanId
