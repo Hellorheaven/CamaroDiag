@@ -1816,7 +1816,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 fun requirePlanningContextCurrent() {
                     planningContext.ensureActive()
                     val latest = _calibrationWorkspace.value
-                    if (!isCurrentAccountGeneration(ownerGeneration) ||
+                    if (!isCurrentAccountGeneration(ownerGeneration) || !hasPremiumLicense() ||
                         latest.comparisonFilePath != snapshot.comparisonFilePath ||
                         latest.importedFilePath != snapshot.importedFilePath ||
                         latest.activeFilePath != snapshot.activeFilePath
@@ -1837,19 +1837,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     originalImage,
                     modifiedImage
                 ) {
-                    planningContext.ensureActive()
-                    val latest = _calibrationWorkspace.value
-                    if (!isCurrentAccountGeneration(ownerGeneration) ||
-                        latest.comparisonFilePath != snapshot.comparisonFilePath ||
-                        latest.importedFilePath != snapshot.importedFilePath ||
-                        latest.activeFilePath != snapshot.activeFilePath
-                    ) throw CancellationException("Calibration context changed during sector planning")
+                    requirePlanningContextCurrent()
                 }
                 sectorPlan = plan
-                if (!isCurrentAccountGeneration(ownerGeneration)) return@launch
-                if (_calibrationWorkspace.value.comparisonFilePath != snapshot.comparisonFilePath ||
-                    _calibrationWorkspace.value.importedFilePath != snapshot.importedFilePath
-                ) return@launch
+                requirePlanningContextCurrent()
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     partialWriteSummary = localizedContext.getString(
                         R.string.cal_expert_patch_summary,
