@@ -336,3 +336,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commits : `67fc49a33e0930be56e397bec6c8497b086262dd`, `a62de154f774f54866b14cc69b1e40524937f88b`.
 - Validation : revue statique du cycle de vie des deux buffers et des branches succès/échec/annulation ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 13 — nettoyage des buffers lors de l'import de définitions et du décodage de table (22/12/2026)
+
+- Deux parcours UI lisaient une image BIN complète en RAM puis la laissaient au GC après validation/décodage : import d'une définition de tables et sélection/relecture d'une table.
+- Les buffers sont maintenant détenus explicitement et remis à zéro dans `finally`, y compris si l'analyse de métadonnées échoue, si le contexte véhicule/licence change, ou si la coroutine est annulée. Les valeurs décodées destinées à l'interface restent inchangées.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commit : `e2f1c1d5580d9fe79e5eb71c028348b72c17843a`.
+- Validation : revue statique des chemins succès/erreur/annulation ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
