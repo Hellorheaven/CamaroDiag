@@ -372,3 +372,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commit : `9a7d83ba367c968c2725ac4f9ef491608845bdf3`.
 - Validation : revue statique du contrat du callback dans `CalibrationBinaryComparer.compare` et du contexte capturé ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 17 — effacement du tampon de flux d'import BIN (22/12/2026)
+
+- En complément du nettoyage des deux images après comparaison, le flux d'import utilisait un `ByteArrayOutputStream` dont le tableau interne conservait une troisième copie temporaire du BIN après `toByteArray()`.
+- Ajout d'un tampon dédié dont la méthode `wipe()` efface explicitement son tableau interne ; le buffer de lecture de 8 Kio est également remis à zéro dans le même `finally`, y compris si la limite de taille ou la garde d'annulation échoue.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commit : `9b52210ff1b267b9be8165f4288463cbf202dd2f`.
+- Validation : revue statique du cycle de vie du flux et du buffer ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
