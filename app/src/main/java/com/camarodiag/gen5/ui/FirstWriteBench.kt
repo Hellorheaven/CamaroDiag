@@ -13,7 +13,7 @@ internal object FirstWriteBench {
             interfaceProfile = OwnerSimInterface.ELM327
         )
         fun command(value: String): String =
-            ecu.exchange(value).substringBefore(">").split('\r').last { it.isNotBlank() }
+            ecu.exchange(value, OwnerSimParameters(labWriteAdmission = true)).substringBefore(">").split('\r').last { it.isNotBlank() }
         val setup = listOf("ATE0", "ATS0", "ATSP6", "ATSH7E0").map(::command)
         val setupOk = setup == listOf("OK", "OK", "OK", "OK")
         val before = command("22F200")
