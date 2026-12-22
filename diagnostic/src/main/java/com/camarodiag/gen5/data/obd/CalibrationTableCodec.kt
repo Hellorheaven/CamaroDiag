@@ -483,7 +483,7 @@ object CalibrationTableCodec {
                     quoteClosed && character.isWhitespace() -> Unit
                     quoteClosed -> error("Caractère inattendu après un champ CSV/TSV entre guillemets.")
                     character == '"' -> {
-                        require(field.all(Char::isWhitespace)) {
+                        require(field.all { it.isWhitespace() }) {
                             "Un guillemet CSV/TSV doit commencer un champ."
                         }
                         field.setLength(0)
