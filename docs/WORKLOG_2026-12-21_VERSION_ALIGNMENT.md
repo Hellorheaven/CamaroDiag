@@ -640,3 +640,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Test ajouté : annulation au deuxième point de contrôle pendant le balayage d'un préfixe blanc de 64 Kio.
 - Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/DpsConfigurationDocumentReview.kt, diagnostic/src/test/java/com/camarodiag/gen5/data/obd/DpsConfigurationDocumentReviewTest.kt.
 - Validation : revue statique des chemins de détection et propagation de CancellationException ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 46 — isolation du test d'annulation du scanner générique (22/12/2026)
+
+- Après l'ajout du garde dans le pré-scan XML DPS, le test d'annulation de l'inspection générique avec 20 Kio d'espaces pouvait maintenant être interrompu par le pré-scan XML avant d'atteindre le scanner de préfixe générique.
+- Le fixture est porté à 3 Mio, au-delà de la limite XML de 512 Kio : le test couvre ainsi sans ambiguïté le scanner générique de CalibrationFileInspector, avec annulation au contrôle périodique après le premier bloc.
+- Fichier : app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
+- Validation : revue statique du chemin d'exécution et des seuils (3 Mio > 512 Kio) ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
