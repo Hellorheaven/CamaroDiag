@@ -126,3 +126,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le verrou d'exécution dans `FlexFuelObdParameterTransaction` reste plus strict : qualification liée à l'identité ECU, au numéro de paramètre, au DID, au service et à la révision de procédure exacte.
 - Contrôles effectués dans les sources GitHub : branche, références de statut, branche UI, ressources EN/FR et présence des tests relues. **Aucune compilation ni exécution Gradle/JUnit n'a été effectuée** ; aucun essai physique n'a été lancé.
 - Les tests véhicule restent exclusivement dans la page **Tests fonctionnels**, avec adaptateur et véhicule connectés. Aucun candidat de première écriture E39/E39A n'est qualifié à ce jour ; aucune écriture physique autorisée ou envoyée.
+
+
+- Durcissement complémentaire du contrat de qualification d'écriture : les preuves sont désormais liées à la référence documentaire exacte, à l'identité complète du calculateur, au numéro d'éditeur, au DID de lecture, au DID d'écriture, au service et à la révision de procédure. Une qualification issue d'un autre profil ou d'une autre route ne peut pas être réutilisée.
+- Test synthétique ajouté pour les substitutions de référence, DID de lecture, DID d'écriture, numéro de paramètre et OS. Les tests restent non exécutés ; aucune validation matérielle n'a été tentée.
