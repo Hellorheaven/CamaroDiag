@@ -86,14 +86,14 @@ internal object FirstWriteBench {
             else columns[3] to columns[4]
         }.toList()
         val request = events.indexOfLast { (direction, hex) ->
-            direction == "RX_COMMAND" && hex.startsWith(commandHex)
+            direction == "RX_COMMAND" && hex == commandHex+"0D"
         }
         if (request < 0) return false
         val intent = (request + 1 until events.size).firstOrNull { index ->
             val (direction, hex) = events[index]
             direction == "TX_INTENT" && hex.startsWith(responseHexPrefix)
         } ?: return false
-        return events.drop(intent + 1).takeWhile { it.first != "RX_COMMAND" }
+        return events.drop(intent + 1).takeWhile { it.first != "RX_COMMAND" && it.first != "TX_INTENT" }
             .any { it.first == "TX_STREAM_WRITTEN" }
     }
 
