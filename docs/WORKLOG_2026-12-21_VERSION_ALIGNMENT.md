@@ -612,3 +612,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
 - Commits : `17202687fce29ed37e15b983673b00858dd3d2c5`, `169612c89eb1336138bd4df761d98e52f6eeef6b`.
 - Validation : revue statique des deux boucles et du cas sans enregistrement ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 43 — détection des dumps texte sans décoder les BIN inconnus (22/12/2026)
+
+- Le chemin de reconnaissance par contenu convertissait intégralement tout fichier d'extension inconnue en texte ASCII avant de vérifier seulement son préfixe. Pour une image ECU de plusieurs Mio renommée avec une extension inconnue, cela créait une copie mémoire disproportionnée et inutile.
+- Remplacement par une recherche du premier octet non blanc ASCII ; les préfixes Intel HEX et S-record restent reconnus après espaces/tabulations/fins de ligne. Les fichiers binaires opaques restent classés UNKNOWN, sans interprétation.
+- Le parcours du préfixe vérifie également le garde d'annulation toutes les 4096 positions, y compris pour un contenu entièrement composé d'espaces.
+- Tests ajoutés : HEX et S-record avec préfixes blancs, BIN opaque de 3 Mio, annulation pendant le balayage d'un préfixe blanc.
+- Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt, app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
+- Validation : revue statique des chemins de détection et des limites d'allocation ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
