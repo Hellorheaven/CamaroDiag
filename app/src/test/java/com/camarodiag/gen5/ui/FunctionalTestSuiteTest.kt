@@ -44,6 +44,10 @@ class FunctionalTestSuiteTest {
         val rows = FunctionalTestPlanner.releaseReadChecks()
         assertEquals(24, rows.size)
         assertTrue(rows.any { it.key == "release:flex-targeted-parameter" })
+        val firstWrite = rows.single { it.key == "release:flex-targeted-parameter" }
+        assertTrue(firstWrite.labelEn.contains("qualification", ignoreCase = true))
+        assertTrue(firstWrite.labelEn.contains("no ECU write", ignoreCase = true))
+        assertTrue(firstWrite.detailEn.contains("Run All never sends an ECU write"))
         assertTrue(rows.any { it.key == "release:hvac-controls" })
         assertEquals(rows.size, rows.map { it.key }.distinct().size)
         assertTrue(rows.all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
