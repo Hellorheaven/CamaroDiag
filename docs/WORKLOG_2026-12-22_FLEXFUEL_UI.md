@@ -445,3 +445,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Régressions ajoutées pour l'ordre exhaustif des blocages, le cas sans identité physique, le cas spécifique de programmation de zone calibration et le cas complet documentaire. Tests ajoutés mais non exécutés.
 - Aucun test véhicule, aucune campagne de la page **Tests fonctionnels**, aucun build ni test automatisé exécuté dans cette session. Ces essais physiques restent exclusivement lancés depuis la page **Tests fonctionnels**, véhicule et adaptateur connectés. Aucune écriture ECU envoyée.
 - Modifications commitées directement sur la branche existante `chore/unified-ci`, sans créer de branche. PR #139 reste brouillon/non fusionnée.
+
+
+- Complément de couverture : le test source du panneau vérifie également qu'il consomme la liste complète `missingRequirements` et parcourt chaque blocage ; il ne peut pas revenir silencieusement à l'ancien affichage d'un seul statut.
