@@ -57,7 +57,7 @@ internal fun FlexFuelObdParameterStatusPanel(
             color = CamaroAmber, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.flexfuel_obd_parameters_route),
             color = TextMuted, fontSize = 12.sp)
-        if (missingRequirements.isEmpty()) {
+        if (status == FlexFuelObdParameterPlan.Status.READY_FOR_QUALIFIED_REVIEW && missingRequirements.isEmpty()) {
             Text(stringResource(R.string.flexfuel_obd_parameters_review),
                 color = CamaroAmber, fontSize = 12.sp)
         } else {
