@@ -31,10 +31,4 @@ class FirstWriteBenchTest {
         assertTrue(checks.last().detailEn.contains("non-volatile"))
         assertTrue(checks.all { it.detailFr.isNotBlank() && it.detailEn.isNotBlank() })
     }
-
-    @Test
-    fun failedScenarioDetailsRetainActualResponseDiagnostics() {
-        val source = FirstWriteBench.javaClass
-        assertTrue(source.name.contains("FirstWriteBench"))
-    }
 }
