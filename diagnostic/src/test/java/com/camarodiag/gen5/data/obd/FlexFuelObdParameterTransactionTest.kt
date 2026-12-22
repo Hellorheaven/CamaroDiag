@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.data.obd
 
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.CancellationException
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -105,6 +106,50 @@ class FlexFuelObdParameterTransactionTest {
         assertEquals(listOf(listOf(0x22,0x12,0x34), listOf(0x22,0x12,0x34),
             listOf(0x3B,0xA1,1), listOf(0x22,0x12,0x34)), session.wire.requests)
         assertTrue(FlexFuelObdParameterTransaction.qualifiedEditorNumbers.isEmpty())
+    }
+
+    @Test fun cancellationAfterWriteBoundaryPreservesUnknownOutcomeAndNeverRetries() = runBlocking {
+        val duringWrite = Session()
+        duringWrite.wire.onWrite = { throw CancellationException("transport cancelled after ECU accepted bytes") }
+        val writeFailure = try {
+            FlexFuelObdParameterTransaction.execute(
+                definition(), bytes(0), bytes(1), approval(), duringWrite
+            )
+            fail("Expected write interruption")
+            null
+        } catch (cancelled: FlexFuelObdParameterTransaction.WriteInterruptedException) {
+            cancelled
+        }
+        assertNotNull(writeFailure)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.WRITE_OUTCOME_UNKNOWN,
+            writeFailure!!.transactionResult.outcome)
+        assertTrue(writeFailure.transactionResult.writeAttempted)
+        assertFalse(writeFailure.transactionResult.writeAcknowledged)
+        assertTrue(writeFailure.transactionResult.originalBackupPersisted)
+        assertEquals(1, duringWrite.wire.value)
+        assertEquals(1, duringWrite.wire.requests.count { it.firstOrNull() == 0x3B })
+
+        val duringReadback = Session()
+        duringReadback.wire.onRead = {
+            if (duringReadback.wire.requests.size == 4)
+                throw CancellationException("readback cancelled")
+        }
+        val readFailure = try {
+            FlexFuelObdParameterTransaction.execute(
+                definition(), bytes(0), bytes(1), approval(), duringReadback
+            )
+            fail("Expected readback interruption")
+            null
+        } catch (cancelled: FlexFuelObdParameterTransaction.WriteInterruptedException) {
+            cancelled
+        }
+        assertNotNull(readFailure)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.WRITE_OUTCOME_UNKNOWN,
+            readFailure!!.transactionResult.outcome)
+        assertTrue(readFailure.transactionResult.writeAttempted)
+        assertTrue(readFailure.transactionResult.writeAcknowledged)
+        assertEquals(1, duringReadback.wire.value)
+        assertEquals(1, duringReadback.wire.requests.count { it.firstOrNull() == 0x3B })
     }
 
     @Test fun transactionDoesNotWipeOrMutateCallerOwnedParameterBuffers() = runBlocking {
