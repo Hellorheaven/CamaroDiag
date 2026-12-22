@@ -143,8 +143,14 @@ object FlexFuelOfflineBytePatch {
         }
     }
 
-    fun sha256(bytes: ByteArray): String =
-        hex(MessageDigest.getInstance("SHA-256").digest(bytes))
+    fun sha256(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return try {
+            hex(digest)
+        } finally {
+            digest.fill(0)
+        }
+    }
 
     private fun hex(bytes: ByteArray): String =
         bytes.joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xff) }
