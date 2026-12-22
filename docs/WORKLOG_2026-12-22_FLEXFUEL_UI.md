@@ -481,3 +481,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Complément de couverture : test de câblage vérifiant que la session de mutation ELM garde le contrôle de contexte autour des commandes de la recette ; test unitaire confirmant qu'une autorisation sans OK ou sans Oui ne peut jamais être revendiquée.
 - La garde de transport J2534 refuse désormais aussi un appel direct avec un objet d'autorisation non revendiqué, même si le callback fourni par l'appelant est vide. Le chemin normal revendique une seule fois à l'entrée manager, puis la couche pont vérifie le même jeton sans le consommer à nouveau.
 - La CI observée pendant cette session porte encore sur le commit `725804f`, alors que les derniers tests sont dans un commit ultérieur ; aucun résultat vert n'est donc revendiqué pour le HEAD courant.
+
+
+## 2026-12-22 — fermeture du chemin public de commande ELM
+
+- L'inventaire des méthodes de transport a révélé un point d'entrée public générique `sendAtCommand` avec callback de contexte optionnel. Même s'il est destiné à la configuration ELM/STN, il pouvait accepter un payload ECU tel que `04`, `2E...` ou `3B...` sans passer par les politiques typées et le consentement d'écriture.
+- Création de `AdapterAtCommandPolicy` : la méthode publique n'accepte désormais que des commandes AT sur une seule ligne, bornées à 64 caractères. Les payloads OBD/UDS/CAN sont refusés avant toute opération de transport et doivent passer par leurs entrées dédiées.
+- Tests ajoutés pour ATZ/ATSH/ATSP, les payloads ECU représentatifs, les commandes vides/incomplètes et les tentatives d'injection CR/LF/NUL/fin de ligne. Test de câblage vérifiant que la politique est appelée avant `sendAtCommandInternal`.
+- Aucun protocole ECU ni commande d'écriture ajoutés. Les lectures continuent à utiliser les API diagnostiques de lecture ; aucune confirmation n'est ajoutée à leur parcours.
+- CI non encore validée pour le HEAD courant ; tests ajoutés mais non exécutés localement.
