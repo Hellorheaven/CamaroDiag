@@ -268,3 +268,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La page **Tests fonctionnels** conserve son bouton dédié, isolé de Run All et des campagnes véhicule. Les libellés FR/EN précisent maintenant que le test passe par le serveur TCP local et conserve une preuve TX/RX.
 - Test unitaire du runner actualisé pour exiger six contrôles PASS et la preuve d'exécution par boucle locale. Tests non exécutés et compilation non exécutée dans cette session.
 - Aucun test physique, aucune commande envoyée à un adaptateur, aucun DID OEM modifié. F200 reste un registre synthétique RAM volatil, sans correspondance avec le calculateur LFX/E39/E39A.
+
+- Complément d'intégration UI : exécution du banc déplacée sur `Dispatchers.IO`, bouton désactivé pendant le scénario, indicateur de progression, nettoyage des anciens résultats au redémarrage et message d'erreur localisé FR/EN. L'interface Compose ne réalise plus les échanges socket sur le thread principal.
+- Durcissement du cycle de vie du client loopback : fermeture du socket même si la connexion ou la préparation ELM échoue avant la création de la session.
+- Les six contrôles retournent désormais un détail d'échec explicite si une réponse ou une preuve attendue manque, au lieu d'afficher le texte de succès en cas de résultat négatif.
