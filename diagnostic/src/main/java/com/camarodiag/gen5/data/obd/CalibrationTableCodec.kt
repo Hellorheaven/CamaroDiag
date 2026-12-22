@@ -355,6 +355,13 @@ object CalibrationTableCodec {
         require(values.size == definition.rows && values.all { it.size == definition.columns }) {
             "La matrice fournie ne correspond pas aux dimensions de la table."
         }
+        val tableRange = definition.fileOffset until definition.endExclusive
+        val axes = listOfNotNull(definition.xAxis, definition.yAxis)
+        require(axes.none { axis ->
+            tableRange.first < axis.endExclusive && axis.fileOffset < tableRange.last + 1L
+        }) {
+            "Modification refusée : la zone de la table chevauche les données de son axe X ou Y."
+        }
         val edited = binary.copyOf()
         values.forEachIndexed { row, rowValues ->
             rowValues.forEachIndexed { column, engineeringValue ->
