@@ -52,6 +52,33 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun acceptsMaximumLengthIntelHexAndMotorolaS3Records() {
+        val hexData = ByteArray(255) { it.toByte() }
+        val hexBytes = byteArrayOf(255.toByte(), 0, 0, 0) + hexData
+        val hexChecksum = (-hexBytes.sum()) and 0xFF
+        val hexRecord = ":" + (hexBytes + byteArrayOf(hexChecksum.toByte()))
+            .joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+        assertEquals(521, hexRecord.length)
+        val hex = CalibrationFileInspector.inspect(
+            "max.hex", (hexRecord + "\n:00000001FF\n").toByteArray()
+        )
+        assertTrue(hex.summary, hex.valid)
+        assertEquals(255L, hex.payloadBytes)
+
+        val s3Data = ByteArray(250) { it.toByte() }
+        val s3Body = byteArrayOf(255.toByte(), 0, 0, 0x10, 0) + s3Data
+        val s3Checksum = (s3Body.sum().inv()) and 0xFF
+        val s3Record = "S3" + (s3Body + byteArrayOf(s3Checksum.toByte()))
+            .joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+        assertEquals(514, s3Record.length)
+        val s3 = CalibrationFileInspector.inspect(
+            "max.srec", (s3Record + "\nS70500001000EA\n").toByteArray()
+        )
+        assertTrue(s3.summary, s3.valid)
+        assertEquals(250L, s3.payloadBytes)
+    }
+
+    @Test
     fun rejectsOversizedSingleLineTextRecordsWithoutBuildingUnboundedStrings() {
         val oversizedHex = ":" + "A".repeat(2_000_000)
         val hex = CalibrationFileInspector.inspect("oversized.hex", oversizedHex.toByteArray())
