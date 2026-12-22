@@ -1,7 +1,6 @@
 package com.camarodiag.gen5.ui
 
 import java.net.Socket
-import java.net.SocketTimeoutException
 
 /**
  * End-to-end write-path rehearsal through the app's real loopback TCP server.
@@ -165,7 +164,7 @@ internal object FirstWriteBench {
         val evidenceComplete = happyEvidence.contains("SYNTHETIC_LOOPBACK_ONLY") &&
             happyEvidence.contains("RX_COMMAND") && happyEvidence.contains("TX_INTENT") &&
             happyEvidence.contains("3245463230303031") && happyEvidence.contains("3245463230303030")
-        val evidenceDefaultDenied = deniedEvidence.contains("LAB_WRITE_ADMISSION=false") &&
+        val evidenceDefaultDenied = deniedEvidence.contains("4C41425F57524954455F41444D495353494F4E3D66616C7365") &&
             deniedEvidence.contains("374632453232")
         val evidenceFaults = faultEvidence.contains("4E4F2044415441") &&
             faultEvidence.contains("425553204552524F52") &&
