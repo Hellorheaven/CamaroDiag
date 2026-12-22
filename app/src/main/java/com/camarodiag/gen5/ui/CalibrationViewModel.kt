@@ -1797,6 +1797,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
         if (current.mapDirty) return
         calibrationScope.launch(Dispatchers.IO) {
+            var binaryBytes: ByteArray? = null
             try {
                 check(stillCurrent())
                 require(current.importedFilePath != null && current.inspectionFormat == "RAW_BINARY") {
@@ -1823,12 +1824,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     ?: error("Métadonnées obligatoires absentes : VIN, CAL ID, CVN, OS, matériel et SHA-256 source requis.")
                 val workingFile = File(current.activeFilePath ?: current.importedFilePath!!)
                 check(workingFile.isFile && workingFile.exists()) { "L'image BIN active est introuvable." }
-                val binary = workingFile.readBytes()
+                val imageBytes = workingFile.readBytes()
+                binaryBytes = imageBytes
                 val validationIssues = CalibrationTableCodec.validateMetadataForImage(
                     metadata = metadata,
                     selectedVin = profile.vin,
                     ecuVin = current.ecuVinResponse,
-                    binary = binary,
+                    binary = imageBytes,
                     ecuCalibrationIds = current.calibrationIdResponse.lineSequence().toList(),
                     ecuCvns = current.cvnResponse.lineSequence().toList()
                 )
@@ -1836,7 +1838,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     "Définitions refusées : " + validationIssues.joinToString(" ")
                 }
                 val first = parsed.definitions.first()
-                val decoded = CalibrationTableCodec.decode(binary, first)
+                val decoded = CalibrationTableCodec.decode(imageBytes, first)
                 val next = current.copy(
                     mapDefinitions = parsed.definitions,
                     selectedMapId = first.id,
@@ -1870,6 +1872,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         message = localizedContext.getString(R.string.msg_cal_definitions_import_failed)
                     ))
                 }
+            } finally {
+                binaryBytes?.fill(0)
             }
         }
     }
@@ -1887,6 +1891,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
         if (current.mapDirty && (!discardEdits || mapId != current.selectedMapId)) return
         calibrationScope.launch(Dispatchers.IO) {
+            var binaryBytes: ByteArray? = null
             try {
             check(stillCurrent())
             val definition = current.mapDefinitions.firstOrNull { it.id == mapId }
@@ -1895,7 +1900,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 ?: error("Aucun fichier BIN chargé.")
             val file = File(path)
             check(file.isFile && file.exists()) { "Le fichier BIN actif est introuvable." }
-            val decoded = CalibrationTableCodec.decode(file.readBytes(), definition)
+            val imageBytes = file.readBytes()
+            binaryBytes = imageBytes
+            val decoded = CalibrationTableCodec.decode(imageBytes, definition)
             val next = current.copy(
                 selectedMapId = mapId,
                 mapValues = decoded.values.map { row -> row.map(CalibrationTableCodec::formatEngineeringValue) },
@@ -1915,6 +1922,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         mapError = localizedContext.getString(R.string.msg_cal_map_read_failed)
                     ))
                 }
+            } finally {
+                binaryBytes?.fill(0)
             }
         }
     }
