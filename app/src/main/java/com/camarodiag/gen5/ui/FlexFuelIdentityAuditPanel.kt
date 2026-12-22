@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.camarodiag.gen5.data.obd.Lfx2012ControllerReferences
 import androidx.compose.ui.text.font.FontWeight
@@ -354,7 +355,6 @@ private fun IdentityCaptureDetails(title: String, capture: Lfx2012IdentityCompar
     Text(stringResource(R.string.flexfuel_identity_capture_details,capture.source.name,capture.responder,
         java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis))), fontSize = 11.sp)
     capture.ecuName?.let { Text(stringResource(R.string.flexfuel_identity_ecu_name,it),fontSize=12.sp) }
-    val french = LocalConfiguration.current.locales[0].language == "fr"
     val families = Lfx2012ControllerReferences.candidateFamilyLabels(capture.ecuName)
     Text(when (families.size) {
         0 -> stringResource(R.string.flexfuel_identity_ecu_family_missing)
