@@ -64,6 +64,27 @@ class StnUdsPayloadTransportTest {
         assertFalse(commands.any { it.startsWith("STPX") })
     }
 
+    @Test fun sendOnlyRejectsAnyPayloadOtherThanSuppressedTesterPresentBeforeAdapterIo() = runBlocking {
+        val commands = mutableListOf<String>()
+        val transport = StnUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
+            commands += command
+            when (command) {
+                "STI" -> "STN2255 v5.10.3"
+                "STDI" -> "OBDLink MX+ r3.2.1"
+                else -> "OK"
+            }
+        }
+        for (payload in listOf(
+            byteArrayOf(0x2E, 0x12, 0x34, 0x56),
+            byteArrayOf(0x3B, 0x01, 0x00),
+            byteArrayOf(0x36, 0x01, 0xAA),
+            byteArrayOf()
+        )) {
+            assertTrue(runCatching { transport.sendOnly(payload, 1000) }.isFailure)
+        }
+        assertTrue("Rejected send-only payload must not configure or transmit through the adapter", commands.isEmpty())
+    }
+
     @Test fun sendsSuppressedTesterPresentWithoutWaitingForEcuReply() = runBlocking {
         val commands = mutableListOf<String>()
         val transport = StnUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
