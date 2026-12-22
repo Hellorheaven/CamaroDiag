@@ -23,7 +23,7 @@ object EcuWriteConsentFlow {
     // selected while the original physical connection was still current.
     class Approval internal constructor(val warningAcknowledged: Boolean, val confirmedYes: Boolean) {
         private val operationClaimed = java.util.concurrent.atomic.AtomicBoolean(false)
-        internal fun claimForOperation(): Boolean =
+        fun claimForOperation(): Boolean =
             warningAcknowledged && confirmedYes && operationClaimed.compareAndSet(false, true)
         internal fun isClaimed(): Boolean = operationClaimed.get()
     }
