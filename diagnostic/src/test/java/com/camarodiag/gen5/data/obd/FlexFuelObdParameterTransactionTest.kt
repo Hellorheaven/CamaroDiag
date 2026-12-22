@@ -200,6 +200,20 @@ class FlexFuelObdParameterTransactionTest {
         assertTrue(session.wire.requests.isEmpty())
     }
 
+    @Test fun originalValueOutsideRestoreAllowlistRefusesBeforeAnyEcuIo() = runBlocking {
+        val session = Session()
+        session.wire.value = 2
+        val result = FlexFuelObdParameterTransaction.execute(
+            definition(), bytes(2), bytes(1), approval(), session
+        )
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+        assertFalse(result.writeAttempted)
+        assertFalse(result.originalBackupPersisted)
+        assertTrue(session.wire.requests.isEmpty())
+        assertNull(session.backup)
+        assertEquals(2, session.wire.value)
+    }
+
     @Test fun sameValuePreflightReturnsNoChangeWithoutBackupOrWrite() = runBlocking {
         val session = Session()
         val result = FlexFuelObdParameterTransaction.execute(
