@@ -363,3 +363,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commit : `985402bc0b27af278848aa065ff8988c036cc5f4`.
 - Validation : revue statique des chemins de retour anticipé, échec et succès ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 16 — comparaison BIN annulable et liée au contexte courant (22/12/2026)
+
+- Le comparateur de BIN expose déjà un callback de garde tous les 8 192 octets, mais l'import UI ne le fournissait pas : après la lecture des deux fichiers, une comparaison jusqu'à 32 Mio pouvait donc continuer malgré l'annulation de la coroutine ou le changement de fichier/session.
+- L'import transmet maintenant une garde qui vérifie l'annulation de la coroutine et la validité du contexte (compte, véhicule, génération d'import et fichiers) pendant la comparaison.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commit : `9a7d83ba367c968c2725ac4f9ef491608845bdf3`.
+- Validation : revue statique du contrat du callback dans `CalibrationBinaryComparer.compare` et du contexte capturé ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
