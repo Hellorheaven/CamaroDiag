@@ -530,3 +530,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
 - Commit : `be564e78ec93f09f41ac97780aeebb51280f0b4c`.
 - Validation : contrôle arithmétique indépendant des vecteurs ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 34 — couverture Intel HEX des adresses segmentées (22/12/2026)
+
+- Ajout d'un vecteur type 02 (Extended Segment Address) suivi d'un enregistrement de données ; l'adresse absolue attendue est contrôlée, sans convertir ce mode segment en adresse linéaire par erreur.
+- Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
+- Commit : `3c14a652bb34bf4de287f7023752a1504631b140`.
+- Validation : sommes de contrôle des deux enregistrements recalculées indépendamment ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
