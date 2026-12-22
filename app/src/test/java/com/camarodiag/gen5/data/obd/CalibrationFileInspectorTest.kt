@@ -155,11 +155,11 @@ class CalibrationFileInspectorTest {
             val error = runCatching {
                 CalibrationFileInspector.inspect(name, "\n".repeat(600).toByteArray()) {
                     checks++
-                    if (checks == 3) throw IllegalStateException("cancelled")
+                    if (checks == 4) throw IllegalStateException("cancelled")
                 }
             }.exceptionOrNull()
             assertTrue(error is IllegalStateException)
-            assertEquals(3, checks)
+            assertEquals(4, checks)
         }
     }
 
