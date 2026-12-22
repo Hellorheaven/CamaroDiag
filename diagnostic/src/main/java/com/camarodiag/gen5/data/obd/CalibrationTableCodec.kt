@@ -457,20 +457,40 @@ object CalibrationTableCodec {
         val fields = mutableListOf<String>()
         val field = StringBuilder()
         var quoted = false
+        var quoteClosed = false
         var index = 0
         while (index < line.length) {
             val character = line[index]
-            when {
-                character == '"' && quoted && index + 1 < line.length && line[index + 1] == '"' -> {
-                    field.append('"')
-                    index++
+            if (quoted) {
+                when {
+                    character == '"' && index + 1 < line.length && line[index + 1] == '"' -> {
+                        field.append('"')
+                        index++
+                    }
+                    character == '"' -> {
+                        quoted = false
+                        quoteClosed = true
+                    }
+                    else -> field.append(character)
                 }
-                character == '"' -> quoted = !quoted
-                character == delimiter && !quoted -> {
-                    fields += field.toString()
-                    field.setLength(0)
+            } else {
+                when {
+                    character == delimiter -> {
+                        fields += field.toString()
+                        field.setLength(0)
+                        quoteClosed = false
+                    }
+                    quoteClosed && character.isWhitespace() -> Unit
+                    quoteClosed -> error("Caractère inattendu après un champ CSV/TSV entre guillemets.")
+                    character == '"' -> {
+                        require(field.all(Char::isWhitespace)) {
+                            "Un guillemet CSV/TSV doit commencer un champ."
+                        }
+                        field.setLength(0)
+                        quoted = true
+                    }
+                    else -> field.append(character)
                 }
-                else -> field.append(character)
             }
             index++
         }
