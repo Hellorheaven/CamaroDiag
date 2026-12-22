@@ -80,9 +80,10 @@ object FlexFuelOfflineBytePatch {
         }
         // Copy the bounded edit bytes before validating/applying them; the
         // caller must not be able to change a validated replacement in place.
-        val sorted = changes.map { it.copy(expected = it.expected.copyOf(),
+        val sorted = changes.map {
+            it.copy(expected = it.expected.copyOf(), replacement = it.replacement.copyOf())
+        }.sortedBy { it.offset }
         try {
-                replacement = it.replacement.copyOf()) }.sortedBy { it.offset }
             var previousEnd = 0
             // Fully validate every requested window before cloning a multi-MB
             // source. Rejected edits must not allocate a disposable firmware copy.
