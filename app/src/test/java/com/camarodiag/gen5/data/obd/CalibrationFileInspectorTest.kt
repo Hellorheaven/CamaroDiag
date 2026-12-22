@@ -219,6 +219,25 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun propagatesCancellationDuringZipArchiveInspection() {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry("large.bin"))
+            zip.write(ByteArray(32_768) { 0x5a })
+            zip.closeEntry()
+        }
+        var checks = 0
+        val error = runCatching {
+            CalibrationFileInspector.inspect("archive.zip", output.toByteArray()) {
+                checks++
+                if (checks == 2) throw java.util.concurrent.CancellationException("cancelled")
+            }
+        }.exceptionOrNull()
+        assertTrue(error is java.util.concurrent.CancellationException)
+        assertEquals(2, checks)
+    }
+
+    @Test
     fun acceptsZipTuneArchiveWithoutClaimingToDecodeItsContents() {
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->
