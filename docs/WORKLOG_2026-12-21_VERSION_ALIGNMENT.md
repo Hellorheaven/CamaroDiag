@@ -666,3 +666,9 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Tests ajoutés : deux lignes de 2 millions de caractères rejetées, annulation pendant une ligne de 3 Mio, enregistrements valides entourés de longues zones de whitespace.
 - Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt, app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
 - Validation : revue statique du scanner et de la borne mémoire ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+### Complément de validation statique du lot 48
+
+- Le nouveau scanner ajoute un point de contrôle à l'octet 0 avant les contrôles historiques par groupes de 256 lignes. Les tests de lignes vides et de parcours multi-enregistrements ont été ajustés pour déclencher l'annulation au contrôle correspondant réellement à la ligne 257, et non au premier enregistrement.
+- Le test de parcours HEX passe à 600 enregistrements afin que le contrôle périodique par nombre de lignes soit effectivement exercé indépendamment du contrôle par octets.
