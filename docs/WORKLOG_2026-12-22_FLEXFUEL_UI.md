@@ -589,3 +589,8 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Vérification du raccordement réel dans `MainViewModel.runFirstWriteBench()` : le bouton Android appelle `FirstWriteBench.run()`, qui utilise directement `OwnerJ2534Simulator` en mémoire. Il n'ouvre pas le serveur TCP local et ne produit pas de capture réseau, contrairement à l'ancien texte d'aide FR/EN.
 - Les libellés FR/EN sont corrigés pour annoncer précisément le banc synthétique en mémoire, le DID privé F1A0 et l'absence de TCP/J2534/véhicule/firmware OEM. L'interface ne présente donc plus ce scénario local comme une validation de l'émulateur externe.
 - Le serveur TCP CDPT/1 natif et la DLL PassThru PC disposent désormais de leur propre scénario testé par CTest ; le bouton Android reste volontairement identifié comme simulation interne tant que l'interface du véritable émulateur externe n'est pas fournie.
+
+
+### Non-régression des libellés de banc Android
+
+- Test FR/EN ajouté pour empêcher le retour d'une description qui prétendrait utiliser un serveur TCP ou un firmware externe alors que le callback Android exécute le simulateur en mémoire.

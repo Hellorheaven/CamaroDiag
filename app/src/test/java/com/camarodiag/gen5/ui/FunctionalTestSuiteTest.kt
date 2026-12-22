@@ -11,6 +11,19 @@ import org.junit.Test
 class FunctionalTestSuiteTest {
     private val modules = CamaroUdsProtocol.buildTopology(VehicleProfile(), AdapterCapabilities())
 
+    @Test fun firstWriteBenchCopyStatesInMemoryScopeInBothLocales() {
+        val en = java.io.File("src/main/res/values/strings.xml").readText()
+        val fr = java.io.File("src/main/res/values-fr/strings.xml").readText()
+        assertTrue(en.contains("in-process synthetic ECU bench"))
+        assertTrue(en.contains("No TCP server, J2534 adapter, vehicle or OEM firmware is used"))
+        assertTrue(en.contains("F1A0 is a private laboratory DID"))
+        assertTrue(fr.contains("banc ECU synthétique en mémoire"))
+        assertTrue(fr.contains("Aucun serveur TCP, adaptateur J2534"))
+        assertTrue(fr.contains("F1A0 est un DID de laboratoire privé"))
+        assertTrue(!en.contains("Owner OBD Simulator TCP loopback server"))
+        assertTrue(!fr.contains("serveur TCP en boucle locale du simulateur OBD"))
+    }
+
     @Test fun flexFuelRecipeSeparatesIndividualSignalCoverageWithoutAdditionalReads() {
         val vin = "2G1FA1E3XC0000001"
         val pids = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.PIDS
