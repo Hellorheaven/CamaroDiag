@@ -389,3 +389,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La campagne suivante a confirmé que la ressource anglaise était corrigée, mais a révélé deux apostrophes ASCII non échappées dans les ressources françaises du même lot (`functional_first_write_bench_description` et `functional_first_write_bench_result_title`).
 - Remplacement par les apostrophes typographiques françaises dans ces deux valeurs. Le reste des libellés et les identifiants de ressources restent inchangés.
 - Les tests Android n'avaient pas encore atteint l'exécution JUnit : l'échec survenait à `mergeDebugResources`. La correction attend une nouvelle compilation AAPT.
+
+
+### Correction du build natif Linux — sortie de version
+
+- Les logs Linux AMD64/ARM64 ont dépassé le parsing de version et la préparation du paquet, puis ont révélé une erreur C++ dans `main.cpp` : concaténation directe de deux littéraux/pointeurs `const char[]` pour `--version`.
+- Remplacement par un appel formaté `printf("CamaroDiag %s\\n", CAMARODIAG_VERSION)`, compatible C++20 et sans allocation temporaire.
+- Les erreurs de version/Makefile précédentes ne masquaient donc pas uniquement un problème de configuration : la compilation native comporte aussi ce défaut latent. Le nouveau HEAD doit confirmer la correction par les jobs Linux.
