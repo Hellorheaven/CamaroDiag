@@ -68,3 +68,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le test ciblé FlexFuel reste bloqué à juste titre : aucun paramètre OEM exact, route d'écriture E39/E39A OS 12648907, procédure de restauration et preuve de readback n'ont été qualifiés. Aucun identifiant HP Tuners n'est utilisé comme DID.
 - **Aucune commande physique n'a été envoyée.** La campagne groupée de la page Tests fonctionnels n'a pas été lancée ; aucun test/build local n'a été exécuté dans cette revue.
 - Aucun changement de code, commit, fusion ou release dans cette revue. PR #139 reste brouillon/non fusionnée. Cette entrée documente les capacités déjà présentes et ne les présente pas comme une nouvelle implémentation.
+
+
+## 2026-12-22 — clarification de la commande temporaire EVAP Mode 08
+
+- Mise à jour des libellés anglais et français de la page **Tests fonctionnels** : le parcours EVAP est maintenant décrit comme une commande temporaire unique SAE J1979 Mode 08 adressée à l'ECM principal physique, et non comme une écriture de calibration ou un changement persistant.
+- L'avertissement de consentement précise désormais qu'un composant EVAP peut être actionné, que la commande ne réalise/ne valide pas le test de fuite, que la procédure constructeur doit être vérifiée pour le véhicule exact et que la perte de réponse laisse un résultat incertain sans nouvelle tentative automatique.
+- Aucun protocole, identifiant, précondition technique ou comportement de transmission n'a été modifié. Aucun ordre physique n'a été envoyé.
+- Contrôle effectué : les deux chaînes ciblées ont été remplacées dans les ressources EN/FR. Compilation, tests automatisés et campagne physique non exécutés ; validation fonctionnelle à faire dans la page **Tests fonctionnels** avec l'adaptateur et le véhicule.
