@@ -134,7 +134,12 @@ object EcuRestoreImage {
         }
     }
 
-    private fun digest(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    private fun digest(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return try {
+            digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        } finally {
+            digest.fill(0)
+        }
+    }
 }
