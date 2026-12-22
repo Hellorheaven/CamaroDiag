@@ -441,7 +441,10 @@ object CalibrationFileInspector {
                 }
                 countRecordSeen = true
             }
-            if (type in 1..3 && dataLength > 0) {
+            if (type in 1..3) {
+                if (dataLength == 0) {
+                    return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Un enregistrement de données S$type doit contenir au moins un octet.", "S$type data record must contain at least one data byte.")
+                }
                 if (countRecordSeen) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Données présentes après l'enregistrement de comptage S5/S6.", "Data found after S5/S6 count record.")
                 if (dataRecordType != null && dataRecordType != type) {
                     return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Types d'enregistrements de données S1/S2/S3 mélangés.", "Mixed S1/S2/S3 data record types.")
