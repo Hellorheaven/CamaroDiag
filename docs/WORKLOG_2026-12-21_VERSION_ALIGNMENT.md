@@ -715,3 +715,6 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Le garde commun de lecture/planification vérifie désormais également que la licence Premium reste valide, en plus de la génération de compte et des chemins de fichiers du workspace.
 - Ajout d'un test qui tronque le fichier entre deux blocs de lecture et vérifie que la lecture échoue au lieu de retourner une image partielle.
 - Le même garde est réutilisé après le calcul du plan avant publication du résultat, évitant de publier un aperçu si le contexte a changé.
+
+
+- Test complémentaire du lot 51 : un octet est ajouté au fichier entre deux blocs ; le lecteur doit refuser le résultat dès que la taille lue dépasse la taille initialement annoncée.
