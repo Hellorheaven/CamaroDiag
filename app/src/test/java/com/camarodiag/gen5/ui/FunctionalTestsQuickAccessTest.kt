@@ -69,10 +69,15 @@ class FunctionalTestsQuickAccessTest {
         assertTrue("Dedicated entry must be rendered before the general campaign", dedicated < runAll)
         assertTrue(source.contains("functional_first_write_bench_button"))
         assertTrue(source.contains("functional_first_write_bench_description"))
+        assertTrue(source.contains("FlexFuelWriteSandbox.Value.ENABLED"))
+        assertTrue(source.contains("FlexFuelWriteSandbox.Value.DISABLED"))
         assertTrue(source.contains("This control is deliberately isolated from Run All"))
         val dedicatedCard = source.substring(source.indexOf("This control is deliberately isolated from Run All"), runAll)
         assertFalse("Dedicated entry must not be disabled by the campaign state", dedicatedCard.contains("enabled = !state.running"))
-        assertTrue(source.contains("The current integrated OBD simulator is read-only"))
+        assertTrue(source.contains("FlexFuelWriteSandbox.Session.create()"))
+        assertTrue(source.contains("firstWriteSandbox.apply("))
+        assertTrue(source.contains("firstWriteSandbox.restore("))
+        assertTrue(source.contains("firstWriteSandboxSnapshot.writeCount"))
         assertEquals("The dedicated entry must not add another Run All callback", 1,
             Regex("Button\\(onClick = onRunAll").findAll(source).count())
     }
