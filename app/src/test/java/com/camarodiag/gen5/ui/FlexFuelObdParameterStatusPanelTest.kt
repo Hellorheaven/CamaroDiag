@@ -29,6 +29,24 @@ class FlexFuelObdParameterStatusPanelTest {
         assertFalse(source.contains("FlexFuelOfflineBytePatch.prepare("))
     }
 
+    @Test fun productionParameterCountDoesNotInventAQualificationDenominator() {
+        val diagnostic = File("../diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransaction.kt")
+        val transaction = if (diagnostic.exists()) diagnostic.readText() else
+            File("../../../diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransaction.kt").readText()
+        assertTrue(transaction.contains("val qualifiedEditorNumbers: Set<Int> = emptySet()"))
+        assertTrue(source.contains("FlexFuelObdParameterTransaction.qualifiedEditorNumbers.size),"))
+        assertFalse(source.contains("qualifiedEditorNumbers.size, 7"))
+        val english = File("src/main/res/values/flexfuel_evidence_strings.xml").readText()
+        val french = File("src/main/res/values-fr/flexfuel_evidence_strings.xml").readText()
+        val key = "flexfuel_targeted_transaction_status"
+        val enLine = english.lineSequence().first { it.contains("name=\"$key\"") }
+        val frLine = french.lineSequence().first { it.contains("name=\"$key\"") }
+        assertEquals(1, Regex("%[0-9]+\\$d").findAll(enLine).count())
+        assertEquals(1, Regex("%[0-9]+\\$d").findAll(frLine).count())
+        assertFalse(enLine.contains("%2\\$d"))
+        assertFalse(frLine.contains("%2\\$d"))
+    }
+
     @Test fun historyIsAvailableWithoutCorpusAndNotDuplicatedInKnowledgeUi() {
         val identity = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         val knowledge = File("src/main/java/com/camarodiag/gen5/knowledge/FlexFuelKnowledgePanel.kt").readText()
