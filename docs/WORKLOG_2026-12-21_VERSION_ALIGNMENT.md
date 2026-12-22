@@ -680,3 +680,8 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Ces cas vérifient que le plafond mémoire du scanner ne rejette pas les plus grands enregistrements légaux, en complément des tests de rejet des lignes démesurées.
 - Fichier : app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
 - Validation : calcul des longueurs et checksums vérifié par lecture statique ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+### Précision checksum des fixtures de longueur maximale
+
+- Correction du calcul des sommes de contrôle dans les nouvelles fixtures : les octets sont convertis en valeurs non signées avant somme (`and 0xFF`), conformément aux checksums Intel HEX et Motorola S-record. Cela évite que les octets supérieurs à 0x7F soient additionnés comme valeurs négatives Kotlin.
