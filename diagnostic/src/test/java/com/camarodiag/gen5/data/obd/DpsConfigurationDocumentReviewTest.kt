@@ -51,6 +51,19 @@ class DpsConfigurationDocumentReviewTest {
         assertFalse(psa.vehicleApplicabilityVerified)
     }
 
+    @Test fun cooperativelyCancelsWhileScanningLongWhitespacePrefix() {
+        val whitespace = ByteArray(64 * 1024) { 0x20 }
+        var calls = 0
+        try {
+            DpsConfigurationDocumentReview.inspect(whitespace) {
+                if (++calls == 2) throw CancellationException("Whitespace scan cancellation")
+            }
+            fail("Whitespace prefix scan must be cancellable")
+        } catch (_: CancellationException) {
+            assertEquals(2, calls)
+        }
+    }
+
     @Test fun refusesDtdDepthMalformedXmlAndCooperativelyCancels() {
         val dtd="""<!DOCTYPE ConfigurationModule [<!ENTITY x "1234">]><ConfigurationModule ECU-CONFIG-SCHEMA-VERSION="01.02.02"><DidNo>&x;</DidNo></ConfigurationModule>"""
         assertNull(DpsConfigurationDocumentReview.inspect(dtd.toByteArray()))
