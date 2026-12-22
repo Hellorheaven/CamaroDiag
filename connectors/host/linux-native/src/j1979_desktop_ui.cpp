@@ -1178,7 +1178,7 @@ public:
 }
 int main(int argc,char** argv){
     if(argc==2&&(QString::fromLocal8Bit(argv[1])=="--version"||QString::fromLocal8Bit(argv[1])=="-V")){
-        puts("CamaroDiag "+CAMARODIAG_VERSION);
+        printf("CamaroDiag %s\n",CAMARODIAG_VERSION);
         return 0;
     }
     QApplication app(argc,argv);
