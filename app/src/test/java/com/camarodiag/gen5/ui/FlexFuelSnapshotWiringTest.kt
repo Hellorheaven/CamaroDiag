@@ -73,7 +73,7 @@ class FlexFuelSnapshotWiringTest {
             File("src/main/res/values/strings.xml").readText()
         val french = File("src/main/res/values-fr/flexfuel_identity_audit_strings.xml").readText() +
             File("src/main/res/values-fr/strings.xml").readText()
-        val keys = Regex("""R\\.string\\.(flexfuel_identity_[A-Za-z0-9_]+)""")
+        val keys = Regex("""R\.string\.(flexfuel_identity_[A-Za-z0-9_]+)""")
             .findAll(panel).map { it.groupValues[1] }.toSet()
         assertTrue("The audit panel must reference localized identity resources", keys.isNotEmpty())
         for (key in keys) {
@@ -97,7 +97,7 @@ class FlexFuelSnapshotWiringTest {
         val context = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelOperatingContextPanel.kt").readText()
         val english = File("src/main/res/values/flexfuel_sensor_strings.xml").readText()
         val french = File("src/main/res/values-fr/flexfuel_sensor_strings.xml").readText()
-        val keys = Regex("""R\\.string\\.(flexfuel_sensor_[A-Za-z0-9_]+|flexfuel_context_row)""")
+        val keys = Regex("""R\.string\.(flexfuel_sensor_[A-Za-z0-9_]+|flexfuel_context_row)""")
             .findAll(sensor + context).map { it.groupValues[1] }.toSet()
         assertEquals(12, keys.size)
         for (key in keys) {
