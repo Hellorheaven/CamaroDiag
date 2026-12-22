@@ -1280,6 +1280,7 @@ class BluetoothObdManager(context: Context) {
     suspend fun runElmLegacyMutation(target: LegacyMutationTarget, expectedVin: String,
         approval: EcuWriteConsentFlow.Approval, isCurrent: () -> Boolean,
         saveBaseline: suspend (LegacyMutationResult) -> Unit): LegacyMutationResult {
+        require(target.valid) { "Legacy mutation target is not qualified." }
         check(approval.claimForOperation()) { "A fresh confirmation is required for each ECU mutation." }
 
         require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
