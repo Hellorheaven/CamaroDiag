@@ -227,3 +227,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Libellés FR/EN revus : le bouton annonce une répétition logicielle isolée, pas un essai sur émulateur firmware ou sur véhicule. Il précise explicitement qu'aucun adaptateur ni calculateur n'est contacté.
 - Le sandbox est désormais strictement à usage unique : une seule transition aller, restauration uniquement vers la valeur immuable capturée, puis clôture. Un deuxième essai aller dans la même session est refusé.
 - Tests ajoutés : 7 tests sandbox et 1 test du runner. Non exécutés dans cette session.
+
+
+## 2026-12-22 — essai UDS sur le moteur du simulateur ECU de l'application
+
+- Remplacement du runner purement mémoire par un scénario utilisant directement `OwnerElmFixture`, le moteur ELM/UDS déjà utilisé par le service **Owner OBD Simulator**.
+- Ajout d'un unique DID de laboratoire fictif `F200`, octet unique, stocké uniquement dans la RAM de l'instance du simulateur. Il n'est ni un DID OEM, ni un paramètre FlexFuel, ni un emplacement EEPROM/NVM. Une nouvelle instance repart à zéro.
+- Le runner de la page **Tests fonctionnels** effectue maintenant la séquence protocolaire simulée : sélection CAN classique et adressage physique de l'ECM simulé, lecture `22 F2 00`, écriture `2E F2 00 01`, lecture indépendante, restauration `2E F2 00 00`, puis nouvelle lecture. Il vérifie également le refus d'un DID arbitraire, d'une valeur non autorisée et de l'adressage fonctionnel.
+- L'implémentation respecte les défauts de communication injectés dans le simulateur. Le chemin n'ajoute aucune commande au transport physique.
+- Tests ajoutés au fixture pour l'aller/retour, le refus des autres DID/valeurs/adressages et l'absence de persistance entre deux instances. Test du runner UI actualisé. Tests non exécutés et compilation non exécutée.
+- Limite explicitement conservée : cela valide le chemin UDS d'écriture de l'émulateur intégré de CamaroDiag, pas une écriture dans un émulateur externe chargé avec un BIN OEM et encore moins dans l'ECU du Camaro. Aucun DID OEM sûr n'est établi pour le LFX/E39/E39A ; aucune écriture véhicule ne doit être tentée sur la base de F200.
