@@ -521,3 +521,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
 - Commit : `e5bb0d720a222cbbddd77cafd341cecfd0018bb7`.
 - Validation : sommes de contrôle des enregistrements recalculées indépendamment ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 33 — couverture positive des formats Motorola S2/S3 (22/12/2026)
+
+- En complément des cas de débordement, ajout de fichiers valides S2/S8 (adresses 24 bits) et S3/S7 (adresses 32 bits) pour s'assurer que la validation de largeur n'écarte pas les formats légitimes.
+- Les quatre sommes de contrôle des vecteurs ont été recalculées indépendamment et valent `0xFF) après addition, conformément au contrôle S-record.
+- Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
+- Commit : `be564e78ec93f09f41ac97780aeebb51280f0b4c`.
+- Validation : contrôle arithmétique indépendant des vecteurs ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
