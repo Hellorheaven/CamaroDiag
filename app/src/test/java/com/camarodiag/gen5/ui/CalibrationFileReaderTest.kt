@@ -8,6 +8,21 @@ import org.junit.Test
 
 class CalibrationFileReaderTest {
     @Test
+    fun rejectsEmptyCalibrationImageBeforeOpeningStream() {
+        val file = File.createTempFile("calibration-reader-", ".bin")
+        try {
+            var checks = 0
+            val error = runCatching {
+                readBoundedCalibrationFile(file) { checks++ }
+            }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+            assertEquals(1, checks)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun readsExactImageAndChecksGuardForEachChunk() {
         val file = File.createTempFile("calibration-reader-", ".bin")
         try {
