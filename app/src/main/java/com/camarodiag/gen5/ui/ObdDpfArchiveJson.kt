@@ -16,6 +16,13 @@ import java.security.MessageDigest
 
 /** Android and desktop archived scan projection, with no transport I/O. */
 internal object ObdDpfArchiveJson {
+    private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
+        fun wipe() {
+            buf.fill(0)
+            reset()
+        }
+    }
+
     const val MAX_BYTES = 16*1024*1024
     data class Source(val sha256:String,val rawLogSha256:String,val snapshot:ObdMode08Definition.DpfComparisonSnapshot,
         val schema:String="camarodiag-obd-scan-v1",val declaredElmProtocol:Int?=null,
@@ -23,15 +30,21 @@ internal object ObdDpfArchiveJson {
     data class Comparison(val first:Source,val second:Source,val changes:Map<String,String>)
 
     fun readBounded(stream:InputStream):ByteArray {
-        val output=ByteArrayOutputStream()
+        val output=WipingByteArrayOutputStream()
         val buffer=ByteArray(8192)
-        while(true){
-            val count=stream.read(buffer)
-            if(count<0)break
-            require(count>0&&output.size()+count<=MAX_BYTES)
-            output.write(buffer,0,count)
+        try {
+            while(true){
+                val count=stream.read(buffer)
+                if(count<0)break
+                require(count>0&&output.size()+count<=MAX_BYTES)
+                output.write(buffer,0,count)
+            }
+            require(output.size()>0)
+            return output.toByteArray()
+        } finally {
+            buffer.fill(0)
+            output.wipe()
         }
-        return output.toByteArray().also { require(it.isNotEmpty()) }
     }
     private fun JSONArray.strings(max:Int=4096):List<String> {
         require(length()<=max)
