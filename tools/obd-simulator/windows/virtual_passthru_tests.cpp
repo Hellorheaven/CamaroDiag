@@ -181,7 +181,7 @@ int main(int argc,char** argv){
                 "functional/broadcast scratch write refused");
             request=message(tx,flags,{0x22,0xF1,0xA0});
             count=1;require(PassThruWriteMsgsFn(channel,&request,&count,2000)==Ok&&count==1,"read original scratch value");
-            count=1;require(PassThruReadMsgsFn(channel,&response,&count,2000)==Ok&&response.DataSize==7&&
+            count=1;require(PassThruReadMsgsFn(channel,&response,&count,2000)==Ok&&response.DataSize==9&&
                 response.Data[4]==0x62&&response.Data[5]==0xF1&&response.Data[6]==0xA0&&
                 response.Data[7]==0x00&&response.Data[8]==0x00,"original scratch value");
             request=message(tx,flags,{0x2E,0xF1,0xA0,0x5A,0xA5});
