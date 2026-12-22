@@ -48,6 +48,20 @@ class OwnerObdSimulatorTest {
         assertEquals("62F20000\\r>",e.exchange("22F200"))
     }
 
+    @Test fun volatileScratchWriteIsRestrictedToClassicElevenBitFiveHundredKCan(){
+        val e=OwnerElmFixture(false)
+        e.exchange("ATE0");e.exchange("ATS0")
+        e.exchange("ATSP7")
+        e.exchange("ATSH18DA10F1")
+        assertEquals("NO DATA\\r>",e.exchange("2EF20001"))
+        e.exchange("ATSP8")
+        e.exchange("ATSH7E0")
+        assertEquals("NO DATA\\r>",e.exchange("2EF20001"))
+        e.exchange("ATSP6")
+        e.exchange("ATSH7E0")
+        assertEquals("6EF200\\r>",e.exchange("2EF20001"))
+    }
+
     @Test fun volatileScratchDidIsPerFixtureAndNeverPersisted(){
         val first=OwnerElmFixture(false)
         first.exchange("ATE0");first.exchange("ATS0");first.exchange("ATSH7E0")
