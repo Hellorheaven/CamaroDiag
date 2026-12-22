@@ -306,6 +306,7 @@ object DoIpMemoryBackup {
         val evidence = linkedMapOf<String, EcuZipCompletionGuard.EntryEvidence>()
         var manifest: ByteArray? = null
         var reference: ByteArray? = null
+        var resultDelivered = false
         val guarded = EcuZipCompletionGuard(input, MAX_ZIP_BYTES)
         try {
             ZipInputStream(guarded).use { zip ->
@@ -340,11 +341,14 @@ object DoIpMemoryBackup {
                 guarded.requireCompletedArchive(seen.toList(), evidence)
             }
             require(seen == names)
-            return ArchiveContents(requireNotNull(manifest), sha(requireNotNull(reference)))
+            val result = ArchiveContents(requireNotNull(manifest), sha(requireNotNull(reference)))
+            resultDelivered = true
+            return result
         } finally {
             // The archive reader needs only the digest after comparing both
             // binary entries; do not leave a full ECU image for GC to reclaim.
             reference?.fill(0)
+            if (!resultDelivered) manifest?.fill(0)
         }
     }
 
