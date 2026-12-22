@@ -602,3 +602,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/EcuRestoreImage.kt`.
 - Commit : `67cf5121d7d4f71ea34f5b208a1cd72f8fc2e99b`.
 - Validation : revue statique ; les tests existants comparent le SHA-256 de l'image reconstituée, mais aucun test Gradle/Kotlin, build ou essai physique n'a été exécuté.
+
+
+## Lot 42 — contrôles d'annulation également sur les lignes vides (22/12/2026)
+
+- Le parcours paresseux filtrait les lignes vides avant la boucle de parsing ; un fichier anormalement rempli de lignes vides pouvait donc retarder les contrôles d'annulation.
+- Les parseurs conservent maintenant le parcours de toutes les lignes et vérifient le garde à intervalles bornés avant d'ignorer les lignes vides. La limite de 2 millions continue de compter uniquement les enregistrements non vides.
+- Test ajouté : annulation sur des fichiers HEX et S-record composés uniquement de lignes vides.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
+- Commits : `17202687fce29ed37e15b983673b00858dd3d2c5`, `169612c89eb1336138bd4df761d98e52f6eeef6b`.
+- Validation : revue statique des deux boucles et du cas sans enregistrement ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
