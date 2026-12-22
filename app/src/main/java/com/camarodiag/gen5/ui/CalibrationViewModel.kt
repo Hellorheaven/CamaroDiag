@@ -1965,24 +1965,26 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                             ?: error("Valeur non numérique à la cellule ligne ${row + 1}, colonne ${column + 1}.")
                     }
                 }
-                sourceBytes = source.readBytes()
-                modifiedBytes = CalibrationTableCodec.applyEdits(
-                    sourceBytes, definition, editedValues, current.mapDefinitions
+                val originalBytes = source.readBytes()
+                sourceBytes = originalBytes
+                val editedBytes = CalibrationTableCodec.applyEdits(
+                    originalBytes, definition, editedValues, current.mapDefinitions
                 )
+                modifiedBytes = editedBytes
                 val directory = File(host.getApplication<Application>().filesDir, "calibrations")
                 check(directory.exists() || directory.mkdirs()) { "Impossible de créer le dossier de cartographies." }
                 val name = current.importedFileName.orEmpty().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "calibration.bin" }
                 createdFile = File.createTempFile("edited_", "_${name.take(100)}", directory)
-                createdFile!!.writeBytes(modifiedBytes)
-                val hash = MessageDigest.getInstance("SHA-256").digest(modifiedBytes)
+                createdFile!!.writeBytes(editedBytes)
+                val hash = MessageDigest.getInstance("SHA-256").digest(editedBytes)
                     .joinToString("") { "%02x".format(it) }
-                val inspection = CalibrationFileInspector.inspect(current.importedFileName ?: "calibration.bin", modifiedBytes)
-                val decoded = CalibrationTableCodec.decode(modifiedBytes, definition)
+                val inspection = CalibrationFileInspector.inspect(current.importedFileName ?: "calibration.bin", editedBytes)
+                val decoded = CalibrationTableCodec.decode(editedBytes, definition)
                 val next = current.copy(
                     activeFilePath = createdFile!!.absolutePath,
-                    importedFileSize = modifiedBytes.size.toLong(),
+                    importedFileSize = editedBytes.size.toLong(),
                     importedFileSha256 = hash,
-                    importedFilePreview = modifiedBytes.take(64).joinToString(" ") { "%02X".format(it) },
+                    importedFilePreview = editedBytes.take(64).joinToString(" ") { "%02X".format(it) },
                     inspectionSummary = localizedInspectionSummary(inspection, current.importedFileName ?: "calibration.bin"),
                     inspectionPayloadBytes = inspection.payloadBytes,
                     inspectionRecordCount = inspection.recordCount,
