@@ -456,3 +456,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`.
 - Commits : `37d25f9246b31cc9facc24b47bde5db53c8adcc6`, `38ae702206390a46afa4c3a7f404774f7372a518`.
 - Validation : revue statique des limites et du parcours lazy ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 26 — effacement des digests dans les preuves de programmation et l'inventaire DPS (22/12/2026)
+
+- Les helpers SHA-256 de `EcuBenchExpertPlan` et `DpsConfigurationDocumentReview` conservaient les 32 octets du digest intermédiaire jusqu'au GC après conversion hexadécimale.
+- Les deux implémentations effacent maintenant le tableau digest dans un `finally`. Les empreintes hexadécimales persistées et les contrats de vérification restent inchangés.
+- Fichiers : `communication/src/main/java/com/camarodiag/gen5/data/obd/EcuBenchExpertPlan.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/DpsConfigurationDocumentReview.kt`.
+- Commits : `ccb5409da6631c30c110c654bedb5438aded3d09`, `21c66d66e710db95af4924d29c578c322dc2b3c7`.
+- Validation : revue statique ; les tests existants couvrent déjà le vecteur SHA-256 vide de `EcuBenchExpertPlan` et l'empreinte documentaire, mais aucun test Gradle/Kotlin, build ou essai physique n'a été exécuté.
