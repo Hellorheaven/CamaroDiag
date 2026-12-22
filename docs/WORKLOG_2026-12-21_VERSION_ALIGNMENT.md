@@ -593,3 +593,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `communication/src/main/java/com/camarodiag/gen5/data/obd/EcuRestoreImage.kt`, `communication/src/test/java/com/camarodiag/gen5/data/obd/EcuRestoreImageTest.kt`.
 - Commits : `0cbafb1600ef8ebc41145d1f177207c2762f429f`, `520d5f973bee6f1a2da0681d5b020b518a9c1ae2`.
 - Validation : revue statique des chemins succès/échec et du contrat de copie défensive ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 41 — effacement du digest de l'image de restauration ECU (22/12/2026)
+
+- Le hash SHA-256 conservé dans `RegionImage` était correctement calculé sur la copie privée, mais le tableau temporaire de 32 octets n'était pas effacé après conversion hexadécimale.
+- Le helper efface maintenant le digest dans un `finally`, sans modifier l'empreinte publiée ni les octets de restauration.
+- Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/EcuRestoreImage.kt`.
+- Commit : `67cf5121d7d4f71ea34f5b208a1cd72f8fc2e99b`.
+- Validation : revue statique ; les tests existants comparent le SHA-256 de l'image reconstituée, mais aucun test Gradle/Kotlin, build ou essai physique n'a été exécuté.
