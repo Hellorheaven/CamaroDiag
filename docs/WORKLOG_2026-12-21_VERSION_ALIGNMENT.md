@@ -564,3 +564,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
 - Commit : `ba349fd896940bb879a024458ee3ed788b113178`.
 - Validation : revue statique du vecteur et du décodage attendu ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 38 — collecte bornée des métadonnées de définition (22/12/2026)
+
+- Le parseur de métadonnées construisait une liste de toutes les lignes reconnues avant de détecter les clés dupliquées. Un fichier limité en taille mais rempli de répétitions pouvait générer des allocations inutiles.
+- Le parseur remplit maintenant directement une map limitée aux six clés autorisées et refuse immédiatement une clé reconnue répétée. Les commentaires et clés inconnues ne sont pas conservés.
+- Test ajouté pour une clé VIN dupliquée.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
+- Commits : `7a6b1644103b0c57d52b1415b838bb7fae48ba65`, `1e1f77151b5c754bec8289706bdfd64f32486465`, `5147a4e5d18feedc8cbd9aafd49c2a707e57ca1e`.
+- Validation : revue statique des clés autorisées et de la borne mémoire ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
