@@ -209,6 +209,7 @@ object FlexFuelObdParameterTransaction {
                         EcuWriteConsentFlow.requireCurrentForTransmit(approval) { current() }
                     }.isSuccess
                     if (!consentCurrent) return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
+                    var writeAcknowledged = false
                     try {
                         // Exactly one parameter write, no automatic retry or rollback.
                         val acknowledged = try {
@@ -222,6 +223,7 @@ object FlexFuelObdParameterTransaction {
                         } catch (_: Exception) {
                             false
                         }
+                        writeAcknowledged = acknowledged
                         if (!current()) return@exclusive Result(Outcome.READBACK_UNCONFIRMED, true, acknowledged, true)
     
                         suspend fun readbackIdentityMatches(): Boolean =
@@ -262,7 +264,7 @@ object FlexFuelObdParameterTransaction {
                         // transport/coroutine reports cancellation. Never retry
                         // or report a clean cancellation as "not written".
                         throw WriteInterruptedException(
-                            Result(Outcome.WRITE_OUTCOME_UNKNOWN, true, false, true),
+                            Result(Outcome.WRITE_OUTCOME_UNKNOWN, true, writeAcknowledged, true),
                             cancelled
                         )
                     }
