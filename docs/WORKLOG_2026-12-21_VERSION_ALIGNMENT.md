@@ -400,3 +400,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `communication/src/main/java/com/camarodiag/gen5/data/obd/EcuPartialWritePlanner.kt`, `communication/src/test/java/com/camarodiag/gen5/data/obd/EcuPartialWritePlannerTest.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commits : `b69814e336511b2b29934ff7a4e419d19c0d8b1f`, `bff489fbfbd926f58cfd674d767c39a1817f80eb`, `54a8f38edbee0640d323cd7d18ada06da65f7c35`.
 - Validation : revue statique des signatures et du garde ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 20 — nettoyage complet du flux d'import principal de BIN/PHZ (22/12/2026)
+
+- L'import principal d'une image BIN/PHZ conservait une copie de l'image sélectionnée, le buffer de lecture et le backing array du `ByteArrayOutputStream` après persistance et inspection. Le tableau SHA-256 intermédiaire restait également en mémoire.
+- Le flux utilise maintenant le tampon effaçable commun ; son buffer de lecture et son tableau interne sont effacés en `finally`. L'image sélectionnée est effacée après persistance/inspection ou échec, et le digest SHA-256 intermédiaire est effacé après conversion hexadécimale.
+- Le fichier importé sur disque reste volontairement conservé ; seuls les buffers temporaires en RAM sont nettoyés.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commit : `a6c7fe8983c4cfc8e491d3336b7137440d60f24d`.
+- Validation : revue statique des chemins succès/échec/annulation ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
