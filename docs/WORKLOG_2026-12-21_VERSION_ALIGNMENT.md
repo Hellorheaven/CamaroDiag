@@ -622,3 +622,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Tests ajoutés : HEX et S-record avec préfixes blancs, BIN opaque de 3 Mio, annulation pendant le balayage d'un préfixe blanc.
 - Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt, app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
 - Validation : revue statique des chemins de détection et des limites d'allocation ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 44 — annulation bornée sur les lignes vides S-record (22/12/2026)
+
+- La revue croisée des deux parseurs a révélé que le parseur Intel HEX conservait les lignes brutes, mais que le parseur Motorola S-record appliquait encore un filtre des lignes vides avant sa boucle. Un fichier S-record composé de blancs pouvait donc retarder le garde jusqu'à la fin du parcours.
+- Suppression du filtre anticipé : le parseur S-record vérifie maintenant le garde toutes les 256 lignes brutes, puis ignore les lignes vides dans la boucle, comme Intel HEX.
+- Renforcement du test commun HEX/S-record à 600 lignes vides ; l'annulation est déclenchée au troisième contrôle (entrée de l'inspection, première ligne, puis ligne 257), ce qui prouve le contrôle périodique plutôt que le seul contrôle final.
+- Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt, app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
+- Validation : revue statique du parcours brut et de la position des contrôles ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
