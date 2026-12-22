@@ -22,6 +22,13 @@ import java.util.UUID
  * pre-transmission marker survive a cancellation or process interruption.
  * No automatic retry and no generic write API. */
 object CamaroDiagConnectorMaintenanceCampaign {
+    private class WipingByteArrayOutputStream : java.io.ByteArrayOutputStream() {
+        fun wipe() {
+            buf.fill(0)
+            reset()
+        }
+    }
+
     data class Target(val channel: CamaroDiagConnectorNativeCampaign.Target,val operation: Int,val archive:Boolean=false) {
         val profile: J1979MaintenanceUsb.Profile get() = J1979MaintenanceUsb.Profile(
             operation,channel.tx,channel.rx,channel.extended,channel.vehicle,channel.budgetMs)
@@ -36,18 +43,22 @@ object CamaroDiagConnectorMaintenanceCampaign {
     fun digest(file: File): String {
         val hash=MessageDigest.getInstance("SHA-256")
         var size=0L
-        file.inputStream().buffered().use { input ->
-            val buffer=ByteArray(8192)
-            while(true){
-                val count=input.read(buffer)
-                if(count<0)break
-                check(count>0)
-                size+=count
-                require(size<=J1979MaintenanceJournal.MAX_JOURNAL)
-                hash.update(buffer,0,count)
+        val buffer=ByteArray(8192)
+        try {
+            file.inputStream().buffered().use { input ->
+                while(true){
+                    val count=input.read(buffer)
+                    if(count<0)break
+                    check(count>0)
+                    size+=count
+                    require(size<=J1979MaintenanceJournal.MAX_JOURNAL)
+                    hash.update(buffer,0,count)
+                }
             }
+            return ElmJ1979EvapTest.hex(hash.digest()).lowercase(java.util.Locale.ROOT)
+        } finally {
+            buffer.fill(0)
         }
-        return ElmJ1979EvapTest.hex(hash.digest()).lowercase(java.util.Locale.ROOT)
     }
     private fun writeNew(file: File,value: Map<String,Any?>){
         val bytes=JSONObject(value).toString(2).toByteArray(Charsets.UTF_8)
@@ -61,17 +72,22 @@ object CamaroDiagConnectorMaintenanceCampaign {
     private fun readBounded(file: File): ByteArray {
         val limit=J1979MaintenanceJournal.MAX_JOURNAL
         require(file.isFile&&file.length()<=limit)
-        val output=java.io.ByteArrayOutputStream()
-        file.inputStream().use { input ->
-            val buffer=ByteArray(8192)
-            while(true){
-                val n=input.read(buffer)
-                if(n<0)break
-                check(n>0&&n<=limit-output.size())
-                output.write(buffer,0,n)
+        val output=WipingByteArrayOutputStream()
+        val buffer=ByteArray(8192)
+        try {
+            file.inputStream().use { input ->
+                while(true){
+                    val n=input.read(buffer)
+                    if(n<0)break
+                    check(n>0&&n<=limit-output.size())
+                    output.write(buffer,0,n)
+                }
             }
+            return output.toByteArray()
+        } finally {
+            buffer.fill(0)
+            output.wipe()
         }
-        return output.toByteArray()
     }
     suspend fun run(manager: UsbManager,device: UsbDevice,target: Target,credential: ByteArray,
                     folder: File,appVersion: String,stillApproved:(Long)->Boolean): Evidence =
