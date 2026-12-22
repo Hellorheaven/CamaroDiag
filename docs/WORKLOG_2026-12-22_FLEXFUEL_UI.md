@@ -70,6 +70,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Aucun changement de code, commit, fusion ou release dans cette revue. PR #139 reste brouillon/non fusionnée. Cette entrée documente les capacités déjà présentes et ne les présente pas comme une nouvelle implémentation.
 
 
+## 2026-12-22 — séparation explicite entre campagne Run All et premier essai d'écriture FlexFuel
+
+- La ligne FlexFuel de `releaseReadChecks()` est désormais libellée comme une **qualification de sécurité uniquement**, et non comme une écriture/relecture à exécuter par la campagne générale.
+- Le détail affiché en anglais et en français précise explicitement que **Run All n'envoie jamais d'écriture ECU**. Le premier essai physique reste bloqué jusqu'à qualification du paramètre OEM/OS exact, de l'absence d'actionnement/effet persistant indésirable, de la restauration, de la relecture indépendante et de la récupération.
+- Ajout d'une régression statique vérifiant le libellé et l'interdiction d'écriture dans la ligne de campagne. Test ajouté, non exécuté.
+- Aucun ordre ECU, test physique, build ou test automatisé exécuté. Les essais physiques restent lancés uniquement depuis la page **Tests fonctionnels**, véhicule et adaptateur connectés.
+
 ## 2026-12-22 — clarification de la commande temporaire EVAP Mode 08
 
 - Mise à jour des libellés anglais et français de la page **Tests fonctionnels** : le parcours EVAP est maintenant décrit comme une commande temporaire unique SAE J1979 Mode 08 adressée à l'ECM principal physique, et non comme une écriture de calibration ou un changement persistant.
