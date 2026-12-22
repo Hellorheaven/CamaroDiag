@@ -265,3 +265,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Lot 3 : durcissement de l'inspection Intel HEX. Les enregistrements d'adresse segment étendue (02) et d'adresse linéaire étendue (04) doivent maintenant avoir un champ adresse égal à zéro, conformément au format ; un enregistrement avec adresse non nulle est rejeté au lieu d'être accepté comme valide.
 - Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt et app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt. Commits : 4a180b8cdd0b9814e8ee0733e844328a51446a41 et 1a50a44f6cc2de70309e3d95390608d8f57798ad.
 - Revue statique : les deux chemins de contrôle (catalogue complet et champ adresse HEX) sont reliés au code de production et couverts par tests ciblés. Aucune exécution Gradle/compilation dans ce lot.
+## Lot 4 — cohérence des compteurs Motorola S-record (22/12/2026)
+
+- L'inspecteur acceptait les enregistrements S5/S6 sans vérifier qu'ils déclaraient le nombre réel d'enregistrements de données, et pouvait accepter des données ajoutées après ce compteur.
+- Ajout du comptage des enregistrements de données S1/S2/S3, validation de l'unicité et de la valeur déclarée par S5/S6, refus d'un enregistrement de comptage avec données, et refus de données après S5/S6.
+- Les fichiers S-record sans enregistrement de comptage restent acceptés : ce champ est facultatif dans le format.
+- Tests ajoutés : compteur exact, compteur erroné et données après compteur.
+- Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt ; app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
+- Commits : ad3dc129b1c8a0b84fd5889767fa5fc78fe9dd16 ; 9f7e8e6902e3307227e01f59fc2f61f67920abd3.
+- Validation statique uniquement ; tests et compilation non exécutés.
