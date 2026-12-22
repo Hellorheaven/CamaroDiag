@@ -467,3 +467,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout de tests unitaires du contrat (consentement revendiqué une seule fois, refus d'un consentement non revendiqué) et d'un test de câblage qui couvre les entrées de mutation et le chemin DoIP.
 - Aucun identifiant OEM ni aucune route d'écriture véhicule ajoutés. Le catalogue de définitions OEM FlexFuel reste vide ; cette correction ne débloque donc aucune écriture FlexFuel.
 - Tests/build/CI non exécutés après ces changements. Aucun adaptateur, véhicule ou calculateur utilisé ; aucune commande ECU ni écriture physique envoyée.
+
+
+## 2026-12-22 — fermeture de la frontière de mutation J2534 et concurrence
+
+- Durcissement de la dernière frontière dans `J2534BridgeTransport` : les opérations `clearStandardObdDtcs`, `exchangeOperatorUds` et `sendOperatorUdsOnly` revalident désormais que l'autorisation a bien été revendiquée pour une opération unique, après le callback de contexte et juste avant la requête TLS vers le pont.
+- Cette vérification ne revendique pas une deuxième fois le consentement : elle valide le jeton à usage unique déjà pris par l'entrée de mutation, tout en conservant la revalidation du contexte courant.
+- Test de câblage renforcé pour inspecter le corps de chaque méthode individuellement (et non une plage de fichier trop large) et vérifier l'ordre callback de contexte puis garde finale J2534.
+- Test de concurrence ajouté : douze tentatives simultanées sur un même consentement doivent produire exactement un gagnant.
+- Aucun changement de protocole ou de commande OEM ; aucune écriture physique autorisée par ce lot. Les tests sont ajoutés mais restent à exécuter par la CI.
