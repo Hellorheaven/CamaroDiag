@@ -40,6 +40,14 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun rejectsIntelHexStartAddressRecordWithNonZeroRecordAddress() {
+        val input = ":0400010500000000F6\n:00000001FF\n".toByteArray()
+        val result = CalibrationFileInspector.inspect("bad-start-address.hex", input)
+        assertFalse(result.valid)
+        assertTrue(result.summary.contains("adresse de départ"))
+    }
+
+    @Test
     fun rejectsIntelHexWithBadChecksum() {
         val input = ":0100000001FF\n:00000001FF\n".toByteArray()
         val result = CalibrationFileInspector.inspect("bad.hex", input)
