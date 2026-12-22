@@ -37,8 +37,8 @@ internal fun FlexFuelSensorRecommendationPanel(year: Int, engineRpo: String) {
                     Text(stringResource(R.string.flexfuel_sensor_view_kit))
                 }
                 if (fitment.candidateGmPart != null) {
-                    Text(if (french) "Capteur seul candidat : GM " + fitment.candidateGmPart + " / " + fitment.candidateSupplierPart
-                        else "Standalone sensor candidate: GM " + fitment.candidateGmPart + " / " + fitment.candidateSupplierPart,
+                    Text(stringResource(R.string.flexfuel_sensor_candidate_part,
+                        fitment.candidateGmPart,fitment.candidateSupplierPart),
                         fontWeight = FontWeight.SemiBold)
                     Text(stringResource(R.string.flexfuel_sensor_cross_reference_limit),
                         fontSize = 11.sp)
