@@ -215,7 +215,7 @@ object FunctionalTestPlanner {
         Triple("flex-os", "LFX 2012 physical GMLAN OS identity", "Identification OS physique GMLAN LFX 2012"),
         Triple("flex-archive", "Local FlexFuel archive integrity", "Intégrité de l'archive FlexFuel locale"),
         Triple("flex-layout", "Experimental archived E39 layout observations", "Observations expérimentales des structures E39 archivées"),
-        Triple("flex-targeted-parameter", "Targeted FlexFuel OBD write and readback", "Écriture ciblée FlexFuel OBD et relecture"),
+        Triple("flex-targeted-parameter", "FlexFuel first-write safety qualification (no ECU write)", "Qualification de sécurité du premier essai FlexFuel (sans écriture ECU)"),
         Triple("flex-fuel", "LFX 2012 verified fuel survey", "Relevé carburant LFX 2012 vérifié"),
         Triple("flex-ethanol", "LFX ethanol content reply (PID 52)", "LFX : teneur en éthanol déclarée (PID 52)"),
         Triple("flex-fuel-type", "LFX recognized fuel type (PID 51)", "LFX : type de carburant reconnu (PID 51)"),
@@ -237,12 +237,12 @@ object FunctionalTestPlanner {
     ).map { (id,en,fr) ->
         FunctionalTestCheck("release:$id","release",en,fr,FunctionalTestOutcome.NOT_TESTED,
             when (id) {
-                "flex-targeted-parameter" -> "Blocked: no exact OEM/OS parameter definition or physical write route is qualified. First write additionally requires evidence of no actuation or persistent side effects, verified restoration, OEM method, independent readback and recovery."
+                "flex-targeted-parameter" -> "Qualification only: Run All never sends an ECU write. The first physical write remains blocked until an exact OEM/OS parameter and route prove no actuator command or unintended persistent effect, with verified restoration, independent readback and recovery."
                 "hvac-controls" -> "HVAC buttons and command engine exist; exact OEM actuator profile and live transport not qualified."
                 else -> "No verified result in this campaign; compatible hardware and safe procedure required."
             },
             when (id) {
-                "flex-targeted-parameter" -> "Bloqué : aucune définition de paramètre OEM/OS ni voie d'écriture physique qualifiée. Le premier essai exige aussi des preuves d'absence d'actionnement ou d'effet persistant, de restauration vérifiée, de méthode OEM, de relecture indépendante et de récupération."
+                "flex-targeted-parameter" -> "Qualification uniquement : « Tout exécuter » n'envoie jamais d'écriture ECU. Le premier essai physique reste bloqué tant qu'un paramètre et une voie OEM/OS exacts ne prouvent pas l'absence de commande d'actionneur ou d'effet persistant indésirable, avec restauration vérifiée, relecture indépendante et procédure de récupération."
                 "hvac-controls" -> "Boutons HVAC et moteur de commande présents ; profil OEM exact et transport physique non qualifiés."
                 else -> "Aucun résultat vérifié dans cette campagne ; matériel compatible et procédure sûre requis."
             })
