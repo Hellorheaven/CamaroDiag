@@ -6,6 +6,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EcuWriteConsentFlowTest {
+    @Test fun oneApprovalCanAuthorizeOnlyOneMutationOperation() {
+        val approval = EcuWriteConsentFlow.approval(
+            EcuWriteConsentFlow.Step.CONFIRMATION, true, true
+        )!!
+        assertFalse(approval.isClaimed())
+        assertTrue(approval.claimForOperation())
+        assertTrue(approval.isClaimed())
+        assertFalse(approval.claimForOperation())
+        assertTrue(runCatching {
+            EcuWriteConsentFlow.requireCurrentForTransmit(approval) { true }
+        }.isSuccess)
+    }
+
+    @Test fun unclaimedApprovalCannotPassTheFinalTransmitGate() {
+        val approval = EcuWriteConsentFlow.approval(
+            EcuWriteConsentFlow.Step.CONFIRMATION, true, true
+        )!!
+        var contextRead = false
+        assertTrue(runCatching {
+            EcuWriteConsentFlow.requireCurrentForTransmit(approval) {
+                contextRead = true
+                true
+            }
+        }.isFailure)
+        assertFalse(contextRead)
+    }
+
     @Test fun warningOkNeverStartsEcuWrite() {
         val notice = EcuWriteConsentFlow.Step.WARNING
         assertFalse(EcuWriteConsentFlow.permitsWrite(notice, true, true))
