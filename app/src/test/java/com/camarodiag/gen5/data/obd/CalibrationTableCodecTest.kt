@@ -191,6 +191,40 @@ class CalibrationTableCodecTest {
     }
 
     @Test
+    fun refusesToEditTableWhenItOverlapsAnotherCatalogTableOrAxis() {
+        val target = CalibrationMapDefinition(
+            id = "target", name = "Target", fileOffset = 2, rows = 1, columns = 2,
+            valueType = CalibrationValueType.U8, endian = CalibrationEndian.LITTLE,
+            scale = 1.0, bias = 0.0, unit = ""
+        )
+        val otherTable = target.copy(id = "other", name = "Other", fileOffset = 3)
+        val original = byteArrayOf(1, 2, 3, 4, 5, 6)
+
+        val tableOverlap = runCatching {
+            CalibrationTableCodec.applyEdits(
+                original, target, listOf(listOf(20.0, 21.0)), listOf(target, otherTable)
+            )
+        }
+        assertFalse(tableOverlap.isSuccess)
+        assertTrue(original.contentEquals(byteArrayOf(1, 2, 3, 4, 5, 6)))
+
+        val otherAxis = otherTable.copy(
+            fileOffset = 5,
+            xAxis = CalibrationAxisDefinition(
+                fileOffset = 3, count = 2, valueType = CalibrationValueType.U8,
+                endian = CalibrationEndian.LITTLE, scale = 1.0, bias = 0.0, unit = ""
+            )
+        )
+        val axisOverlap = runCatching {
+            CalibrationTableCodec.applyEdits(
+                original, target, listOf(listOf(20.0, 21.0)), listOf(target, otherAxis)
+            )
+        }
+        assertFalse(axisOverlap.isSuccess)
+        assertTrue(original.contentEquals(byteArrayOf(1, 2, 3, 4, 5, 6)))
+    }
+
+    @Test
     fun rejectsAxisRangesThatExtendBeyondTheBinaryImage() {
         val definition = CalibrationMapDefinition(
             id = "axis-outside", name = "Axis outside", fileOffset = 0, rows = 1, columns = 1,
