@@ -310,7 +310,6 @@ object CalibrationFileInspector {
             .lineSequence()
             .map(String::trim)
             .filter(String::isNotEmpty)
-        var lineCount = 0
         var baseAddress = 0L
         var recordCount = 0
         var dataBytes = 0L
@@ -323,7 +322,6 @@ object CalibrationFileInspector {
 
         for ((lineIndex, line) in lines.withIndex()) {
             if (lineIndex >= MAX_RECORDS) return invalid(CalibrationFileFormat.INTEL_HEX, "Nombre d'enregistrements supérieur à la limite.", "Record count exceeds inspection limit.")
-            lineCount++
             if ((lineIndex and 0xFF) == 0) guard()
             if (eofSeen) return invalid(CalibrationFileFormat.INTEL_HEX, "Donnée présente après l'enregistrement EOF.", "Data found after EOF record.")
             if (!line.startsWith(":")) return invalid(CalibrationFileFormat.INTEL_HEX, "Ligne HEX invalide à la ligne ${lineIndex + 1}.", "Invalid HEX line ${lineIndex + 1}.")
