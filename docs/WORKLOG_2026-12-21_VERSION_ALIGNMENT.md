@@ -574,3 +574,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
 - Commits : `7a6b1644103b0c57d52b1415b838bb7fae48ba65`, `1e1f77151b5c754bec8289706bdfd64f32486465`, `5147a4e5d18feedc8cbd9aafd49c2a707e57ca1e`.
 - Validation : revue statique des clés autorisées et de la borne mémoire ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 39 — effacement du buffer caractères de l'import TSV (22/12/2026)
+
+- L'import des définitions TSV effaçait déjà l'image BIN temporaire et limitait le fichier texte à 1 Mio, mais son `CharArray` de lecture restait en mémoire après le parsing ou une erreur.
+- Le buffer de 4 K caractères est maintenant remis à zéro dans un `finally`, y compris si la limite de taille, l'annulation ou le changement de compte/véhicule interrompt la lecture.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commits : `951baa19353d0d2a281523739ac670685ea359df`, `68a32aa5827f45ab1ff7bb9ca203f69b237d3613`.
+- Validation : revue statique des chemins de lecture et d'exception ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
