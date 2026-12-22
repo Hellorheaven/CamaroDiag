@@ -155,11 +155,20 @@ object CalibrationFileInspector {
                     listOf("Le SHA-256/CRC32 ne valide ni la compatibilité ECU ni le checksum GM.")
                 )
             else -> {
-                val text = content.toString(StandardCharsets.US_ASCII).trimStart()
+                // Inspect only the first non-whitespace ASCII bytes. Decoding the
+                // entire unknown binary as a String duplicates potentially huge
+                // firmware images just to identify a two-character text prefix.
+                val prefixOffset = firstNonWhitespaceAsciiOffset(content, guard)
+                val hasIntelHexPrefix = prefixOffset < content.size &&
+                    content[prefixOffset] == ':'.code.toByte()
+                val hasSRecordPrefix = prefixOffset + 1 < content.size &&
+                    content[prefixOffset] == 'S'.code.toByte() &&
+                    content[prefixOffset + 1] in byteArrayOf(
+                        '0'.code.toByte(), '1'.code.toByte(), '2'.code.toByte(), '3'.code.toByte()
+                    )
                 when {
-                    text.startsWith(":") -> inspectIntelHex(content, guard)
-                    text.startsWith("S0") || text.startsWith("S1") || text.startsWith("S2") || text.startsWith("S3") ->
-                        inspectSRecord(content, guard)
+                    hasIntelHexPrefix -> inspectIntelHex(content, guard)
+                    hasSRecordPrefix -> inspectSRecord(content, guard)
                     else -> CalibrationFileInspection(
                         CalibrationFileFormat.UNKNOWN, false,
                         "Format de fichier non reconnu ; données conservées sans interprétation.",
@@ -169,6 +178,20 @@ object CalibrationFileInspector {
                 }
             }
         }
+    }
+
+    /**
+     * Returns the first non-ASCII-whitespace byte without materializing a
+     * String proportional to the input image. The guard keeps pathological
+     * whitespace-only inputs cancellable as well.
+     */
+    private fun firstNonWhitespaceAsciiOffset(content: ByteArray, guard: () -> Unit): Int {
+        for (index in content.indices) {
+            if (index % 4096 == 0) guard()
+            val value = content[index].toInt() and 0xFF
+            if (value != 0x20 && value !in 0x09..0x0D) return index
+        }
+        return content.size
     }
 
     private fun isZipArchive(content: ByteArray): Boolean =
