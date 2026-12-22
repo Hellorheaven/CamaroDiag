@@ -151,3 +151,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout d'une régression ciblée sur le chemin `NO_CHANGE` de `FlexFuelObdParameterTransaction.execute`.
 - Quand la valeur relue correspond déjà à la valeur demandée, la transaction doit s'arrêter avant la sauvegarde et avant toute commande d'écriture. Le test vérifie le résultat `NO_CHANGE`, `writeAttempted=false`, aucune sauvegarde persistée, aucune trame GMLAN `0x3B` ni UDS `0x2E`, et conservation de la valeur initiale.
 - Ce contrôle empêche de transformer un contrôle de valeur identique en écriture inutile. Il ne qualifie pas un premier paramètre réel et ne remplace pas les preuves OEM/OS. Test ajouté mais non exécuté ; aucun build ni essai véhicule lancé.
+
+## 2026-12-22 — refus d'une écriture dont la valeur d'origine n'est pas restaurable
+
+- Revue de sécurité du chemin APPLY : la transaction vérifiait que la valeur cible appartenait à l'allow-list, mais ne vérifiait pas que la valeur d'origine relue y appartenait aussi avant de programmer.
+- Correction : la valeur d'origine examinée et la valeur cible doivent toutes deux appartenir à l'allow-list exacte du profil avant le moindre échange ECU. Une valeur d'origine hors liste est refusée avant lecture physique, sauvegarde ou écriture ; la restauration explicite ne pourra donc pas être promise à tort.
+- Régression synthétique ajoutée : valeur initiale hors allow-list => `REFUSED`, zéro échange ECU, aucune sauvegarde, aucune écriture. Un second test vérifie que la valeur déjà présente donne `NO_CHANGE` sans sauvegarde ni trame d'écriture.
+- Tests ajoutés, non exécutés. Aucun build, aucun test véhicule, aucune écriture ECU. Le candidat réel E39/E39A reste non qualifié ; la page **Tests fonctionnels** reste le seul point d'entrée de validation physique.
