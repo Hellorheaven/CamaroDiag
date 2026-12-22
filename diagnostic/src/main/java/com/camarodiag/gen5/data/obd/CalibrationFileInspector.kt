@@ -1,7 +1,6 @@
 package com.camarodiag.gen5.data.obd
 
 import java.io.ByteArrayInputStream
-import java.nio.charset.StandardCharsets
 import java.util.zip.ZipInputStream
 import java.util.Locale
 import java.util.concurrent.CancellationException
@@ -50,6 +49,57 @@ data class CalibrationFileInspection(
 object CalibrationFileInspector {
 
     private const val MAX_RECORDS = 2_000_000
+    // Intel HEX permits at most 255 data bytes (521 encoded characters
+    // including ':'); S-record's maximum is 514. One shared ceiling is safe.
+    private const val MAX_TEXT_RECORD_CHARS = 521
+
+    private data class BoundedTextLine(val text: String, val exceedsLimit: Boolean)
+
+    /**
+     * Splits ASCII record files directly from their byte array. A hostile
+     * multi-megabyte line cannot force a second multi-megabyte String, and
+     * cancellation is checked while scanning even a single long line.
+     * ASCII whitespace at line edges is ignored, matching the former trim().
+     */
+    private fun boundedAsciiLines(
+        content: ByteArray,
+        guard: () -> Unit
+    ): Sequence<BoundedTextLine> = sequence {
+        var index = 0
+        var line = StringBuilder()
+        var pendingWhitespace = 0
+        var exceedsLimit = false
+
+        fun appendCharacter(character: Char) {
+            if (line.length < MAX_TEXT_RECORD_CHARS + 1) line.append(character)
+            if (line.length > MAX_TEXT_RECORD_CHARS) exceedsLimit = true
+        }
+
+        while (index < content.size) {
+            if ((index and 0xFFF) == 0) guard()
+            val value = content[index].toInt() and 0xFF
+            if (value == 0x0A || value == 0x0D) {
+                yield(BoundedTextLine(line.toString(), exceedsLimit))
+                line = StringBuilder()
+                pendingWhitespace = 0
+                exceedsLimit = false
+                if (value == 0x0D && index + 1 < content.size &&
+                    content[index + 1] == 0x0A.toByte()) index++
+            } else if (value == 0x20 || value in 0x09..0x0C) {
+                if (line.isNotEmpty()) pendingWhitespace++
+            } else {
+                if (pendingWhitespace > 0) {
+                    repeat(minOf(pendingWhitespace, MAX_TEXT_RECORD_CHARS + 1)) {
+                        appendCharacter(' ')
+                    }
+                    pendingWhitespace = 0
+                }
+                appendCharacter(value.toChar())
+            }
+            index++
+        }
+        if (line.isNotEmpty() || exceedsLimit) yield(BoundedTextLine(line.toString(), exceedsLimit))
+    }
     private const val MAX_ADDRESS_SPAN = 64L * 1024L * 1024L
     private const val MAX_ARCHIVE_ENTRIES = 1_000
     private const val MAX_ARCHIVE_UNCOMPRESSED_BYTES = 128L * 1024L * 1024L
@@ -327,11 +377,8 @@ object CalibrationFileInspector {
         )
 
     private fun inspectIntelHex(content: ByteArray, guard: () -> Unit): CalibrationFileInspection {
-        // Keep line traversal lazy: a hostile file with millions of tiny
-        // records must not allocate a second list containing every line.
-        val lines = content.toString(StandardCharsets.US_ASCII)
-            .lineSequence()
-            .map(String::trim)
+        // Parse bounded lines directly from bytes; never duplicate the whole image as text.
+        val lines = boundedAsciiLines(content, guard)
         var baseAddress = 0L
         var recordCount = 0
         var dataBytes = 0L
@@ -342,8 +389,10 @@ object CalibrationFileInspector {
         val ranges = mutableListOf<CalibrationAddressRange>()
         val warnings = mutableListOf<String>()
 
-        for ((rawLineIndex, line) in lines.withIndex()) {
+        for ((rawLineIndex, boundedLine) in lines.withIndex()) {
             if ((rawLineIndex and 0xFF) == 0) guard()
+            if (boundedLine.exceedsLimit) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement HEX supérieur à la longueur maximale.", "Intel HEX record exceeds the maximum encoded length.")
+            val line = boundedLine.text
             if (line.isEmpty()) continue
             if (recordCount >= MAX_RECORDS) return invalid(CalibrationFileFormat.INTEL_HEX, "Nombre d'enregistrements supérieur à la limite.", "Record count exceeds inspection limit.")
             val lineIndex = recordCount
@@ -423,11 +472,8 @@ object CalibrationFileInspector {
     }
 
     private fun inspectSRecord(content: ByteArray, guard: () -> Unit): CalibrationFileInspection {
-        // Stream normalized lines rather than retaining a second list for
-        // large S-record files.
-        val lines = content.toString(StandardCharsets.US_ASCII)
-            .lineSequence()
-            .map(String::trim)
+        // Parse bounded lines directly from bytes; never duplicate the whole image as text.
+        val lines = boundedAsciiLines(content, guard)
         var dataBytes = 0L
         var recordCount = 0
         var terminationSeen = false
@@ -437,8 +483,10 @@ object CalibrationFileInspector {
         var headerRecordSeen = false
         val ranges = mutableListOf<CalibrationAddressRange>()
         val warnings = mutableListOf<String>()
-        for ((rawLineIndex, line) in lines.withIndex()) {
+        for ((rawLineIndex, boundedLine) in lines.withIndex()) {
             if ((rawLineIndex and 0xFF) == 0) guard()
+            if (boundedLine.exceedsLimit) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Enregistrement S-record supérieur à la longueur maximale.", "S-record exceeds the maximum encoded length.")
+            val line = boundedLine.text
             if (line.isEmpty()) continue
             if (recordCount >= MAX_RECORDS) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Nombre d'enregistrements supérieur à la limite.", "Record count exceeds inspection limit.")
             val lineIndex = recordCount
