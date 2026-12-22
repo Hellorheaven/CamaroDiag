@@ -501,3 +501,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - `sendOnly` J2534 est désormais limité au TesterPresent supprimant la réponse (`3E 80`), seul usage observé dans `UdsClient`.
 - Même restriction sur `StnUdsPayloadTransport.sendOnly`, avec test garantissant le refus avant toute configuration ou émission adaptateur pour les autres payloads. Le chemin STN d'écriture reste celui des wrappers qualifiés qui vérifient le consentement avant STPX.
 - Tests unitaires et tests de câblage ajoutés. À exécuter dans la campagne CI du lot ; aucune écriture physique envoyée.
+
+- Le service SessionControl générique J2534 est lui aussi limité au retour/maintien de la session par défaut (`10 01`) ; les sessions étendues/programming ne passent pas par la voie générique read-only.
