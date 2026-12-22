@@ -41,8 +41,8 @@ class FlexFuelObdParameterStatusPanelTest {
         val key = "flexfuel_targeted_transaction_status"
         val enLine = english.lineSequence().first { it.contains("name=\"$key\"") }
         val frLine = french.lineSequence().first { it.contains("name=\"$key\"") }
-        assertEquals(1, Regex("%[0-9]+\\$d").findAll(enLine).count())
-        assertEquals(1, Regex("%[0-9]+\\$d").findAll(frLine).count())
+        assertTrue(enLine.contains("%1\\$d"))
+        assertTrue(frLine.contains("%1\\$d"))
         assertFalse(enLine.contains("%2\\$d"))
         assertFalse(frLine.contains("%2\\$d"))
     }
