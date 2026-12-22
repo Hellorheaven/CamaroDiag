@@ -29,6 +29,36 @@ class OwnerObdSimulatorTest {
         assertEquals("?\r>",e.exchange("A".repeat(513)))
     }
 
+    @Test fun volatileScratchDidSupportsOneByteWriteReadbackAndRestoreOnlyOnPhysicalLabHeader(){
+        val e=OwnerElmFixture(false)
+        e.exchange("ATE0");e.exchange("ATS0")
+        assertEquals("NO DATA\\r>",e.exchange("22F200"))
+        e.exchange("ATSH7E0")
+        assertEquals("62F20000\\r>",e.exchange("22F200"))
+        assertEquals("6EF200\\r>",e.exchange("2EF20001"))
+        assertEquals("62F20001\\r>",e.exchange("22F200"))
+        assertEquals("6EF200\\r>",e.exchange("2EF20000"))
+        assertEquals("62F20000\\r>",e.exchange("22F200"))
+        // No other DID, value, bus or addressing mode is admitted.
+        for(cmd in listOf("2EF20002","2EF20101","2E123401","2EF2000100"))
+            assertEquals("NO DATA\\r>",e.exchange(cmd))
+        e.exchange("ATSH7DF")
+        assertEquals("NO DATA\\r>",e.exchange("2EF20001"))
+        e.exchange("ATSH7E0")
+        assertEquals("62F20000\\r>",e.exchange("22F200"))
+    }
+
+    @Test fun volatileScratchDidIsPerFixtureAndNeverPersisted(){
+        val first=OwnerElmFixture(false)
+        first.exchange("ATE0");first.exchange("ATS0");first.exchange("ATSH7E0")
+        assertEquals("6EF200\\r>",first.exchange("2EF20001"))
+        assertEquals("62F20001\\r>",first.exchange("22F200"))
+
+        val fresh=OwnerElmFixture(false)
+        fresh.exchange("ATE0");fresh.exchange("ATS0");fresh.exchange("ATSH7E0")
+        assertEquals("62F20000\\r>",fresh.exchange("22F200"))
+    }
+
     @Test fun nativeLabFixtureReadsDoNotAuthorizeWrites(){
         val e=OwnerElmFixture(false)
         e.exchange("ATE0");e.exchange("ATS0")
