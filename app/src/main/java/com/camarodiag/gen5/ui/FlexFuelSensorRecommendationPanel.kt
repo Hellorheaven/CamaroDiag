@@ -38,7 +38,7 @@ internal fun FlexFuelSensorRecommendationPanel(year: Int, engineRpo: String) {
                 }
                 if (fitment.candidateGmPart != null) {
                     Text(stringResource(R.string.flexfuel_sensor_candidate_part,
-                        fitment.candidateGmPart,fitment.candidateSupplierPart),
+                        fitment.candidateGmPart, fitment.candidateSupplierPart ?: "—"),
                         fontWeight = FontWeight.SemiBold)
                     Text(stringResource(R.string.flexfuel_sensor_cross_reference_limit),
                         fontSize = 11.sp)

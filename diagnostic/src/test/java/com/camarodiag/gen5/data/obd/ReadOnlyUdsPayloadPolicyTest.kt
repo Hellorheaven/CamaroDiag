@@ -45,8 +45,6 @@ class ReadOnlyUdsPayloadPolicyTest {
         assertFalse(ReadOnlyUdsPayloadPolicy.allowsExchange(bytes(0x23, 0x24, 0, 0x10)))
         assertFalse(ReadOnlyUdsPayloadPolicy.allowsExchange(bytes(0x23, 0xF4, 0, 0, 0x10, 0, 0x20)))
     }
-}
-
 
     @Test fun unscopedTransportsRejectMemoryReadsButScopedJ2534PolicyCanAdmitTheirShape() {
         val memoryRead = bytes(0x23, 0x24, 0, 0, 0x10, 0, 0, 0x20)

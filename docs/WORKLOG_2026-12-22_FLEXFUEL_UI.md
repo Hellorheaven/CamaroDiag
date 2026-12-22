@@ -630,3 +630,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le test de la DLL virtuelle Windows couvre maintenant le cas où les 32 emplacements de réception sont occupés : une tentative d'écriture F1A0 doit renvoyer `BufferFull` avec zéro message accepté.
 - Après vidage explicite de la file via l'IOCTL de banc, une lecture indépendante doit encore retourner `0000`. La garantie d'atomicité est donc testée au niveau du moteur Kotlin, du moteur C++ et de l'ABI PassThru réellement appelée par le client Windows.
 - Les deux formats CAN 11/29 bits sont parcourus par la boucle de test existante.
+
+
+## Correction des échecs CI — Android et catalogue firmware — 22/12/2026
+
+- Analyse des journaux du run GitHub Actions `51065747575` : le job Android échouait à la compilation, avant exécution des tests. Le test `ReadOnlyUdsPayloadPolicyTest` fermait sa classe trop tôt ; le nouveau cas de contrôle de portée mémoire se retrouvait hors classe et ne pouvait plus accéder à son helper `bytes()`. Le bloc de test est replacé dans la classe.
+- Le lint/build diagnostique révélait aussi une collision de nom entre le banc J2534 en mémoire déjà raccordé au bouton de l'application et le nouveau banc TCP loopback. Le banc TCP reçoit un nom distinct (`FirstWriteLoopbackBench`) ; le scénario existant du bouton et ses tests restent inchangés.
+- Les écrans FlexFuel transmettaient des champs de calibration et de référence fournisseur nullables à `stringResource`, qui attend des arguments non nuls. Les valeurs absentes sont maintenant affichées explicitement par un tiret, sans fabriquer de référence.
+- `FunctionalTestsScreen` utilisait `fr` sans le définir. La langue est maintenant dérivée de la configuration Compose locale, ce qui aligne les libellés de résultat avec la langue active.
+- Le test du catalogue Linux supposait à tort que deux chaînes de 40 caractères hexadécimaux minuscules différentes pouvaient être distinguées comme « bon/mauvais commit » alors qu'aucun commit de référence n'est fourni à la fonction. La règle testée est corrigée : rejet d'une longueur incorrecte et d'un SHA hexadécimal majuscule, tout en conservant la validation stricte du format 40 caractères minuscules.
+- Ces corrections sont groupées dans un seul commit afin d'éviter une succession de déclenchements CI. Elles restent à valider par le run attaché au nouveau HEAD ; aucun résultat vert n'est revendiqué à ce stade.

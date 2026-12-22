@@ -271,7 +271,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 Text(stringResource(R.string.flexfuel_identity_cal_assessment,finding),
                     color = CamaroAmber, fontWeight = FontWeight.SemiBold)
                 match.variant?.let { variant ->
-                    Text(stringResource(R.string.flexfuel_identity_cal_variant,variant.name,match.engineCalId,match.engineDiagCalId),
+                    Text(stringResource(R.string.flexfuel_identity_cal_variant, variant.name, match.engineCalId ?: "—", match.engineDiagCalId ?: "—"),
                         fontSize = 12.sp)
                 }
                 Text(stringResource(R.string.flexfuel_identity_cal_limit),

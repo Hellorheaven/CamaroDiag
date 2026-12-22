@@ -37,6 +37,7 @@ int main(){
     assert(!select_connector_image(firmware(std::string(connector_binary_name),tag,commit,true)));
     assert(!select_connector_image(firmware("CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin",tag,commit)));
     assert(!select_connector_image(firmware("CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin",tag,commit)));
-    assert(!select_connector_image(firmware(std::string(connector_binary_name),tag,std::string(40,'b'))));
+    assert(!select_connector_image(firmware(std::string(connector_binary_name),tag,std::string(39,'b'))));
+    assert(!select_connector_image(firmware(std::string(connector_binary_name),tag,std::string(40,'B'))));
 
 }

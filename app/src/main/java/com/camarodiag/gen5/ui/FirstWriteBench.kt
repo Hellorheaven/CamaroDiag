@@ -7,7 +7,7 @@ import java.net.SocketTimeoutException
  * End-to-end write-path rehearsal through the app's real loopback TCP server.
  * F200 is a fictional, per-instance RAM byte: never an OEM DID or vehicle command.
  */
-internal object FirstWriteBench {
+internal object FirstWriteLoopbackBench {
     private data class Session(
         val simulator: OwnerObdSimulator,
         val socket: Socket,

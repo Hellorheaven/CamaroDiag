@@ -95,6 +95,7 @@ fun FunctionalTestsScreen(
     onRunNativeUsb: (android.hardware.usb.UsbDevice, com.camarodiag.gen5.data.obd.CamaroDiagConnectorNativeCampaign.Target,
         android.net.Uri, Long, VehicleProfile) -> Unit
 ) {
+    val fr = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
     var accountChecks by remember { mutableStateOf<List<FunctionalTestCheck>>(emptyList()) }
     var selected by remember { mutableStateOf(FunctionalProtocol.J1979) }
     var expanded by remember { mutableStateOf(false) }
