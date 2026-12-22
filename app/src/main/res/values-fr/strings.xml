@@ -2053,4 +2053,5 @@
     <string name="dtc_display_information">Informations complémentaires</string>
     <string name="dtc_documentation_assistant">Assistant documentaire</string>
     <string name="dtc_short_unavailable">Description indisponible</string>
+    <string name="flexfuel_obd_parameters_first_write_safety">Bloqué : les preuves de sécurité du premier essai sont incomplètes. Elles doivent établir l’absence d’actionnement parasite ou d’effet persistant ainsi qu’une relecture indépendante.</string>
 </resources>
