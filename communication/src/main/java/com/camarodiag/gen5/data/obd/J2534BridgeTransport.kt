@@ -536,6 +536,7 @@ class J2534BridgeTransport(
             // A queued bridge request must not reuse operator consent after
             // logout, vehicle selection changes or an adapter transition.
             beforeTransmit()
+            EcuWriteConsentFlow.requireCurrentForTransmit(approval) { true }
             ensureOpen()
             val response = request(JSONObject()
                 .put("op", "clearStandardObdDtcs")
@@ -695,6 +696,7 @@ class J2534BridgeTransport(
                 // Authorization must be current AFTER transport queue admission,
                 // immediately before the paired TLS bridge request is sent.
                 beforeTransmit()
+                EcuWriteConsentFlow.requireCurrentForTransmit(approval) { true }
                 ensureOpen()
                 val boundedTimeout = J2534BridgeProtocol.boundedTimeoutMs(timeoutMs)
                 val response = request(
@@ -731,6 +733,7 @@ class J2534BridgeTransport(
             }
             require(payload.size in 1..J2534BridgeProtocol.MAX_PAYLOAD_BYTES)
             beforeTransmit()
+            EcuWriteConsentFlow.requireCurrentForTransmit(approval) { true }
             ensureOpen()
             request(
                 JSONObject().put("op", "sendRaw")
