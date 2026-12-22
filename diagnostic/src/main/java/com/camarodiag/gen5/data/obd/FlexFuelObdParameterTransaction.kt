@@ -91,7 +91,19 @@ object FlexFuelObdParameterTransaction {
 
     enum class Outcome {
         REFUSED, READ_FAILED, ORIGINAL_CHANGED, NO_CHANGE, BACKUP_FAILED,
-        WRITE_UNCONFIRMED, READBACK_UNCONFIRMED, READBACK_MISMATCH, REQUESTED_VALUE_OBSERVED
+        WRITE_UNCONFIRMED, WRITE_OUTCOME_UNKNOWN, READBACK_UNCONFIRMED, READBACK_MISMATCH, REQUESTED_VALUE_OBSERVED
+    }
+
+    /**
+     * Cancellation after the write boundary is not evidence that the ECU did
+     * not receive the command. Preserve coroutine cancellation while carrying
+     * an explicit, non-success transaction result to the caller.
+     */
+    class WriteInterruptedException(
+        val transactionResult: Result,
+        cause: CancellationException
+    ) : CancellationException("ECU write outcome is unknown; do not retry automatically.") {
+        init { initCause(cause) }
     }
 
     data class Result(
@@ -197,53 +209,63 @@ object FlexFuelObdParameterTransaction {
                         EcuWriteConsentFlow.requireCurrentForTransmit(approval) { current() }
                     }.isSuccess
                     if (!consentCurrent) return@exclusive Result(Outcome.REFUSED, originalBackupPersisted = true)
-                    // Exactly one parameter write, no automatic retry or rollback.
-                    val acknowledged = try {
-                        when (definition.service) {
-                            WriteService.GMLAN_ONE_BYTE -> client.writeGmlanDataByIdentifier(definition.writeDid, target)
-                            WriteService.UDS_TWO_BYTES -> client.writeDataByIdentifier(definition.writeDid, target)
-                        }
-                        true
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        false
-                    }
-                    if (!current()) return@exclusive Result(Outcome.READBACK_UNCONFIRMED, true, acknowledged, true)
-
-                    suspend fun readbackIdentityMatches(): Boolean =
-                        current() && sameEndpointIdentity(definition.identity, session.readIdentity()) && current()
-                    val observed = try {
-                        // CVN may legitimately change. Check the endpoint on
-                        // both sides of the read so a mid-read ECU change
-                        // cannot be reported as a verified parameter value.
-                        if (readbackIdentityMatches()) {
-                            val value = client.readDataByIdentifier(definition.readDid)
-                            try {
-                                if (readbackIdentityMatches()) value.copyOf() else null
-                            } finally {
-                                value.fill(0)
+                    try {
+                        // Exactly one parameter write, no automatic retry or rollback.
+                        val acknowledged = try {
+                            when (definition.service) {
+                                WriteService.GMLAN_ONE_BYTE -> client.writeGmlanDataByIdentifier(definition.writeDid, target)
+                                WriteService.UDS_TWO_BYTES -> client.writeDataByIdentifier(definition.writeDid, target)
                             }
-                        } else null
+                            true
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (!current()) return@exclusive Result(Outcome.READBACK_UNCONFIRMED, true, acknowledged, true)
+    
+                        suspend fun readbackIdentityMatches(): Boolean =
+                            current() && sameEndpointIdentity(definition.identity, session.readIdentity()) && current()
+                        val observed = try {
+                            // CVN may legitimately change. Check the endpoint on
+                            // both sides of the read so a mid-read ECU change
+                            // cannot be reported as a verified parameter value.
+                            if (readbackIdentityMatches()) {
+                                val value = client.readDataByIdentifier(definition.readDid)
+                                try {
+                                    if (readbackIdentityMatches()) value.copyOf() else null
+                                } finally {
+                                    value.fill(0)
+                                }
+                            } else null
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                        val review = try {
+                            FlexFuelObdReadbackReview.compare(original, target, observed, current())
+                        } finally {
+                            observed?.fill(0)
+                        }
+                        val outcome = when {
+                            !acknowledged -> Outcome.WRITE_UNCONFIRMED
+                            review.outcome == FlexFuelObdReadbackReview.Outcome.REQUESTED_VALUE_OBSERVED ->
+                                Outcome.REQUESTED_VALUE_OBSERVED
+                            review.outcome in setOf(FlexFuelObdReadbackReview.Outcome.ORIGINAL_VALUE_OBSERVED,
+                                FlexFuelObdReadbackReview.Outcome.OTHER_VALUE_OBSERVED) -> Outcome.READBACK_MISMATCH
+                            else -> Outcome.READBACK_UNCONFIRMED
+                        }
+                        Result(outcome, true, acknowledged, true, review.outcome)
                     } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        null
+                        // The command may have reached the ECU even when the
+                        // transport/coroutine reports cancellation. Never retry
+                        // or report a clean cancellation as "not written".
+                        throw WriteInterruptedException(
+                            Result(Outcome.WRITE_OUTCOME_UNKNOWN, true, false, true),
+                            cancelled
+                        )
                     }
-                    val review = try {
-                        FlexFuelObdReadbackReview.compare(original, target, observed, current())
-                    } finally {
-                        observed?.fill(0)
-                    }
-                    val outcome = when {
-                        !acknowledged -> Outcome.WRITE_UNCONFIRMED
-                        review.outcome == FlexFuelObdReadbackReview.Outcome.REQUESTED_VALUE_OBSERVED ->
-                            Outcome.REQUESTED_VALUE_OBSERVED
-                        review.outcome in setOf(FlexFuelObdReadbackReview.Outcome.ORIGINAL_VALUE_OBSERVED,
-                            FlexFuelObdReadbackReview.Outcome.OTHER_VALUE_OBSERVED) -> Outcome.READBACK_MISMATCH
-                        else -> Outcome.READBACK_UNCONFIRMED
-                    }
-                    Result(outcome, true, acknowledged, true, review.outcome)
                 } finally {
                     original.fill(0)
                 }
