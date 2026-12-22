@@ -19,6 +19,13 @@ class FlexFuelOfflineBytePatchTest {
         }
     }
 
+    @Test fun sha256HelperRetainsStandardDigestOutput() {
+        assertEquals(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            FlexFuelOfflineBytePatch.sha256(byteArrayOf())
+        )
+    }
+
     @Test fun producesOnlyTheRequestedOfflineByteDifference() {
         val checksum = FlexFuelOfflineBytePatch.sha256(source)
         val preview = FlexFuelOfflineBytePatch.prepare(source, checksum,
