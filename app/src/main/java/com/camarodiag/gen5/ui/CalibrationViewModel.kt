@@ -2042,8 +2042,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 val name = current.importedFileName.orEmpty().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "calibration.bin" }
                 createdFile = File.createTempFile("edited_", "_${name.take(100)}", directory)
                 createdFile!!.writeBytes(editedBytes)
-                val hash = MessageDigest.getInstance("SHA-256").digest(editedBytes)
-                    .joinToString("") { "%02x".format(it) }
+                val digest = MessageDigest.getInstance("SHA-256").digest(editedBytes)
+                val hash = try {
+                    digest.joinToString("") { "%02x".format(it) }
+                } finally {
+                    digest.fill(0)
+                }
                 val inspection = CalibrationFileInspector.inspect(current.importedFileName ?: "calibration.bin", editedBytes)
                 val decoded = CalibrationTableCodec.decode(editedBytes, definition)
                 val next = current.copy(
