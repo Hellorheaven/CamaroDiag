@@ -520,3 +520,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - L'entrée publique exige maintenant un `Approval` OK + Oui et un callback de contexte courant. Elle revendique le consentement une seule fois après la préparation et la présence d'un pilote validé, puis transmet une garde au moteur.
 - Le moteur réévalue cette garde immédiatement avant chaque effacement de secteur et chaque unité d'écriture. Les lectures de préflight/readback ne consomment pas le consentement. Les tests vérifient le nombre de contrôles, le refus d'une autorisation non revendiquée et l'arrêt si le contexte est devenu obsolète avant le premier effacement.
 - Le moteur interne de test reste utilisable avec pilote synthétique et journal mémoire ; il n'est pas exposé à l'application. Aucun pilote matériel n'a été ajouté au registre et aucune écriture physique n'a été tentée.
+
+
+## 2026-12-22 — couverture du transport ISO-TP CAN générique
+
+- La politique read-only UDS a été déplacée dans le module diagnostic afin d'être partagée par les transports. Le transport ISO-TP CAN brut l'applique désormais lui aussi : `exchange` refuse les services de modification et `sendOnly` n'autorise que TesterPresent supprimé (`3E 80`).
+- Tests synthétiques ajoutés avec un faux transport CAN : lecture DID autorisée, services 0x2E/0x3B/0x14/0x31 refusés sans ajouter de trame, et send-only mutateur refusé sans émission.
+- Les voies d'écriture physiques restent les chemins opérateur qualifiés (consentement, identité, contexte et readback) ; les transports génériques ne constituent plus un raccourci d'écriture.
