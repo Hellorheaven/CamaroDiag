@@ -247,3 +247,14 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
 - Commits : `7c68221adb32a913115fd33fc002fd2f9f7e9293`, `d6c2896a9654c22603cc1973fb42043215c384a8`.
 - Vérification : revue statique uniquement ; tests unitaires/build non lancés. Aucun accès ECU, écriture, merge ou release.
+
+## Sécurité d'édition — protection de l'ensemble du catalogue de calibration (22/12/2026)
+
+- Défaut supplémentaire identifié : le contrôle précédent protégeait les axes X/Y de la table éditée, mais pas les plages des autres tables ni leurs axes. Une édition isolée pouvait donc écraser silencieusement une autre définition du même catalogue.
+- CalibrationTableCodec.applyEdits accepte maintenant le catalogue complet des définitions (paramètre optionnel conservant la compatibilité des appels existants). Avant toute copie/modification, il vérifie que la définition ciblée est exactement celle du catalogue, valide les bornes de chaque définition et refuse tout chevauchement de la plage éditée avec une autre table ou un axe du catalogue.
+- Les définitions qui se chevauchent restent inspectables/décodables ; le refus ne concerne que l'édition destructive. Le binaire original reste intact en cas de refus.
+- Tests ajoutés pour le chevauchement avec une autre table et avec l'axe d'une autre définition.
+- Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt, app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt.
+- Commits : ccb1d6abd9df278ebe5dc1100750055d3b2675be, 58352041b42e4c507127b2f5127787c96a463b44, 5c81e488b35dbae69d1d79882e76955007a8adb8.
+- Revue des appels existants : les appels historiques à trois arguments restent compatibles grâce au paramètre catalogue optionnel ; le parcours d'édition UI existant continue de passer par le codec.
+- Validation : inspection statique et contrôle des appels uniquement. Tests Kotlin/Gradle et compilation non exécutés ; pas d'édition de BIN ni d'accès ECU. Aucune écriture ECU, aucun merge/release/Firebase.
