@@ -99,6 +99,16 @@ class FirstWriteBenchTest {
         assertEquals(false, FirstWriteBench.hasCompletedResponse(
             nextCommandBeforeStream, "3245463230303031", "364546323030"
         ))
+
+        val secondResponseIntentBeforeStream = capture(
+            "RX_COMMAND", "3245463230303031",
+            "TX_INTENT", "364546323030",
+            "TX_INTENT", "4F54484552",
+            "TX_STREAM_WRITTEN", ""
+        )
+        assertEquals(false, FirstWriteBench.hasCompletedResponse(
+            secondResponseIntentBeforeStream, "3245463230303031", "364546323030"
+        ))
     }
 
     private fun capture(vararg events: String): String {
