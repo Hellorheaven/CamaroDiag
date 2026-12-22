@@ -108,7 +108,7 @@ class FlexFuelSnapshotWiringTest {
         assertFalse(sensor.contains("Capteur éthanol et matériel"))
         assertFalse(sensor.contains("Before purchase: verify the ECM"))
         assertFalse(sensor.contains("Avant achat : vérifier le calculateur"))
-        assertFalse(context.contains("Text(\"$title: $label\""))
+        assertFalse(context.contains("Text(\"\\$title: \\$label\""))
     }
 
     @Test fun identityBaselineActionsRequirePhysicalMatchingTarget() {
