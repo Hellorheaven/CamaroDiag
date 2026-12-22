@@ -57,6 +57,15 @@ class EcuWriteConsentWiringTest {
         }
     }
 
+    @Test fun elmMutationSessionRevalidatesContextAtCommandAndReadbackBoundaries() {
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val body = functionBody(manager, "private suspend fun <T> withPrimaryObdMutationSession(")
+        assertTrue(body.contains("check(approval.claimForOperation())"))
+        assertTrue(body.contains("EcuWriteConsentFlow.requireCurrentForTransmit(approval, isCurrent)"))
+        assertTrue(body.contains("guard()"))
+        assertTrue(body.contains("for (command in listOf("))
+    }
+
     @Test fun directDoIpMutationBatchClaimsConsentBeforeLaunchingNetworkWork() {
         val viewModel = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         val body = functionBody(viewModel, "fun readDirectDoIp(")
