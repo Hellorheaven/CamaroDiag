@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flexfuel_sensor_title">Ethanol sensor and hardware</string>
+    <string name="flexfuel_sensor_vehicle">Camaro %1$d · %2$s</string>
+    <string name="flexfuel_sensor_no_reference">No sufficiently documented reference for this profile. Do not purchase based on model year alone.</string>
+    <string name="flexfuel_sensor_kit_scope">Vehicle-specific kit (supplier-stated fitment)</string>
+    <string name="flexfuel_sensor_view_kit">View kit and check fitment</string>
+    <string name="flexfuel_sensor_candidate_part">Standalone sensor candidate: GM %1$s / %2$s</string>
+    <string name="flexfuel_sensor_cross_reference_limit">Documented part cross-reference; fitment on this Camaro and exact kit sensor not confirmed.</string>
+    <string name="flexfuel_sensor_manufacturer_catalogue">Manufacturer catalogue</string>
+    <string name="flexfuel_sensor_part_unconfirmed">Standalone sensor part number must be confirmed with the supplier.</string>
+    <string name="flexfuel_sensor_link_failed">Unable to open the link. Check your browser.</string>
+    <string name="flexfuel_sensor_safety_notice">Before purchase: verify the ECM, sensor input, harness and fittings. Kit availability does not validate activation in CamaroDiag. Do not use E85 without validated calibration and fuel system.</string>
+    <string name="flexfuel_context_row">%1$s: %2$s</string>
+</resources>
