@@ -10,7 +10,7 @@ Poursuite du chantier fonctionnel FlexFuel #52 sur la branche existante `chore/u
 - Les libellés, avertissements et résultats dynamiques de ce panneau ne dépendent plus d'une sélection manuelle de langue ni de chaînes FR/EN codées en dur. La locale Android choisit la ressource.
 - Le panneau de recommandation du capteur éthanol utilise également des ressources FR/EN pour les références, le périmètre fournisseur, les limites de compatibilité, les liens et l'avertissement de sécurité avant achat.
 - La ligne du panneau de contexte moteur utilise une ressource formatée FR/EN au lieu d'une concaténation codée en dur.
-- Les tests de non-régression contrôlent dynamiquement la présence des ressources de chaque panneau dans les deux langues et la parité des paramètres de format. Ils vérifient aussi l'absence de plusieurs anciennes chaînes IHM codées en dur.
+- Les tests de non-régression contrôlent dynamiquement la présence des ressources de chaque panneau dans les deux langues et la parité des paramètres de format. Ils vérifient aussi l'absence de prose IHM codée en dur dans les trois panneaux et l'absence de clés XML dupliquées.
 
 ## Fichiers concernés
 
@@ -39,7 +39,7 @@ Poursuite du chantier fonctionnel FlexFuel #52 sur la branche existante `chore/u
 
 ## Git et suite
 
-- HEAD de la branche : `bfb8650ae1a788f1ba9a91e7f338bcc7cb458fd9`.
+- HEAD du code de l'interface : `bfb8650ae1a788f1ba9a91e7f338bcc7cb458fd9` ; contrôles de non-régression complémentaires ajoutés ensuite sur la même branche.
 - PR #139 : ouverte, brouillon, non fusionnée.
 - Branches simultanées : `main` et `chore/unified-ci` uniquement.
 - Aucun tag, merge, release, changement Firebase ou modification du dépôt Knowledge.
