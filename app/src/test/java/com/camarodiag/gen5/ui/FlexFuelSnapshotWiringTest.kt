@@ -133,7 +133,7 @@ class FlexFuelSnapshotWiringTest {
         )
         for (path in panelPaths) {
             val source = File(path).readText()
-            val prose = Regex(""""([^"\\n]+)"""").findAll(source)
+            val prose = Regex(""""([^"]+)"""").findAll(source)
                 .map { it.groupValues[1] }
                 .filter { it.any(Char::isLetter) && it.any(Char::isWhitespace) }
                 .toList()
