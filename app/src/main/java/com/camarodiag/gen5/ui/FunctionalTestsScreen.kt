@@ -114,6 +114,19 @@ fun FunctionalTestsScreen(
     var readProfileConfirmed by remember { mutableStateOf(false) }
     var legacyPending by remember { mutableStateOf<Triple<Long, VehicleProfile, LegacyMutationTarget>?>(null) }
     var legacyStep by remember { mutableStateOf(EcuWriteConsentFlow.Step.WARNING) }
+    var firstWriteBenchInfo by remember { mutableStateOf(false) }
+    if (firstWriteBenchInfo) {
+        AlertDialog(
+            onDismissRequest = { firstWriteBenchInfo = false },
+            title = { Text(stringResource(R.string.functional_first_write_bench_title)) },
+            text = { Text(stringResource(R.string.functional_first_write_bench_blocked)) },
+            confirmButton = {
+                TextButton(onClick = { firstWriteBenchInfo = false }) {
+                    Text(stringResource(R.string.functional_evap_cancel))
+                }
+            }
+        )
+    }
     LaunchedEffect(vehicle, connectionGeneration, legacyAvailableProtocol, selected) {
         legacyPending = null
         showPhysicalDetails = false
@@ -225,6 +238,20 @@ fun FunctionalTestsScreen(
                         Text(message, modifier = Modifier.padding(12.dp),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                // This control is deliberately isolated from Run All and every vehicle campaign.
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.functional_first_write_bench_title),
+                            style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.functional_first_write_bench_hint),
+                            style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            onClick = { firstWriteBenchInfo = true },
+                            enabled = !state.running,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(stringResource(R.string.functional_first_write_bench_button)) }
                     }
                 }
                 // Keep the safe, one-tap workflow above every expert control.
