@@ -237,12 +237,12 @@ object FunctionalTestPlanner {
     ).map { (id,en,fr) ->
         FunctionalTestCheck("release:$id","release",en,fr,FunctionalTestOutcome.NOT_TESTED,
             when (id) {
-                "flex-targeted-parameter" -> "Qualification only: Run All never sends an ECU write. The first physical write remains blocked until an exact OEM/OS parameter and route prove no actuator command or unintended persistent effect, with verified restoration, independent readback and recovery."
+                "flex-targeted-parameter" -> "Qualification only: Run All never sends an ECU write. A same-value/no-op write is not presumed harmless. The first physical write remains blocked until an exact OEM/OS parameter and route prove no actuator command or unintended persistent effect, with verified restoration, independent readback and recovery."
                 "hvac-controls" -> "HVAC buttons and command engine exist; exact OEM actuator profile and live transport not qualified."
                 else -> "No verified result in this campaign; compatible hardware and safe procedure required."
             },
             when (id) {
-                "flex-targeted-parameter" -> "Qualification uniquement : « Tout exécuter » n'envoie jamais d'écriture ECU. Le premier essai physique reste bloqué tant qu'un paramètre et une voie OEM/OS exacts ne prouvent pas l'absence de commande d'actionneur ou d'effet persistant indésirable, avec restauration vérifiée, relecture indépendante et procédure de récupération."
+                "flex-targeted-parameter" -> "Qualification uniquement : « Tout exécuter » n'envoie jamais d'écriture ECU. Une écriture de la valeur déjà présente (« no-op ») n'est pas présumée inoffensive. Le premier essai physique reste bloqué tant qu'un paramètre et une voie OEM/OS exacts ne prouvent pas l'absence de commande d'actionneur ou d'effet persistant indésirable, avec restauration vérifiée, relecture indépendante et procédure de récupération."
                 "hvac-controls" -> "Boutons HVAC et moteur de commande présents ; profil OEM exact et transport physique non qualifiés."
                 else -> "Aucun résultat vérifié dans cette campagne ; matériel compatible et procédure sûre requis."
             })
