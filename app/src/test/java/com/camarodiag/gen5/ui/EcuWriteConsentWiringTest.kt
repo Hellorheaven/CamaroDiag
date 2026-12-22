@@ -40,6 +40,14 @@ class EcuWriteConsentWiringTest {
         throw AssertionError("Unbalanced function body: $signature")
     }
 
+    @Test fun genericJ2534UdsMethodsAreReadOnlyAndSendOnlyIsTesterPresent() {
+        val bridge = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/J2534BridgeTransport.kt").readText()
+        val exchange = functionBody(bridge, "override suspend fun exchange(")
+        val sendOnly = functionBody(bridge, "override suspend fun sendOnly(")
+        assertTrue(exchange.indexOf("J2534ReadOnlyUdsPolicy.allowsExchange(payload)") >= 0)
+        assertTrue(sendOnly.indexOf("J2534ReadOnlyUdsPolicy.allowsSendOnly(payload)") >= 0)
+    }
+
     @Test fun j2534BridgeMutationBoundariesRejectUnclaimedApproval() {
         val bridge = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/J2534BridgeTransport.kt").readText()
         val entries = listOf(
