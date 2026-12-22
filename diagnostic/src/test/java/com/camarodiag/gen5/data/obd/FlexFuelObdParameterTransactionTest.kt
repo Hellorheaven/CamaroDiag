@@ -122,6 +122,7 @@ class FlexFuelObdParameterTransactionTest {
             definition(), bytes(1), bytes(0), approval(), session
         )
         assertEquals(FlexFuelObdParameterTransaction.Outcome.REQUESTED_VALUE_OBSERVED, restored.outcome)
+        assertEquals(FlexFuelObdParameterTransaction.Operation.RESTORE, restored.operation)
         assertTrue(restored.writeAttempted)
         assertTrue(restored.originalBackupPersisted)
         assertEquals(0, session.wire.value)
@@ -135,6 +136,7 @@ class FlexFuelObdParameterTransactionTest {
             definition(), bytes(1), bytes(2), approval(), session
         )
         assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+        assertEquals(FlexFuelObdParameterTransaction.Operation.RESTORE, result.operation)
         assertFalse(result.writeAttempted)
         assertTrue(session.wire.requests.isEmpty())
         assertNull(session.backup)
