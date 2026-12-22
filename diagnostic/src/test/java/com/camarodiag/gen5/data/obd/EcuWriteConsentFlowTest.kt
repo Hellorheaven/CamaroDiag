@@ -85,6 +85,7 @@ class EcuWriteConsentFlowTest {
         val approval = EcuWriteConsentFlow.approvalForContext(
             EcuWriteConsentFlow.Step.CONFIRMATION, true, 21L, 21L, sameVehicle = true
         )!!
+        assertTrue(approval.claimForOperation())
         var accountActive = true
         var adapterGeneration = 21L
         var vehicleStillSelected = true
