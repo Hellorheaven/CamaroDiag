@@ -222,14 +222,15 @@ internal static class BridgeUpdateManager
 
     internal const string ConnectorBinaryName="CamaroDiag-Connecteur-firmware.bin";
     internal sealed record ConnectorImage(string Url,int Size,string Sha256);
-    internal static ConnectorImage? SelectConnectorImage(JsonElement releases)
+    internal static ConnectorImage? SelectConnectorImage(JsonElement releases,string expectedCommit)
     {
         var expectedTag = "v" + InstalledVersion;
+        if(!Regex.IsMatch(expectedCommit,@"\A[a-f0-9]{40}\z"))return null;
         foreach(var release in releases.EnumerateArray()){
             if(release.GetProperty("draft").GetBoolean()||release.GetProperty("prerelease").GetBoolean())continue;
             var tag=release.GetProperty("tag_name").GetString()??"";
             var commit=release.GetProperty("target_commitish").GetString()??"";
-            if(tag!=expectedTag||!Regex.IsMatch(commit,@"\A[a-f0-9]{40}\z"))continue;
+            if(tag!=expectedTag||!string.Equals(commit,expectedCommit,StringComparison.Ordinal))continue;
             foreach(var asset in release.GetProperty("assets").EnumerateArray()){
                 if(asset.GetProperty("name").GetString()!=ConnectorBinaryName)continue;
                 var url=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{tag}/{ConnectorBinaryName}";
@@ -243,6 +244,27 @@ internal static class BridgeUpdateManager
         }
         return null;
     }
+    private static async Task<string> FetchOfficialTagCommitAsync(string tag,CancellationToken token)
+    {
+        if(!Regex.IsMatch(tag,@"\Av[0-9]+\.[0-9]+\.[0-9]+\z"))
+            throw new InvalidDataException("Invalid official connector release tag.");
+        var url=$"https://api.github.com/repos/Hellorheaven/CamaroDiag/git/ref/tags/{Uri.EscapeDataString(tag)}";
+        using var response=await Http.GetAsync(url,token);
+        response.EnsureSuccessStatusCode();
+        await using var remote=await response.Content.ReadAsStreamAsync(token);
+        using var document=await JsonDocument.ParseAsync(remote,cancellationToken:token);
+        var root=document.RootElement;
+        if(root.GetProperty("ref").GetString()!="refs/tags/"+tag)
+            throw new InvalidDataException("GitHub returned a different connector release tag.");
+        var target=root.GetProperty("object");
+        if(target.GetProperty("type").GetString()!="commit")
+            throw new InvalidDataException("Official connector release tag is not a lightweight commit tag.");
+        var commit=target.GetProperty("sha").GetString()??"";
+        if(!Regex.IsMatch(commit,@"\A[a-f0-9]{40}\z"))
+            throw new InvalidDataException("Official connector release tag has an invalid commit identifier.");
+        return commit;
+    }
+
     private static async Task<byte[]> FetchConnectorBytes(string url,int limit,CancellationToken token)
     {
         using var response=await Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,token);
@@ -264,7 +286,8 @@ internal static class BridgeUpdateManager
     {
         var metadata=await FetchConnectorBytes(Api.Replace("/latest","?per_page=20"),1024*1024,token);
         using var json=JsonDocument.Parse(metadata);
-        var selected=SelectConnectorImage(json.RootElement)??throw new IOException("Official connector binary unavailable");
+        var expectedCommit=await FetchOfficialTagCommitAsync("v"+InstalledVersion,token);
+        var selected=SelectConnectorImage(json.RootElement,expectedCommit)??throw new IOException("Official connector binary unavailable or not built from the tagged release commit");
         var bytes=await FetchConnectorBytes(selected.Url,selected.Size,token);
         var digest=Convert.FromHexString(selected.Sha256);
         if(bytes.Length!=selected.Size||!CryptographicOperations.FixedTimeEquals(SHA256.HashData(bytes),digest))
