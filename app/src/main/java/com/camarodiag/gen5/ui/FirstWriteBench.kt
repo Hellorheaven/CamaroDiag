@@ -42,12 +42,12 @@ internal object FirstWriteBench {
         command(guardedEcu, "ATSP7")
         command(guardedEcu, "ATSH18DA10F1")
         val extendedCanWrite = command(guardedEcu, "2EF20001")
-        command(guardedEcu, "ATSP6")
+        command(guardedEcu, "ATSP8")
         command(guardedEcu, "ATSH7E0")
         val unsupportedBusWrite = command(guardedEcu, "2EF20001")
         val guarded = unsupportedDid == "NO DATA" && unsupportedValue == "NO DATA" &&
             functionalAddressWrite == "NO DATA" && extendedCanWrite == "NO DATA" &&
-            unsupportedBusWrite == "7F2E22"
+            unsupportedBusWrite == "NO DATA"
 
         val deniedEcu = fixture()
         listOf("ATE0", "ATS0", "ATSP6", "ATSH7E0").forEach { command(deniedEcu, it) }
