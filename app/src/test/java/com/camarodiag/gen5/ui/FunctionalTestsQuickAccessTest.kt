@@ -67,9 +67,10 @@ class FunctionalTestsQuickAccessTest {
         assertTrue("Dedicated emulator write entry must exist", dedicated >= 0)
         assertTrue("Dedicated entry must be rendered before the general campaign", dedicated < runAll)
         assertTrue(source.contains("functional_first_write_bench_button"))
-        assertTrue(source.contains("functional_first_write_bench_blocked"))
+        assertTrue(source.contains("functional_first_write_bench_description"))
         assertTrue(source.contains("This control is deliberately isolated from Run All"))
-        assertTrue(source.contains("The integrated OBD simulator is read-only"))
+        assertFalse(source.contains("enabled = !state.running"), "Dedicated entry must stay clickable during the general campaign")
+        assertTrue(source.contains("The current integrated OBD simulator is read-only"))
         assertEquals("The dedicated entry must not add another Run All callback", 1,
             Regex("Button\\(onClick = onRunAll").findAll(source).count())
     }
