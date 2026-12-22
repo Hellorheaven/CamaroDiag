@@ -21,7 +21,12 @@ object EcuWriteConsentFlow {
 
     // Approval is issued ONLY after the warning was acknowledged and YES was
     // selected while the original physical connection was still current.
-    class Approval internal constructor(val warningAcknowledged: Boolean, val confirmedYes: Boolean)
+    class Approval internal constructor(val warningAcknowledged: Boolean, val confirmedYes: Boolean) {
+        private val operationClaimed = java.util.concurrent.atomic.AtomicBoolean(false)
+        internal fun claimForOperation(): Boolean =
+            warningAcknowledged && confirmedYes && operationClaimed.compareAndSet(false, true)
+        internal fun isClaimed(): Boolean = operationClaimed.get()
+    }
 
     fun permitsWrite(step: Step, confirmedYes: Boolean, sameConnection: Boolean): Boolean =
         step == Step.CONFIRMATION && confirmedYes && sameConnection
@@ -63,8 +68,8 @@ object EcuWriteConsentFlow {
      * command queues and network mutexes have been acquired.
      */
     fun requireCurrentForTransmit(approval: Approval, isContextCurrent: () -> Boolean) {
-        check(approval.warningAcknowledged && approval.confirmedYes) {
-            "ECU risk notice OK and separate YES are required."
+        check(approval.warningAcknowledged && approval.confirmedYes && approval.isClaimed()) {
+            "A fresh, operation-specific ECU risk notice OK and separate YES are required."
         }
         check(isContextCurrent()) {
             "ECU operation cancelled: account, adapter or vehicle changed before transmission."
