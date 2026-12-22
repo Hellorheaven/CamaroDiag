@@ -1872,17 +1872,21 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 val text = resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
                     val result = StringBuilder()
                     val buffer = CharArray(4096)
-                    var total = 0
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        check(stillCurrent())
-                        val count = reader.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        require(total <= 1024 * 1024) { "Le fichier de définitions dépasse 1 Mio." }
-                        result.append(buffer, 0, count)
+                    try {
+                        var total = 0
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            check(stillCurrent())
+                            val count = reader.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 1024 * 1024) { "Le fichier de définitions dépasse 1 Mio." }
+                            result.append(buffer, 0, count)
+                        }
+                        result.toString()
+                    } finally {
+                        buffer.fill('\\u0000')
                     }
-                    result.toString()
                 } ?: error("Impossible d'ouvrir le fichier de définitions.")
                 val parsed = CalibrationTableCodec.parseDefinitions(text)
                 val metadata = parsed.metadata
