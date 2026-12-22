@@ -184,7 +184,7 @@ class CalibrationFileInspectorTest {
         val cases = listOf(
             "S105FFFF0102F9\nS9030000FC\n",
             "S206FFFFFF0102F9\nS804000000FB\n",
-            "S307FFFFFFFF01FC\nS70500000000FA\n"
+            "S306FFFFFFFF01FC\nS70500000000FA\n"
         )
         for (input in cases) {
             val result = CalibrationFileInspector.inspect("address-overflow.srec", input.toByteArray())
