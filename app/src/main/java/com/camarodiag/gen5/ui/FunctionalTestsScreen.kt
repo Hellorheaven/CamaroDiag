@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.FilterChip
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.material3.Button
@@ -251,6 +252,8 @@ fun FunctionalTestsScreen(
                                         firstWriteBenchChecks = withContext(Dispatchers.IO) {
                                             onRunFirstWriteBench()
                                         }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
                                     } catch (failure: Exception) {
                                         firstWriteBenchChecks = emptyList()
                                         firstWriteBenchError = failure.message
