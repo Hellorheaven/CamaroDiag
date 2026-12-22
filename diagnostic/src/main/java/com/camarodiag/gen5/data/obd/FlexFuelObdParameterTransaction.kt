@@ -278,6 +278,18 @@ object FlexFuelObdParameterTransaction {
         }
     }
 
+    /**
+     * Explicit, separately approved restoration of a previously captured value.
+     * This is not an automatic rollback: it re-runs the complete identity,
+     * current-value, durable-backup, consent and readback checks as a new
+     * transaction. The original value must be in the exact profile allow-list.
+     */
+    suspend fun restore(definition: Definition, reviewedCurrent: ByteArray, originalValue: ByteArray,
+        approval: EcuWriteConsentFlow.Approval?, session: PhysicalSession): Result {
+        if (!definition.permits(originalValue)) return Result(Outcome.REFUSED)
+        return execute(definition, reviewedCurrent, originalValue, approval, session)
+    }
+
     // Exact OEM CTS definitions are still absent. Neither this engine nor
     // a synthetic test profile is a production parameter catalog.
     val qualifiedEditorNumbers: Set<Int> = emptySet()
