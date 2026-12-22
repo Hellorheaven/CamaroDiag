@@ -58,8 +58,12 @@ class IsoTpUdsPayloadTransport(
     override val physicalRequestCanId: Int get() = requestCanId
     override val physicalResponseCanId: Int get() = responseCanId
     override val physicalCanIdExtended: Boolean get() = extendedCanId
-    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
-        channel.exchange(payload, timeoutMs)
+    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require(ReadOnlyUdsPayloadPolicy.allowsExchange(payload)) {
+            "Generic ISO-TP UDS exchange is read-only; state-changing services require a qualified operator route."
+        }
+        return channel.exchange(payload, timeoutMs)
+    }
     override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
         require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
         return channel.observeRead(payload, timeoutMs)
@@ -74,8 +78,12 @@ class IsoTpUdsPayloadTransport(
         require(supportsE39BootPartRead && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
         return channel.observeRead(E39BootProgrammingTrace.bootPartRequest(),timeoutMs)
     }
-    override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) =
+    override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) {
+        require(ReadOnlyUdsPayloadPolicy.allowsSendOnly(payload)) {
+            "ISO-TP send-only is reserved for suppressed TesterPresent."
+        }
         channel.sendOnly(payload, timeoutMs)
+    }
 }
 
 class IsoTpException(message: String) : IllegalStateException(message)
