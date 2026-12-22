@@ -128,7 +128,7 @@ class CalibrationFileInspectorTest {
             assertTrue(result.summary.contains("S0"))
         }
         assertTrue(CalibrationFileInspector.inspect("without-header.s19", validData.toByteArray()).valid)
-        val withHeader = "S0030000FC\\n" + validData
+        val withHeader = "S0030000FC\n" + validData
         assertTrue(CalibrationFileInspector.inspect("with-header.s19", withHeader.toByteArray()).valid)
     }
 
