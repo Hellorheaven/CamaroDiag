@@ -292,6 +292,21 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun recognizesDpsUtilityNamesRegardlessOfCase() {
+        for (name in listOf(
+            "set_mec_to_zero_ecm.bin",
+            "uds_setmectozero_ecm.tbl",
+            "clearsbat_did_ffdata.bin",
+            "bcm_mectozero.bin"
+        )) {
+            val result = CalibrationFileInspector.inspect(name, ByteArray(143))
+            assertEquals(CalibrationFileFormat.GM_DPS_UTILITY, result.format)
+            assertFalse(result.valid)
+            assertTrue(result.maintenanceUtilityNotCalibration)
+        }
+    }
+
+    @Test
     fun recognizesUserSuppliedGmDpsCalfilDescriptionsNotAsUnknownMap() {
         for (name in listOf("calfil00.DTM", "calfil01.DTM", "calfil02.DTM")) {
             val result=CalibrationFileInspector.inspect(name, ByteArray(2159))
