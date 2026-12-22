@@ -31,6 +31,28 @@ object FlexFuelObdParameterTransaction {
         suspend fun readIdentity(client: UdsClient): UdsEcuIdentity? = identityReader(client)
     }
 
+    /**
+     * Evidence required before a parameter can be considered for a first
+     * physical write. These are explicit claims from an exact OEM/OS profile,
+     * not values inferred from a BIN offset or tuner label.
+     */
+    data class FirstWriteQualification internal constructor(
+        val noActuationOrPersistentSideEffectsVerified: Boolean,
+        val reversibleWithVerifiedRestore: Boolean,
+        val oemWriteMethodVerified: Boolean,
+        val independentReadbackVerified: Boolean,
+        val recoveryProcedureVerified: Boolean,
+        val evidenceReference: String
+    ) {
+        val complete: Boolean get() =
+            noActuationOrPersistentSideEffectsVerified &&
+            reversibleWithVerifiedRestore &&
+            oemWriteMethodVerified &&
+            independentReadbackVerified &&
+            recoveryProcedureVerified &&
+            evidenceReference.isNotBlank()
+    }
+
     class Definition internal constructor(
         val editorNumber: Int,
         val identity: UdsEcuIdentity,
@@ -40,7 +62,8 @@ object FlexFuelObdParameterTransaction {
         val byteCount: Int,
         permittedValues: List<ByteArray>,
         val evidenceReference: String,
-        val physicalRoute: DefaultSessionPhysicalRoute? = null
+        val physicalRoute: DefaultSessionPhysicalRoute? = null,
+        val firstWriteQualification: FirstWriteQualification? = null
     ) {
         private val values = permittedValues.map { it.copyOf() }
 
@@ -131,7 +154,8 @@ object FlexFuelObdParameterTransaction {
 
     suspend fun execute(definition: Definition, reviewedOriginal: ByteArray, requested: ByteArray,
         approval: EcuWriteConsentFlow.Approval?, session: PhysicalSession): Result {
-        if (approval == null || reviewedOriginal.size != definition.byteCount ||
+        if (approval == null || definition.firstWriteQualification?.complete != true ||
+            reviewedOriginal.size != definition.byteCount ||
             requested.size != definition.byteCount || !session.authorizedOwnerAndStationary())
             return Result(Outcome.REFUSED)
         val expected = reviewedOriginal.copyOf()
