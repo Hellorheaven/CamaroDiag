@@ -6,21 +6,25 @@ import org.junit.Test
 
 class FirstWriteBenchTest {
     @Test
-    fun benchExercisesSimulatorUdsWriteReadbackRestoreAndGuards() {
+    fun benchExercisesCompleteSimulatorWriteLifecycleAndFailureGuards() {
         val checks = FirstWriteBench.run()
 
         assertEquals(
             listOf(
                 "first-write-bench:uds-write-readback",
                 "first-write-bench:explicit-restore",
-                "first-write-bench:volatile-lifetime",
-                "first-write-bench:write-allowlist"
+                "first-write-bench:default-deny",
+                "first-write-bench:failure-isolation",
+                "first-write-bench:write-allowlist",
+                "first-write-bench:volatile-lifetime"
             ),
             checks.map { it.key }
         )
         assertTrue(checks.all { it.outcome == FunctionalTestOutcome.PASSED })
         assertTrue(checks.all { it.group == "first-write-bench" })
         assertTrue(checks.first().detailEn.contains("simulator"))
-        assertTrue(checks[2].detailEn.contains("non-volatile"))
+        assertTrue(checks[2].detailEn.contains("NRC 0x22"))
+        assertTrue(checks[3].detailEn.contains("BUS ERROR"))
+        assertTrue(checks.last().detailEn.contains("non-volatile"))
     }
 }
