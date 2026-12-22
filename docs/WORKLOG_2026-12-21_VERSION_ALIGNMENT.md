@@ -316,3 +316,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
 - Commits : `8637f4a362a17450e1161a159fd2ef192a1884c6`, `4b626b6f29a29f9f197f5492ef5a3b8cc5314c9e`, `48b4d58a1e9c4160dddd478fcf670ea98cfad8de`.
 - Validation : inspection statique des branches et des fixtures ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 11 — rejet des enregistrements de données S-record vides (22/12/2026)
+
+- L'inspecteur ignorait un enregistrement S1/S2/S3 dont le champ données était vide. Un fichier pouvait ainsi contenir un S1 vide puis des données S2 et être accepté comme un flux homogène S2, alors que le premier enregistrement déclarait une largeur différente.
+- Les enregistrements de données S1/S2/S3 doivent maintenant contenir au moins un octet. Cela évite de masquer un type d'adresse incohérent derrière un enregistrement vide.
+- Test de régression : S1 vide, S2 non vide et terminaison S8, tous avec checksums valides.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
+- Commits : `6a5c877a453fe44d1a269907709ff83e08f2ac4a`, `455c7bc76cc3a1fde3de7337955cac89363437a8`, `a2a2e4682a221246a6e6d2362a06ccb6ff3e20e1`.
+- Validation : revue statique et contrôle arithmétique des checksums des fixtures. Aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
