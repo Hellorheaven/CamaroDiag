@@ -6419,7 +6419,7 @@ static int scr_history_review_cli(int argc,char** argv){
 }
 int main(int argc, char **argv) {
     if(argc==2&&(!strcmp(argv[1],"--version")||!strcmp(argv[1],"-V"))){
-        puts("CamaroDiag "+CAMARODIAG_VERSION);
+        printf("CamaroDiag %s\\n",CAMARODIAG_VERSION);
         return 0;
     }
     // Reject mixed arguments before any hardware or network dispatch.
