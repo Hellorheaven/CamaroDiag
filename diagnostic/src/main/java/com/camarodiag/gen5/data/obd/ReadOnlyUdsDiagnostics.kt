@@ -88,6 +88,16 @@ internal class IsoTpChannel(
     private val extendedCanId: Boolean = false,
     private val clock: () -> Long = System::nanoTime
 ) {
+    init {
+        val maximumId = if (extendedCanId) 0x1FFFFFFF else 0x7FF
+        require(requestCanId in 0..maximumId && responseCanId in 0..maximumId) {
+            "ISO-TP CAN identifiers do not match the selected standard or extended format."
+        }
+        require(requestCanId != responseCanId) {
+            "ISO-TP request and response identifiers must be distinct."
+        }
+    }
+
     suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
         require(timeoutMs in 1..30_000L) { "ISO-TP timeout must be bounded." }
         require(payload.isNotEmpty()) { "ISO-TP payload cannot be empty." }
