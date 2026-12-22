@@ -362,3 +362,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les deux corrections sont appliquées aux fichiers communs du build ; aucune version de produit ni donnée de configuration Firebase n'a été modifiée.
 - La première CI a également validé `verify-pr95-readonly.ps1` et le job `native-ecu-debug`. Les jobs Windows bridge, Windows discovery et Linux native parser ont échoué sur les erreurs de version/Makefile ci-dessus. Les autres jobs étaient encore en cours au relevé.
 - Une nouvelle exécution est attendue sur le HEAD corrigé ; les corrections ne sont pas déclarées validées avant les résultats de cette nouvelle campagne.
+
+
+## 2026-12-22 — deuxième vague de corrections après lecture des logs CI
+
+- Analyse des logs complets de la première campagne :
+  - Android échouait avant les tests, à la compilation des ressources : le hint anglais du banc contenait deux apostrophes ASCII non échappées. Reformulation sans apostrophes pour lever l'ambiguïté du parseur AAPT.
+  - Les jobs de packaging Linux ARM64/AMD64 copient uniquement `connectors/` dans un répertoire temporaire, alors que le Makefile lit `../../../version.properties`. Le staging copie maintenant aussi le fichier de version canonique à la racine temporaire.
+  - Les erreurs Windows MSBuild et le parsing Makefile restent corrigés dans les commits précédents.
+- Les erreurs Android/Linux observées provenaient de la configuration de build et du packaging de la CI ; elles ne démontrent pas un échec du code UDS du banc. Le banc n'a pas encore été exécuté par JUnit tant que la compilation des ressources échoue.
+- Correctifs poussés : ressource Android anglaise, staging du workflow connecteurs Linux. Une nouvelle campagne doit confirmer les résultats sur le HEAD actualisé.
