@@ -57,6 +57,14 @@ class EcuWriteConsentWiringTest {
         }
     }
 
+    @Test fun publicAtCommandHelperRejectsRawEcuPayloadBeforeTransport() {
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val body = functionBody(manager, "suspend fun sendAtCommand(")
+        val policy = body.indexOf("AdapterAtCommandPolicy.validate(command)")
+        val transport = body.indexOf("sendAtCommandInternal(")
+        assertTrue("Public adapter helper must enforce AT-only policy before transport", policy >= 0 && transport > policy)
+    }
+
     @Test fun elmMutationSessionRevalidatesContextAtCommandAndReadbackBoundaries() {
         val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
         val body = functionBody(manager, "private suspend fun <T> withPrimaryObdMutationSession(")
