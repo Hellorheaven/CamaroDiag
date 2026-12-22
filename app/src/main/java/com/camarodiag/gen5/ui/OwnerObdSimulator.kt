@@ -190,8 +190,8 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
         // One deliberately fictional, volatile-only UDS DID for exercising
         // the write/readback/restore path against this simulator. Never map
         // this DID to a physical ECU or describe it as an OEM parameter.
-        val physicalEcuHeader = header == "7E0" || (extended && header == "18DA10F1")
-        if(physicalEcuHeader && (protocol in setOf(6,7,8,9))) {
+        val physicalEcuHeader = protocol == 6 && header == "7E0"
+        if(physicalEcuHeader) {
             p.fault.response?.let { return it }
             if(c == "22F200")return format(listOf(0x62,0xF2,0x00,labScratchByte))
             if(c.matches(Regex("2EF2000[01]"))) {
