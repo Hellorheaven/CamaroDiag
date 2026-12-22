@@ -241,3 +241,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Réduction supplémentaire de la surface du banc : le DID fictif F200 n'est admis que sur le profil simulé CAN classique 11 bits / 500 kbit/s, avec en-tête physique simulé exact `7E0`. Les profils CAN 29 bits, 250 kbit/s, K-Line et l'adressage fonctionnel sont refusés. Test de régression ajouté.
 - Le runner de la page utilise l'implémentation du simulateur de l'application et non la classe sandbox précédente. Il ne se connecte toutefois pas à un émulateur externe chargé d'un BIN OEM.
+
+
+- Ajout d'une admission explicite au simulateur pour le DID de laboratoire : si `labAdmission=false`, l'écriture renvoie un refus UDS `7F 2E 22` et la lecture confirme que l'octet n'a pas changé. Test de régression ajouté. Le runner dédié utilise l'admission synthétique par défaut uniquement dans son instance locale.
