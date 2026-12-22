@@ -512,3 +512,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
 - Commits : `eb43348d73d0c4f0d484ed5823f2d6b0a1635bf0`, `7f2fed6721bf07a661e0c7248dffa840cb07de39`.
 - Validation : revue statique des comparaisons de noms ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 32 — régressions Intel HEX sur adresses étendues et recouvrements (22/12/2026)
+
+- Ajout de vecteurs valides couvrant deux enregistrements d'adresse linéaire étendue successifs, avec vérification des adresses absolues produites.
+- Ajout d'un vecteur avec checksums valides mais deux enregistrements qui recouvrent le même octet ; l'inspection doit le refuser.
+- Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
+- Commit : `e5bb0d720a222cbbddd77cafd341cecfd0018bb7`.
+- Validation : sommes de contrôle des enregistrements recalculées indépendamment ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
