@@ -311,6 +311,7 @@ object CalibrationFileInspector {
         var minAddress = Long.MAX_VALUE
         var maxAddress = -1L
         var eofSeen = false
+        var startAddressSeen = false
         val ranges = mutableListOf<CalibrationAddressRange>()
         val warnings = mutableListOf<String>()
 
@@ -358,7 +359,15 @@ object CalibrationFileInspector {
                     if (count != 2 || address != 0) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement adresse linéaire étendue invalide.", "Invalid extended linear address record.")
                     baseAddress = ((data[0] shl 8) or data[1]).toLong() shl 16
                 }
-                0x03, 0x05 -> if (count != 4 || address != 0) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement d'adresse de départ invalide.", "Invalid start-address record.")
+                0x03, 0x05 -> {
+                    if (count != 4 || address != 0) {
+                        return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement d'adresse de départ invalide.", "Invalid start-address record.")
+                    }
+                    if (startAddressSeen) {
+                        return invalid(CalibrationFileFormat.INTEL_HEX, "Plusieurs enregistrements d'adresse de départ Intel HEX.", "Multiple Intel HEX start-address records.")
+                    }
+                    startAddressSeen = true
+                }
                 else -> return invalid(CalibrationFileFormat.INTEL_HEX, "Type d'enregistrement Intel HEX inconnu : $type.", "Unknown Intel HEX record type: $type.")
             }
         }
