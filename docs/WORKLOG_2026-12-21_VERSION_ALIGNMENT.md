@@ -474,3 +474,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commit : `a08b51d2cbe2e5d36c132c8bffd491a9042a919f`.
 - Validation : revue statique des deux chemins d'import et des gardes propagés ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 28 — limites mémoire et taille pour les définitions de cartographies (22/12/2026)
+
+- `CalibrationTableCodec.parseDefinitions` matérialisait toutes les lignes avant de vérifier la limite de 500 tables. Le parseur borne maintenant l'entrée à 1 Mio de caractères et ne conserve qu'au plus 502 lignes non-commentaires, ce qui permet de rejeter la 501e table sans créer une liste arbitraire.
+- La validation SHA-256 des métadonnées de définition efface maintenant le digest intermédiaire après conversion hexadécimale.
+- Tests ajoutés : dépassement du nombre maximal de tables et dépassement de la taille locale.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
+- Commits : `25b1b01b5687b5f9538d8a8227d5400ad15cfdf9`, `e9d295033c971c755ad12994160f673c416f9f9e`.
+- Validation : revue statique des bornes ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
