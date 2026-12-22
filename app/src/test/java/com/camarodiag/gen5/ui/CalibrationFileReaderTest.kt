@@ -24,6 +24,25 @@ class CalibrationFileReaderTest {
     }
 
     @Test
+    fun rejectsFileGrownWhileReading() {
+        val file = File.createTempFile("calibration-reader-", ".bin")
+        try {
+            file.writeBytes(ByteArray(20_000) { 0x5A.toByte() })
+            var checks = 0
+            val error = runCatching {
+                readBoundedCalibrationFile(file) {
+                    if (++checks == 2) {
+                        java.io.FileOutputStream(file, true).use { it.write(0x01) }
+                    }
+                }
+            }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun rejectsFileTruncatedWhileReading() {
         val file = File.createTempFile("calibration-reader-", ".bin")
         try {
