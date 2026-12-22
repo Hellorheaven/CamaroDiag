@@ -98,7 +98,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                             null -> "%X → %X".format(report.requestCanId,report.responseCanId)
                         }
                         val protocol = report.protocolNumber?.let { " · protocol $it" } ?: ""
-                        Text("CAN $canFormat"+protocol,fontSize=11.sp,color=TextMuted)
+                        Text(stringResource(R.string.flexfuel_identity_vat_can,canFormat,protocol),fontSize=11.sp,color=TextMuted)
                     }
                     Text(if (report.finalIdentityMatched) {
                         stringResource(R.string.flexfuel_identity_vat_identity_matched)
@@ -112,8 +112,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         fun bootDetail(row:com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.BootPartObservation?):String =
                             row?.partNumber?.toString() ?: row?.negativeCode?.let { "NRC %02X".format(it) }
                                 ?: row?.status?.name ?: "—"
-                        Text("1A C0 · "+(if(frenchGmlan) "Avant : " else "Before: ")+bootDetail(report.bootPartBefore)+
-                            (if(frenchGmlan) " / après : " else " / after: ")+bootDetail(report.bootPartAfter),
+                        Text(stringResource(R.string.flexfuel_identity_vat_c0_pair,bootDetail(report.bootPartBefore),bootDetail(report.bootPartAfter)),
                             fontSize=12.sp)
                         report.bootPartBefore?.let { row ->
                             Text("TX "+(row.requestHex ?: "—")+"  /  RX "+(row.responseHex ?: "—"),
@@ -126,8 +125,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         Text(when {
                             report.bootPartChanged -> stringResource(R.string.flexfuel_identity_vat_c0_changed)
                             report.bootPartMatchesReference==true -> stringResource(R.string.flexfuel_identity_vat_c0_match)
-                            report.bootPartMatchesReference==false -> if(frenchGmlan) "Référence de démarrage différente du BIN étudié."
-                                else "Boot software part differs from the reference BIN."
+                            report.bootPartMatchesReference==false -> stringResource(R.string.flexfuel_identity_vat_c0_different)
                             else -> stringResource(R.string.flexfuel_identity_vat_c0_unknown)
                         },color=if(report.bootPartMatchesReference==true)TextMuted else WarnRed,fontSize=11.sp)
                         Text(stringResource(R.string.flexfuel_identity_vat_c0_limit),color=TextMuted,fontSize=11.sp)
@@ -146,10 +144,10 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     }
                     report.observations.forEach { observation ->
                         val status = when(observation.status) {
-                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE -> if(frenchGmlan) "Réponse positive" else "Positive reply"
-                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.NEGATIVE -> if(frenchGmlan) "Réponse négative" else "Negative reply"
-                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.MALFORMED -> if(frenchGmlan) "Réponse invalide" else "Malformed reply"
-                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.PENDING -> if(frenchGmlan) "Réponse en attente" else "Pending reply"
+                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE -> stringResource(R.string.flexfuel_identity_vat_status_positive)
+                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.NEGATIVE -> stringResource(R.string.flexfuel_identity_vat_status_negative)
+                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.MALFORMED -> stringResource(R.string.flexfuel_identity_vat_status_malformed)
+                            com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.PENDING -> stringResource(R.string.flexfuel_identity_vat_status_pending)
                         }
                         val detail = observation.bytesHex ?: observation.negativeCode?.let { "NRC %02X".format(it) } ?: "—"
                         Text("0x%04X — %s : %s".format(observation.did,status,detail),fontSize=12.sp)
@@ -163,16 +161,16 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         report.memoryObservations.forEach { row ->
                             val detail=when(row.status) {
                                 com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE ->
-                                    (if(frenchGmlan) "brut " else "raw ")+row.unsignedRaw.toString()
+                                    stringResource(R.string.flexfuel_identity_vat_memory_raw,row.unsignedRaw.toString())
                                 com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.NEGATIVE ->
                                     "NRC %02X".format(row.negativeCode)
                                 com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.PENDING ->
-                                    if(frenchGmlan) "en attente" else "pending"
+                                    stringResource(R.string.flexfuel_identity_vat_memory_pending)
                                 com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.MALFORMED ->
-                                    if(frenchGmlan) "invalide" else "invalid"
+                                    stringResource(R.string.flexfuel_identity_vat_memory_invalid)
                             }
-                            Text("ECM "+row.field.editorNumber+" · 0x%05X · %d octet(s) · ".format(
-                                row.field.address,row.field.width)+detail,fontSize=12.sp)
+                            Text(stringResource(R.string.flexfuel_identity_vat_memory_row,row.field.editorNumber,
+                                row.field.address,row.field.width,detail),fontSize=12.sp)
                             Text("TX "+(row.requestHex ?: "—")+
                                 "  /  RX "+(row.responseHex ?: "—"),
                                 fontSize=10.sp,color=TextMuted)
@@ -220,13 +218,11 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     if (value.length <= 8 && value.all { it in '0'..'9' })
                         manualServiceNumber.value = value
                 },
-                label = { Text(if (frenchLabel) "Serv# GM relevé sur le boîtier" else "GM case label Serv#") },
+                label = { Text(stringResource(R.string.flexfuel_identity_service_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Text(if (frenchLabel)
-                "Facultatif : saisir les huit chiffres après Serv#, pas le CAL ID, le VIN ni le numéro de série."
-                else "Optional: enter the eight digits after Serv#, not the CAL ID, VIN or serial number.",
+            Text(stringResource(R.string.flexfuel_identity_service_help),
                 color = TextMuted, fontSize = 11.sp)
             val namedCapture = current
             val osCapture = osCurrent?.takeIf { it.identity.vin == selected &&
@@ -237,28 +233,27 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     namedCapture?.ecuName, service, osCapture?.identity?.operatingSystemId)
                 val description = when (family.finding) {
                     Lfx2012ControllerReferences.FamilyFinding.NO_EVIDENCE ->
-                        if (frenchLabel) "Famille indéterminée" else "Unknown family"
+                        stringResource(R.string.flexfuel_identity_family_unknown)
                     Lfx2012ControllerReferences.FamilyFinding.E39_CANDIDATE ->
-                        if (frenchLabel) "E39 (candidat)" else "E39 (candidate)"
+                        stringResource(R.string.flexfuel_identity_family_e39)
                     Lfx2012ControllerReferences.FamilyFinding.E39A_CANDIDATE ->
-                        if (frenchLabel) "E39A (candidat)" else "E39A (candidate)"
+                        stringResource(R.string.flexfuel_identity_family_e39a)
                     Lfx2012ControllerReferences.FamilyFinding.AMBIGUOUS ->
-                        if (frenchLabel) "Famille ambiguë" else "Ambiguous family"
+                        stringResource(R.string.flexfuel_identity_family_ambiguous)
                     Lfx2012ControllerReferences.FamilyFinding.CONFLICTING ->
-                        if (frenchLabel) "Sources contradictoires" else "Conflicting sources"
+                        stringResource(R.string.flexfuel_identity_family_conflicting)
                     Lfx2012ControllerReferences.FamilyFinding.EXCLUDED_SERVICE_PART ->
-                        if (frenchLabel) "Référence exclue pour 2012 (GM PIC5696A)" else "Service part excluded for 2012 (GM PIC5696A)"
+                        stringResource(R.string.flexfuel_identity_family_excluded)
                 }
-                Text((if (frenchLabel) "Rapprochement ECU / OS / étiquette : " else "ECU / OS / label comparison: ") + description,
+                Text(stringResource(R.string.flexfuel_identity_family_assessment,description),
                     color = if (family.finding == Lfx2012ControllerReferences.FamilyFinding.E39_CANDIDATE)
                         CamaroAmber else WarnRed, fontWeight = FontWeight.SemiBold)
                 if (family.catalogServiceGroups.isNotEmpty())
-                    Text("Serv# GM: " + family.catalogServiceGroups.sorted().joinToString(), fontSize = 12.sp)
+                    Text(stringResource(R.string.flexfuel_identity_service_groups,family.catalogServiceGroups.sorted().joinToString()), fontSize = 12.sp)
                 if (service != null && family.catalogFamilies.isEmpty())
-                    Text(if (frenchLabel) "Référence absente du catalogue embarqué." else "Service number absent from embedded catalogue.",
+                    Text(stringResource(R.string.flexfuel_identity_service_missing),
                         color = TextMuted, fontSize = 11.sp)
-                Text(if (frenchLabel) "Étiquette saisie et relevés indépendants ; aucune preuve de matériel identique ni de compatibilité de programmation."
-                    else "Manual label and independent captures; no proof of identical hardware or programming compatibility.",
+                Text(stringResource(R.string.flexfuel_identity_service_limit),
                     fontSize = 11.sp, color = TextMuted)
             }
             if (current != null || osCurrent != null) {
@@ -268,27 +263,25 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 )
                 val finding = when (match.finding) {
                     Lfx2012CalibrationReferenceMatch.Finding.IDENTITY_UNAVAILABLE_OR_DIFFERENT ->
-                        if (frenchLabel) "Relevés CAL/CVN et OS concordants nécessaires." else "Matching CAL/CVN and OS observations required."
+                        stringResource(R.string.flexfuel_identity_cal_missing)
                     Lfx2012CalibrationReferenceMatch.Finding.OTHER_OS ->
-                        if (frenchLabel) "OS différent de la référence 12648907." else "OS differs from reference 12648907."
+                        stringResource(R.string.flexfuel_identity_cal_other_os)
                     Lfx2012CalibrationReferenceMatch.Finding.INCOMPLETE_OR_UNSUPPORTED_INVENTORY ->
-                        if (frenchLabel) "Inventaire incomplet ou format non reconnu." else "Incomplete inventory or unrecognized format."
+                        stringResource(R.string.flexfuel_identity_cal_incomplete)
                     Lfx2012CalibrationReferenceMatch.Finding.UNKNOWN_CALIBRATION_SET ->
-                        if (frenchLabel) "Jeu de CAL ID non répertorié." else "Uncatalogued CAL ID set."
+                        stringResource(R.string.flexfuel_identity_cal_unknown)
                     Lfx2012CalibrationReferenceMatch.Finding.KNOWN_CAL_IDS_DIFFERENT_CVN_INVENTORY ->
-                        if (frenchLabel) "CAL ID connus, inventaire CVN différent." else "Known CAL IDs, different CVN inventory."
+                        stringResource(R.string.flexfuel_identity_cal_cvn_diff)
                     Lfx2012CalibrationReferenceMatch.Finding.KNOWN_CAL_AND_CVN_INVENTORIES ->
-                        if (frenchLabel) "Inventaires CAL ID et CVN concordants avec le corpus." else "CAL ID and CVN inventories match the corpus."
+                        stringResource(R.string.flexfuel_identity_cal_match)
                 }
-                Text((if (frenchLabel) "Référence de calibration 2012 : " else "2012 calibration reference: ") + finding,
+                Text(stringResource(R.string.flexfuel_identity_cal_assessment,finding),
                     color = CamaroAmber, fontWeight = FontWeight.SemiBold)
                 match.variant?.let { variant ->
-                    Text((if (frenchLabel) "Jeu " else "Set ") + variant.name +
-                        " — Engine " + match.engineCalId + " / EngineDiag " + match.engineDiagCalId,
+                    Text(stringResource(R.string.flexfuel_identity_cal_variant,variant.name,match.engineCalId,match.engineDiagCalId),
                         fontSize = 12.sp)
                 }
-                Text(if (frenchLabel) "Comparaison documentaire de deux relevés distincts ; aucun appariement CAL/CVN individuel, aucune activation ni autorisation d'écriture."
-                    else "Documentary comparison of separate observations; no individual CAL/CVN pairing, activation or write permission.",
+                Text(stringResource(R.string.flexfuel_identity_cal_limit),
                     color = TextMuted, fontSize = 11.sp)
             }
             if (baseline != null) {
@@ -320,8 +313,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 report.calibrationDelta?.let { IdentityInventoryDelta("CALID", it) }
                 report.cvnDelta?.let { IdentityInventoryDelta("CVN", it) }
                 if (report.unchangedCalInventoryDifferentCvn) Text(
-                    if (frenchLabel) "Inventaire CAL ID inchangé, valeurs CVN différentes. Le CAL ID seul ne suffit pas à identifier le contenu. Aucun segment ni aucune activation E85 ne sont déduits."
-                    else "Unchanged CAL ID inventory, different CVN values. CAL ID alone cannot identify the contents. No segment or E85 activation is inferred.",
+                    stringResource(R.string.flexfuel_identity_cal_cvn_limit),
                     color = CamaroAmber, fontSize = 12.sp)
                 if (report.ecuNameChanged == true) Text("ECU: " + stringResource(R.string.flexfuel_identity_value_changed))
                 else if (report.status != Lfx2012IdentityComparison.Status.INCOMPARABLE &&
@@ -350,40 +342,37 @@ private fun IdentityInventoryDelta(label: String, delta: Lfx2012IdentityComparis
 private fun OperatingSystemDetails(title: String, capture: Lfx2012IdentityComparison.OperatingSystemCapture) {
     Text(title, fontWeight = FontWeight.SemiBold)
     val identity = capture.identity
-    Text("OSID: ${identity.operatingSystemId} · DID %02X · CAN RX %s".format(
-        java.util.Locale.ROOT, identity.osDid, identity.responseCanId), fontSize = 12.sp)
+    Text(stringResource(R.string.flexfuel_identity_os_details,identity.operatingSystemId,
+        identity.osDid.toString(16).uppercase(java.util.Locale.ROOT),identity.responseCanId), fontSize = 12.sp)
     Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis)),
         color = TextMuted, fontSize = 11.sp)
     val french = LocalConfiguration.current.locales[0].language == "fr"
     val assessment = com.camarodiag.gen5.data.obd.Lfx2012OperatingSystemReferences.lookup(identity.operatingSystemId)
     Text(when(assessment.candidates.size){
-        0 -> if(french) "OS absent du catalogue public embarqué." else "OS absent from embedded public catalogue."
-        1 -> (if(french) "Famille documentaire : " else "Documented family: ") + assessment.candidates.single()
-        else -> (if(french) "Sources contradictoires : " else "Conflicting sources: ") + assessment.candidates.joinToString()
+        0 -> stringResource(R.string.flexfuel_identity_os_missing)
+        1 -> stringResource(R.string.flexfuel_identity_os_family,assessment.candidates.single())
+        else -> stringResource(R.string.flexfuel_identity_os_conflicts,assessment.candidates.joinToString())
     },color=CamaroAmber,fontWeight=FontWeight.SemiBold,fontSize=12.sp)
     for(reference in assessment.references){
-        Text(reference.family+" · EFILive "+reference.release+" · "+reference.url,fontSize=10.sp)
+        Text(stringResource(R.string.flexfuel_identity_os_reference,reference.family,reference.release,reference.url),fontSize=10.sp)
     }
-    if(assessment.references.isNotEmpty())Text(if(french)
-        "Référence OS publique uniquement ; matériel, véhicule et compatibilité non confirmés."
-        else "Public OS reference only; hardware, vehicle and compatibility not confirmed.",fontSize=11.sp,color=TextMuted)
+    if(assessment.references.isNotEmpty())Text(stringResource(R.string.flexfuel_identity_os_limit),fontSize=11.sp,color=TextMuted)
 }
 
 @Composable
 private fun IdentityCaptureDetails(title: String, capture: Lfx2012IdentityComparison.Capture) {
     Text(title, fontWeight = FontWeight.SemiBold)
-    Text("${capture.source.name} · CAN RX ${capture.responder} · " +
-        java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis)), fontSize = 11.sp)
+    Text(stringResource(R.string.flexfuel_identity_capture_details,capture.source.name,capture.responder,
+        java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis))), fontSize = 11.sp)
     capture.ecuName?.let { Text("ECU: $it", fontSize = 12.sp) }
     val french = LocalConfiguration.current.locales[0].language == "fr"
     val families = Lfx2012ControllerReferences.candidateFamilyLabels(capture.ecuName)
     Text(when (families.size) {
-        0 -> if (french) "Famille non indiquée dans le nom ECU." else "No family in reported ECU name."
-        1 -> (if (french) "Famille indiquée : " else "Reported family: ") + families.single()
-        else -> (if (french) "Nom ECU ambigu : " else "Ambiguous ECU name: ") + families.sorted().joinToString()
+        0 -> stringResource(R.string.flexfuel_identity_ecu_family_missing)
+        1 -> stringResource(R.string.flexfuel_identity_ecu_family_reported,families.single())
+        else -> stringResource(R.string.flexfuel_identity_ecu_family_ambiguous,families.sorted().joinToString())
     }, fontSize = 12.sp, color = CamaroAmber)
-    Text(if (french) "Information issue de ce relevé, pas une confirmation matérielle."
-        else "Information from this capture, not hardware confirmation.", fontSize = 11.sp, color = TextMuted)
+    Text(stringResource(R.string.flexfuel_identity_ecu_family_limit), fontSize = 11.sp, color = TextMuted)
     Text("CALID: " + capture.calibrationIds.joinToString(", "), fontSize = 12.sp)
     Text("CVN: " + capture.cvns.joinToString(", "), fontSize = 12.sp)
 }
