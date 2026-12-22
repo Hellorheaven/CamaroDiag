@@ -493,3 +493,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Durcissement final de la grammaire AT : seuls les caractères ASCII alphanumériques, espaces et `@` sont acceptés après normalisation. Les séparateurs `;`, `|`, antislash, CR/LF, NUL et caractères de fin de ligne sont refusés ; cela ferme aussi les variantes d'injection par séparateur qui ne reposent pas sur un saut de ligne.
+
+
+## 2026-12-22 — limitation des API génériques J2534/STN
+
+- La revue des transports a montré que les méthodes génériques `J2534BridgeTransport.exchange` et `sendOnly` pouvaient accepter un payload arbitraire en dehors des méthodes opérateur avec consentement. Ajout d'une politique read-only pour `exchange` (sessions, lectures DID/DTC/mémoire et identité uniquement) ; les services d'état/écriture sont refusés et doivent utiliser `exchangeOperatorUds` / `sendOperatorUdsOnly`.
+- `sendOnly` J2534 est désormais limité au TesterPresent supprimant la réponse (`3E 80`), seul usage observé dans `UdsClient`.
+- Même restriction sur `StnUdsPayloadTransport.sendOnly`, avec test garantissant le refus avant toute configuration ou émission adaptateur pour les autres payloads. Le chemin STN d'écriture reste celui des wrappers qualifiés qui vérifient le consentement avant STPX.
+- Tests unitaires et tests de câblage ajoutés. À exécuter dans la campagne CI du lot ; aucune écriture physique envoyée.
