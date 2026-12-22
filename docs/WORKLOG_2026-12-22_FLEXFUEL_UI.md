@@ -594,3 +594,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 ### Non-régression des libellés de banc Android
 
 - Test FR/EN ajouté pour empêcher le retour d'une description qui prétendrait utiliser un serveur TCP ou un firmware externe alors que le callback Android exécute le simulateur en mémoire.
+
+
+### Résultat de la première CI du lot et correction AAPT FR
+
+- Sur le SHA `c7fff33`, les tests unitaires Android ont terminé avec succès et la couverture des ressources FR/EN a réussi.
+- La compilation des ressources Android a ensuite échoué dans `values-fr/strings.xml` sur les nouvelles chaînes du banc de premier essai (erreur AAPT « Invalid unicode escape sequence »). Le lint et les builds Android aval ont donc été bloqués par cette compilation, pas par un échec des tests unitaires.
+- Le texte français a été simplifié pour éviter les séquences d'apostrophes typographiques/échappements problématiques. Correction poussée en `4553fef`.
+- CI de la révision corrigée : run `51062366262`, en attente au moment de cette note. Aucun succès de compilation n'est revendiqué avant son résultat.
