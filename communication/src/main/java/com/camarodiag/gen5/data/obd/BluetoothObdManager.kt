@@ -2685,10 +2685,9 @@ class BluetoothObdManager(context: Context) {
                     if (bridge != null) bridge.exchangeOperatorUds(request,3000L,approval) {
                         requirePhysical()
                         if (activate) requireConsent()
-                    } else checkNotNull(stn).exchangeOperator(request,3000L) {
-                        requirePhysical()
-                        if (activate) requireConsent()
-                    }
+                    } else checkNotNull(stn).exchangeOperator(
+                        request, 3000L, approval
+                    ) { physical() && isContextCurrent() }
                 } finally { activationInProgress=false }
                 requirePhysical()
                 if (cancel) cancelConfirmed=reply.contentEquals(byteArrayOf(0xEE.toByte(),0))
@@ -2858,7 +2857,9 @@ class BluetoothObdManager(context: Context) {
                             writeInProgress=true
                             val reply=try {
                                 if(bridge!=null)bridge.exchangeOperatorUds(payload,timeoutMs,approval,::requireConsent)
-                                else checkNotNull(stn).exchangeOperator(payload,timeoutMs,::requireConsent)
+                                else checkNotNull(stn).exchangeOperator(
+                                    payload, timeoutMs, approval
+                                ) { physical() && isOwnerAndStationaryContextCurrent() }
                             } finally { writeInProgress=false }
                             requirePhysical()
                             return reply
