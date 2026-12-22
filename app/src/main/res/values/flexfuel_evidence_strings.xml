@@ -69,5 +69,5 @@
     <string name="flexfuel_fueltype_hyb_mix">Hybrid electric and combustion engine</string>
     <string name="flexfuel_fueltype_hyb_reg">Hybrid regenerative</string>
     <string name="flexfuel_fueltype_bi_diesel">Bi-fuel using diesel</string>
-    <string name="flexfuel_targeted_transaction_status">Targeted OBD transaction engine implemented; %1$d/%2$d exact OEM parameter definitions qualified.</string>
+    <string name="flexfuel_targeted_transaction_status">Targeted OBD transaction engine is implemented; %1$d exact production OEM parameter definitions are currently qualified.</string>
 </resources>
