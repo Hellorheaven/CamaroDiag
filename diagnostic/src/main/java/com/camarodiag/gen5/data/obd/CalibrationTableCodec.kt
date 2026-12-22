@@ -85,6 +85,7 @@ object CalibrationTableCodec {
 
     private const val MAX_TABLE_CELLS = 4096
     private const val MAX_DEFINITIONS = 500
+    private const val MAX_DEFINITION_CHARACTERS = 1_048_576
     private const val REQUIRED_COLUMNS = 10
 
     private val baseColumns = listOf(
@@ -114,11 +115,17 @@ object CalibrationTableCodec {
     ).joinToString("\n")
 
     fun parseDefinitions(content: String): CalibrationDefinitionParseResult {
-        val normalized = content.removePrefix("\uFEFF").replace("\r", "")
+        require(content.length <= MAX_DEFINITION_CHARACTERS) {
+            "Le fichier de définitions dépasse la limite locale de 1 Mio."
+        }
+        val normalized = content.removePrefix("\uFEFF")
         val metadata = parseMetadata(normalized)
         // Keep trailing delimiters: they represent optional empty CSV/TSV columns.
-        val lines = normalized.split("\n")
+        // Filter lazily and retain at most one row beyond the accepted limit.
+        val lines = normalized.lineSequence()
             .filter { it.isNotBlank() && !it.trimStart().startsWith("#") }
+            .take(MAX_DEFINITIONS + 2)
+            .toList()
         require(lines.size >= 2) { "Le fichier de définitions doit contenir un en-tête et au moins une table." }
         require(lines.size <= MAX_DEFINITIONS + 1) {
             "Le fichier dépasse la limite de " + MAX_DEFINITIONS + " tables."
@@ -257,8 +264,12 @@ object CalibrationTableCodec {
             add("Le VIN des définitions ne correspond pas au VIN réellement lu sur l'ECU.")
         }
 
-        val imageSha256 = MessageDigest.getInstance("SHA-256").digest(binary)
-            .joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xFF) }
+        val imageDigest = MessageDigest.getInstance("SHA-256").digest(binary)
+        val imageSha256 = try {
+            imageDigest.joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xFF) }
+        } finally {
+            imageDigest.fill(0)
+        }
         if (!metadata.sourceSha256.equals(imageSha256, ignoreCase = true)) {
             add("L'empreinte SHA-256 des définitions ne correspond pas à l'image BIN active.")
         }
