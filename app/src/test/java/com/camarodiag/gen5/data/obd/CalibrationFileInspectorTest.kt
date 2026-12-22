@@ -122,7 +122,8 @@ class CalibrationFileInspectorTest {
         val validData = "S1061000010203E3\nS9031000EC\n"
         val misplaced = "S1061000010203E3\nS0030000FC\nS9031000EC\n"
         val duplicate = "S0030000FC\nS0030000FC\nS1061000010203E3\nS9031000EC\n"
-        for (input in listOf(misplaced, duplicate)) {
+        val nonZeroAddress = "S0030001FB\nS1061000010203E3\nS9031000EC\n"
+        for (input in listOf(misplaced, duplicate, nonZeroAddress)) {
             val result = CalibrationFileInspector.inspect("bad-header.s19", input.toByteArray())
             assertFalse(result.valid)
             assertTrue(result.summary.contains("S0"))
