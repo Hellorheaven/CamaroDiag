@@ -465,3 +465,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `communication/src/main/java/com/camarodiag/gen5/data/obd/EcuBenchExpertPlan.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/DpsConfigurationDocumentReview.kt`.
 - Commits : `ccb5409da6631c30c110c654bedb5438aded3d09`, `21c66d66e710db95af4924d29c578c322dc2b3c7`.
 - Validation : revue statique ; les tests existants couvrent déjà le vecteur SHA-256 vide de `EcuBenchExpertPlan` et l'empreinte documentaire, mais aucun test Gradle/Kotlin, build ou essai physique n'a été exécuté.
+
+
+## Lot 27 — branchement réel de l'annulation dans les imports BIN et comparateur (22/12/2026)
+
+- Le parseur HEX/S-record/ZIP disposait désormais de contrôles d'annulation, mais les deux parcours d'import UI appelaient encore l'ancienne surcharge sans garde. Les contrôles existaient donc sans être activés dans ces flux.
+- L'import principal et l'import du second BIN transmettent maintenant le contexte coroutine et une vérification de validité de compte/véhicule/génération/fichier au parseur. Une annulation ou un changement de contexte interrompt ainsi aussi l'inspection, pas uniquement la lecture du flux et la comparaison octet par octet.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commit : `a08b51d2cbe2e5d36c132c8bffd491a9042a919f`.
+- Validation : revue statique des deux chemins d'import et des gardes propagés ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
