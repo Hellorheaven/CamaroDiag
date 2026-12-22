@@ -448,3 +448,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Complément de couverture : le test source du panneau vérifie également qu'il consomme la liste complète `missingRequirements` et parcourt chaque blocage ; il ne peut pas revenir silencieusement à l'ancien affichage d'un seul statut.
+
+
+## 2026-12-22 — correction du compteur de définitions OEM FlexFuel
+
+- Revue du panneau de qualification : il affichait `0/7` alors que `FlexFuelObdParameterTransaction.qualifiedEditorNumbers` est explicitement vide (`emptySet()`). Le dénominateur 7 n'était relié à aucun catalogue de sept paramètres OEM qualifiés et donnait une information trompeuse.
+- Correction complète de la chaîne de données et de l'IHM : le panneau affiche maintenant le nombre réel de définitions OEM de production qualifiées, sans dénominateur fictif. Libellés anglais et français corrigés.
+- Régression ajoutée pour vérifier que le panneau transmet uniquement le nombre réel, que le catalogue de production reste explicitement vide à ce stade et que les deux ressources n'attendent plus un second argument.
+- Cela confirme le statut actuel sans ambiguïté : **0 définition OEM de production qualifiée**. Le moteur de transaction et ses fixtures de test ne constituent pas une définition OEM applicable au véhicule.
+- Tests ajoutés mais non exécutés ; compilation/build non exécutés. Aucun test physique, aucune commande ECU, aucune écriture. Les essais physiques restent exclusivement dans la page **Tests fonctionnels**, véhicule et adaptateur connectés.
