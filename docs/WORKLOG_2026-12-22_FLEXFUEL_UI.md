@@ -96,3 +96,4 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les essais physiques restent exclusivement dans la page **Tests fonctionnels** de l'application, véhicule et adaptateur connectés.
 
 - Complément de traçabilité : le résultat de transaction distingue maintenant `APPLY` et `RESTORE`. Le marqueur `RESTORE` est conservé également lorsqu'une interruption survient après la frontière d'écriture et que le résultat doit rester classé inconnu. Les tests synthétiques vérifient le marqueur en cas de restauration confirmée et de refus. Aucun essai véhicule n'a été exécuté.
+- Test supplémentaire : interruption de la restauration après émission de la commande ; le résultat conserve le type `RESTORE`, reste `WRITE_OUTCOME_UNKNOWN` et n'autorise aucune relance automatique.
