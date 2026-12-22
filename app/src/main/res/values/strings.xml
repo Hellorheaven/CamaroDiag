@@ -2055,5 +2055,6 @@
     <string name="functional_first_write_bench_hint">Runs the complete scenario through the app's Owner OBD Simulator TCP loopback server: write one fictional volatile RAM byte, read it back, restore it, verify a fresh simulator instance starts at zero, and retain TX/RX capture evidence. No vehicle adapter is opened.</string>
     <string name="functional_first_write_bench_button">Run loopback write / readback / restore</string>
     <string name="functional_first_write_bench_description">This action only changes an in-memory synthetic value. It is not a test on the firmware-loaded emulator or vehicle and is not evidence of an OEM parameter or ECU write.</string>
+    <string name="functional_first_write_bench_error">The local write bench could not complete: %1$s</string>
     <string name="functional_first_write_bench_result_title">First-write bench result</string>
 </resources>
