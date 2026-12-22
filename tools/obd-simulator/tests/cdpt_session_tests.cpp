@@ -165,17 +165,17 @@ int main(){
         {
             CdptSession reset;
             auto isolated=[&](const std::string& c){return reset.exchange(c,v);};
-            check(isolated("OPEN")=="OK\\r>");
-            check(isolated("CONNECT 6 11 500000")=="OK\\r>");
-            check(isolated("FILTER 000007E8")=="OK\\r>");
-            check(isolated("WRITE 000007E0 2EF1A05AA5")=="OK\\r>");
-            check(isolated("READ")=="OK 000007E8 6EF1A0\\r>");
-            check(isolated("DISCONNECT")=="OK\\r>");
-            check(isolated("CONNECT 6 11 500000")=="OK\\r>");
-            check(isolated("FILTER 000007E8")=="OK\\r>");
-            check(isolated("WRITE 000007E0 22F1A0")=="OK\\r>");
-            check(isolated("READ")=="OK 000007E8 62F1A00000\\r>");
-            check(isolated("CLOSE")=="OK\\r>");
+            check(isolated("OPEN")=="OK\r>");
+            check(isolated("CONNECT 6 11 500000")=="OK\r>");
+            check(isolated("FILTER 000007E8")=="OK\r>");
+            check(isolated("WRITE 000007E0 2EF1A05AA5")=="OK\r>");
+            check(isolated("READ")=="OK 000007E8 6EF1A0\r>");
+            check(isolated("DISCONNECT")=="OK\r>");
+            check(isolated("CONNECT 6 11 500000")=="OK\r>");
+            check(isolated("FILTER 000007E8")=="OK\r>");
+            check(isolated("WRITE 000007E0 22F1A0")=="OK\r>");
+            check(isolated("READ")=="OK 000007E8 62F1A00000\r>");
+            check(isolated("CLOSE")=="OK\r>");
         }
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
