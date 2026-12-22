@@ -113,7 +113,8 @@ class FirstWriteBenchTest {
 
     private fun capture(vararg events: String): String {
         val rows = events.toList().chunked(2).mapIndexed { index, pair ->
-            "${index + 1}\t2026-12-22T00:00:00Z\t${index + 1}\t${pair[0]}\t${pair[1]}"
+            val hex = if (pair[0] == "RX_COMMAND") pair[1] + "0D" else pair[1]
+            "${index + 1}\t2026-12-22T00:00:00Z\t${index + 1}\t${pair[0]}\t$hex"
         }
         return "SYNTHETIC_LOOPBACK_ONLY\tSCHEMA=6\n" +
             "SEQUENCE\tUTC\tELAPSED_US\tDIRECTION\tHEX\n" +
