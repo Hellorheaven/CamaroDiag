@@ -172,6 +172,8 @@ internal object FirstWriteBench {
         val parameters = OwnerSimParameters()
         val checks = mutableListOf<FunctionalTestCheck>()
         var opened = false
+        var scratchWriteAttempted = false
+        var scratchRestored = false
         fun command(value: String): String = simulator.exchange(value, parameters).removeSuffix("\r>")
         fun verify(key: String, en: String, fr: String, expected: String, actual: String) {
             val passed = actual == expected
@@ -198,6 +200,7 @@ internal object FirstWriteBench {
                 "OK", "WRITE 000007E0 22F1A0")
             step("initial-readback", "Read original value", "Lecture de la valeur initiale",
                 "OK 000007E8 62F1A00000", command("READ"))
+            scratchWriteAttempted = true
             step("write", "Write 0x5AA5 to volatile RAM", "Écriture de 0x5AA5 en RAM volatile",
                 "OK", "WRITE 000007E0 2EF1A05AA5")
             step("write-ack", "Receive positive write response", "Réponse positive d'écriture",
@@ -214,6 +217,8 @@ internal object FirstWriteBench {
                 "OK", "WRITE 000007E0 22F1A0")
             step("restore-readback", "Verify original value restored", "Vérification de la valeur initiale restaurée",
                 "OK 000007E8 62F1A00000", command("READ"))
+            scratchRestored = true
+            scratchWriteAttempted = false
             step("close", "Close virtual device", "Fermeture du périphérique virtuel", "OK", "CLOSE")
             opened = false
         } catch (failure: Exception) {
@@ -225,6 +230,25 @@ internal object FirstWriteBench {
                 failure.message ?: failure.javaClass.simpleName
             )
         } finally {
+            if (opened && scratchWriteAttempted && !scratchRestored) {
+                val recovered = runCatching {
+                    command("CLEAR")
+                    val restoreSent = command("WRITE 000007E0 2EF1A00000") == "OK"
+                    val restoreAck = command("READ") == "OK 000007E8 6EF1A0"
+                    val readSent = command("WRITE 000007E0 22F1A0") == "OK"
+                    val readback = command("READ") == "OK 000007E8 62F1A00000"
+                    restoreSent && restoreAck && readSent && readback
+                }.getOrDefault(false)
+                checks += FunctionalTestCheck(
+                    "first-write-bench:recovery", "first_write_bench",
+                    "Recovery restore after interruption", "Restauration de secours après interruption",
+                    if (recovered) FunctionalTestOutcome.PASSED else FunctionalTestOutcome.FAILED,
+                    if (recovered) "Original volatile value restored and independently read back."
+                    else "Recovery restore could not be independently verified.",
+                    if (recovered) "Valeur RAM initiale restaurée et relue indépendamment."
+                    else "La restauration de secours n'a pas pu être vérifiée par relecture indépendante."
+                )
+            }
             if (opened) runCatching { command("CLOSE") }
         }
         return checks
