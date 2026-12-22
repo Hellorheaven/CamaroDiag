@@ -136,6 +136,16 @@ class CalibrationTableCodecTest {
     }
 
     @Test
+    fun preservesEscapedQuotesInsideQuotedCalibrationNames() {
+        val csv = listOf(
+            "id,name,offset,rows,columns,type,endian,scale,bias,unit",
+            "fuel,\"Fuel \"\"premium\"\"\",0x4,1,1,U8,LE,1,0,mg"
+        ).joinToString("\n")
+        val parsed = CalibrationTableCodec.parseDefinitions(csv)
+        assertEquals("Fuel \"premium\"", parsed.definitions.single().name)
+    }
+
+    @Test
     fun rejectsMalformedCsvQuotingInsteadOfSilentlyChangingFields() {
         val header = "id;name;offset;rows;columns;type;endian;scale;bias;unit"
         val malformed = listOf(
