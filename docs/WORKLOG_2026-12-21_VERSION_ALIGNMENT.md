@@ -656,3 +656,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Le test vérifie également que le littéral numérique documentaire est conservé tel quel ; aucune sémantique DID ou compatibilité ECU n'est déduite.
 - Fichier : diagnostic/src/test/java/com/camarodiag/gen5/data/obd/DpsConfigurationDocumentReviewTest.kt.
 - Validation : revue statique du fixture et de l'attendu ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 48 — parsing HEX/S-record sans copie texte de l'image complète (22/12/2026)
+
+- La revue a montré que les parseurs HEX et S-record utilisaient encore `content.toString(US_ASCII).lineSequence()`. La séquence était paresseuse, mais la conversion initiale du BIN entier créait toujours une copie String de toute l'image ; une ligne unique hostile pouvait également retarder les contrôles d'annulation.
+- Remplacement par un scanner ASCII borné directement sur le ByteArray : lignes produites à la demande, longueur de ligne limitée à 521 caractères (maximum Intel HEX encodé), whitespace de bord ignoré, CR/LF/CRLF pris en charge, garde appelé tous les 4096 octets même au milieu d'une ligne.
+- Les parseurs rejettent explicitement les lignes au-delà de la limite sans allouer une chaîne proportionnelle à leur taille. Les enregistrements valides ne changent pas de sémantique.
+- Tests ajoutés : deux lignes de 2 millions de caractères rejetées, annulation pendant une ligne de 3 Mio, enregistrements valides entourés de longues zones de whitespace.
+- Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt, app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
+- Validation : revue statique du scanner et de la borne mémoire ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
