@@ -237,3 +237,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - L'implémentation respecte les défauts de communication injectés dans le simulateur. Le chemin n'ajoute aucune commande au transport physique.
 - Tests ajoutés au fixture pour l'aller/retour, le refus des autres DID/valeurs/adressages et l'absence de persistance entre deux instances. Test du runner UI actualisé. Tests non exécutés et compilation non exécutée.
 - Limite explicitement conservée : cela valide le chemin UDS d'écriture de l'émulateur intégré de CamaroDiag, pas une écriture dans un émulateur externe chargé avec un BIN OEM et encore moins dans l'ECU du Camaro. Aucun DID OEM sûr n'est établi pour le LFX/E39/E39A ; aucune écriture véhicule ne doit être tentée sur la base de F200.
+
+
+- Réduction supplémentaire de la surface du banc : le DID fictif F200 n'est admis que sur le profil simulé CAN classique 11 bits / 500 kbit/s, avec en-tête physique simulé exact `7E0`. Les profils CAN 29 bits, 250 kbit/s, K-Line et l'adressage fonctionnel sont refusés. Test de régression ajouté.
+- Le runner de la page utilise l'implémentation du simulateur de l'application et non la classe sandbox précédente. Il ne se connecte toutefois pas à un émulateur externe chargé d'un BIN OEM.
