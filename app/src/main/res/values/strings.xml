@@ -2051,9 +2051,9 @@
     <string name="dtc_documentation_assistant">Documentation assistant</string>
     <string name="dtc_short_unavailable">Description unavailable</string>
     <string name="flexfuel_obd_parameters_first_write_safety">Blocked: first-write safety proof is incomplete. Evidence must establish no unintended actuation or persistent side effect and an independent readback.</string>
-    <string name="functional_first_write_bench_title">First-write rehearsal — isolated simulation only</string>
-    <string name="functional_first_write_bench_hint">Runs a synthetic write and explicit restore entirely in memory. No ECU, adapter, firmware emulator or vehicle is contacted.</string>
-    <string name="functional_first_write_bench_button">Run isolated write rehearsal</string>
+    <string name="functional_first_write_bench_title">UDS write test — local ECU simulator</string>
+    <string name="functional_first_write_bench_hint">Exercises the same ELM/UDS ECU fixture used by the app's Owner OBD Simulator: write one fictional volatile RAM byte, read it back, restore it, and verify a fresh simulator session starts at zero. No vehicle adapter is opened.</string>
+    <string name="functional_first_write_bench_button">Run simulator write / readback / restore</string>
     <string name="functional_first_write_bench_description">This action only changes an in-memory synthetic value. It is not a test on the firmware-loaded emulator or vehicle and is not evidence of an OEM parameter or ECU write.</string>
     <string name="functional_first_write_bench_result_title">First-write bench result</string>
 </resources>
