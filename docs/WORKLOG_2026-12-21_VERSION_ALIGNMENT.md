@@ -295,3 +295,14 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Test renforcé pour vérifier que les buffers originaux fournis par l'appelant ne sont pas altérés et que l'aperçu indépendant reste exploitable après préparation.
 - Fichiers : communication/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelOfflineBytePatch.kt ; communication/src/test/java/com/camarodiag/gen5/data/obd/FlexFuelOfflineBytePatchTest.kt.
 - Commits : 80831405857aa6d80a668fc0ab4b6a0e544d01b9 ; 2d902b9225a8b2e3805afa77549d50981ba11d8b.
+
+## Lots 8 et 9 — durcissement S-record et nettoyage des copies de calibration (22/12/2026)
+
+- Lot 8 : l'inspecteur Motorola S-record acceptait des octets de données dans un enregistrement de terminaison S7/S8/S9 et ne contrôlait ni la position ni l'unicité de l'en-tête S0. Il exige maintenant que S0, lorsqu'il existe, soit le premier enregistrement, unique et à adresse nulle ; les enregistrements de terminaison ne peuvent contenir de données. Les fichiers sans S0 restent acceptés.
+- Tests de régression ajoutés : terminaison avec octet de données, S0 déplacé, S0 dupliqué, fichier sans S0 et fichier avec S0 valide.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
+- Commits : `ff90f26409fbedfd634644a355ec92f6214447db`, `15903ff28c1705db5823629072dda24b8106d8aa`, `67c21e72446ef0fa1f990266d406f607175e4c3e`, `dfafe200b8e39997f6e3d4d9ce85d602f4860cc1`.
+- Lot 9 : `CalibrationTableCodec.applyEdits` validait certaines valeurs après avoir cloné l'image binaire complète. La validation des valeurs finies et des limites métier intervient maintenant avant cette allocation. Si l'encodage binaire échoue malgré cette prévalidation (limite du type numérique, par exemple), la copie temporaire complète est remise à zéro avant propagation de l'erreur.
+- Fichier : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`.
+- Commits : `cfb6c66d9c62f91ddd93300e427343986d5b4ccd`, `4cdbbeb834fa193461d7f1f69ed488fd90607ed1`.
+- Validation : relecture statique des blocs modifiés et des fixtures de test après correction des échappements. Aucun test Gradle/Kotlin, build, CI ou essai physique n'a été exécuté. Aucun accès ECU, écriture, merge, release ou accès Firebase.
