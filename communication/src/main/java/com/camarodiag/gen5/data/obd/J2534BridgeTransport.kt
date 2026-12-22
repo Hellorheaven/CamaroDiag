@@ -552,8 +552,12 @@ class J2534BridgeTransport(
         }
     }
 
-    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
-        exchangeScoped(payload,timeoutMs,{})
+    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require(J2534ReadOnlyUdsPolicy.allowsExchange(payload)) {
+            "Generic J2534 UDS exchange is read-only; state-changing services require the explicit operator-consent route."
+        }
+        return exchangeScoped(payload,timeoutMs,{})
+    }
 
     private suspend fun exchangeScoped(payload:ByteArray,timeoutMs:Long,requireCurrent:()->Unit):ByteArray =
         withContext(Dispatchers.IO) {
@@ -660,6 +664,9 @@ class J2534BridgeTransport(
         }
 
     override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) = withContext(Dispatchers.IO) {
+        require(J2534ReadOnlyUdsPolicy.allowsSendOnly(payload)) {
+            "J2534 send-only is reserved for suppressed TesterPresent; ECU mutations require explicit operator consent."
+        }
         mutex.withLock {
             ensureOpen()
             require(payload.size in 1..J2534BridgeProtocol.MAX_PAYLOAD_BYTES) { "La requête UDS doit contenir entre 1 et 4091 octets." }
