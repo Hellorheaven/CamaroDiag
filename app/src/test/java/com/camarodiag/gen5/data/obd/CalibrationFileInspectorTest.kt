@@ -52,6 +52,42 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun rejectsOversizedSingleLineTextRecordsWithoutBuildingUnboundedStrings() {
+        val oversizedHex = ":" + "A".repeat(2_000_000)
+        val hex = CalibrationFileInspector.inspect("oversized.hex", oversizedHex.toByteArray())
+        assertFalse(hex.valid)
+        assertTrue(hex.summary.contains("longueur maximale"))
+
+        val oversizedSrec = "S1" + "A".repeat(2_000_000)
+        val srec = CalibrationFileInspector.inspect("oversized.s19", oversizedSrec.toByteArray())
+        assertFalse(srec.valid)
+        assertTrue(srec.summary.contains("longueur maximale"))
+    }
+
+    @Test
+    fun checksCancellationWhileScanningOneLongRecordLine() {
+        val content = ByteArray(3 * 1024 * 1024) { 0x20 }
+        var checks = 0
+        val error = runCatching {
+            CalibrationFileInspector.inspect("long.hex", content) {
+                checks++
+                if (checks == 3) throw IllegalStateException("cancelled")
+            }
+        }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+        assertEquals(3, checks)
+    }
+
+    @Test
+    fun acceptsValidRecordsWithLongWhitespacePaddingAroundLines() {
+        val input = " ".repeat(20_000) + ":0100000001FE" + " ".repeat(20_000) +
+            "\r\n" + "\t:00000001FF\t\r"
+        val result = CalibrationFileInspector.inspect("padded.hex", input.toByteArray())
+        assertTrue(result.summary, result.valid)
+        assertEquals(1L, result.payloadBytes)
+    }
+
+    @Test
     fun recognizesRawBinaryWithoutClaimingEcuCompatibility() {
         val result = CalibrationFileInspector.inspect("stock.bin", byteArrayOf(0x01, 0x02, 0x03))
         assertEquals(CalibrationFileFormat.RAW_BINARY, result.format)
