@@ -164,11 +164,12 @@ internal object FirstWriteBench {
 
         val evidenceComplete = happyEvidence.contains("SYNTHETIC_LOOPBACK_ONLY") &&
             happyEvidence.contains("RX_COMMAND") && happyEvidence.contains("TX_INTENT") &&
-            happyEvidence.contains("2EF20001") && happyEvidence.contains("2EF20000")
+            happyEvidence.contains("3245463230303031") && happyEvidence.contains("3245463230303030")
         val evidenceDefaultDenied = deniedEvidence.contains("LAB_WRITE_ADMISSION=false") &&
-            deniedEvidence.contains("7F2E22")
-        val evidenceFaults = faultEvidence.contains("NO DATA") &&
-            faultEvidence.contains("BUS ERROR") && faultEvidence.contains("UNABLE TO CONNECT")
+            deniedEvidence.contains("374632453232")
+        val evidenceFaults = faultEvidence.contains("4E4F2044415441") &&
+            faultEvidence.contains("425553204552524F52") &&
+            faultEvidence.contains("554E41424C4520544F20434F4E4E454354")
 
         return listOf(
             check(
