@@ -254,3 +254,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout de tests de régression couvrant l'admission séparée, le refus par défaut, NO DATA/BUS ERROR/UNABLE TO CONNECT sans mutation, le CAN étendu et le profil CAN 250 kbit/s refusés, ainsi que l'état initial d'une nouvelle instance.
 - Le bouton de la page **Tests fonctionnels** reste le point d'entrée de ce scénario local ; il ne démarre pas `Run All`, n'ouvre pas l'adaptateur et ne lance aucune campagne physique.
 - Tests et compilation toujours non exécutés dans cet environnement. Les contrôles sont ajoutés au code mais leur statut d'exécution n'est pas revendiqué. Aucun essai véhicule.
+
+- Relecture statique du runner après extension : correction du littéral Kotlin de séparation CR afin d'éviter une erreur de compilation. Contrôle du texte source et des six clés de résultats effectué ; aucune compilation n'a été exécutée.
