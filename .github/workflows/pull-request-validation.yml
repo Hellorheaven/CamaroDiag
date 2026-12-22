@@ -1,0 +1,26 @@
+name: Validation complète des Pull Requests CamaroDiag
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      include_optional_simulator:
+        description: "Inclure les compilations des simulateurs de laboratoire facultatifs"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: camarodiag-pr-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  full-validation:
+    name: Validation finale (Android, Windows, Linux et connecteurs)
+    uses: ./.github/workflows/pr-unit-tests.yml
+    with:
+      include_optional_simulator: ${{ inputs.include_optional_simulator || false }}
