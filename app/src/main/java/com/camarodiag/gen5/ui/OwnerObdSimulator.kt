@@ -195,6 +195,7 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             p.fault.response?.let { return it }
             if(c == "22F200")return format(listOf(0x62,0xF2,0x00,labScratchByte))
             if(c.matches(Regex("2EF2000[01]"))) {
+                if(!p.labAdmission)return format(listOf(0x7F,0x2E,0x22))
                 labScratchByte=c.takeLast(2).toInt(16)
                 return format(listOf(0x6E,0xF2,0x00))
             }
