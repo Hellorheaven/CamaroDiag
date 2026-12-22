@@ -729,3 +729,32 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 
 
 - Cas limite ajouté au lot 51 : un fichier vide est refusé après le contrôle initial, avant ouverture/lecture du flux.
+
+
+## Lot 53 — effacement des buffers temporaires d'archives DoIP (22/12/2026)
+
+- La lecture d'archive DoIP conservait en mémoire une image ECU complète de référence jusqu'au ramasse-miettes après comparaison des deux entrées ZIP ; le tampon de comparaison et les buffers de lecture bornée n'étaient pas explicitement effacés.
+- Ajout d'un flux de staging effaçable ; les buffers de readBounded et compareEntry sont remis à zéro dans finally. L'image de référence utilisée pour comparer les deux entrées est effacée après calcul du SHA-256, y compris en cas d'erreur. Une entrée partiellement lue est également effacée si sa lecture échoue.
+- Fichier : communication/src/main/java/com/camarodiag/gen5/data/obd/DoIpMemoryBackup.kt.
+- Validation : revue statique des chemins succès/exception et conservation du digest/manifest ; tests ZIP existants couvrent l'ordre des entrées, l'égalité binaire, les longueurs et les répertoires contradictoires. Aucun test Gradle/Kotlin exécuté.
+
+## Lot 54 — effacement des octets de profil et de manifeste DoIP (22/12/2026)
+
+- Le profil DoIP et le manifeste d'archive étaient décodés en String à partir de tableaux d'octets temporaires qui restaient ensuite éligibles au GC sans effacement explicite.
+- Les tableaux bruts sont maintenant effacés immédiatement après le décodage UTF-8, y compris si le décodage échoue.
+- Fichier : communication/src/main/java/com/camarodiag/gen5/data/obd/DoIpMemoryBackup.kt.
+- Validation : revue statique des blocs try/finally ; aucune modification du format JSON, du schéma de manifeste ou des contrôles de profil. Aucun test exécuté.
+
+## Lot 55 — effacement du staging des imports d'archives OBD/DPF (22/12/2026)
+
+- Le lecteur borné d'archives OBD/DPF utilisait un ByteArrayOutputStream et un buffer de 8 Kio sans effacement explicite après copie du document importé ou en cas de dépassement de la limite.
+- Ajout d'un staging effaçable ; buffer de lecture et backing array interne sont remis à zéro dans finally. La limite de 16 Mio, le rejet des flux vides et le contenu retourné restent inchangés.
+- Fichier : app/src/main/java/com/camarodiag/gen5/ui/ObdDpfArchiveJson.kt.
+- Validation : revue statique ; test existant vérifie le rejet d'un flux dépassant MAX_BYTES. Aucun test Gradle/Kotlin exécuté.
+
+## Lot 56 — effacement des buffers de journaux de maintenance USB (22/12/2026)
+
+- Les parcours de hachage et de relecture des journaux de maintenance conservaient leurs buffers temporaires et leur staging interne après utilisation.
+- Le buffer SHA-256 et les buffers de lecture sont maintenant effacés dans finally ; le staging de lecture bornée utilise un flux effaçable. La limite existante du journal, les empreintes produites et les contrôles de relecture restent inchangés.
+- Fichier : communication/src/main/java/com/camarodiag/gen5/data/obd/CamaroDiagConnectorMaintenanceCampaign.kt.
+- Validation : revue statique des chemins succès/exception et des limites ; aucun test Gradle/Kotlin, build USB ou essai physique exécuté.
