@@ -244,3 +244,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Ajout d'une admission explicite au simulateur pour le DID de laboratoire : si `labAdmission=false`, l'écriture renvoie un refus UDS `7F 2E 22` et la lecture confirme que l'octet n'a pas changé. Test de régression ajouté. Le runner dédié utilise l'admission synthétique par défaut uniquement dans son instance locale.
+
+
+## 2026-12-22 — lot complet banc UDS simulé, admission fermée par défaut
+
+- Séparation stricte entre `labAdmission` (lecture des fixtures de recherche) et `labWriteAdmission` (autorisation d'écriture du seul octet fictif F200). La nouvelle autorisation d'écriture vaut **false par défaut**. Lire un DID de laboratoire ne donne donc jamais implicitement le droit d'écrire.
+- Le runner de la page **Tests fonctionnels** ouvre explicitement l'admission uniquement dans ses instances locales jetables ; aucun paramètre d'admission n'est transmis au transport véhicule.
+- Extension du runner en scénario complet à six contrôles : écriture UDS + relecture distincte, restauration + relecture, refus par défaut avec NRC 0x22, isolation des erreurs de communication, allowlist DID/valeurs/adressages/profils CAN, et volatilité entre instances.
+- Ajout de tests de régression couvrant l'admission séparée, le refus par défaut, NO DATA/BUS ERROR/UNABLE TO CONNECT sans mutation, le CAN étendu et le profil CAN 250 kbit/s refusés, ainsi que l'état initial d'une nouvelle instance.
+- Le bouton de la page **Tests fonctionnels** reste le point d'entrée de ce scénario local ; il ne démarre pas `Run All`, n'ouvre pas l'adaptateur et ne lance aucune campagne physique.
+- Tests et compilation toujours non exécutés dans cet environnement. Les contrôles sont ajoutés au code mais leur statut d'exécution n'est pas revendiqué. Aucun essai véhicule.
