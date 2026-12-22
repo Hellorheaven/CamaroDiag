@@ -413,3 +413,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Couverture supplémentaire du parseur de capture : cas positif avec séquence complète, refus si la commande ou la réponse ne correspond pas, refus si seule l'intention TX existe, et refus si l'événement de fin d'écriture précède la réponse. Le helper est exposé uniquement au module de test (visibilité internal), sans nouvelle API applicative.
+
+
+- Durcissement final de la corrélation : la requête RX doit maintenant correspondre exactement à la commande ASCII suivie du terminateur CR, et la recherche de fin de flux s'arrête aussi devant une nouvelle intention TX. Les fixtures couvrent les commandes intercalées et les intentions de réponse concurrentes, pour empêcher qu'un événement de transmission étranger valide la mauvaise commande.
