@@ -54,15 +54,21 @@ class EcuPartialWritePlannerTest {
         assertEquals(0, result.affectedSectors.size)
     }
 
-    @Test fun previewChecksCancellationGuardDuringPlanning() {
+    @Test fun previewChecksCancellationGuardAtBoundedIntervals() {
+        val image = ByteArray(16_385)
+        val largeLayout = layout.copy(
+            regionSize = image.size.toLong(),
+            eraseBlockBytes = 1,
+            programBlockBytes = 1
+        )
         var checks = 0
         assertThrows(IllegalStateException::class.java) {
-            EcuPartialWritePlanner.preview(layout, original, original.clone()) {
+            EcuPartialWritePlanner.preview(largeLayout, image, image.clone()) {
                 checks++
-                throw IllegalStateException("cancelled")
+                if (checks == 2) throw IllegalStateException("cancelled")
             }
         }
-        assertEquals(1, checks)
+        assertEquals(2, checks)
     }
 
     @Test fun protectedMemoryIsRejectedWithoutModifyingSourceImage() {
