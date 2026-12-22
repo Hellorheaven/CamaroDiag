@@ -170,6 +170,27 @@ class CalibrationTableCodecTest {
     }
 
     @Test
+    fun refusesToEditTableWhenItsBytesOverlapAnAxisDefinition() {
+        val definition = CalibrationMapDefinition(
+            id = "overlap", name = "Overlapping map and axis", fileOffset = 2,
+            rows = 1, columns = 2, valueType = CalibrationValueType.U8,
+            endian = CalibrationEndian.LITTLE, scale = 1.0, bias = 0.0, unit = "",
+            xAxis = CalibrationAxisDefinition(
+                fileOffset = 3, count = 2, valueType = CalibrationValueType.U8,
+                endian = CalibrationEndian.LITTLE, scale = 1.0, bias = 0.0, unit = ""
+            )
+        )
+        val original = byteArrayOf(0x10, 0x11, 0x12, 0x13, 0x14)
+
+        val result = runCatching {
+            CalibrationTableCodec.applyEdits(original, definition, listOf(listOf(20.0, 21.0)))
+        }
+
+        assertFalse(result.isSuccess)
+        assertTrue(original.contentEquals(byteArrayOf(0x10, 0x11, 0x12, 0x13, 0x14)))
+    }
+
+    @Test
     fun rejectsAxisRangesThatExtendBeyondTheBinaryImage() {
         val definition = CalibrationMapDefinition(
             id = "axis-outside", name = "Axis outside", fileOffset = 0, rows = 1, columns = 1,
