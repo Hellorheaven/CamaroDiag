@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.FilterChip
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -117,6 +119,8 @@ fun FunctionalTestsScreen(
     var legacyPending by remember { mutableStateOf<Triple<Long, VehicleProfile, LegacyMutationTarget>?>(null) }
     var legacyStep by remember { mutableStateOf(EcuWriteConsentFlow.Step.WARNING) }
     var firstWriteBenchChecks by remember { mutableStateOf<List<FunctionalTestCheck>>(emptyList()) }
+    var firstWriteBenchRunning by remember { mutableStateOf(false) }
+    var firstWriteBenchError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(vehicle, connectionGeneration, legacyAvailableProtocol, selected) {
         legacyPending = null
         showPhysicalDetails = false
@@ -237,9 +241,42 @@ fun FunctionalTestsScreen(
                         Text(stringResource(R.string.functional_first_write_bench_hint),
                             style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(
-                            onClick = { firstWriteBenchChecks = onRunFirstWriteBench() },
+                            enabled = !firstWriteBenchRunning,
+                            onClick = {
+                                if (!firstWriteBenchRunning) scope.launch {
+                                    firstWriteBenchRunning = true
+                                    firstWriteBenchError = null
+                                    try {
+                                        firstWriteBenchChecks = withContext(Dispatchers.IO) {
+                                            onRunFirstWriteBench()
+                                        }
+                                    } catch (failure: Exception) {
+                                        firstWriteBenchChecks = emptyList()
+                                        firstWriteBenchError = failure.message
+                                            ?: failure.javaClass.simpleName
+                                    } finally {
+                                        firstWriteBenchRunning = false
+                                    }
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(stringResource(R.string.functional_first_write_bench_button)) }
+                        ) {
+                            if (firstWriteBenchRunning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.height(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text(stringResource(R.string.functional_first_write_bench_button))
+                            }
+                        }
+                        firstWriteBenchError?.let { message ->
+                            Text(
+                                stringResource(R.string.functional_first_write_bench_error, message),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
                 if (firstWriteBenchChecks.isNotEmpty()) {
