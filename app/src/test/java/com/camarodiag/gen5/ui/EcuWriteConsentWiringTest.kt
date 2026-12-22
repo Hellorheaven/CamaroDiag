@@ -5,6 +5,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EcuWriteConsentWiringTest {
+    private fun functionBody(source: String, signature: String): String {
+        val start = source.indexOf(signature)
+        assertTrue("Missing function: $signature", start >= 0)
+        val open = source.indexOf('{', start)
+        assertTrue("Missing function body: $signature", open >= 0)
+        var depth = 0
+        for (index in open until source.length) {
+            when (source[index]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return source.substring(start, index + 1)
+                }
+            }
+        }
+        throw AssertionError("Unbalanced function body: $signature")
+    }
+
     @Test fun j2534BridgeMutationBoundariesRejectUnclaimedApproval() {
         val bridge = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/J2534BridgeTransport.kt").readText()
         val entries = listOf(
@@ -13,11 +31,7 @@ class EcuWriteConsentWiringTest {
             "suspend fun sendOperatorUdsOnly("
         )
         for (entry in entries) {
-            val start = bridge.indexOf(entry)
-            assertTrue("Missing bridge mutation entry point: $entry", start >= 0)
-            val end = bridge.indexOf("\n    private fun request(", start)
-                .takeIf { it >= 0 } ?: bridge.length
-            val body = bridge.substring(start, end)
+            val body = functionBody(bridge, entry)
             val callback = body.indexOf("beforeTransmit()")
             val gate = body.indexOf("EcuWriteConsentFlow.requireCurrentForTransmit(approval) { true }")
             assertTrue("Missing final single-use consent gate at $entry", callback >= 0 && gate > callback)
@@ -38,20 +52,14 @@ class EcuWriteConsentWiringTest {
             "suspend fun sendJ2534OperatorUdsOnly("
         )
         for (entry in entries) {
-            val start = manager.indexOf(entry)
-            assertTrue("Missing mutation entry point: $entry", start >= 0)
-            val next = manager.indexOf("\n    /**", start + entry.length)
-                .takeIf { it >= 0 } ?: manager.length
-            val body = manager.substring(start, next)
+            val body = functionBody(manager, entry)
             assertTrue("Approval can be replayed at $entry", body.contains("claimForOperation()"))
         }
     }
 
     @Test fun directDoIpMutationBatchClaimsConsentBeforeLaunchingNetworkWork() {
         val viewModel = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
-        val start = viewModel.indexOf("fun readDirectDoIp(")
-        assertTrue(start >= 0)
-        val body = viewModel.substring(start)
+        val body = functionBody(viewModel, "fun readDirectDoIp(")
         val claim = body.indexOf("claimForOperation()")
         val launch = body.indexOf("launchEnhancedUdsRead")
         assertTrue("DoIP write consent must be claimed before network work", claim >= 0 && launch > claim)
