@@ -567,3 +567,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La DLL Windows virtuelle exerce le même cycle par l'ABI PassThru, en CAN 11 et 29 bits. Les réponses de lecture sont contrôlées comme PDUs de cinq octets (ID de quatre octets + payload de cinq octets).
 - Révision de correction des fins de trame dans le test C++ de déconnexion et dans le test Kotlin de cycle de vie ; ces tests restent à exécuter par la CI.
 - Références de commits du lot : `1a69fd2`, `26fcd09`, `09c761e`, `d01f243`, `8402c85`.
+
+
+### Recette Qt TCP du premier essai CDPT/1
+
+- Le test d'intégration Qt `widget_transport_tests` exerce maintenant la séquence complète au travers du vrai serveur TCP de banc : HELLO, OPEN, CONNECT, FILTER, lecture initiale, écriture 5AA5, acquittement, relecture, restauration 0000 et relecture finale.
+- Il vérifie l'ordre exact des 16 réponses de commandes, sans raccourci direct vers `CdptSession`. Les tests C++ de cœur et la DLL PassThru complètent cette couverture sur les mêmes règles.
+- Cette recette reste une simulation logicielle CDPT/1 et n'émule pas un firmware OEM chargé dans un boîtier externe.
