@@ -357,6 +357,14 @@ class CalibrationTableCodecTest {
     }
 
     @Test
+    fun rejectsDuplicateRecognizedCalibrationMetadataKeys() {
+        val template = CalibrationTableCodec.template
+        val vinLine = template.lineSequence().first { it.startsWith("#VIN=") }
+        val duplicated = template.replace(vinLine, "$vinLine\\n$vinLine")
+        assertFalse(runCatching { CalibrationTableCodec.parseDefinitions(duplicated) }.isSuccess)
+    }
+
+    @Test
     fun rejectsDefinitionFilesAboveSizeAndTableCountLimits() {
         val header = "id;name;offset;rows;columns;type;endian;scale;bias;unit"
         val rows = (0..500).joinToString("\n") { index ->
