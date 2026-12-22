@@ -55,7 +55,7 @@ class CalibrationFileInspectorTest {
     fun acceptsMaximumLengthIntelHexAndMotorolaS3Records() {
         val hexData = ByteArray(255) { it.toByte() }
         val hexBytes = byteArrayOf(255.toByte(), 0, 0, 0) + hexData
-        val hexChecksum = (-hexBytes.sum()) and 0xFF
+        val hexChecksum = (-hexBytes.sumOf { it.toInt() and 0xFF }) and 0xFF
         val hexRecord = ":" + (hexBytes + byteArrayOf(hexChecksum.toByte()))
             .joinToString("") { "%02X".format(it.toInt() and 0xFF) }
         assertEquals(521, hexRecord.length)
@@ -67,7 +67,7 @@ class CalibrationFileInspectorTest {
 
         val s3Data = ByteArray(250) { it.toByte() }
         val s3Body = byteArrayOf(255.toByte(), 0, 0, 0x10, 0) + s3Data
-        val s3Checksum = (s3Body.sum().inv()) and 0xFF
+        val s3Checksum = (s3Body.sumOf { it.toInt() and 0xFF }.inv()) and 0xFF
         val s3Record = "S3" + (s3Body + byteArrayOf(s3Checksum.toByte()))
             .joinToString("") { "%02X".format(it.toInt() and 0xFF) }
         assertEquals(514, s3Record.length)
