@@ -39,6 +39,7 @@ class FlexFuelObdParameterTransactionTest {
             evidenceReference = "Synthetic fixture only",
             qualifiedIdentity = identity,
             qualifiedEditorNumber = 201,
+            qualifiedReadDid = 0x1234,
             qualifiedWriteDid = 0xA1,
             qualifiedService = FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
             procedureRevision = "synthetic-v1"
@@ -107,6 +108,18 @@ class FlexFuelObdParameterTransactionTest {
             onBackup()
             return persist
         }
+    }
+
+    @Test fun qualificationCannotBeReusedAcrossAnotherEvidenceOrReadRoute() {
+        val d = definition()
+        val base = d.firstWriteQualification!!
+        assertFalse(base.copy(evidenceReference = "Other evidence").isCompleteFor(d))
+        assertFalse(base.copy(qualifiedReadDid = 0x1235).isCompleteFor(d))
+        assertFalse(base.copy(qualifiedWriteDid = 0xA2).isCompleteFor(d))
+        assertFalse(base.copy(qualifiedEditorNumber = 20220).isCompleteFor(d))
+        assertFalse(base.copy(qualifiedIdentity = identity.copy(operatingSystemId = "12648908"))
+            .isCompleteFor(d))
+        assertTrue(base.isCompleteFor(d))
     }
 
     @Test fun missingFirstWriteSafetyQualificationRefusesBeforeAnyEcuIo() = runBlocking {
