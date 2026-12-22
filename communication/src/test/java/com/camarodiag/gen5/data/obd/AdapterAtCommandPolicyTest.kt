@@ -9,6 +9,7 @@ class AdapterAtCommandPolicyTest {
         assertEquals("ATZ", AdapterAtCommandPolicy.validate("atz"))
         assertEquals("ATSH 7E0", AdapterAtCommandPolicy.validate("  atsh 7e0  "))
         assertEquals("ATSP6", AdapterAtCommandPolicy.validate("ATSP6"))
+        assertEquals("AT@1", AdapterAtCommandPolicy.validate("AT@1"))
     }
 
     @Test fun rejectsEcuPayloadsSoThePublicAdapterHelperCannotBypassTypedPolicies() {
@@ -20,7 +21,7 @@ class AdapterAtCommandPolicyTest {
     }
 
     @Test fun rejectsMultilineInjectionAndMalformedAdapterCommands() {
-        for (payload in listOf("", "AT", "ATZ\n04", "ATZ\r04", "ATZ>04", "AT\u0000Z", "AT" + "X".repeat(70))) {
+        for (payload in listOf("", "AT", "ATZ\n04", "ATZ\r04", "ATZ>04", "ATZ;04", "ATZ|04", "AT\\04", "AT\u0000Z", "AT" + "X".repeat(70))) {
             assertThrows(IllegalArgumentException::class.java) {
                 AdapterAtCommandPolicy.validate(payload)
             }
