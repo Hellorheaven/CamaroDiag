@@ -258,3 +258,10 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Commits : ccb1d6abd9df278ebe5dc1100750055d3b2675be, 58352041b42e4c507127b2f5127787c96a463b44, 5c81e488b35dbae69d1d79882e76955007a8adb8.
 - Revue des appels existants : les appels historiques à trois arguments restent compatibles grâce au paramètre catalogue optionnel ; le parcours d'édition UI existant continue de passer par le codec.
 - Validation : inspection statique et contrôle des appels uniquement. Tests Kotlin/Gradle et compilation non exécutés ; pas d'édition de BIN ni d'accès ECU. Aucune écriture ECU, aucun merge/release/Firebase.
+## Lots complémentaires — intégration du catalogue et validation Intel HEX (22/12/2026)
+
+- Lot 2 : le parcours réel d'enregistrement d'une table dans CalibrationViewModel transmettait encore l'ancienne signature à trois arguments. Le catalogue complet courant est désormais transmis à applyEdits ; la protection des autres tables/axes est donc activée dans le parcours UI réel, pas seulement disponible dans le codec.
+- Fichier : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt. Commit : b127664fe8961fe14bc1f12af43b8c51fa478591.
+- Lot 3 : durcissement de l'inspection Intel HEX. Les enregistrements d'adresse segment étendue (02) et d'adresse linéaire étendue (04) doivent maintenant avoir un champ adresse égal à zéro, conformément au format ; un enregistrement avec adresse non nulle est rejeté au lieu d'être accepté comme valide.
+- Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt et app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt. Commits : 4a180b8cdd0b9814e8ee0733e844328a51446a41 et 1a50a44f6cc2de70309e3d95390608d8f57798ad.
+- Revue statique : les deux chemins de contrôle (catalogue complet et champ adresse HEX) sont reliés au code de production et couverts par tests ciblés. Aucune exécution Gradle/compilation dans ce lot.
