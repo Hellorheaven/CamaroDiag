@@ -28,7 +28,7 @@ internal class OwnerJ2534Simulator(private val diesel:Boolean,private val bus:Ow
     private val extended get()=protocol==7||protocol==9
     private val ecm get()=if(extended)"18DAF110" else "000007E8"
     private val tcm get()=if(extended)"18DAF111" else "000007E9"
-    private fun resetChannel(){protocol=0;filters.clear();queue.clear()}
+    private fun resetChannel(){protocol=0;filters.clear();queue.clear();firstWriteBenchValue="0000"}
     private fun hex(bytes:List<Int>)=bytes.joinToString(""){"%02X".format(Locale.ROOT,it)}
     private fun result(raw:String,p:OwnerSimParameters):String{
         val tokens=raw.split(' ')

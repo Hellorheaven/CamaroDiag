@@ -79,6 +79,22 @@ class OwnerJ2534SimulatorTest {
         assertEquals("OK 000007E8 62F1A00000",cmd("READ"))
         assertEquals("OK",cmd("CLOSE"))
     }
+    @Test fun firstWriteScratchpadIsResetWhenChannelDisconnects(){
+        val s=OwnerJ2534Simulator(false,OwnerSimBus.CAN11_500)
+        fun cmd(c:String)=s.exchange(c,fixture).removeSuffix("\\r>")
+        assertEquals("OK CDPT/1 SYNTHETIC ISO15765",cmd("HELLO"))
+        assertEquals("OK",cmd("OPEN"))
+        assertEquals("OK",cmd("CONNECT 6 11 500000"))
+        assertEquals("OK",cmd("FILTER 000007E8"))
+        assertEquals("OK",cmd("WRITE 000007E0 2EF1A05AA5"))
+        assertEquals("OK 000007E8 6EF1A0",cmd("READ"))
+        assertEquals("OK",cmd("DISCONNECT"))
+        assertEquals("OK",cmd("CONNECT 6 11 500000"))
+        assertEquals("OK",cmd("FILTER 000007E8"))
+        assertEquals("OK",cmd("WRITE 000007E0 22F1A0"))
+        assertEquals("OK 000007E8 62F1A00000",cmd("READ"))
+        assertEquals("OK",cmd("CLOSE"))
+    }
     @Test fun functionalTestsFirstWriteEntryRunsTheCompleteBenchScenario(){
         val checks=FirstWriteBench.run()
         assertEquals(15,checks.size)
