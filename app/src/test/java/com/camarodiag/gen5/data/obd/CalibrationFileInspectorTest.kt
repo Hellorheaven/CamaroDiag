@@ -123,6 +123,14 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun rejectsEmptyMotorolaDataRecordInsteadOfIgnoringItsAddressWidth() {
+        val input = "S1031000EC\\nS20500100001E9\\nS8041000EB\\n".toByteArray()
+        val result = CalibrationFileInspector.inspect("empty-data-record.s19", input)
+        assertFalse(result.valid)
+        assertTrue(result.summary.contains("au moins un octet"))
+    }
+
+    @Test
     fun rejectsMotorolaSRecordTerminationContainingDataBytes() {
         val input = "S1061000010203E3\nS904100001EA\n".toByteArray()
         val result = CalibrationFileInspector.inspect("termination-data.s19", input)
