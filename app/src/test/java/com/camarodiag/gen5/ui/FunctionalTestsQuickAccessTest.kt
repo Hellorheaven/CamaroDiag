@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -69,7 +70,8 @@ class FunctionalTestsQuickAccessTest {
         assertTrue(source.contains("functional_first_write_bench_button"))
         assertTrue(source.contains("functional_first_write_bench_description"))
         assertTrue(source.contains("This control is deliberately isolated from Run All"))
-        assertFalse(source.contains("enabled = !state.running"), "Dedicated entry must stay clickable during the general campaign")
+        val dedicatedCard = source.substring(source.indexOf("This control is deliberately isolated from Run All"), runAll)
+        assertFalse("Dedicated entry must not be disabled by the campaign state", dedicatedCard.contains("enabled = !state.running"))
         assertTrue(source.contains("The current integrated OBD simulator is read-only"))
         assertEquals("The dedicated entry must not add another Run All callback", 1,
             Regex("Button\\(onClick = onRunAll").findAll(source).count())
