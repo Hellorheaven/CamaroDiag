@@ -90,7 +90,12 @@ object DoIpMemoryBackup {
         Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString()
 
     fun load(input: InputStream): Scope {
-        val raw = decodeUtf8(readBounded(input, 16384))
+        val encoded = readBounded(input, 16384)
+        val raw = try {
+            decodeUtf8(encoded)
+        } finally {
+            encoded.fill(0)
+        }
         val fields = linkedMapOf<String, String>()
         val numeric = setOf("lengthBytes", "blockSize")
         val keys = setOf("vin", "gateway", "tester", "ecu", "identityDid",
@@ -222,7 +227,11 @@ object DoIpMemoryBackup {
     fun verify(input: InputStream, scope: Scope): Verification {
         scope.validate()
         val archive = readArchiveContents(input, scope.length)
-        val manifest = decodeUtf8(archive.manifest)
+        val manifest = try {
+            decodeUtf8(archive.manifest)
+        } finally {
+            archive.manifest.fill(0)
+        }
         val fields = setOf("format", "transport", "coverage", "origin", "capturedAtUtc", "scope", "sha256")
         val values = linkedMapOf<String, String>()
         val expectedScope = scope.manifestScope()
