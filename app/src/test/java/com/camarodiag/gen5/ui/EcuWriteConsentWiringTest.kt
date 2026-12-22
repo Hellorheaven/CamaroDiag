@@ -5,6 +5,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EcuWriteConsentWiringTest {
+    @Test fun j2534BridgeMutationBoundariesRejectUnclaimedApproval() {
+        val bridge = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/J2534BridgeTransport.kt").readText()
+        val entries = listOf(
+            "suspend fun clearStandardObdDtcs(",
+            "suspend fun exchangeOperatorUds(",
+            "suspend fun sendOperatorUdsOnly("
+        )
+        for (entry in entries) {
+            val start = bridge.indexOf(entry)
+            assertTrue("Missing bridge mutation entry point: $entry", start >= 0)
+            val end = bridge.indexOf("\n    private fun request(", start)
+                .takeIf { it >= 0 } ?: bridge.length
+            val body = bridge.substring(start, end)
+            val callback = body.indexOf("beforeTransmit()")
+            val gate = body.indexOf("EcuWriteConsentFlow.requireCurrentForTransmit(approval) { true }")
+            assertTrue("Missing final single-use consent gate at $entry", callback >= 0 && gate > callback)
+        }
+    }
+
     @Test fun everyPhysicalMutationEntryPointClaimsOneFreshApproval() {
         val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
         val entries = listOf(
