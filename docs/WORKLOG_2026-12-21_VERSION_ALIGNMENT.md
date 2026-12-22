@@ -538,3 +538,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
 - Commit : `3c14a652bb34bf4de287f7023752a1504631b140`.
 - Validation : sommes de contrôle des deux enregistrements recalculées indépendamment ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 35 — définitions de tables TSV avec fins de ligne CR historiques (22/12/2026)
+
+- Le parseur de définitions utilise désormais `lineSequence()` ; ajout d'un test de lecture du modèle TSV avec séparateurs CR seuls, en complément des tests LF usuels.
+- Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
+- Commit : `d01fab922ade7fc8bb7863c76d1d548f59ef1a7f`.
+- Validation : revue statique du parcours et du format de test ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
