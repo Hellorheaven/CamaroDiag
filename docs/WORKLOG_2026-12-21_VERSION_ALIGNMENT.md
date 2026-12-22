@@ -354,3 +354,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commit : `e9ef58cbbc5523cc40539a32bde336016756c75e`.
 - Validation : revue statique des retours anticipés, annulation et exceptions ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 15 — nettoyage des BIN après comparaison de cartographies (22/12/2026)
+
+- Le parcours d'import du second BIN conservait en RAM le contenu du fichier sélectionné et celui du BIN de référence après comparaison, même si seul le fichier de comparaison persisté et le rapport de différences sont nécessaires à l'interface.
+- Les deux images sont désormais remises à zéro dans le `finally`, après comparaison et copie vers le fichier local, y compris si l'import est annulé, refusé ou si le contexte change. Le fichier de comparaison enregistré et les plages de différences restent disponibles.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commit : `985402bc0b27af278848aa065ff8988c036cc5f4`.
+- Validation : revue statique des chemins de retour anticipé, échec et succès ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
