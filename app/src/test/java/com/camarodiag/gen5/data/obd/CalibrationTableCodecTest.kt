@@ -360,7 +360,7 @@ class CalibrationTableCodecTest {
     fun rejectsDuplicateRecognizedCalibrationMetadataKeys() {
         val template = CalibrationTableCodec.template
         val vinLine = template.lineSequence().first { it.startsWith("#VIN=") }
-        val duplicated = template.replace(vinLine, "$vinLine\\n$vinLine")
+        val duplicated = template.replace(vinLine, "$vinLine\n$vinLine")
         assertFalse(runCatching { CalibrationTableCodec.parseDefinitions(duplicated) }.isSuccess)
     }
 
