@@ -125,6 +125,33 @@ class FlexFuelSnapshotWiringTest {
         assertFalse(context.contains("Text(\"\\$title: \\$label\""))
     }
 
+    @Test fun FlexFuelLocalizedPanelsContainNoHardCodedProseOrDuplicateKeys() {
+        val panelPaths = listOf(
+            "src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt",
+            "src/main/java/com/camarodiag/gen5/ui/FlexFuelSensorRecommendationPanel.kt",
+            "src/main/java/com/camarodiag/gen5/ui/FlexFuelOperatingContextPanel.kt"
+        )
+        for (path in panelPaths) {
+            val source = File(path).readText()
+            val prose = Regex(""""([^"\\n]+)"""").findAll(source)
+                .map { it.groupValues[1] }
+                .filter { it.any(Char::isLetter) && it.any(Char::isWhitespace) }
+                .toList()
+            assertTrue("Hard-coded UI prose remains in $path: $prose", prose.isEmpty())
+        }
+        for (path in listOf(
+            "src/main/res/values/flexfuel_identity_audit_strings.xml",
+            "src/main/res/values-fr/flexfuel_identity_audit_strings.xml",
+            "src/main/res/values/flexfuel_sensor_strings.xml",
+            "src/main/res/values-fr/flexfuel_sensor_strings.xml"
+        )) {
+            val source = File(path).readText()
+            val keys = Regex("""<string name="([^"]+)">""").findAll(source)
+                .map { it.groupValues[1] }.toList()
+            assertEquals("Duplicate resource key in $path", keys.size, keys.toSet().size)
+        }
+    }
+
     @Test fun identityBaselineActionsRequirePhysicalMatchingTarget() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         for ((start, end) in listOf(
