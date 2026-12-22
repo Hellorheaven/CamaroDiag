@@ -53,6 +53,14 @@ import java.security.MessageDigest
 import java.io.File
 import androidx.lifecycle.ViewModel
 
+/** Byte staging buffer whose backing array can be explicitly erased after copying. */
+private class WipingByteArrayOutputStream : java.io.ByteArrayOutputStream() {
+    fun wipe() {
+        buf.fill(0)
+        reset()
+    }
+}
+
 /** Calibration menu state and operations. Shared vehicle and transport context comes from the façade. */
 internal class CalibrationViewModel(archiveRoot: File, private val host: MainViewModel) : ViewModel() {
     internal val mutableWorkspace = MutableStateFlow(CalibrationWorkspaceState())
@@ -1614,19 +1622,24 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                     ?: uri.lastPathSegment ?: "modified.bin"
                 val selectedBytes = resolver.openInputStream(uri)?.use { input ->
-                    val output = java.io.ByteArrayOutputStream()
+                    val output = WipingByteArrayOutputStream()
                     val buffer = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        check(current())
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        require(total <= 32 * 1024 * 1024) { "Fichier trop volumineux (limite locale : 32 Mio)." }
-                        output.write(buffer, 0, count)
+                    try {
+                        var total = 0
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            check(current())
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 32 * 1024 * 1024) { "Fichier trop volumineux (limite locale : 32 Mio)." }
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    } finally {
+                        buffer.fill(0)
+                        output.wipe()
                     }
-                    output.toByteArray()
                 } ?: error("Impossible d'ouvrir le second fichier.")
                 comparisonBytes = selectedBytes
                 require(selectedBytes.isNotEmpty()) { "Le fichier sélectionné est vide." }
