@@ -100,8 +100,8 @@ class EcuWriteConsentWiringTest {
         val read = functionBody(stn, "override suspend fun exchange(")
         val operator = functionBody(stn, "internal suspend fun exchangeOperator(")
         assertTrue(read.contains("ReadOnlyUdsPayloadPolicy.allowsExchange(payload)"))
-        assertTrue(operator.contains("beforeTransmit: () -> Unit"))
-        assertTrue(operator.contains("beforeTransmit = beforeTransmit"))
+        assertTrue(operator.contains("approval: EcuWriteConsentFlow.Approval"))
+        assertTrue(operator.contains("EcuWriteConsentFlow.requireCurrentForTransmit(approval, isOperatorContextCurrent)"))
         assertTrue(functionBody(manager, "suspend fun executeQualifiedGmlanControl(").contains(".exchangeOperator(request"))
         assertTrue(functionBody(manager, "suspend fun executeQualifiedFlexFuelParameter(").contains(".exchangeOperator(payload"))
     }
