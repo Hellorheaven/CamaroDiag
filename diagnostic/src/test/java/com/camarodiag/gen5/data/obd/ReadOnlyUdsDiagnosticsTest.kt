@@ -28,6 +28,31 @@ class ReadOnlyUdsDiagnosticsTest {
     }
 
     @Test
+    fun isoTpPayloadTransportExposesTheExactPhysicalEndpoint() {
+        val standard = IsoTpUdsPayloadTransport(FakeCanTransport(), 0x7E0, 0x7E8)
+        assertEquals(0x7E0, standard.physicalRequestCanId)
+        assertEquals(0x7E8, standard.physicalResponseCanId)
+        assertEquals(false, standard.physicalCanIdExtended)
+
+        val extended = IsoTpUdsPayloadTransport(
+            FakeCanTransport(), 0x18DA10F1, 0x18DAF110, extendedCanId = true
+        )
+        assertEquals(0x18DA10F1, extended.physicalRequestCanId)
+        assertEquals(0x18DAF110, extended.physicalResponseCanId)
+        assertEquals(true, extended.physicalCanIdExtended)
+    }
+
+    @Test
+    fun rejectsInvalidEndpointIdsBeforeAnyPhysicalCanTraffic() {
+        assertTrue(runCatching {
+            IsoTpUdsPayloadTransport(FakeCanTransport(), 0x800, 0x7E8)
+        }.isFailure)
+        assertTrue(runCatching {
+            IsoTpUdsPayloadTransport(FakeCanTransport(), 0x7E0, 0x20000000, extendedCanId = true)
+        }.isFailure)
+    }
+
+    @Test
     fun sendsReadDataByIdentifierAsIsoTpSingleFrame() = runBlocking {
         val transport = FakeCanTransport(
             listOf(CanFrame(0x7E8, byteArrayOf(0x05, 0x62, 0x12, 0x34, 0x55, 0x66)))
