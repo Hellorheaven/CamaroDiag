@@ -425,5 +425,5 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Le helper SHA-256 de `FlexFuelOfflineBytePatch` convertissait le digest binaire en hexadécimal mais laissait le tableau temporaire de 32 octets au GC.
 - Le tableau digest est maintenant remis à zéro dans un `finally`, en succès comme en erreur. La chaîne SHA-256 destinée à l'aperçu reste inchangée.
 - Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelOfflineBytePatch.kt`.
-- Commit : `61d536dc094e0b5791eec46b24bef2b6698eea64`.
+- Commits : `61d536dc094e0b5791eec46b24bef2b6698eea64`, `5f1e4a3113fbe23a9b6cb06c290aecf219ba3ae4` (vecteur de test SHA-256 standard).
 - Validation : revue statique ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
