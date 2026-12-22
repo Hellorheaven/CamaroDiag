@@ -382,3 +382,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le pipeline de release crée déjà un tag léger directement sur `github.sha` et fixe `target_commitish` au même SHA ; le contrôle est donc aligné sur le contrat de publication existant.
 - Le test de bridge utilise désormais le commit attendu distinct du champ testé : un `target_commitish` différent doit réellement être rejeté.
 - Aucun firmware n'a été téléchargé ou flashé pendant ce travail. La validation attend le nouvel auto-test Windows dans la prochaine exécution CI.
+
+
+### Correction AAPT complémentaire — ressources françaises
+
+- La campagne suivante a confirmé que la ressource anglaise était corrigée, mais a révélé deux apostrophes ASCII non échappées dans les ressources françaises du même lot (`functional_first_write_bench_description` et `functional_first_write_bench_result_title`).
+- Remplacement par les apostrophes typographiques françaises dans ces deux valeurs. Le reste des libellés et les identifiants de ressources restent inchangés.
+- Les tests Android n'avaient pas encore atteint l'exécution JUnit : l'échec survenait à `mergeDebugResources`. La correction attend une nouvelle compilation AAPT.
