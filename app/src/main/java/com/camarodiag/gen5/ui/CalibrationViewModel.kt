@@ -3071,6 +3071,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         options: DoIpDirectRead.SessionOptions = DoIpDirectRead.SessionOptions()) {
         if (!requirePremiumLicense() || (operation == DoIpDirectRead.Operation.EXCHANGE &&
                 (commands == null || approval == null))) return
+        if (operation == DoIpDirectRead.Operation.EXCHANGE &&
+            !requireNotNull(approval).claimForOperation()) return
         val fixedCommands = commands?.map { it.copyOf() }
         launchEnhancedUdsRead(journalDoIp = true) { current ->
             // Callback replies are provisional until the socket and the
