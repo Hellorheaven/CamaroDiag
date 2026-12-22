@@ -37,7 +37,7 @@ object EcuPartialWritePlanner {
         val hardwareWritePermitted: Boolean = false
     )
 
-    fun preview(layout: Layout, original: ByteArray, modified: ByteArray): Preview {
+    fun preview(layout: Layout, original: ByteArray, modified: ByteArray, guard: () -> Unit = {}): Preview {
         require(original.isNotEmpty() && original.size == modified.size) {
             "Offline sector planning requires equal-size, nonempty original and modified images."
         }
@@ -62,6 +62,7 @@ object EcuPartialWritePlanner {
 
         val changedBySector = sortedMapOf<Int, Int>()
         for (offset in original.indices) {
+            if (offset % 8192 == 0) guard()
             if (original[offset] == modified[offset]) continue
             val address = layout.regionStartAddress + offset.toLong()
             require(protected.none { address >= it.start && address < it.endExclusive }) {
@@ -73,6 +74,7 @@ object EcuPartialWritePlanner {
         val sectors = mutableListOf<Sector>()
         try {
             changedBySector.forEach { (index, count) ->
+                guard()
                 val start = index * layout.eraseBlockBytes
                 val finish = start + layout.eraseBlockBytes
                 val eraseStart = layout.regionStartAddress + start.toLong()
@@ -99,6 +101,7 @@ object EcuPartialWritePlanner {
                     throw error
                 }
             }
+            guard()
             return Preview(
                 changedBytes = changedBySector.values.sumOf(Int::toLong),
                 affectedSectors = sectors.toList(),
