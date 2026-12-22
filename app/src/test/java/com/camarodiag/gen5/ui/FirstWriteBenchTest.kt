@@ -15,6 +15,8 @@ class FirstWriteBenchTest {
                 "first-write-bench:explicit-restore",
                 "first-write-bench:default-deny",
                 "first-write-bench:failure-isolation",
+                "first-write-bench:silent-link",
+                "first-write-bench:disconnect-link",
                 "first-write-bench:write-allowlist",
                 "first-write-bench:volatile-lifetime"
             ),
@@ -27,7 +29,9 @@ class FirstWriteBenchTest {
         assertTrue(checks[1].detailEn.contains("0x22"))
         assertTrue(checks[2].detailEn.contains("NRC 0x22"))
         assertTrue(checks[3].detailEn.contains("BUS ERROR"))
-        assertTrue(checks[4].detailEn.contains("extended CAN"))
+        assertTrue(checks[4].detailEn.contains("RX_DROPPED"))
+        assertTrue(checks[5].detailEn.contains("disconnect"))
+        assertTrue(checks[6].detailEn.contains("extended CAN"))
         assertTrue(checks.last().detailEn.contains("non-volatile"))
         assertTrue(checks.all { it.detailFr.isNotBlank() && it.detailEn.isNotBlank() })
     }
