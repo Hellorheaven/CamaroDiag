@@ -244,6 +244,7 @@ fun FunctionalTestsScreen(
                             enabled = !firstWriteBenchRunning,
                             onClick = {
                                 if (!firstWriteBenchRunning) scope.launch {
+                                    firstWriteBenchChecks = emptyList()
                                     firstWriteBenchRunning = true
                                     firstWriteBenchError = null
                                     try {
