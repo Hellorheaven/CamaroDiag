@@ -115,8 +115,13 @@ class StnUdsPayloadTransportTest {
                 else -> "OK"
             }
         }
-        transport.exchangeOperator(byteArrayOf(0x2E, 0x12, 0x34, 0x56), 1000) {
+        val approval = EcuWriteConsentFlow.approval(
+            EcuWriteConsentFlow.Step.CONFIRMATION, true, true
+        )!!
+        assertTrue(approval.claimForOperation())
+        transport.exchangeOperator(byteArrayOf(0x2E, 0x12, 0x34, 0x56), 1000, approval) {
             events += "guard"
+            true
         }
         val guard = events.indexOf("guard")
         val stpx = events.indexOfFirst { it.startsWith("send:STPX") }
@@ -135,7 +140,11 @@ class StnUdsPayloadTransportTest {
             }
         }
         assertTrue(runCatching {
-            transport.exchangeOperator(byteArrayOf(0x2E, 0x12, 0x34, 0x56), 1000) {
+            val approval = EcuWriteConsentFlow.approval(
+                EcuWriteConsentFlow.Step.CONFIRMATION, true, true
+            )!!
+            assertTrue(approval.claimForOperation())
+            transport.exchangeOperator(byteArrayOf(0x2E, 0x12, 0x34, 0x56), 1000, approval) {
                 error("operator context expired")
             }
         }.isFailure)
