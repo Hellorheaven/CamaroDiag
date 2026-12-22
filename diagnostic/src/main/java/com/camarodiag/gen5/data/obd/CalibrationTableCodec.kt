@@ -300,21 +300,22 @@ object CalibrationTableCodec {
         val recognized = setOf(
             "vin", "cal_id", "cvn", "os_id", "hardware_part_number", "source_sha256"
         )
-        val entries = content.lineSequence()
+        // Only six keys can be retained. Do not materialize every comment or
+        // repeated metadata line from an otherwise size-bounded input file.
+        val values = linkedMapOf<String, String>()
+        content.lineSequence()
             .map { it.trim() }
             .filter { it.startsWith("#") && it.drop(1).contains("=") }
-            .mapNotNull { line ->
+            .forEach { line ->
                 val entry = line.drop(1).trim()
                 val separator = entry.indexOf('=')
                 val key = entry.substring(0, separator).trim().lowercase(Locale.ROOT)
-                if (key in recognized) key to entry.substring(separator + 1).trim() else null
+                if (key in recognized) {
+                    require(key !in values) { "Les métadonnées contiennent une clé en double." }
+                    values[key] = entry.substring(separator + 1).trim()
+                }
             }
-            .toList()
-        if (entries.isEmpty()) return null
-        require(entries.map { it.first }.distinct().size == entries.size) {
-            "Les métadonnées contiennent une clé en double."
-        }
-        val values = entries.toMap()
+        if (values.isEmpty()) return null
         val missing = recognized.filter { values[it].isNullOrBlank() }
         require(missing.isEmpty()) {
             "Métadonnées incomplètes : " + missing.joinToString(", ") + "."
