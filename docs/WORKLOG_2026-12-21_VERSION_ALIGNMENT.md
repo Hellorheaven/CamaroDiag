@@ -237,3 +237,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
 - Commits : `6b9e86914194d6e08d1bf36732b7bfa077a23025`, `158fbc8279d7d7ff92aaaeb504d34104e22c9bd7`.
 - Vérification : revue statique du diff uniquement ; tests unitaires/build non lancés. Aucun accès ECU, écriture, merge ou release.
+
+
+## Sécurité d'édition — chevauchement table / axes
+
+- `CalibrationTableCodec.applyEdits` refusait déjà les offsets hors image, mais autorisait l'édition d'une table dont les octets recouvraient sa propre définition d'axe X ou Y. Une telle modification pouvait altérer silencieusement les valeurs d'axe en même temps que les cellules.
+- L'édition est maintenant refusée avant la copie/modification du binaire si la plage de la table intersecte la plage de l'un de ses axes. Le décodage et l'inspection restent possibles ; seule l'opération destructive sur cette définition ambiguë est bloquée.
+- Test de régression ajouté : chevauchement détecté, opération refusée et binaire source inchangé.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
+- Commits : `7c68221adb32a913115fd33fc002fd2f9f7e9293`, `d6c2896a9654c22603cc1973fb42043215c384a8`.
+- Vérification : revue statique uniquement ; tests unitaires/build non lancés. Aucun accès ECU, écriture, merge ou release.
