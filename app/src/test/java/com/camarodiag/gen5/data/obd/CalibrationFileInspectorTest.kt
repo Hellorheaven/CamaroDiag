@@ -69,6 +69,29 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun appliesExtendedLinearAddressRecordsToSubsequentData() {
+        val input = listOf(
+            ":020000040001F9",
+            ":01000000AA55",
+            ":020000040002F8",
+            ":01000000BB44",
+            ":00000001FF"
+        ).joinToString("\n")
+        val result = CalibrationFileInspector.inspect("extended.hex", input.toByteArray())
+        assertTrue(result.valid)
+        assertEquals(2L, result.payloadBytes)
+        assertEquals(listOf(0x10000L, 0x20000L), result.addressRanges.map { it.start })
+    }
+
+    @Test
+    fun rejectsOverlappingIntelHexDataAddresses() {
+        val input = ":020000000102FB\n:0100010003FB\n:00000001FF\n".toByteArray()
+        val result = CalibrationFileInspector.inspect("overlap.hex", input)
+        assertFalse(result.valid)
+        assertTrue(result.summary.contains("Chevauchement"))
+    }
+
+    @Test
     fun rejectsIntelHexDataRecordCrossing64KiBBoundary() {
         val input = ":02FFFF000102FD\n:00000001FF\n".toByteArray()
         val result = CalibrationFileInspector.inspect("cross-boundary.hex", input)
