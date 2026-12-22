@@ -12,6 +12,44 @@ import org.junit.Test
 class CalibrationFileInspectorTest {
 
     @Test
+    fun detectsTextDumpPrefixesAfterAsciiWhitespaceWithoutDecodingWholeFile() {
+        val hex = CalibrationFileInspector.inspect(
+            "renamed.data", " \t\r\n:0100000001FE\n:00000001FF\n".toByteArray()
+        )
+        assertEquals(CalibrationFileFormat.INTEL_HEX, hex.format)
+        assertTrue(hex.valid)
+
+        val srec = CalibrationFileInspector.inspect(
+            "renamed.data", "\t\rS1061000010203E3\rS9031000EC\r".toByteArray()
+        )
+        assertEquals(CalibrationFileFormat.MOTOROLA_S_RECORD, srec.format)
+        assertTrue(srec.valid)
+    }
+
+    @Test
+    fun leavesLargeUnknownBinaryUnclassified() {
+        val content = ByteArray(3 * 1024 * 1024) { 0x7F }
+        val result = CalibrationFileInspector.inspect("opaque.data", content)
+        assertEquals(CalibrationFileFormat.UNKNOWN, result.format)
+        assertFalse(result.valid)
+        assertEquals(content.size.toLong(), result.payloadBytes)
+    }
+
+    @Test
+    fun checksCancellationWhileSkippingUnknownFileWhitespacePrefix() {
+        val content = ByteArray(20_000) { 0x20 }
+        var checks = 0
+        val error = runCatching {
+            CalibrationFileInspector.inspect("opaque.data", content) {
+                checks++
+                if (checks == 2) throw IllegalStateException("cancelled")
+            }
+        }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+        assertEquals(2, checks)
+    }
+
+    @Test
     fun recognizesRawBinaryWithoutClaimingEcuCompatibility() {
         val result = CalibrationFileInspector.inspect("stock.bin", byteArrayOf(0x01, 0x02, 0x03))
         assertEquals(CalibrationFileFormat.RAW_BINARY, result.format)
