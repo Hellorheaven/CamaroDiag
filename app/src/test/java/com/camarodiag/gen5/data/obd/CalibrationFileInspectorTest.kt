@@ -32,6 +32,14 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun rejectsIntelHexExtendedAddressRecordsWithNonZeroRecordAddress() {
+        val input = ":020001040001F8\n:00000001FF\n".toByteArray()
+        val result = CalibrationFileInspector.inspect("bad-extended-address.hex", input)
+        assertFalse(result.valid)
+        assertTrue(result.summary.contains("segment étendu") || result.summary.contains("adresse linéaire étendue"))
+    }
+
+    @Test
     fun rejectsIntelHexWithBadChecksum() {
         val input = ":0100000001FF\n:00000001FF\n".toByteArray()
         val result = CalibrationFileInspector.inspect("bad.hex", input)
