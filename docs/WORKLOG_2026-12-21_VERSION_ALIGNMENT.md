@@ -418,3 +418,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commit : `293304728fc65a1746958f5c52a554b36c0e6db3`.
 - Validation : revue statique ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 22 — effacement des digests temporaires du patch FlexFuel hors ligne (22/12/2026)
+
+- Le helper SHA-256 de `FlexFuelOfflineBytePatch` convertissait le digest binaire en hexadécimal mais laissait le tableau temporaire de 32 octets au GC.
+- Le tableau digest est maintenant remis à zéro dans un `finally`, en succès comme en erreur. La chaîne SHA-256 destinée à l'aperçu reste inchangée.
+- Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelOfflineBytePatch.kt`.
+- Commit : `61d536dc094e0b5791eec46b24bef2b6698eea64`.
+- Validation : revue statique ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
