@@ -61,6 +61,46 @@ private class WipingByteArrayOutputStream : java.io.ByteArrayOutputStream() {
     }
 }
 
+/**
+ * Reads a bounded local calibration image in cancellable chunks. The staging
+ * buffer and read buffer are erased on success, failure and cancellation.
+ */
+internal fun readBoundedCalibrationFile(
+    file: File,
+    maxBytes: Long = 32L * 1024L * 1024L,
+    guard: () -> Unit
+): ByteArray {
+    guard()
+    require(maxBytes > 0 && file.isFile) { "Fichier BIN absent ou limite de lecture invalide." }
+    val expectedLength = file.length()
+    require(expectedLength in 1L..maxBytes) { "Image BIN vide ou supérieure à la limite locale de 32 Mio." }
+    val output = WipingByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    try {
+        var total = 0L
+        file.inputStream().use { input ->
+            while (true) {
+                guard()
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count.toLong()
+                require(total <= maxBytes && total <= expectedLength) {
+                    "Le fichier BIN a changé ou dépasse la limite de lecture."
+                }
+                output.write(buffer, 0, count)
+            }
+        }
+        guard()
+        require(total == expectedLength && file.length() == expectedLength) {
+            "Le fichier BIN a changé pendant sa lecture."
+        }
+        return output.toByteArray()
+    } finally {
+        buffer.fill(0)
+        output.wipe()
+    }
+}
+
 /** Calibration menu state and operations. Shared vehicle and transport context comes from the façade. */
 internal class CalibrationViewModel(archiveRoot: File, private val host: MainViewModel) : ViewModel() {
     internal val mutableWorkspace = MutableStateFlow(CalibrationWorkspaceState())
@@ -1669,7 +1709,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 }
                 val reference = File(snapshot.activeFilePath ?: snapshot.importedFilePath)
                 check(reference.isFile && reference.exists()) { "Le fichier BIN de référence est introuvable." }
-                val referenceImage = reference.readBytes()
+                val referenceReadContext = currentCoroutineContext()
+                val referenceImage = readBoundedCalibrationFile(reference) {
+                    referenceReadContext.ensureActive()
+                    check(current())
+                }
                 referenceBytes = referenceImage
                 val comparisonContext = currentCoroutineContext()
                 val comparison = CalibrationBinaryComparer.compare(referenceImage, selectedBytes) {
@@ -1768,11 +1812,20 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     original.length() in 1..(32L * 1024 * 1024) &&
                     modified.length() in 1..(32L * 1024 * 1024)
                 ) { "Unsupported or missing ECU image." }
-                val originalImage = original.readBytes()
-                originalBytes = originalImage
-                val modifiedImage = modified.readBytes()
-                modifiedBytes = modifiedImage
                 val planningContext = currentCoroutineContext()
+                fun requirePlanningContextCurrent() {
+                    planningContext.ensureActive()
+                    val latest = _calibrationWorkspace.value
+                    if (!isCurrentAccountGeneration(ownerGeneration) ||
+                        latest.comparisonFilePath != snapshot.comparisonFilePath ||
+                        latest.importedFilePath != snapshot.importedFilePath ||
+                        latest.activeFilePath != snapshot.activeFilePath
+                    ) throw CancellationException("Calibration context changed during image read")
+                }
+                val originalImage = readBoundedCalibrationFile(original, guard = ::requirePlanningContextCurrent)
+                originalBytes = originalImage
+                val modifiedImage = readBoundedCalibrationFile(modified, guard = ::requirePlanningContextCurrent)
+                modifiedBytes = modifiedImage
                 val plan = EcuPartialWritePlanner.preview(
                     EcuPartialWritePlanner.Layout(
                         regionStartAddress = regionStartAddress,
@@ -1893,7 +1946,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     ?: error("Métadonnées obligatoires absentes : VIN, CAL ID, CVN, OS, matériel et SHA-256 source requis.")
                 val workingFile = File(current.activeFilePath ?: current.importedFilePath!!)
                 check(workingFile.isFile && workingFile.exists()) { "L'image BIN active est introuvable." }
-                val imageBytes = workingFile.readBytes()
+                val imageReadContext = currentCoroutineContext()
+                val imageBytes = readBoundedCalibrationFile(workingFile) {
+                    imageReadContext.ensureActive()
+                    check(stillCurrent())
+                }
                 binaryBytes = imageBytes
                 val validationIssues = CalibrationTableCodec.validateMetadataForImage(
                     metadata = metadata,
@@ -1969,7 +2026,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 ?: error("Aucun fichier BIN chargé.")
             val file = File(path)
             check(file.isFile && file.exists()) { "Le fichier BIN actif est introuvable." }
-            val imageBytes = file.readBytes()
+            val imageReadContext = currentCoroutineContext()
+            val imageBytes = readBoundedCalibrationFile(file) {
+                imageReadContext.ensureActive()
+                check(stillCurrent())
+            }
             binaryBytes = imageBytes
             val decoded = CalibrationTableCodec.decode(imageBytes, definition)
             val next = current.copy(
@@ -2043,7 +2104,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                             ?: error("Valeur non numérique à la cellule ligne ${row + 1}, colonne ${column + 1}.")
                     }
                 }
-                val originalBytes = source.readBytes()
+                val imageReadContext = currentCoroutineContext()
+                val originalBytes = readBoundedCalibrationFile(source) {
+                    imageReadContext.ensureActive()
+                    check(stillCurrent())
+                }
                 sourceBytes = originalBytes
                 val editedBytes = CalibrationTableCodec.applyEdits(
                     originalBytes, definition, editedValues, current.mapDefinitions
