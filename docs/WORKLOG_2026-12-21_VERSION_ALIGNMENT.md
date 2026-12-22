@@ -583,3 +583,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commits : `951baa19353d0d2a281523739ac670685ea359df`, `68a32aa5827f45ab1ff7bb9ca203f69b237d3613`.
 - Validation : revue statique des chemins de lecture et d'exception ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 40 — nettoyage du buffer temporaire de reconstruction ECU (22/12/2026)
+
+- `EcuRestoreImage.assemble` reconstruisait chaque région dans un tableau temporaire, puis `RegionImage` en faisait une copie défensive. Le tableau temporaire restait en mémoire après succès et n'était pas nettoyé si une vérification échouait en cours de reconstruction.
+- La création de `RegionImage` est maintenant enveloppée dans un `try/finally` qui efface systématiquement le buffer temporaire. La copie privée de `RegionImage` reste intacte.
+- Test ajouté : la mutation du tableau fourni après construction ne modifie pas l'image détenue.
+- Fichiers : `communication/src/main/java/com/camarodiag/gen5/data/obd/EcuRestoreImage.kt`, `communication/src/test/java/com/camarodiag/gen5/data/obd/EcuRestoreImageTest.kt`.
+- Commits : `0cbafb1600ef8ebc41145d1f177207c2762f429f`, `520d5f973bee6f1a2da0681d5b020b518a9c1ae2`.
+- Validation : revue statique des chemins succès/échec et du contrat de copie défensive ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
