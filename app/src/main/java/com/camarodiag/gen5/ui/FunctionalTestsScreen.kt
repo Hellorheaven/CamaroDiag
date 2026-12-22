@@ -39,6 +39,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import com.camarodiag.gen5.data.obd.EcuWriteConsentFlow
+import com.camarodiag.gen5.data.obd.FlexFuelWriteSandbox
 import com.camarodiag.gen5.data.obd.LegacyMutationTarget
 import com.camarodiag.gen5.domain.model.VehicleProfile
 
@@ -115,14 +116,51 @@ fun FunctionalTestsScreen(
     var legacyPending by remember { mutableStateOf<Triple<Long, VehicleProfile, LegacyMutationTarget>?>(null) }
     var legacyStep by remember { mutableStateOf(EcuWriteConsentFlow.Step.WARNING) }
     var firstWriteBenchInfo by remember { mutableStateOf(false) }
+    val firstWriteSandbox = remember { FlexFuelWriteSandbox.Session.create() }
+    var firstWriteSandboxSnapshot by remember { mutableStateOf(firstWriteSandbox.snapshot()) }
+    val fr = LocalConfiguration.current.locales[0].language == "fr"
     if (firstWriteBenchInfo) {
         AlertDialog(
             onDismissRequest = { firstWriteBenchInfo = false },
             title = { Text(stringResource(R.string.functional_first_write_bench_title)) },
-            text = { Text(stringResource(R.string.functional_first_write_bench_description)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.functional_first_write_bench_description))
+                    Text(
+                        (if (fr) "Valeur synthétique actuelle : " else "Current synthetic value: ") +
+                            firstWriteSandboxSnapshot.value.name +
+                            (if (fr) " · écritures : " else " · writes: ") +
+                            firstWriteSandboxSnapshot.writeCount
+                    )
+                    Text(
+                        (if (fr) "Journal : " else "Audit: ") +
+                            firstWriteSandboxSnapshot.audit.joinToString(" → ")
+                    )
+                }
+            },
             confirmButton = {
-                TextButton(onClick = { firstWriteBenchInfo = false }) {
-                    Text(stringResource(R.string.functional_evap_cancel))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        firstWriteSandbox.apply(
+                            firstWriteSandboxSnapshot.value,
+                            FlexFuelWriteSandbox.Value.ENABLED
+                        )
+                        firstWriteSandboxSnapshot = firstWriteSandbox.snapshot()
+                    }, enabled = firstWriteSandboxSnapshot.value != FlexFuelWriteSandbox.Value.ENABLED) {
+                        Text(if (fr) "Écrire activé (banc)" else "Write enabled (bench)")
+                    }
+                    OutlinedButton(onClick = {
+                        firstWriteSandbox.restore(
+                            firstWriteSandboxSnapshot.value,
+                            FlexFuelWriteSandbox.Value.DISABLED
+                        )
+                        firstWriteSandboxSnapshot = firstWriteSandbox.snapshot()
+                    }, enabled = firstWriteSandboxSnapshot.value != FlexFuelWriteSandbox.Value.DISABLED) {
+                        Text(if (fr) "Restaurer" else "Restore")
+                    }
+                    TextButton(onClick = { firstWriteBenchInfo = false }) {
+                        Text(stringResource(R.string.functional_evap_cancel))
+                    }
                 }
             }
         )
@@ -210,7 +248,6 @@ fun FunctionalTestsScreen(
             })
     }
     val doIp = DoIpFunctionalTarget(host.trim(), tester, ecu, vin, tls, physical)
-    val fr = LocalConfiguration.current.locales[0].language == "fr"
     val passed = state.checks.count { it.outcome == FunctionalTestOutcome.PASSED }
     val failed = state.checks.count { it.outcome == FunctionalTestOutcome.FAILED }
     val untested = state.checks.count { it.outcome == FunctionalTestOutcome.NOT_TESTED }
