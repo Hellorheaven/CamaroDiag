@@ -74,7 +74,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - La ligne FlexFuel de `releaseReadChecks()` est désormais libellée comme une **qualification de sécurité uniquement**, et non comme une écriture/relecture à exécuter par la campagne générale.
 - Le détail affiché en anglais et en français précise explicitement que **Run All n'envoie jamais d'écriture ECU**. Le premier essai physique reste bloqué jusqu'à qualification du paramètre OEM/OS exact, de l'absence d'actionnement/effet persistant indésirable, de la restauration, de la relecture indépendante et de la récupération.
-- Ajout de régressions statiques vérifiant le libellé « qualification uniquement », l'interdiction d'écriture dans la ligne de campagne et l'absence de tout appel à `FlexFuelObdParameterTransaction`, `writeDataByIdentifier`, `writeGmlanDataByIdentifier`, `restore()` ou `execute()` dans le corps de `runFunctionalTests()`. Tests ajoutés, non exécutés.
+- Ajout de régressions statiques vérifiant le libellé « qualification uniquement », l'interdiction d'écriture dans la ligne de campagne et l'absence de tout appel à `FlexFuelObdParameterTransaction`, `writeDataByIdentifier`, `writeGmlanDataByIdentifier`, `restore()` ou `execute()` dans le corps de `runFunctionalTests()`, et l'absence de la clé `release:flex-targeted-parameter` dans cette campagne. Tests ajoutés, non exécutés.
 - Aucun ordre ECU, test physique, build ou test automatisé exécuté. Les essais physiques restent lancés uniquement depuis la page **Tests fonctionnels**, véhicule et adaptateur connectés.
 
 ## 2026-12-22 — clarification de la commande temporaire EVAP Mode 08
