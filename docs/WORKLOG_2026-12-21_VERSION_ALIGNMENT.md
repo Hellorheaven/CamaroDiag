@@ -326,3 +326,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
 - Commits : `6a5c877a453fe44d1a269907709ff83e08f2ac4a`, `455c7bc76cc3a1fde3de7337955cac89363437a8`, `a2a2e4682a221246a6e6d2362a06ccb6ff3e20e1`.
 - Validation : revue statique et contrôle arithmétique des checksums des fixtures. Aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 12 — nettoyage des images BIN en mémoire après édition hors ligne (22/12/2026)
+
+- Le parcours UI `applyCalibrationTableEdits` conservait en mémoire deux images complètes (copie source lue depuis le fichier et image modifiée) jusqu'à leur collecte par le GC. Ces buffers n'ont aucune raison de survivre à la génération et à la vérification du fichier de sortie.
+- Les deux images sont maintenant référencées dans des variables de nettoyage et remises à zéro dans le `finally`, après écriture du fichier local, calcul SHA-256, inspection et décodage. Le fichier BIN persisté reste disponible ; seul le contenu temporaire en RAM est effacé.
+- Le fichier temporaire de sortie continue d'être supprimé si le traitement échoue ou si le contexte utilisateur/véhicule change avant publication de l'état.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commits : `67fc49a33e0930be56e397bec6c8497b086262dd`, `a62de154f774f54866b14cc69b1e40524937f88b`.
+- Validation : revue statique du cycle de vie des deux buffers et des branches succès/échec/annulation ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
