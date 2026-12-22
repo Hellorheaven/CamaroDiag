@@ -358,7 +358,7 @@ object CalibrationFileInspector {
                     if (count != 2 || address != 0) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement adresse linéaire étendue invalide.", "Invalid extended linear address record.")
                     baseAddress = ((data[0] shl 8) or data[1]).toLong() shl 16
                 }
-                0x03, 0x05 -> if (count != 4) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement d'adresse de départ invalide.", "Invalid start-address record.")
+                0x03, 0x05 -> if (count != 4 || address != 0) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement d'adresse de départ invalide.", "Invalid start-address record.")
                 else -> return invalid(CalibrationFileFormat.INTEL_HEX, "Type d'enregistrement Intel HEX inconnu : $type.", "Unknown Intel HEX record type: $type.")
             }
         }
