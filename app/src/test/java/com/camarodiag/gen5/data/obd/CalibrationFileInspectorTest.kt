@@ -61,6 +61,14 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun acceptsIntelHexWithClassicCarriageReturnLineEndings() {
+        val input = ":0100000001FE\r:00000001FF\r".toByteArray()
+        val result = CalibrationFileInspector.inspect("classic.hex", input)
+        assertTrue(result.valid)
+        assertEquals(1L, result.payloadBytes)
+    }
+
+    @Test
     fun rejectsIntelHexDataRecordCrossing64KiBBoundary() {
         val input = ":02FFFF000102FD\n:00000001FF\n".toByteArray()
         val result = CalibrationFileInspector.inspect("cross-boundary.hex", input)
@@ -177,6 +185,14 @@ class CalibrationFileInspectorTest {
         assertTrue(CalibrationFileInspector.inspect("without-header.s19", validData.toByteArray()).valid)
         val withHeader = "S0030000FC\n" + validData
         assertTrue(CalibrationFileInspector.inspect("with-header.s19", withHeader.toByteArray()).valid)
+    }
+
+    @Test
+    fun acceptsMotorolaSRecordWithClassicCarriageReturnLineEndings() {
+        val input = "S1061000010203E3\rS9031000EC\r".toByteArray()
+        val result = CalibrationFileInspector.inspect("classic.s19", input)
+        assertTrue(result.valid)
+        assertEquals(3L, result.payloadBytes)
     }
 
     @Test
