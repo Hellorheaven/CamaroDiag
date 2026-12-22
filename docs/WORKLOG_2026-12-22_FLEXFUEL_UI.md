@@ -457,3 +457,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Régression ajoutée pour vérifier que le panneau transmet uniquement le nombre réel, que le catalogue de production reste explicitement vide à ce stade et que les deux ressources n'attendent plus un second argument.
 - Cela confirme le statut actuel sans ambiguïté : **0 définition OEM de production qualifiée**. Le moteur de transaction et ses fixtures de test ne constituent pas une définition OEM applicable au véhicule.
 - Tests ajoutés mais non exécutés ; compilation/build non exécutés. Aucun test physique, aucune commande ECU, aucune écriture. Les essais physiques restent exclusivement dans la page **Tests fonctionnels**, véhicule et adaptateur connectés.
+
+
+## 2026-12-22 — consentement d'écriture à usage unique par opération
+
+- Revue du cycle de vie du consentement : un objet `Approval` pouvait être réutilisé après une première mutation, tant que la connexion et le contexte restaient identiques. Les revalidations répétées étaient nécessaires pendant une opération (file d'attente, configuration adaptateur, frontière TX), mais elles ne devaient pas autoriser une seconde opération distincte.
+- Ajout d'une prise de possession atomique `claimForOperation()` : un consentement OK + Oui ne peut être affecté qu'à une seule opération mutante. Les contrôles de contexte restent réévaluables plusieurs fois pendant cette même opération ; un consentement non revendiqué ou déjà consommé est refusé à la frontière de transmission.
+- Raccordement des entrées de mutation physiques : effacement DTC J2534/ELM, recettes EVAP/effacement, mutations legacy, trame CAN brute, contrôle GMLAN qualifié, transaction FlexFuel qualifiée et commandes UDS opérateur J2534. Le lot DoIP revendique également le consentement avant de lancer sa séquence de commandes.
+- Ajout de tests unitaires du contrat (consentement revendiqué une seule fois, refus d'un consentement non revendiqué) et d'un test de câblage qui couvre les entrées de mutation et le chemin DoIP.
+- Aucun identifiant OEM ni aucune route d'écriture véhicule ajoutés. Le catalogue de définitions OEM FlexFuel reste vide ; cette correction ne débloque donc aucune écriture FlexFuel.
+- Tests/build/CI non exécutés après ces changements. Aucun adaptateur, véhicule ou calculateur utilisé ; aucune commande ECU ni écriture physique envoyée.
