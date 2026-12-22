@@ -648,3 +648,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Le fixture est porté à 3 Mio, au-delà de la limite XML de 512 Kio : le test couvre ainsi sans ambiguïté le scanner générique de CalibrationFileInspector, avec annulation au contrôle périodique après le premier bloc.
 - Fichier : app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
 - Validation : revue statique du chemin d'exécution et des seuils (3 Mio > 512 Kio) ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 47 — non-régression des documents XML avec préfixe blanc (22/12/2026)
+
+- Ajout d'un cas positif vérifiant qu'un document de configuration reconnu reste détecté après tabulation et fins de ligne ASCII, malgré le remplacement de indexOfFirst par le balayage annulable.
+- Le test vérifie également que le littéral numérique documentaire est conservé tel quel ; aucune sémantique DID ou compatibilité ECU n'est déduite.
+- Fichier : diagnostic/src/test/java/com/camarodiag/gen5/data/obd/DpsConfigurationDocumentReviewTest.kt.
+- Validation : revue statique du fixture et de l'attendu ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
