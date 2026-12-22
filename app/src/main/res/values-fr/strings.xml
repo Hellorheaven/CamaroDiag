@@ -1572,9 +1572,9 @@
     <string name="obd_mode08_no_execution">Aucun test de commande exécuté.</string>
     <string name="msg_dtc_clear_stationary_required">Laisse le contact allumé et le moteur arrêté. L’effacement ELM exige une nouvelle lecture de vitesse et de régime à zéro.</string>
     <string name="functional_evap_run">Mode 08 — EVAP</string>
-    <string name="functional_evap_scope">Test indépendant du calculateur CAN physique ; disponible uniquement sur une interface ELM/STN compatible.</string>
+    <string name="functional_evap_scope">Une commande temporaire SAE J1979 Mode 08 EVAP adressée au calculateur moteur principal physique ; ce n’est ni une écriture de calibration ni une modification persistante. Disponible uniquement avec une interface ELM/STN compatible.</string>
     <string name="functional_evap_profile">Je confirme le calculateur moteur principal et le VIN sélectionné : %1$s</string>
-    <string name="functional_evap_warning">Cette demande prépare les conditions du test de fuite EVAP sans réaliser le test. Respectez la procédure EVAP du constructeur. Véhicule immobilisé, moteur arrêté, local ventilé et conditions de sécurité réunies. Le calculateur peut refuser le test. Aucune répétition automatique.</string>
+    <string name="functional_evap_warning">Cette commande envoie une seule demande temporaire de contrôle EVAP Mode 08 ; le calculateur peut actionner un composant du système EVAP. Elle ne réalise pas et ne valide pas un test de fuite EVAP et ne modifie pas la calibration. Respectez la procédure du constructeur et vérifiez que cette commande convient exactement à ce véhicule. Véhicule immobilisé, moteur arrêté, contact et ventilation selon la procédure constructeur, zone dégagée et sécurisée. Le calculateur peut refuser la demande. Si la réponse est perdue, le résultat est incertain ; CamaroDiag ne réessaiera pas automatiquement.</string>
     <string name="functional_evap_confirm">Demander une seule fois la préparation du test EVAP sur le véhicule %1$s ?</string>
     <string name="functional_evap_ok">OK</string>
     <string name="functional_evap_yes">Oui</string>
