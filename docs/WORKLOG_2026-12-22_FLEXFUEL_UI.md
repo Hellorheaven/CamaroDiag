@@ -558,3 +558,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Documentation du protocole et limites mises à jour.
 - Limite critique maintenue : CDPT/1 reste un émulateur synthétique de laboratoire, il ne charge pas de firmware OEM ou de l'émulateur ECU externe demandé dans l'issue #141. Le scénario valide l'intégration de transport virtuel PC, pas une écriture sur firmware cible. L'identifiant F1A0 ne doit jamais être repris comme DID GM.
 - Tests ajoutés mais non exécutés dans cet environnement ; compilation C++/Windows et campagne CI attendues. Aucun véhicule, VCI physique ou calculateur n'a été connecté.
+
+
+### Complément Android au lot CDPT/1 — parité de cycle de vie
+
+- Le simulateur J2534 synthétique Kotlin utilisé par le bouton « premier essai » remet lui aussi F1A0 à 0000 à DISCONNECT/CLOSE, comme le moteur C++ PC. Une régression vérifie écriture, déconnexion, reconnexion, lecture indépendante à zéro.
+- Le test de scénario Android existant continue de couvrir l'aller-retour 0000 → 5AA5 → 0000, avec acquittement, relecture et restauration.
+- La DLL Windows virtuelle exerce le même cycle par l'ABI PassThru, en CAN 11 et 29 bits. Les réponses de lecture sont contrôlées comme PDUs de cinq octets (ID de quatre octets + payload de cinq octets).
+- Révision de correction des fins de trame dans le test C++ de déconnexion et dans le test Kotlin de cycle de vie ; ces tests restent à exécuter par la CI.
+- Références de commits du lot : `1a69fd2`, `26fcd09`, `09c761e`, `d01f243`, `8402c85`.
