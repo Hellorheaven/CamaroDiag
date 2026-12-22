@@ -710,11 +710,15 @@ internal sealed partial class J2534Device : IDisposable
             });
     }
 
+    internal static bool IsAllowedSendOnlyPayload(byte[] payload) =>
+        payload is { Length: 2 } && payload[0] == 0x3E && payload[1] == 0x80;
+
     public void SendOnly(byte[] payload)
     {
+        if (!IsAllowedSendOnlyPayload(payload))
+            throw new UnauthorizedAccessException(
+                "J2534 send-only is reserved for suppressed TesterPresent (3E 80).");
         EnsureOpen();
-        if (payload.Length is < 1 or > 4091) throw new ArgumentOutOfRangeException(nameof(payload));
-        ValidateReadOnlyService(payload, allowNoResponse: true);
         SendCore(payload);
     }
 

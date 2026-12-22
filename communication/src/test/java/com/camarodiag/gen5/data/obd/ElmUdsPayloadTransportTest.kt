@@ -224,6 +224,44 @@ class ElmUdsPayloadTransportTest {
         assertEquals(1,commands.count { it.startsWith("STPX ") })
     }
 
+    @Test fun genericExchangeRejectsAllStateChangingUdsServicesBeforeAdapterConfiguration() = runBlocking {
+        val commands = mutableListOf<String>()
+        val transport = ElmUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
+            commands += command
+            "OK"
+        }
+        val mutatingOrAmbiguous = listOf(
+            byteArrayOf(0x10, 0x02), byteArrayOf(0x10, 0x03),
+            byteArrayOf(0x11, 0x01), byteArrayOf(0x14, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()),
+            byteArrayOf(0x27, 0x01), byteArrayOf(0x28, 0x01, 0x03),
+            byteArrayOf(0x2E, 0x12, 0x34, 0x56), byteArrayOf(0x2F, 0x12, 0x34, 0x03),
+            byteArrayOf(0x31, 0x01, 0x12, 0x34), byteArrayOf(0x34, 0x00, 0x44),
+            byteArrayOf(0x36, 0x01, 0x00), byteArrayOf(0x37),
+            byteArrayOf(0x3B, 0x01, 0x00), byteArrayOf(0x3D, 0x24, 0x00, 0x10, 0x00, 0x20),
+            byteArrayOf(0x85, 0x01), byteArrayOf()
+        )
+        for (payload in mutatingOrAmbiguous) {
+            assertTrue(payload.joinToString("") { "%02X".format(it.toInt() and 0xFF) },
+                runCatching { transport.exchange(payload, 1000) }.isFailure)
+        }
+        assertTrue("Rejected ELM requests must not configure the adapter or send an ECU payload", commands.isEmpty())
+    }
+
+    @Test fun elmSendOnlyNeverTransmitsAnEcuPayload() = runBlocking {
+        val commands = mutableListOf<String>()
+        val transport = ElmUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
+            commands += command
+            "OK"
+        }
+        assertTrue(runCatching {
+            transport.sendOnly(byteArrayOf(0x3E, 0x80.toByte()), 1000)
+        }.isFailure)
+        assertTrue(runCatching {
+            transport.sendOnly(byteArrayOf(0x2E, 0x12, 0x34, 0x56), 1000)
+        }.isFailure)
+        assertTrue(commands.isEmpty())
+    }
+
     @Test fun configurationFailureAndMutatingRequestsNeverSendEcuPayload() = runBlocking {
         val commands = mutableListOf<String>()
         val transport = ElmUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->

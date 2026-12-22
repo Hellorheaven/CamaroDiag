@@ -530,3 +530,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Renforcement complémentaire de la voie STN interne : `exchangeOperator` ne reçoit plus un callback arbitraire pouvant être vide ; il exige maintenant l'objet `Approval` revendiqué et le prédicat de contexte courant, puis appelle lui-même `requireCurrentForTransmit` après configuration adaptateur et avant STPX. Les chemins GMLAN et FlexFuel transmettent leur consentement et leur contexte physique/compte/véhicule.
+
+
+## 2026-12-22 — conformance de la frontière UDS ELM et pont Windows
+
+- Extension de la revue au transport ELM et au point d'entrée natif Windows. ELM possédait déjà une liste blanche lecture stricte ; ajout d'une matrice de régression couvrant les changements de session, reset, clear DTC, SecurityAccess, communication control, écritures DID/mémoire, routines, téléchargement/transfert, GMLAN write et contrôle DTC. Chaque refus doit arriver avant toute commande AT ou payload ECU.
+- Le contrat `UdsPayloadTransport` documente maintenant explicitement que `exchange` générique est read-only et que `sendOnly` est réservé à TesterPresent supprimé.
+- Le pont J2534 Windows n'acceptait déjà dans `SendOnly` que des services classés lecture par son validateur. La frontière est désormais plus étroite : uniquement `3E 80`, avec tests natifs couvrant `3E 00`, lectures, écritures et payloads vides. Cela évite qu'un client réseau authentifié utilise le mode sans réponse comme raccourci diagnostique ou de mutation.
+- Aucun protocole OEM ni DID ajouté. Aucun changement de la voie d'écriture opérateur `exchangeRaw`, qui reste distincte et exige les deux confirmations explicites. Aucun ECU/adaptateur physique utilisé.

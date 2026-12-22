@@ -32,6 +32,10 @@ interface UdsPayloadTransport {
     val physicalRequestCanId: Int? get() = null
     val physicalResponseCanId: Int? get() = null
     val physicalCanIdExtended: Boolean? get() = null
+    /**
+     * Generic UDS exchange is read-only on physical transports. Any state-changing
+     * request must use a dedicated operator path with explicit, current consent.
+     */
     suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray
     /** Read-only evidence path: transports may return a complete but invalid application PDU
      * for the diagnostic caller to classify. Never bypass physical responder or framing checks. */
@@ -44,6 +48,7 @@ interface UdsPayloadTransport {
     val supportsE39BootPartRead: Boolean get() = false
     suspend fun observeE39BootPartRead(expectedVin: String, timeoutMs: Long): ByteArray =
         throw UnsupportedOperationException("GM boot part observation is unavailable on this transport.")
+    /** Physical send-without-response is reserved for suppressed TesterPresent (3E 80). */
     suspend fun sendOnly(payload: ByteArray, timeoutMs: Long)
 }
 

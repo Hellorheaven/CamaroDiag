@@ -54,6 +54,16 @@ internal static class BridgeSelfTests
         Assert(!J2534Registry.IsVirtualLabProvider("Vendor adapter", null, @"C:\Vendor\adapter.dll"),
             "Physical vendor DLL remains eligible for discovery");
 
+        Assert(J2534Device.IsAllowedSendOnlyPayload([0x3E, 0x80]),
+            "J2534 send-only permits suppressed TesterPresent");
+        foreach (var payload in new byte[][] {
+            [0x3E, 0x00], [0x22, 0xF1, 0x90], [0x2E, 0xF1, 0x90, 0x00],
+            [0x3B, 0x01, 0x00], [0x36, 0x01, 0xAA], []
+        })
+            Assert(!J2534Device.IsAllowedSendOnlyPayload(payload),
+                "J2534 send-only rejects every non-TesterPresent payload");
+
+
         // Firmware assets must match the exact installed CamaroDiag product release.
         string firmwareCommit=new string('a',40), firmwareTag="v"+BridgeUpdateManager.InstalledVersion;
         string firmwareName=BridgeUpdateManager.ConnectorBinaryName;
