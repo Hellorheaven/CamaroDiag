@@ -685,3 +685,8 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 ### Précision checksum des fixtures de longueur maximale
 
 - Correction du calcul des sommes de contrôle dans les nouvelles fixtures : les octets sont convertis en valeurs non signées avant somme (`and 0xFF`), conformément aux checksums Intel HEX et Motorola S-record. Cela évite que les octets supérieurs à 0x7F soient additionnés comme valeurs négatives Kotlin.
+
+
+### Ajustement du contrôle périodique sur 600 enregistrements
+
+- Le scanner byte-level effectue un contrôle initial avant le contrôle par lots de 256 lignes. Le test d'annulation sur 600 enregistrements déclenche désormais le cinquième garde (entrée inspection, pré-scan XML, scanner octets, ligne 1, ligne 257) afin de couvrir effectivement la borne périodique du parseur.
