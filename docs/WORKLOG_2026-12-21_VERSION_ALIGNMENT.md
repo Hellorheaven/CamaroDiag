@@ -758,3 +758,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Le buffer SHA-256 et les buffers de lecture sont maintenant effacés dans finally ; le staging de lecture bornée utilise un flux effaçable. La limite existante du journal, les empreintes produites et les contrôles de relecture restent inchangés.
 - Fichier : communication/src/main/java/com/camarodiag/gen5/data/obd/CamaroDiagConnectorMaintenanceCampaign.kt.
 - Validation : revue statique des chemins succès/exception et des limites ; aucun test Gradle/Kotlin, build USB ou essai physique exécuté.
+
+
+## Lot 57 — nettoyage du manifeste DoIP sur archive invalide (22/12/2026)
+
+- Complément de la revue des exceptions : si le ZIP était incomplet ou contradictoire après lecture du manifeste, les octets du manifeste restaient eux aussi en mémoire sans effacement explicite.
+- Le lecteur efface maintenant le manifeste temporaire sur tout chemin d'échec ; sur succès, la propriété du tableau est transférée explicitement au résultat, qui reste effacé par le vérificateur après décodage.
+- Fichier : communication/src/main/java/com/camarodiag/gen5/data/obd/DoIpMemoryBackup.kt.
+- Validation : revue statique des chemins de retour et d'exception ; les tests existants de ZIP tronqué, central directory incohérent et entrées supplémentaires couvrent les échecs. Aucun test Gradle/Kotlin exécuté.
