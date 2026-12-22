@@ -398,7 +398,7 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - `EcuPartialWritePlanner.preview` accepte maintenant un garde optionnel, appelé périodiquement pendant le parcours et avant chaque construction de secteur. Le prévisualiseur UI lui transmet une garde liée à la coroutine, au compte et aux chemins des fichiers courants. Les appels existants restent compatibles grâce au paramètre optionnel.
 - Test ajouté : le planificateur propage le refus du garde dès le premier point de contrôle.
 - Fichiers : `communication/src/main/java/com/camarodiag/gen5/data/obd/EcuPartialWritePlanner.kt`, `communication/src/test/java/com/camarodiag/gen5/data/obd/EcuPartialWritePlannerTest.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
-- Commits : `b69814e336511b2b29934ff7a4e419d19c0d8b1f`, `bff489fbfbd926f58cfd674d767c39a1817f80eb`, `54a8f38edbee0640d323cd7d18ada06da65f7c35`.
+- Commits : `b69814e336511b2b29934ff7a4e419d19c0d8b1f`, `bff489fbfbd926f58cfd674d767c39a1817f80eb`, `54a8f38edbee0640d323cd7d18ada06da65f7c35`, `8b45dc1e038108bd3217a1c4f28702bba6d25592` (test de la périodicité du garde).
 - Validation : revue statique des signatures et du garde ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
 
 
