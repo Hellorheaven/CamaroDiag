@@ -786,3 +786,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Documentation dédiée : `docs/WORKLOG_2026-12-22_FLEXFUEL_UI.md`.
 - Tests ajoutés mais non exécutés ; aucune compilation Android, CI, campagne release ou validation physique. Aucun DID, profil d'écriture ou droit d'activation ajouté. PR #139 reste ouverte et non fusionnée.
 - HEAD après documentation : `e01811f77a2d172ee7dfecfa80ab3e14b9a66ba1`.
+
+
+### Contrôle final de l'interface FlexFuel — 22/12/2026
+
+- Dernier ajustement : le formatage du NRC dans l'aide locale de détail C0 utilise le contexte Android pour éviter un appel Compose depuis une fonction locale non composable.
+- Contrôle statique final : 100 clés de ressources référencées par les trois panneaux, zéro clé manquante FR/EN, zéro divergence de paramètres de format et zéro clé dupliquée dans les quatre nouveaux fichiers XML.
+- Trois tests de non-régression dédiés sont présents dans `FlexFuelSnapshotWiringTest` ; total du fichier : 23 tests annotés. Aucun n'a été exécuté dans cette session.
+- HEAD de code : `1d9d3c2f2210b5b7500a49de70dcdce77271d727`. PR #139 toujours ouverte et brouillon, non fusionnée ; branches limitées à `main` et `chore/unified-ci`.
