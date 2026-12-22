@@ -235,7 +235,8 @@ internal object FirstWriteBench {
                 val evidence = session.evidence()
                 val evidenceOk = evidence.contains("4E4F2044415441") &&
                     evidence.contains("425553204552524F52") &&
-                    evidence.contains("554E41424C4520544F20434F4E4E454354")
+                    evidence.contains("554E41424C4520544F20434F4E4E454354") &&
+                    hasCompletedResponse(evidence, "323246323030", "3632463230303030")
                 Attempt(
                     noData == "NO DATA" && busError == "BUS ERROR" &&
                         unavailable == "UNABLE TO CONNECT" && unchanged == "62F20000" && evidenceOk,
