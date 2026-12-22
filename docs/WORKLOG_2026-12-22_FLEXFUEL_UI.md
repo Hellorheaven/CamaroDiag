@@ -221,3 +221,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Important : cette action ne nécessite pas de véhicule branché, car elle n'émet aucune communication. Elle ne constitue pas le premier essai d'écriture sur l'émulateur firmware ni sur l'ECU. Les essais physiques continuent exclusivement depuis **Tests fonctionnels** avec véhicule et adaptateur connectés, après qualification.
 - Tests ajoutés mais non exécutés ; compilation non exécutée ; aucun essai physique ni écriture ECU.
 - Commits : `58412d2beaf594d46db71124b22d15b1a593c988`, `9fd9c7aa282ca33dc8314843d000091968cbfda9`, `ae5b5d92a097023e233be206df2059aa7631ddb2`, `dcd026d151ef7c2cd69f61012b24192d84e5c3da`, `382f3afe1e75f01cbdfa18c450fc06ef756d8c2b`.
+
+
+- Le runner `FirstWriteBench.run()` est maintenant implémenté dans le package UI appelé par `MainViewModel.runFirstWriteBench()` et le callback de `FunctionalTestsScreen`. Il renvoie quatre résultats structurés affichés par la page : transition, restauration, no-op et isolation transport.
+- Libellés FR/EN revus : le bouton annonce une répétition logicielle isolée, pas un essai sur émulateur firmware ou sur véhicule. Il précise explicitement qu'aucun adaptateur ni calculateur n'est contacté.
+- Le sandbox est désormais strictement à usage unique : une seule transition aller, restauration uniquement vers la valeur immuable capturée, puis clôture. Un deuxième essai aller dans la même session est refusé.
+- Tests ajoutés : 7 tests sandbox et 1 test du runner. Non exécutés dans cette session.
