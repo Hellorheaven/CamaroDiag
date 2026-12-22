@@ -315,3 +315,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Pour la déconnexion, il exige la fermeture observée côté client, la capture de la requête entrante, l'événement de déconnexion injectée et l'absence d'accusé positif `6E F200`. Le serveur ne doit donc pas avoir traité l'écriture.
 - Le test de campagne vérifie maintenant huit contrôles ordonnés. Ces cas restent intégralement synthétiques et ne passent jamais par un adaptateur véhicule.
 - Contrôle statique : les deux scénarios existent dans `FirstWriteBench.run()` et les clés/libellés attendus sont présents dans le test. Aucune exécution JUnit/Gradle ni CI n'a été effectuée.
+
+
+## 2026-12-22 — détails observés visibles après réussite du banc
+
+- Les lignes PASS du banc ne se limitent plus à une phrase générique : elles affichent maintenant aussi les observations réellement relevées pendant l'exécution (réponses ELM, relectures, type d'exception attendu et contrôles de capture).
+- Les détails techniques sont ajoutés en complément du texte FR/EN, sans remplacer les libellés localisés. Les échecs conservent leur diagnostic concret.
+- Le test JUnit vérifie explicitement que les scénarios silence et déconnexion exposent respectivement le timeout observé et l'absence d'accusé UDS positif.
+- Contrôle de cohérence des sources GitHub effectué. Tests et compilation non exécutés ; pas de validation d'exécution revendiquée.
