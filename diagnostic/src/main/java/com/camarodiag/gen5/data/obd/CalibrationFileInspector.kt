@@ -304,14 +304,13 @@ object CalibrationFileInspector {
         )
 
     private fun inspectIntelHex(content: ByteArray, guard: () -> Unit): CalibrationFileInspection {
+        // Keep line traversal lazy: a hostile file with millions of tiny
+        // records must not allocate a second list containing every line.
         val lines = content.toString(StandardCharsets.US_ASCII)
-            .replace("\r", "")
-            .split("\n")
+            .lineSequence()
             .map(String::trim)
             .filter(String::isNotEmpty)
-        if (lines.isEmpty() || lines.size > MAX_RECORDS) {
-            return invalid(CalibrationFileFormat.INTEL_HEX, "Aucun enregistrement ou fichier trop complexe.", "No records or file too complex.")
-        }
+        var lineCount = 0
         var baseAddress = 0L
         var recordCount = 0
         var dataBytes = 0L
@@ -323,6 +322,8 @@ object CalibrationFileInspector {
         val warnings = mutableListOf<String>()
 
         for ((lineIndex, line) in lines.withIndex()) {
+            if (lineIndex >= MAX_RECORDS) return invalid(CalibrationFileFormat.INTEL_HEX, "Nombre d'enregistrements supérieur à la limite.", "Record count exceeds inspection limit.")
+            lineCount++
             if ((lineIndex and 0xFF) == 0) guard()
             if (eofSeen) return invalid(CalibrationFileFormat.INTEL_HEX, "Donnée présente après l'enregistrement EOF.", "Data found after EOF record.")
             if (!line.startsWith(":")) return invalid(CalibrationFileFormat.INTEL_HEX, "Ligne HEX invalide à la ligne ${lineIndex + 1}.", "Invalid HEX line ${lineIndex + 1}.")
@@ -400,14 +401,13 @@ object CalibrationFileInspector {
     }
 
     private fun inspectSRecord(content: ByteArray, guard: () -> Unit): CalibrationFileInspection {
+        // Stream normalized lines rather than retaining a second list for
+        // large S-record files.
         val lines = content.toString(StandardCharsets.US_ASCII)
-            .replace("\r", "")
-            .split("\n")
+            .lineSequence()
             .map(String::trim)
             .filter(String::isNotEmpty)
-        if (lines.isEmpty() || lines.size > MAX_RECORDS) {
-            return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Aucun enregistrement ou fichier trop complexe.", "No records or file too complex.")
-        }
+        var lineCount = 0
         var dataBytes = 0L
         var recordCount = 0
         var terminationSeen = false
@@ -418,6 +418,8 @@ object CalibrationFileInspector {
         val ranges = mutableListOf<CalibrationAddressRange>()
         val warnings = mutableListOf<String>()
         for ((lineIndex, line) in lines.withIndex()) {
+            if (lineIndex >= MAX_RECORDS) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Nombre d'enregistrements supérieur à la limite.", "Record count exceeds inspection limit.")
+            lineCount++
             if ((lineIndex and 0xFF) == 0) guard()
             if (terminationSeen) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Donnée après enregistrement de terminaison.", "Data after termination record.")
             if (line.length < 4 || line[0] != 'S' || line[1] !in '0'..'9') {
