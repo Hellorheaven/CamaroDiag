@@ -12,6 +12,8 @@ class FlexFuelObdParameterStatusPanelTest {
 
     @Test fun physicalIdentityDoesNotGrantUnqualifiedEcuWrite() {
         assertTrue(source.contains("FlexFuelObdParameterPlan.assess("))
+        assertTrue(source.contains("FlexFuelObdParameterPlan.missingRequirements(evidence)"))
+        assertTrue(source.contains("missingRequirements.forEach"))
         assertTrue(source.contains("state.ecuIdentityFromSimulation"))
         assertTrue(source.contains("state.vinComparison?.matches == true"))
         assertTrue(source.contains("state.gmlanIdentity"))
