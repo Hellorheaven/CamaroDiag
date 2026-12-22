@@ -372,3 +372,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
   - Les erreurs Windows MSBuild et le parsing Makefile restent corrigés dans les commits précédents.
 - Les erreurs Android/Linux observées provenaient de la configuration de build et du packaging de la CI ; elles ne démontrent pas un échec du code UDS du banc. Le banc n'a pas encore été exécuté par JUnit tant que la compilation des ressources échoue.
 - Correctifs poussés : ressource Android anglaise, staging du workflow connecteurs Linux. Une nouvelle campagne doit confirmer les résultats sur le HEAD actualisé.
+
+
+## 2026-12-22 — correction du contrôle d'identité du firmware du pont Windows
+
+- La nouvelle CI a franchi la compilation .NET du bridge, mais son auto-test a révélé que le contrôle « Mismatched firmware commit rejected » était mensonger : `SelectConnectorImage` vérifiait seulement que `target_commitish` avait la forme d'un SHA-1, sans le comparer au commit du tag attendu.
+- Le sélecteur exige maintenant un `expectedCommit` et compare exactement le `target_commitish` du release avec ce commit.
+- Avant de sélectionner le binaire, le téléchargeur résout le tag officiel `v<version installée>` via l'API Git refs, exige le nom de ref exact, un objet de type commit et un SHA-1 de 40 caractères hexadécimaux. Les tags annotés ou métadonnées incohérentes échouent fermés.
+- Le pipeline de release crée déjà un tag léger directement sur `github.sha` et fixe `target_commitish` au même SHA ; le contrôle est donc aligné sur le contrat de publication existant.
+- Le test de bridge utilise désormais le commit attendu distinct du champ testé : un `target_commitish` différent doit réellement être rejeté.
+- Aucun firmware n'a été téléchargé ou flashé pendant ce travail. La validation attend le nouvel auto-test Windows dans la prochaine exécution CI.
