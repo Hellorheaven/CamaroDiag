@@ -36,6 +36,13 @@ class DpsConfigurationDocumentReviewTest {
         assertTrue(inspected.addressRanges.isEmpty())
     }
 
+    @Test fun recognizesConfigurationDocumentAfterAsciiWhitespacePrefix() {
+        val document = "\\t\\r\\n" + xml("<DidNo>0123</DidNo>").toString(Charsets.UTF_8)
+        val report = DpsConfigurationDocumentReview.inspect(document.toByteArray())
+        assertNotNull(report)
+        assertEquals(listOf("0123"), report!!.numericFields.map { it.literal })
+    }
+
     @Test fun grammarNamespaceAndNestedNumericTextNeverBecomeDocumentLiterals() {
         val xsd="""<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:element name="ConfigurationModule"/></xs:schema>"""
         assertNull(DpsConfigurationDocumentReview.inspect(xsd.toByteArray()))
