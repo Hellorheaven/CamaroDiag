@@ -2200,9 +2200,9 @@ class BluetoothObdManager(context: Context) {
         return withContext(Dispatchers.IO) {
             commandSessionMutex.withLock {
                 transportSessionEpoch.requireQueuedCurrent(requestedEpoch)
-                // Adapter probing calls this before capability detection has cleared
+                // Adapter setup may run before capability detection has cleared
                 // demo mode. The epoch check is valid here; a channel-available
-                // check would incorrectly reject every initial ATZ/0100 probe.
+                // check would incorrectly reject the initial ATZ/ATI handshake.
                 sendAtCommandInternal(
                     adapterCommand, timeoutMs, expectedEpoch = requestedEpoch,
                     beforeTransmit = beforeTransmit
