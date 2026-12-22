@@ -363,7 +363,7 @@ object CalibrationTableCodec {
         val editedStart = definition.fileOffset
         val editedEnd = definition.endExclusive
         val protectedRanges = knownDefinitions
-            .filterNot { it.id == definition.id }
+            .filterNot { it == definition }
             .flatMap { other ->
                 buildList {
                     add(other.fileOffset to other.endExclusive)
