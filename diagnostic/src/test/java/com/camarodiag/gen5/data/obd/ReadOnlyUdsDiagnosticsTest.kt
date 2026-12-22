@@ -50,6 +50,9 @@ class ReadOnlyUdsDiagnosticsTest {
         assertTrue(runCatching {
             IsoTpUdsPayloadTransport(FakeCanTransport(), 0x7E0, 0x20000000, extendedCanId = true)
         }.isFailure)
+        assertTrue(runCatching {
+            IsoTpUdsPayloadTransport(FakeCanTransport(), 0x7E0, 0x7E0)
+        }.isFailure)
     }
 
     @Test
