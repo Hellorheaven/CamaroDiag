@@ -493,3 +493,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/DpsConfigurationSchemaReview.kt`.
 - Commit : `f66f956c358d5cfd76a4a6f4f912c913c31eb99f`.
 - Validation : revue statique ; les tests existants couvrent la reconnaissance des empreintes des XSD fournis, mais aucun test Gradle/Kotlin, build ou essai physique n'a été exécuté.
+
+
+## Lot 30 — compatibilité des fins de ligne historiques HEX/S-record (22/12/2026)
+
+- Le passage à un parcours paresseux devait conserver la compatibilité des fichiers Intel HEX et Motorola S-record terminés par CR seul, en plus de LF et CRLF.
+- Deux tests de régression couvrent désormais explicitement les fichiers HEX et S-record à fins de ligne CR historiques.
+- Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
+- Commit : `d8decaaf871bdcd78668ba2588a58b96346d40ad`.
+- Validation : revue statique du contrat `String.lineSequence()) ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
