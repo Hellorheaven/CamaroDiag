@@ -718,3 +718,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 
 
 - Test complémentaire du lot 51 : un octet est ajouté au fichier entre deux blocs ; le lecteur doit refuser le résultat dès que la taille lue dépasse la taille initialement annoncée.
+
+
+## Lot 52 — publication atomique de l'aperçu d'impact secteur (22/12/2026)
+
+- La revue du nouveau garde de lecture a révélé une fenêtre de concurrence restante : après vérification du contexte, une mise à jour concurrente du workspace pouvait intervenir avant l'affectation de l'aperçu calculé depuis l'ancienne image.
+- Publication remplacée par une boucle `MutableStateFlow.compareAndSet` : le contexte (compte, licence, chemins source/comparaison) est revérifié à chaque tentative et le résultat n'est appliqué qu'à l'état exact qui vient d'être lu. Une modification concurrente ne peut plus recevoir un aperçu calculé sur une autre image.
+- Fichier : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt.
+- Validation : revue statique de la boucle CAS et du garde ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
