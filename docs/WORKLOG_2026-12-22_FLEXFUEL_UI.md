@@ -574,3 +574,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le test d'intégration Qt `widget_transport_tests` exerce maintenant la séquence complète au travers du vrai serveur TCP de banc : HELLO, OPEN, CONNECT, FILTER, lecture initiale, écriture 5AA5, acquittement, relecture, restauration 0000 et relecture finale.
 - Il vérifie l'ordre exact des 16 réponses de commandes, sans raccourci direct vers `CdptSession`. Les tests C++ de cœur et la DLL PassThru complètent cette couverture sur les mêmes règles.
 - Cette recette reste une simulation logicielle CDPT/1 et n'émule pas un firmware OEM chargé dans un boîtier externe.
+
+
+### Garantie d'atomicité du premier essai sous saturation de file
+
+- Revue croisée Kotlin/C++ : le moteur Kotlin vérifiait la capacité de file après avoir modifié le scratchpad. Un banc saturé pouvait donc changer la RAM alors que l'appelant recevait ERR_BUFFER_FULL sans acquittement.
+- Correction : réserver la place de l'acquittement avant toute mutation, comme dans le moteur C++.
+- Tests ajoutés sur Android et CDPT natif : remplir la file à 32 réponses, tenter une écriture, vider la file puis relire F1A0 ; la valeur doit rester 0000.
+- Aucun scénario d'écriture n'est accepté sans possibilité d'acquitter et de relire son résultat.

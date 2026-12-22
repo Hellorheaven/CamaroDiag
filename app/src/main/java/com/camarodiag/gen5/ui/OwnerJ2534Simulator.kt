@@ -107,9 +107,10 @@ internal class OwnerJ2534Simulator(private val diesel:Boolean,private val bus:Ow
                 OwnerSimFault.NO_DATA -> return "OK"
                 else -> return "ERR_FAILED"
             }
+            // Reserve the acknowledgement slot before changing volatile RAM.
+            if (queue.size >= capacity) return "ERR_BUFFER_FULL"
             if (benchWrite) firstWriteBenchValue = pdu.substring(6)
             val response = if (benchRead) "62F1A0" + firstWriteBenchValue else "6EF1A0"
-            if (queue.size >= capacity) return "ERR_BUFFER_FULL"
             queue.addLast(ecm + " " + response)
             return "OK"
         }

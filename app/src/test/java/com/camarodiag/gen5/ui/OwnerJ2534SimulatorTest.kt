@@ -79,6 +79,19 @@ class OwnerJ2534SimulatorTest {
         assertEquals("OK 000007E8 62F1A00000",cmd("READ"))
         assertEquals("OK",cmd("CLOSE"))
     }
+    @Test fun firstWriteScratchpadIsNotChangedWhenAcknowledgementQueueIsFull(){
+        val s=OwnerJ2534Simulator(false,OwnerSimBus.CAN11_500)
+        fun cmd(c:String)=s.exchange(c,fixture).removeSuffix("\r>")
+        assertEquals("OK",cmd("OPEN"))
+        assertEquals("OK",cmd("CONNECT 6 11 500000"))
+        assertEquals("OK",cmd("FILTER 000007E8"))
+        repeat(32){assertEquals("OK",cmd("WRITE 000007E0 010D"))}
+        assertEquals("ERR_BUFFER_FULL",cmd("WRITE 000007E0 2EF1A05AA5"))
+        assertEquals("OK",cmd("CLEAR"))
+        assertEquals("OK",cmd("WRITE 000007E0 22F1A0"))
+        assertEquals("OK 000007E8 62F1A00000",cmd("READ"))
+        assertEquals("OK",cmd("CLOSE"))
+    }
     @Test fun firstWriteScratchpadIsResetWhenChannelDisconnects(){
         val s=OwnerJ2534Simulator(false,OwnerSimBus.CAN11_500)
         fun cmd(c:String)=s.exchange(c,fixture).removeSuffix("\r>")

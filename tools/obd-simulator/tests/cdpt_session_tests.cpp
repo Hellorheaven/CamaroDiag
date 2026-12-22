@@ -161,6 +161,20 @@ int main(){
         check(cmd("READ")=="ERR_BUFFER_EMPTY\r>");
         for(auto c:{""," OPEN","OPEN ","WRITE  000007DF 010D","WRITE\t000007DF 010D"})check(cmd(c)=="ERR_INVALID_COMMAND\r>");
 
+        // A full acknowledgement queue must reject a write before RAM mutation.
+        {
+            CdptSession full;
+            auto isolated=[&](const std::string& c){return full.exchange(c,v);};
+            check(isolated("OPEN")=="OK\r>");
+            check(isolated("CONNECT 6 11 500000")=="OK\r>");
+            check(isolated("FILTER 000007E8")=="OK\r>");
+            for(int n=0;n<32;++n)check(isolated("WRITE 000007E0 010D")=="OK\r>");
+            check(isolated("WRITE 000007E0 2EF1A05AA5")=="ERR_BUFFER_FULL\r>");
+            check(isolated("CLEAR")=="OK\r>");
+            check(isolated("WRITE 000007E0 22F1A0")=="OK\r>");
+            check(isolated("READ")=="OK 000007E8 62F1A00000\r>");
+            check(isolated("CLOSE")=="OK\r>");
+        }
         // Volatile scratch state is cleared on channel disconnect.
         {
             CdptSession reset;
