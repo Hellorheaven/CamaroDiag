@@ -2185,6 +2185,7 @@ class BluetoothObdManager(context: Context) {
                 }
             }
         }
+        }
     }
 
     suspend fun sendAtCommand(

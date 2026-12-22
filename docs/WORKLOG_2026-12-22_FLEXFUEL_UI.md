@@ -602,3 +602,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La compilation des ressources Android a ensuite échoué dans `values-fr/strings.xml` sur les nouvelles chaînes du banc de premier essai (erreur AAPT « Invalid unicode escape sequence »). Le lint et les builds Android aval ont donc été bloqués par cette compilation, pas par un échec des tests unitaires.
 - Le texte français a été simplifié pour éviter les séquences d'apostrophes typographiques/échappements problématiques. Correction poussée en `4553fef`.
 - CI de la révision corrigée : run `51062366262`, en attente au moment de cette note. Aucun succès de compilation n'est revendiqué avant son résultat.
+
+
+## CI failure analysis and repair — 22/12/2026
+
+- Lecture des journaux de la validation complète sur le commit `01a955e` : les builds Windows, native ECU debug, Android discovery, ESP32, STM32, native USB et les paquets Linux amd64/arm64 étaient verts ; les jobs Android unit/lint et native-parser échouaient.
+- Cause Android : la fonction `sendRawCanFrameWithStatus` utilisait `run { withContext { commandSessionMutex.withLock { ... }}}` mais ne fermait pas les deux portées externes. Le compilateur interprétait alors les méthodes suivantes comme locales, provoquant une cascade de symboles non résolus (`sendAtCommandInternal`, `sendAtCommand`) et des erreurs de types secondaires.
+- Cause C++ : le test du catalogue de firmware construisait le champ JSON `target_commitish` avec des antislashs non échappés correctement dans le littéral C++ ; correction vers le littéral JSON exact `"target_commitish":"<sha>",`.
+- Corrections ciblées appliquées avant toute nouvelle validation. Aucune règle d'accès ECU ou configuration Firebase modifiée.

@@ -28,7 +28,7 @@ int main(){
     const std::string commit(40,'a'),tag=std::string("v")+CAMARODIAG_VERSION;
     const auto firmware=[&](std::string name,std::string actual_tag,std::string sha,bool pre=false){
         auto result=release(actual_tag,asset(name,actual_tag),pre);
-        result.insert(1,"\\"target_commitish\\":\\""+sha+"\\",");
+        result.insert(1,"\"target_commitish\":\""+sha+"\",");
         return cd::json::parse("["+result+"]");
     };
     const auto selected=select_connector_image(firmware(std::string(connector_binary_name),tag,commit));
