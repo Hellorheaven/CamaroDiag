@@ -708,3 +708,10 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Tests ajoutés : contenu exact et contrôles par blocs, propagation de l'annulation, refus d'une taille supérieure à la limite.
 - Fichiers : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt, app/src/test/java/com/camarodiag/gen5/ui/CalibrationFileReaderTest.kt.
 - Validation : revue statique des appels et des chemins de nettoyage ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+### Renforcement du contexte et du fichier source pendant l'aperçu secteur
+
+- Le garde commun de lecture/planification vérifie désormais également que la licence Premium reste valide, en plus de la génération de compte et des chemins de fichiers du workspace.
+- Ajout d'un test qui tronque le fichier entre deux blocs de lecture et vérifie que la lecture échoue au lieu de retourner une image partielle.
+- Le même garde est réutilisé après le calcul du plan avant publication du résultat, évitant de publier un aperçu si le contexte a changé.
