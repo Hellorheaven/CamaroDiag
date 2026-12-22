@@ -130,6 +130,28 @@ class FlexFuelObdParameterTransactionTest {
         assertEquals(2, session.wire.requests.count { it.firstOrNull() == 0x3B })
     }
 
+    @Test fun interruptedRestorationKeepsRestoreLabelAndUnknownOutcome() = runBlocking {
+        val session = Session()
+        session.wire.value = 1
+        session.wire.onWrite = { throw CancellationException("synthetic transport interruption") }
+        val interrupted = try {
+            FlexFuelObdParameterTransaction.restore(
+                definition(), bytes(1), bytes(0), approval(), session
+            )
+            fail("Expected interrupted restoration")
+            null
+        } catch (failure: FlexFuelObdParameterTransaction.WriteInterruptedException) {
+            failure
+        }
+        assertNotNull(interrupted)
+        assertEquals(FlexFuelObdParameterTransaction.Operation.RESTORE,
+            interrupted!!.transactionResult.operation)
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.WRITE_OUTCOME_UNKNOWN,
+            interrupted.transactionResult.outcome)
+        assertEquals(1, session.wire.requests.count { it.firstOrNull() == 0x3B })
+        assertEquals(0, session.wire.value)
+    }
+
     @Test fun restorationRejectsValuesOutsideTheExactProfileAllowListBeforeAnyReadOrWrite() = runBlocking {
         val session = Session()
         val result = FlexFuelObdParameterTransaction.restore(
