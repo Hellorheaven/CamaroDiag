@@ -200,6 +200,21 @@ class FlexFuelObdParameterTransactionTest {
         assertTrue(session.wire.requests.isEmpty())
     }
 
+    @Test fun sameValuePreflightReturnsNoChangeWithoutBackupOrWrite() = runBlocking {
+        val session = Session()
+        val result = FlexFuelObdParameterTransaction.execute(
+            definition(), bytes(0), bytes(0), approval(), session
+        )
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.NO_CHANGE, result.outcome)
+        assertFalse(result.writeAttempted)
+        assertFalse(result.writeAcknowledged)
+        assertFalse(result.originalBackupPersisted)
+        assertTrue(session.wire.requests.none { it.firstOrNull() == 0x3B || it.firstOrNull() == 0x2E })
+        assertEquals(listOf(listOf(0x22,0x12,0x34)), session.wire.requests)
+        assertNull(session.backup)
+        assertEquals(0, session.wire.value)
+    }
+
     @Test fun targetedGmlanWriteRequiresBackupAndReadbackAndNeverFlashes() = runBlocking {
         val session = Session()
         val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), approval(), session)
