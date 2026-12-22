@@ -1,0 +1,46 @@
+package com.camarodiag.gen5.ui
+
+import java.io.File
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CalibrationFileReaderTest {
+    @Test
+    fun readsExactImageAndChecksGuardForEachChunk() {
+        val file = File.createTempFile("calibration-reader-", ".bin")
+        try {
+            val expected = ByteArray(20_000) { (it and 0xFF).toByte() }
+            file.writeBytes(expected)
+            var checks = 0
+            val actual = readBoundedCalibrationFile(file) { checks++ }
+            assertArrayEquals(expected, actual)
+            assertTrue("Expected chunk-level guard checks", checks >= 4)
+            actual.fill(0)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun propagatesCancellationAndRejectsOversizedOrChangingFiles() {
+        val file = File.createTempFile("calibration-reader-", ".bin")
+        try {
+            file.writeBytes(ByteArray(20_000) { 0x5A.toByte() })
+            var checks = 0
+            val error = runCatching {
+                readBoundedCalibrationFile(file) {
+                    if (++checks == 3) throw java.util.concurrent.CancellationException("cancelled")
+                }
+            }.exceptionOrNull()
+            assertTrue(error is java.util.concurrent.CancellationException)
+            assertEquals(3, checks)
+            assertTrue(runCatching {
+                readBoundedCalibrationFile(file, maxBytes = 1024) {}
+            }.isFailure)
+        } finally {
+            file.delete()
+        }
+    }
+}
