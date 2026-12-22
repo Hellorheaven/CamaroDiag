@@ -325,6 +325,20 @@ class CalibrationTableCodecTest {
     }
 
     @Test
+    fun rejectsDefinitionFilesAboveSizeAndTableCountLimits() {
+        val header = "id;name;offset;rows;columns;type;endian;scale;bias;unit"
+        val rows = (0..500).joinToString("\n") { index ->
+            "t$index;Table $index;$index;1;1;U8;LE;1;0;x"
+        }
+        assertFalse(runCatching {
+            CalibrationTableCodec.parseDefinitions(header + "\n" + rows)
+        }.isSuccess)
+        assertFalse(runCatching {
+            CalibrationTableCodec.parseDefinitions("x".repeat(1_048_577))
+        }.isSuccess)
+    }
+
+    @Test
     fun rejectsInvalidOrDuplicateDefinitionIdsAndDimensions() {
         val duplicate = """
             id;name;offset;rows;columns;type;endian;scale;bias;unit
