@@ -92,6 +92,25 @@ class FlexFuelSnapshotWiringTest {
         )) assertFalse("Hard-coded UI copy remains: $literal", panel.contains(literal))
     }
 
+    @Test fun FlexFuelSensorAndOperatingContextCopyUsesPairedResources() {
+        val sensor = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelSensorRecommendationPanel.kt").readText()
+        val context = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelOperatingContextPanel.kt").readText()
+        val english = File("src/main/res/values/flexfuel_sensor_strings.xml").readText()
+        val french = File("src/main/res/values-fr/flexfuel_sensor_strings.xml").readText()
+        val keys = Regex("""R\\.string\\.(flexfuel_sensor_[A-Za-z0-9_]+|flexfuel_context_row)""")
+            .findAll(sensor + context).map { it.groupValues[1] }.toSet()
+        assertEquals(12, keys.size)
+        for (key in keys) {
+            assertTrue("Missing English resource: $key", english.contains("name=\"$key\""))
+            assertTrue("Missing French resource: $key", french.contains("name=\"$key\""))
+        }
+        assertFalse(sensor.contains("Ethanol sensor and hardware"))
+        assertFalse(sensor.contains("Capteur éthanol et matériel"))
+        assertFalse(sensor.contains("Before purchase: verify the ECM"))
+        assertFalse(sensor.contains("Avant achat : vérifier le calculateur"))
+        assertFalse(context.contains("Text(\"$title: $label\""))
+    }
+
     @Test fun identityBaselineActionsRequirePhysicalMatchingTarget() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         for ((start, end) in listOf(
