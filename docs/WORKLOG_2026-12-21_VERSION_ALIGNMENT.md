@@ -774,3 +774,15 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Le test protège le contrat de lecture qui vient d'être renforcé par l'effacement des octets temporaires ; aucune interprétation supplémentaire des champs ou autorisation d'écriture n'est introduite.
 - Fichier : communication/src/test/java/com/camarodiag/gen5/data/obd/DoIpGatewayControlTraceTest.kt.
 - Validation : revue statique du fixture et des cas de rejet ; test ajouté mais non exécuté (aucun Gradle/Kotlin build ou test lancé).
+
+
+## Poursuite du chantier FlexFuel 2.1.2 — interface FR/EN (22/12/2026)
+
+- Reprise du chantier fonctionnel FlexFuel #52 sans créer de mini-lots par fonction.
+- Externalisation des messages utilisateur du panneau d'audit d'identité FlexFuel LFX 2012 vers des ressources Android FR/EN : route GMLAN, observations VAT, identité, DID C0, lecture mémoire, familles E39/E39A, comparaison CAL/CVN/OS et provenance documentaire.
+- Externalisation des textes du panneau de recommandation du capteur éthanol et du format de ligne du contexte moteur.
+- Ajout de contrôles de non-régression couvrant les ressources des panneaux et la parité des paramètres de format.
+- Vérification statique depuis les fichiers GitHub : 100 clés référencées par les trois panneaux, aucune ressource manquante en FR/EN, aucun paramètre de format divergent. Les seuls littéraux de texte restants dans le panneau d'audit sont les codes techniques LFX, CALID et CVN.
+- Documentation dédiée : `docs/WORKLOG_2026-12-22_FLEXFUEL_UI.md`.
+- Tests ajoutés mais non exécutés ; aucune compilation Android, CI, campagne release ou validation physique. Aucun DID, profil d'écriture ou droit d'activation ajouté. PR #139 reste ouverte et non fusionnée.
+- HEAD après documentation : `e01811f77a2d172ee7dfecfa80ab3e14b9a66ba1`.
