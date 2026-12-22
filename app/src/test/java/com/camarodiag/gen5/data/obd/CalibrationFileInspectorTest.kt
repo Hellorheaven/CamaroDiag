@@ -110,6 +110,27 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun rejectsMotorolaSRecordTerminationContainingDataBytes() {
+        val input = "S1061000010203E3\\nS904100001EA\\n".toByteArray()
+        val result = CalibrationFileInspector.inspect("termination-data.s19", input)
+        assertFalse(result.valid)
+        assertTrue(result.summary.contains("ne doit pas contenir de données"))
+    }
+
+    @Test
+    fun requiresMotorolaS0HeaderToBeUniqueAndFirst() {
+        val validData = "S1061000010203E3\\nS9031000EC\\n"
+        val misplaced = "S1061000010203E3\\nS0030000FC\\nS9031000EC\\n"
+        val duplicate = "S0030000FC\\nS0030000FC\\nS1061000010203E3\\nS9031000EC\\n"
+        for (input in listOf(misplaced, duplicate)) {
+            val result = CalibrationFileInspector.inspect("bad-header.s19", input.toByteArray())
+            assertFalse(result.valid)
+            assertTrue(result.summary.contains("S0"))
+        }
+        assertTrue(CalibrationFileInspector.inspect("without-header.s19", validData.toByteArray()).valid)
+    }
+
+    @Test
     fun rejectsMotorolaSRecordWithBadChecksum() {
         val input = "S1061000010203E4\nS9031000EC\n".toByteArray()
         val result = CalibrationFileInspector.inspect("bad.s19", input)
