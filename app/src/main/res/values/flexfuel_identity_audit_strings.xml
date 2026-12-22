@@ -64,4 +64,13 @@
     <string name="flexfuel_identity_ecu_family_reported">Reported family: %1$s</string>
     <string name="flexfuel_identity_ecu_family_ambiguous">Ambiguous ECU name: %1$s</string>
     <string name="flexfuel_identity_ecu_family_limit">Information from this capture, not hardware confirmation.</string>
+    <string name="flexfuel_identity_vat_protocol"> · protocol %1$d</string>
+    <string name="flexfuel_identity_vat_nrc">NRC %1$02X</string>
+    <string name="flexfuel_identity_ecu_value_changed">ECU: value changed</string>
+    <string name="flexfuel_identity_delta_order_only">%1$s: order only</string>
+    <string name="flexfuel_identity_delta_added">%1$s · added: %2$s</string>
+    <string name="flexfuel_identity_delta_removed">%1$s · removed: %2$s</string>
+    <string name="flexfuel_identity_ecu_name">ECU: %1$s</string>
+    <string name="flexfuel_identity_calid_list">CALID: %1$s</string>
+    <string name="flexfuel_identity_cvn_list">CVN: %1$s</string>
 </resources>
