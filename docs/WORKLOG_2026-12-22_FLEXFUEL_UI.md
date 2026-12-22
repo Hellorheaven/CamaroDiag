@@ -274,3 +274,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les six contrôles retournent désormais un détail d'échec explicite si une réponse ou une preuve attendue manque, au lieu d'afficher le texte de succès en cas de résultat négatif.
 - La coroutine UI propage désormais correctement `CancellationException` au lieu de la traiter comme une panne ordinaire ; le nettoyage de l'état de progression reste dans `finally`.
 - Ajustement de la formulation FR/EN de l'écran : il indique que le journal TX/RX du serveur est vérifié pendant le scénario, sans laisser entendre que la capture est automatiquement exportée ou conservée après la session.
+
+
+## 2026-12-22 — banc loopback : diagnostic exploitable des échecs
+
+- Reprise du lot de banc d'écriture synthétique TCP, sans toucher au transport véhicule ni aux profils OEM.
+- Les commandes du client de test sont désormais limitées à des tokens ASCII alphanumériques ; les réponses sont bornées à 4 096 caractères et les erreurs distinguent fermeture de socket, délai d'attente, réponse vide, rejet de configuration et capture indisponible.
+- Les six scénarios renvoient maintenant leur diagnostic concret : réponses réellement observées, relectures, état de restauration et présence/absence des éléments de capture. Les erreurs d'exécution ne sont plus réduites à un échec générique.
+- La première transaction et sa restauration restent séparées en deux contrôles visibles, même si elles partagent la même session synthétique ; un échec global ne peut pas produire un PASS partiel.
+- Les tests de non-régression vérifient l'ordre des six contrôles, leur groupe, leurs détails FR/EN et les points fonctionnels clés.
+- Vérification effectuée : relecture du code écrit et contrôle des contenus GitHub après chaque mise à jour. **Aucune compilation, aucun test automatisé, aucune CI et aucun essai véhicule n'ont été exécutés.**
+- Limite inchangée : la capture est exportée depuis le simulateur pendant le scénario pour vérification, mais n'est pas encore remise à l'utilisateur comme fichier durable. Ce banc ne valide ni un firmware OEM ni une écriture ECU réelle.
+- Git : branche existante `chore/unified-ci`, PR #139 conservée en brouillon ; aucune branche supplémentaire, aucun changement Firebase.
