@@ -476,3 +476,8 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Test de câblage renforcé pour inspecter le corps de chaque méthode individuellement (et non une plage de fichier trop large) et vérifier l'ordre callback de contexte puis garde finale J2534.
 - Test de concurrence ajouté : douze tentatives simultanées sur un même consentement doivent produire exactement un gagnant.
 - Aucun changement de protocole ou de commande OEM ; aucune écriture physique autorisée par ce lot. Les tests sont ajoutés mais restent à exécuter par la CI.
+
+
+- Complément de couverture : test de câblage vérifiant que la session de mutation ELM garde le contrôle de contexte autour des commandes de la recette ; test unitaire confirmant qu'une autorisation sans OK ou sans Oui ne peut jamais être revendiquée.
+- La garde de transport J2534 refuse désormais aussi un appel direct avec un objet d'autorisation non revendiqué, même si le callback fourni par l'appelant est vide. Le chemin normal revendique une seule fois à l'entrée manager, puis la couche pont vérifie le même jeton sans le consommer à nouveau.
+- La CI observée pendant cette session porte encore sur le commit `725804f`, alors que les derniers tests sont dans un commit ultérieur ; aucun résultat vert n'est donc revendiqué pour le HEAD courant.
