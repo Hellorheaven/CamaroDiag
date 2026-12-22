@@ -142,7 +142,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                             com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.MALFORMED -> stringResource(R.string.flexfuel_identity_vat_status_malformed)
                             com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.PENDING -> stringResource(R.string.flexfuel_identity_vat_status_pending)
                         }
-                        val detail = observation.bytesHex ?: observation.negativeCode?.let { "NRC %02X".format(it) } ?: "—"
+                        val detail = observation.bytesHex ?: observation.negativeCode?.let { stringResource(R.string.flexfuel_identity_vat_nrc,it) } ?: "—"
                         Text("0x%04X — %s : %s".format(observation.did,status,detail),fontSize=12.sp)
                         Text("TX "+(observation.requestHex ?: "—")+"  /  RX "+(observation.responseHex ?: "—"),
                             fontSize=10.sp,color=TextMuted)
@@ -156,7 +156,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                 com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE ->
                                     stringResource(R.string.flexfuel_identity_vat_memory_raw,row.unsignedRaw.toString())
                                 com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.NEGATIVE ->
-                                    "NRC %02X".format(row.negativeCode)
+                                    stringResource(R.string.flexfuel_identity_vat_nrc,requireNotNull(row.negativeCode))
                                 com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.PENDING ->
                                     stringResource(R.string.flexfuel_identity_vat_memory_pending)
                                 com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.MALFORMED ->
