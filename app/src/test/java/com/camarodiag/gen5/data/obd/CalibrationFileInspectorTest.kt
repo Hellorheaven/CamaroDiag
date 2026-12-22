@@ -48,6 +48,19 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun rejectsMultipleIntelHexStartAddressRecords() {
+        val data = ":0100000001FE\\n"
+        val startSegment = ":0400000300000000F9\\n"
+        val startLinear = ":0400000500000000F7\\n"
+        val eof = ":00000001FF\\n"
+        for (starts in listOf(startSegment + startSegment, startSegment + startLinear)) {
+            val result = CalibrationFileInspector.inspect("multiple-start.hex", (data + starts + eof).toByteArray())
+            assertFalse(result.valid)
+            assertTrue(result.summary.contains("Plusieurs enregistrements"))
+        }
+    }
+
+    @Test
     fun rejectsIntelHexWithBadChecksum() {
         val input = ":0100000001FF\n:00000001FF\n".toByteArray()
         val result = CalibrationFileInspector.inspect("bad.hex", input)
