@@ -57,3 +57,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Review status: source changes inspected after commit. Automated tests, Android build, grouped in-app Functional Tests campaign, adapter/vehicle tests, and physical ECU validation were NOT run.
 - This is transaction-safety hardening only. It does not create an OEM FlexFuel parameter definition, does not qualify E39/E39A write identifiers, and does not authorize or perform a vehicle write. The synthetic fixtures remain test-only.
 - Functional validation remains grouped in the application's **Tests fonctionnels** page, to be run with the vehicle/adapter connected as agreed. No merge or release; PR #139 remains draft.
+
+
+## 2026-12-22 — revue du premier essai physique contrôlé depuis Tests fonctionnels
+
+- Règle de validation confirmée : les essais fonctionnels véhicule restent regroupés dans la page **Tests fonctionnels** de l'application, une fois l'adaptateur et le véhicule connectés. Aucun lancement de tests unitaires/build à chaque commit ni recette physique simulée.
+- Revue du parcours SAE J1979 Mode 08 EVAP existant (ElmJ1979EvapTest) : il cible explicitement l'ECM principal sur CAN (requête/réponse 7E0/7E8 pour protocoles 6/8, ou adresses physiques 29 bits pour 7/9), vérifie le VIN physique, l'annonce du TID 01, puis exige vitesse nulle et régime nul avant la commande. Il conserve les échanges bruts, n'effectue aucun retry et classe une perte de réponse après transmission comme incertaine.
+- Ce parcours est le candidat logiciel le plus circonscrit déjà présent pour un premier essai de commande physique. Il s'agit d'une commande temporaire de test d'actionneur EVAP SAE J1979 Mode 08, **pas** d'une écriture de calibration ou d'une modification persistante de paramètre. Un ACK ne prouve pas l'achèvement du moniteur EVAP et la commande ne peut pas être qualifiée de « sans aucun risque » : compatibilité réelle du véhicule, procédure constructeur, état du système et validation physique restent requis.
+- L'effacement Mode 04 n'est pas retenu comme premier essai : il modifie l'état des défauts et des moniteurs et n'apporte pas de bénéfice de sécurité.
+- Le test ciblé FlexFuel reste bloqué à juste titre : aucun paramètre OEM exact, route d'écriture E39/E39A OS 12648907, procédure de restauration et preuve de readback n'ont été qualifiés. Aucun identifiant HP Tuners n'est utilisé comme DID.
+- **Aucune commande physique n'a été envoyée.** La campagne groupée de la page Tests fonctionnels n'a pas été lancée ; aucun test/build local n'a été exécuté dans cette revue.
+- Aucun changement de code, commit, fusion ou release dans cette revue. PR #139 reste brouillon/non fusionnée. Cette entrée documente les capacités déjà présentes et ne les présente pas comme une nouvelle implémentation.
