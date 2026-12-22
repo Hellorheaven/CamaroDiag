@@ -273,3 +273,4 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Durcissement du cycle de vie du client loopback : fermeture du socket même si la connexion ou la préparation ELM échoue avant la création de la session.
 - Les six contrôles retournent désormais un détail d'échec explicite si une réponse ou une preuve attendue manque, au lieu d'afficher le texte de succès en cas de résultat négatif.
 - La coroutine UI propage désormais correctement `CancellationException` au lieu de la traiter comme une panne ordinaire ; le nettoyage de l'état de progression reste dans `finally`.
+- Ajustement de la formulation FR/EN de l'écran : il indique que le journal TX/RX du serveur est vérifié pendant le scénario, sans laisser entendre que la capture est automatiquement exportée ou conservée après la session.
