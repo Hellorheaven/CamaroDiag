@@ -97,6 +97,7 @@ internal object FirstWriteBench {
         } catch (failure: Exception) {
             val diagnostic = "${failure.javaClass.simpleName}: ${failure.message ?: "no diagnostic message"}"
             if (write.detail == "write scenario did not complete") write = Attempt(false, diagnostic)
+            else if (!write.passed) write = write.copy(detail = "${write.detail}; session error: $diagnostic")
             if (restore.detail == "restore scenario was not reached") restore = Attempt(false, diagnostic)
             else if (!restore.passed) restore = restore.copy(detail = "${restore.detail}; session error: $diagnostic")
         }
