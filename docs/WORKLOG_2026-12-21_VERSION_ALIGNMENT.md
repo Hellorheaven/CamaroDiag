@@ -281,3 +281,10 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt ; app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
 - Commits : 90e8bf43ce9db76a026319f4253029ee5f67570a ; 8cf605013cf86c191f828d35f09cc2e81cc1cd97.
 - Contrôle statique uniquement ; tests et compilation non exécutés.
+## Lot 6 — cohérence des types Motorola S-record (22/12/2026)
+
+- L'inspection S-record vérifiait les checksums, bornes, compteurs S5/S6 et terminaison présente, mais ne reliait pas le type des enregistrements de données au type de terminaison.
+- L'inspecteur impose désormais un seul type de données (S1, S2 ou S3) dans un même fichier et la terminaison correspondante (S9, S8 ou S7). Les mélanges de largeurs d'adresses et terminaisons incompatibles sont rejetés.
+- Tests de régression ajoutés : S1 terminé par S8, et mélange S1/S2 avec checksums valides.
+- Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt ; app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
+- Commits : 551d31b5f2c8dc2229724d7fd0c8064c7b3b2254 ; faefa7f3d78aa48539e3e4fd1dc78f610e397e72.
