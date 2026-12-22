@@ -119,7 +119,7 @@ fun FunctionalTestsScreen(
         AlertDialog(
             onDismissRequest = { firstWriteBenchInfo = false },
             title = { Text(stringResource(R.string.functional_first_write_bench_title)) },
-            text = { Text(stringResource(R.string.functional_first_write_bench_blocked)) },
+            text = { Text(stringResource(R.string.functional_first_write_bench_description)) },
             confirmButton = {
                 TextButton(onClick = { firstWriteBenchInfo = false }) {
                     Text(stringResource(R.string.functional_evap_cancel))
@@ -249,7 +249,6 @@ fun FunctionalTestsScreen(
                             style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(
                             onClick = { firstWriteBenchInfo = true },
-                            enabled = !state.running,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(stringResource(R.string.functional_first_write_bench_button)) }
                     }
