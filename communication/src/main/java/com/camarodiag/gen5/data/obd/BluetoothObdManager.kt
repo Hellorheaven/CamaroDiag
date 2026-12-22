@@ -1045,7 +1045,8 @@ class BluetoothObdManager(context: Context) {
         approval: EcuWriteConsentFlow.Approval,
         beforeTransmit: () -> Unit
     ): PhysicalObdDtcSnapshot {
-        require(approval.warningAcknowledged && approval.confirmedYes) {
+        check(approval.claimForOperation()) { "A fresh confirmation is required for each ECU mutation." }
+
             "Risk notice OK and separate YES are required before clearing ECU DTCs."
         }
         val epoch = transportSessionEpoch.capture()
@@ -1075,7 +1076,8 @@ class BluetoothObdManager(context: Context) {
         approval: EcuWriteConsentFlow.Approval,
         requireCurrent: () -> Unit
     ): StandardObdClearResult {
-        require(approval.warningAcknowledged && approval.confirmedYes)
+        check(approval.claimForOperation()) { "A fresh confirmation is required for each ECU mutation." }
+
         var acknowledged = false
         return try {
             withGuardedObdCommandSession({ command ->
@@ -1278,7 +1280,8 @@ class BluetoothObdManager(context: Context) {
     suspend fun runElmLegacyMutation(target: LegacyMutationTarget, expectedVin: String,
         approval: EcuWriteConsentFlow.Approval, isCurrent: () -> Boolean,
         saveBaseline: suspend (LegacyMutationResult) -> Unit): LegacyMutationResult {
-        require(target.valid && approval.warningAcknowledged && approval.confirmedYes)
+        check(approval.claimForOperation()) { "A fresh confirmation is required for each ECU mutation." }
+
         require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
         val epoch = transportSessionEpoch.capture()
         val original = standardElmProfile
@@ -1699,7 +1702,8 @@ class BluetoothObdManager(context: Context) {
         approval: EcuWriteConsentFlow.Approval, isCurrent: () -> Boolean, mutation: String,
         recipe: suspend (Int, () -> Unit, suspend (ByteArray) -> ByteArray) -> T): T {
         require(mutation == "04" || mutation == "0801")
-        require(approval.warningAcknowledged && approval.confirmedYes)
+        check(approval.claimForOperation()) { "A fresh confirmation is required for each ECU mutation." }
+
         require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
         val epoch = transportSessionEpoch.capture()
         val original = standardElmProfile
@@ -1995,6 +1999,9 @@ class BluetoothObdManager(context: Context) {
         bitrate: Int = 500_000,
         isOperatorContextCurrent: () -> Boolean
     ): CanConsoleRawTransmissionResult =
+        run {
+        check(approval.claimForOperation()) { "A fresh confirmation is required for each ECU mutation." }
+
         withContext(Dispatchers.IO) {
         val requestedEpoch = transportSessionEpoch.capture()
         // The raw payload may be a mutating ECU command. No public no-approval
@@ -2397,6 +2404,7 @@ class BluetoothObdManager(context: Context) {
         }
     }
 
+        }
     /**
      * Connects to the Windows J2534 bridge. The selected PC driver performs ISO-TP;
      * the Android side exchanges complete UDS payloads only.
@@ -2565,7 +2573,8 @@ class BluetoothObdManager(context: Context) {
         refreshAdmission: suspend (UdsClient) -> com.camarodiag.gen5.control.GmlanDeviceControl.Admission?,
         observeEffect: suspend (UdsClient) -> Boolean?
     ): com.camarodiag.gen5.control.GmlanDeviceControl.Result {
-        val route = action.physicalRoute ?: return com.camarodiag.gen5.control.GmlanDeviceControl.Result(
+        check(approval.claimForOperation()) { "A fresh confirmation is required for each ECU mutation." }
+ com.camarodiag.gen5.control.GmlanDeviceControl.Result(
             com.camarodiag.gen5.control.GmlanDeviceControl.Outcome.REFUSED,false,false,false,"No qualified physical route")
         val epoch = transportSessionEpoch.capture()
         val bridge = j2534BridgeTransport.takeIf { isJ2534BridgeConnected() }
@@ -2705,7 +2714,8 @@ class BluetoothObdManager(context: Context) {
         approval: EcuWriteConsentFlow.Approval,
         isOwnerAndStationaryContextCurrent: () -> Boolean
     ): FlexFuelObdParameterTransaction.Result {
-        fun refused() = FlexFuelObdParameterTransaction.Result(FlexFuelObdParameterTransaction.Outcome.REFUSED)
+        if (!approval.claimForOperation()) return FlexFuelObdParameterTransaction.Result(FlexFuelObdParameterTransaction.Outcome.REFUSED)
+(FlexFuelObdParameterTransaction.Outcome.REFUSED)
         val route = definition.physicalRoute ?: return refused()
         val epoch = transportSessionEpoch.capture()
         val bridge = j2534BridgeTransport.takeIf { isJ2534BridgeConnected() }
@@ -3124,7 +3134,8 @@ class BluetoothObdManager(context: Context) {
         timeoutMs: Long = 3000L,
         isOperatorContextCurrent: () -> Boolean
     ): ByteArray {
-        val epoch = transportSessionEpoch.capture()
+        check(approval.claimForOperation()) { "A fresh confirmation is required for each ECU mutation." }
+
         return commandSessionMutex.withLock {
             transportSessionEpoch.requireQueuedCurrent(epoch)
             check(isJ2534BridgeConnected()) { "Connect a physical Windows J2534 bridge." }
@@ -3144,7 +3155,8 @@ class BluetoothObdManager(context: Context) {
         approval: EcuWriteConsentFlow.Approval,
         isOperatorContextCurrent: () -> Boolean
     ) {
-        val epoch = transportSessionEpoch.capture()
+        check(approval.claimForOperation()) { "A fresh confirmation is required for each ECU mutation." }
+
         commandSessionMutex.withLock {
             transportSessionEpoch.requireQueuedCurrent(epoch)
             check(isJ2534BridgeConnected()) { "Connect a physical Windows J2534 bridge." }
