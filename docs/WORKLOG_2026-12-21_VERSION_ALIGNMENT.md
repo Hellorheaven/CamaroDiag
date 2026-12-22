@@ -766,3 +766,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Le lecteur efface maintenant le manifeste temporaire sur tout chemin d'échec ; sur succès, la propriété du tableau est transférée explicitement au résultat, qui reste effacé par le vérificateur après décodage.
 - Fichier : communication/src/main/java/com/camarodiag/gen5/data/obd/DoIpMemoryBackup.kt.
 - Validation : revue statique des chemins de retour et d'exception ; les tests existants de ZIP tronqué, central directory incohérent et entrées supplémentaires couvrent les échecs. Aucun test Gradle/Kotlin exécuté.
+
+
+## Lot 58 — non-régression du chargement des profils DoIP (22/12/2026)
+
+- Ajout d'un test positif sur le schéma exact d'un profil DoIP et de rejets pour clé dupliquée, clé inconnue, JSON tronqué, entrée vide, dépassement de 16 Kio et UTF-8 invalide.
+- Le test protège le contrat de lecture qui vient d'être renforcé par l'effacement des octets temporaires ; aucune interprétation supplémentaire des champs ou autorisation d'écriture n'est introduite.
+- Fichier : communication/src/test/java/com/camarodiag/gen5/data/obd/DoIpGatewayControlTraceTest.kt.
+- Validation : revue statique du fixture et des cas de rejet ; test ajouté mais non exécuté (aucun Gradle/Kotlin build ou test lancé).
