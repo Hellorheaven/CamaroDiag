@@ -133,10 +133,15 @@ class FlexFuelSnapshotWiringTest {
         )
         for (path in panelPaths) {
             val source = File(path).readText()
+            val technicalTerms = setOf("LFX", "CALID", "CVN", "NRC", "ECM", "CAN",
+                "DID", "OSID", "VIN", "GMLAN", "SERV", "E39", "E39A")
             val prose = Regex(""""([^"]+)"""").findAll(source)
                 .map { it.groupValues[1] }
-                .filter { it.any(Char::isLetter) && it.any(Char::isWhitespace) }
-                .toList()
+                .filter { literal ->
+                    Regex("""[A-Za-zÀ-ÿ]{3,}""").findAll(literal)
+                        .map { it.value.uppercase(java.util.Locale.ROOT) }
+                        .any { it !in technicalTerms }
+                }.toList()
             assertTrue("Hard-coded UI prose remains in $path: $prose", prose.isEmpty())
         }
         for (path in listOf(
