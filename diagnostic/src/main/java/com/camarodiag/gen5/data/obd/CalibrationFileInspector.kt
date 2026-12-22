@@ -351,11 +351,11 @@ object CalibrationFileInspector {
                     eofSeen = true
                 }
                 0x02 -> {
-                    if (count != 2) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement segment étendu invalide.", "Invalid extended segment record.")
+                    if (count != 2 || address != 0) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement segment étendu invalide.", "Invalid extended segment record.")
                     baseAddress = ((data[0] shl 8) or data[1]).toLong() shl 4
                 }
                 0x04 -> {
-                    if (count != 2) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement adresse linéaire étendue invalide.", "Invalid extended linear address record.")
+                    if (count != 2 || address != 0) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement adresse linéaire étendue invalide.", "Invalid extended linear address record.")
                     baseAddress = ((data[0] shl 8) or data[1]).toLong() shl 16
                 }
                 0x03, 0x05 -> if (count != 4) return invalid(CalibrationFileFormat.INTEL_HEX, "Enregistrement d'adresse de départ invalide.", "Invalid start-address record.")
