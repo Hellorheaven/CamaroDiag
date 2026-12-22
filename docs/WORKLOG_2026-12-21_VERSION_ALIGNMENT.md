@@ -345,3 +345,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commit : `e2f1c1d5580d9fe79e5eb71c028348b72c17843a`.
 - Validation : revue statique des chemins succès/erreur/annulation ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 14 — nettoyage des images BIN du prévisualiseur de programmation partielle (22/12/2026)
+
+- Le prévisualiseur expert lisait les deux images ECU complètes (originale et modifiée) pour calculer les secteurs touchés, mais conservait les deux tableaux d'octets en mémoire après la génération du résumé.
+- Les buffers sont maintenant nettoyés dans un `finally`, y compris lors d'une annulation ou d'un retour anticipé causé par un changement de session/fichier. Le plan affiché conserve uniquement les compteurs et adresses de secteurs ; aucune donnée binaire n'est conservée dans l'état UI.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commit : `e9ef58cbbc5523cc40539a32bde336016756c75e`.
+- Validation : revue statique des retours anticipés, annulation et exceptions ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
