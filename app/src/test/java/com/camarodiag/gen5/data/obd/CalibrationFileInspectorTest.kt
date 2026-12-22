@@ -65,6 +65,27 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun validatesMotorolaSRecordCountRecordsAndRejectsMismatches() {
+        val valid = "S1061000010203E3\nS5030001FB\nS9031000EC\n".toByteArray()
+        val accepted = CalibrationFileInspector.inspect("counted.s19", valid)
+        assertTrue(accepted.valid)
+        assertEquals(3, accepted.recordCount)
+
+        val invalid = "S1061000010203E3\nS5030002FA\nS9031000EC\n".toByteArray()
+        val rejected = CalibrationFileInspector.inspect("bad-count.s19", invalid)
+        assertFalse(rejected.valid)
+        assertTrue(rejected.summary.contains("comptage S5/S6"))
+    }
+
+    @Test
+    fun rejectsMotorolaSRecordDataAfterCountRecord() {
+        val input = "S1061000010203E3\nS5030001FB\nS1061010010203D3\nS9031000EC\n".toByteArray()
+        val result = CalibrationFileInspector.inspect("late-data.s19", input)
+        assertFalse(result.valid)
+        assertTrue(result.summary.contains("après l'enregistrement de comptage"))
+    }
+
+    @Test
     fun rejectsMotorolaSRecordWithBadChecksum() {
         val input = "S1061000010203E4\nS9031000EC\n".toByteArray()
         val result = CalibrationFileInspector.inspect("bad.s19", input)
