@@ -161,7 +161,7 @@ object CalibrationFileInspector {
                 val prefixOffset = firstNonWhitespaceAsciiOffset(content, guard)
                 val hasIntelHexPrefix = prefixOffset < content.size &&
                     content[prefixOffset] == ':'.code.toByte()
-                val hasSRecordPrefix = prefixOffset + 1 < content.size &&
+                val hasSRecordPrefix = prefixOffset < content.size - 1 &&
                     content[prefixOffset] == 'S'.code.toByte() &&
                     content[prefixOffset + 1] in byteArrayOf(
                         '0'.code.toByte(), '1'.code.toByte(), '2'.code.toByte(), '3'.code.toByte()
