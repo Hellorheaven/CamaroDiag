@@ -37,7 +37,7 @@ class DpsConfigurationDocumentReviewTest {
     }
 
     @Test fun recognizesConfigurationDocumentAfterAsciiWhitespacePrefix() {
-        val document = "\\t\\r\\n" + xml("<DidNo>0123</DidNo>").toString(Charsets.UTF_8)
+        val document = "\t\r\n" + xml("<DidNo>0123</DidNo>").toString(Charsets.UTF_8)
         val report = DpsConfigurationDocumentReview.inspect(document.toByteArray())
         assertNotNull(report)
         assertEquals(listOf("0123"), report!!.numericFields.map { it.literal })
