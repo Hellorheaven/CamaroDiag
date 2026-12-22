@@ -68,6 +68,8 @@ internal fun FlexFuelObdParameterStatusPanel(
                 R.string.flexfuel_obd_parameters_readback
             FlexFuelObdParameterPlan.Status.MISSING_BACKUP_AND_RECOVERY ->
                 R.string.flexfuel_obd_parameters_backup
+            FlexFuelObdParameterPlan.Status.MISSING_FIRST_WRITE_SAFETY_QUALIFICATION ->
+                R.string.flexfuel_obd_parameters_first_write_safety
             FlexFuelObdParameterPlan.Status.READY_FOR_QUALIFIED_REVIEW ->
                 R.string.flexfuel_obd_parameters_review
         }), color = CamaroAmber, fontSize = 12.sp)
