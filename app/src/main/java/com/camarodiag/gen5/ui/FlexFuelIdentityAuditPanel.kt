@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalConfiguration
 import com.camarodiag.gen5.data.obd.Lfx2012ControllerReferences
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,7 +56,6 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 else Text(stringResource(R.string.cal_gmlan_read_identity))
             }
             Text(stringResource(R.string.cal_gmlan_identity_notice), color = TextMuted, fontSize = 11.sp)
-            val frenchGmlan = LocalConfiguration.current.locales[0].language == "fr"
             Text(stringResource(R.string.flexfuel_identity_gmlan_route_notice),
                 color = TextMuted, fontSize = 11.sp)
             if (!gmlanPhysicalRouteAvailable) Text(stringResource(R.string.flexfuel_identity_gmlan_unavailable),
@@ -201,7 +199,6 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 }
                 HorizontalDivider()
             }
-            val frenchLabel = LocalConfiguration.current.locales[0].language == "fr"
             // This transcription is local to the panel and vehicle; it is not
             // persisted, shared with Knowledge, or treated as a verified physical read.
             val manualServiceNumber = remember(selectedVin) { mutableStateOf("") }
@@ -339,7 +336,6 @@ private fun OperatingSystemDetails(title: String, capture: Lfx2012IdentityCompar
         identity.osDid.toString(16).uppercase(java.util.Locale.ROOT),identity.responseCanId), fontSize = 12.sp)
     Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis)),
         color = TextMuted, fontSize = 11.sp)
-    val french = LocalConfiguration.current.locales[0].language == "fr"
     val assessment = com.camarodiag.gen5.data.obd.Lfx2012OperatingSystemReferences.lookup(identity.operatingSystemId)
     Text(when(assessment.candidates.size){
         0 -> stringResource(R.string.flexfuel_identity_os_missing)
