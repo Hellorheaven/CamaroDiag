@@ -69,34 +69,16 @@ class FlexFuelSnapshotWiringTest {
 
     @Test fun FlexFuelIdentityAuditCopyUsesPairedFrenchAndEnglishResources() {
         val panel = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
-        val english = File("src/main/res/values/flexfuel_identity_audit_strings.xml").readText()
-        val french = File("src/main/res/values-fr/flexfuel_identity_audit_strings.xml").readText()
-        val keys = listOf(
-            "flexfuel_identity_gmlan_route_notice",
-            "flexfuel_identity_gmlan_unavailable",
-            "flexfuel_identity_vat_read_button",
-            "flexfuel_identity_vat_read_notice",
-            "flexfuel_identity_vat_pending",
-            "flexfuel_identity_vat_interrupted",
-            "flexfuel_identity_vat_history",
-            "flexfuel_identity_vat_observed",
-            "flexfuel_identity_vat_identity_matched",
-            "flexfuel_identity_vat_identity_unconfirmed",
-            "flexfuel_identity_vat_c0_unavailable",
-            "flexfuel_identity_vat_c0_changed",
-            "flexfuel_identity_vat_c0_match",
-            "flexfuel_identity_vat_c0_unknown",
-            "flexfuel_identity_vat_c0_limit",
-            "flexfuel_identity_vat_projection_unavailable",
-            "flexfuel_identity_vat_projection_range",
-            "flexfuel_identity_vat_memory_unavailable",
-            "flexfuel_identity_vat_memory_title",
-            "flexfuel_identity_vat_memory_limit"
-        )
+        val english = File("src/main/res/values/flexfuel_identity_audit_strings.xml").readText() +
+            File("src/main/res/values/strings.xml").readText()
+        val french = File("src/main/res/values-fr/flexfuel_identity_audit_strings.xml").readText() +
+            File("src/main/res/values-fr/strings.xml").readText()
+        val keys = Regex("""R\\.string\\.(flexfuel_identity_[A-Za-z0-9_]+)""")
+            .findAll(panel).map { it.groupValues[1] }.toSet()
+        assertTrue("The audit panel must reference localized identity resources", keys.isNotEmpty())
         for (key in keys) {
             assertTrue("Missing English resource: $key", english.contains("name=\"$key\""))
             assertTrue("Missing French resource: $key", french.contains("name=\"$key\""))
-            assertTrue("Panel does not use localized resource: $key", panel.contains("R.string.$key"))
         }
         for (literal in listOf(
             "Native GM ECU read through the selected physical interface",
@@ -104,7 +86,9 @@ class FlexFuelSnapshotWiringTest {
             "Check FlexFuel candidates on ECM (read only)",
             "Vérifier les candidats FlexFuel sur l’ECM (lecture seule)",
             "Pending or malformed reply: transport disconnected for safety",
-            "Réponse en attente ou mal formée : transport déconnecté par sécurité"
+            "Réponse en attente ou mal formée : transport déconnecté par sécurité",
+            "CAL ID and CVN inventories match the corpus",
+            "Inventaires CAL ID et CVN concordants avec le corpus"
         )) assertFalse("Hard-coded UI copy remains: $literal", panel.contains(literal))
     }
 
