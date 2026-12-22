@@ -29,7 +29,15 @@ class FlexFuelObdParameterTransactionTest {
 
     private fun definition() = FlexFuelObdParameterTransaction.Definition(
         201, identity, 0x1234, 0xA1, FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
-        1, listOf(bytes(0), bytes(1)), "Synthetic fixture only"
+        1, listOf(bytes(0), bytes(1)), "Synthetic fixture only",
+        firstWriteQualification = FlexFuelObdParameterTransaction.FirstWriteQualification(
+            noActuationOrPersistentSideEffectsVerified = true,
+            reversibleWithVerifiedRestore = true,
+            oemWriteMethodVerified = true,
+            independentReadbackVerified = true,
+            recoveryProcedureVerified = true,
+            evidenceReference = "Synthetic fixture only"
+        )
     )
 
     private fun udsDefinition() = FlexFuelObdParameterTransaction.Definition(
@@ -94,6 +102,47 @@ class FlexFuelObdParameterTransactionTest {
             onBackup()
             return persist
         }
+    }
+
+    @Test fun missingFirstWriteSafetyQualificationRefusesBeforeAnyEcuIo() = runBlocking {
+        val session = Session()
+        val qualified = definition()
+        val unqualified = FlexFuelObdParameterTransaction.Definition(
+            qualified.editorNumber, identity, qualified.readDid, qualified.writeDid,
+            qualified.service, qualified.byteCount, listOf(bytes(0), bytes(1)),
+            "Synthetic fixture without safety qualification"
+        )
+        val result = FlexFuelObdParameterTransaction.execute(
+            unqualified, bytes(0), bytes(1), approval(), session
+        )
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+        assertFalse(result.writeAttempted)
+        assertTrue(session.wire.requests.isEmpty())
+        assertNull(session.backup)
+    }
+
+    @Test fun incompleteFirstWriteQualificationRefusesBeforeAnyEcuIo() = runBlocking {
+        val session = Session()
+        val incomplete = FlexFuelObdParameterTransaction.FirstWriteQualification(
+            noActuationOrPersistentSideEffectsVerified = true,
+            reversibleWithVerifiedRestore = true,
+            oemWriteMethodVerified = true,
+            independentReadbackVerified = true,
+            recoveryProcedureVerified = false,
+            evidenceReference = "Synthetic incomplete evidence"
+        )
+        val definition = FlexFuelObdParameterTransaction.Definition(
+            201, identity, 0x1234, 0xA1,
+            FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
+            1, listOf(bytes(0), bytes(1)), "Synthetic fixture",
+            firstWriteQualification = incomplete
+        )
+        val result = FlexFuelObdParameterTransaction.execute(
+            definition, bytes(0), bytes(1), approval(), session
+        )
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+        assertFalse(result.writeAttempted)
+        assertTrue(session.wire.requests.isEmpty())
     }
 
     @Test fun targetedGmlanWriteRequiresBackupAndReadbackAndNeverFlashes() = runBlocking {
