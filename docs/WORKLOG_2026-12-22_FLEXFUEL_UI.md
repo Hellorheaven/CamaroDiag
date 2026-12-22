@@ -203,3 +203,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Aucun flash, aucune calibration, aucun actionneur, aucun ECU physique et aucun émulateur externe chargé avec un firmware ne sont sollicités. Il s'agit d'un banc logiciel contrôlé, pas encore du test sur émulateur externe demandé.
 - Régressions ajoutées pour la séquence complète, l'adressage physique uniquement et la restauration.
 - Build Android et tests automatisés non exécutés dans cette session distante ; aucun résultat n'est déclaré validé sur appareil.
+
+## 2026-12-22 — dossier de blocage du premier essai physique
+
+- Création de `docs/FLEXFUEL_FIRST_PHYSICAL_WRITE_BLOCKER.md` : comportement actuel, raisons du blocage, identifiants candidats non qualifiés, éléments OEM/OS manquants et étapes exactes pour débloquer le premier essai.
+- Clarification essentielle : le banc en mémoire ajouté précédemment est une répétition logicielle seulement ; il ne valide ni l'émulateur externe chargé du firmware, ni une écriture sur le Camaro.
+- Aucun paramètre, DID ou service arbitraire n'est choisi. Aucun essai physique et aucune écriture ECU exécutés.
+- Commit : `2bf33a83d732e572a8a4f008ed540ffa134f2ea6`.
