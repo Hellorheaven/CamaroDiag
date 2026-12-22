@@ -76,9 +76,16 @@ class FlexFuelSnapshotWiringTest {
         val keys = Regex("""R\.string\.(flexfuel_identity_[A-Za-z0-9_]+)""")
             .findAll(panel).map { it.groupValues[1] }.toSet()
         assertTrue("The audit panel must reference localized identity resources", keys.isNotEmpty())
+        fun placeholders(xml: String, key: String): List<String> {
+            val body = Regex("""<string name="$key"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+                .find(xml)?.groupValues?.get(1) ?: error("Missing resource body: $key")
+            return Regex("""%(?:\\d+\\$)?[0-9]*[sdifX]""").findAll(body)
+                .map { it.value }.toList().sorted()
+        }
         for (key in keys) {
             assertTrue("Missing English resource: $key", english.contains("name=\"$key\""))
             assertTrue("Missing French resource: $key", french.contains("name=\"$key\""))
+            assertEquals("Placeholder mismatch: $key", placeholders(english,key), placeholders(french,key))
         }
         for (literal in listOf(
             "Native GM ECU read through the selected physical interface",
@@ -100,9 +107,16 @@ class FlexFuelSnapshotWiringTest {
         val keys = Regex("""R\.string\.(flexfuel_sensor_[A-Za-z0-9_]+|flexfuel_context_row)""")
             .findAll(sensor + context).map { it.groupValues[1] }.toSet()
         assertEquals(12, keys.size)
+        fun placeholders(xml: String, key: String): List<String> {
+            val body = Regex("""<string name="$key"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+                .find(xml)?.groupValues?.get(1) ?: error("Missing resource body: $key")
+            return Regex("""%(?:\\d+\\$)?[0-9]*[sdifX]""").findAll(body)
+                .map { it.value }.toList().sorted()
+        }
         for (key in keys) {
             assertTrue("Missing English resource: $key", english.contains("name=\"$key\""))
             assertTrue("Missing French resource: $key", french.contains("name=\"$key\""))
+            assertEquals("Placeholder mismatch: $key", placeholders(english,key), placeholders(french,key))
         }
         assertFalse(sensor.contains("Ethanol sensor and hardware"))
         assertFalse(sensor.contains("Capteur éthanol et matériel"))
