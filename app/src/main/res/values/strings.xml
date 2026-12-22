@@ -2051,4 +2051,8 @@
     <string name="dtc_documentation_assistant">Documentation assistant</string>
     <string name="dtc_short_unavailable">Description unavailable</string>
     <string name="flexfuel_obd_parameters_first_write_safety">Blocked: first-write safety proof is incomplete. Evidence must establish no unintended actuation or persistent side effect and an independent readback.</string>
+    <string name="functional_first_write_bench_title">First ECU write — emulator bench only</string>
+    <string name="functional_first_write_bench_hint">Dedicated entry, separate from Run All and all vehicle tests. The firmware-backed ECU emulator adapter is not connected yet.</string>
+    <string name="functional_first_write_bench_button">Open first-write bench test</string>
+    <string name="functional_first_write_bench_blocked">No write has been sent. The integrated OBD simulator is read-only and refuses programming commands. This dedicated test remains blocked until a firmware-loaded ECU emulator transport, exact ECU identity, one OEM-qualified parameter, independent readback and verified restore procedure are connected. This control never invokes Run All or a physical-vehicle write.</string>
 </resources>
