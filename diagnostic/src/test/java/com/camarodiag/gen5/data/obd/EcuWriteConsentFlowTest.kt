@@ -6,6 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EcuWriteConsentFlowTest {
+    @Test fun claimRequiresBothIndependentOperatorActions() {
+        assertFalse(EcuWriteConsentFlow.Approval(false, true).claimForOperation())
+        assertFalse(EcuWriteConsentFlow.Approval(true, false).claimForOperation())
+        val valid = EcuWriteConsentFlow.Approval(true, true)
+        assertTrue(valid.claimForOperation())
+        assertFalse(valid.claimForOperation())
+    }
+
     @Test fun concurrentClaimsAllowExactlyOneMutation() {
         val approval = EcuWriteConsentFlow.approval(
             EcuWriteConsentFlow.Step.CONFIRMATION, true, true
