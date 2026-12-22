@@ -85,6 +85,63 @@ class StnUdsPayloadTransportTest {
         assertTrue("Rejected send-only payload must not configure or transmit through the adapter", commands.isEmpty())
     }
 
+    @Test fun genericExchangeRejectsStateChangingServicesBeforeAdapterIo() = runBlocking {
+        val commands = mutableListOf<String>()
+        val transport = StnUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
+            commands += command
+            when (command) {
+                "STI" -> "STN2255 v5.10.3"
+                "STDI" -> "OBDLink MX+ r3.2.1"
+                else -> "OK"
+            }
+        }
+        for (payload in listOf(
+            byteArrayOf(0x2E, 0x12, 0x34, 0x56),
+            byteArrayOf(0x3B, 0x01, 0x00),
+            byteArrayOf(0x14, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()),
+            byteArrayOf(0x31, 0x01, 0x12, 0x34)
+        )) assertTrue(runCatching { transport.exchange(payload, 1000) }.isFailure)
+        assertTrue("Rejected generic UDS writes must not configure or use the adapter", commands.isEmpty())
+    }
+
+    @Test fun operatorExchangeRunsLiveGuardAfterConfigurationAndBeforeStpx() = runBlocking {
+        val events = mutableListOf<String>()
+        val transport = StnUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
+            events += "send:$command"
+            when {
+                command == "STI" -> "STN2255 v5.10.3"
+                command == "STDI" -> "OBDLink MX+ r3.2.1"
+                command.startsWith("STPX") -> "7E8 6E 12 34"
+                else -> "OK"
+            }
+        }
+        transport.exchangeOperator(byteArrayOf(0x2E, 0x12, 0x34, 0x56), 1000) {
+            events += "guard"
+        }
+        val guard = events.indexOf("guard")
+        val stpx = events.indexOfFirst { it.startsWith("send:STPX") }
+        val lastSetup = events.indexOfLast { it.startsWith("send:") && !it.startsWith("send:STPX") }
+        assertTrue(lastSetup >= 0 && guard > lastSetup && guard < stpx)
+    }
+
+    @Test fun operatorExchangeGuardFailurePreventsAnyEcuPayload() = runBlocking {
+        val commands = mutableListOf<String>()
+        val transport = StnUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
+            commands += command
+            when (command) {
+                "STI" -> "STN2255 v5.10.3"
+                "STDI" -> "OBDLink MX+ r3.2.1"
+                else -> "OK"
+            }
+        }
+        assertTrue(runCatching {
+            transport.exchangeOperator(byteArrayOf(0x2E, 0x12, 0x34, 0x56), 1000) {
+                error("operator context expired")
+            }
+        }.isFailure)
+        assertFalse(commands.any { it.startsWith("STPX") })
+    }
+
     @Test fun sendsSuppressedTesterPresentWithoutWaitingForEcuReply() = runBlocking {
         val commands = mutableListOf<String>()
         val transport = StnUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
