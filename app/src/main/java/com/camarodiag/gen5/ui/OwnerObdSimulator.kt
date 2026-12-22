@@ -192,6 +192,7 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
         // this DID to a physical ECU or describe it as an OEM parameter.
         val physicalEcuHeader = header == "7E0" || (extended && header == "18DA10F1")
         if(physicalEcuHeader && (protocol in setOf(6,7,8,9))) {
+            p.fault.response?.let { return it }
             if(c == "22F200")return format(listOf(0x62,0xF2,0x00,labScratchByte))
             if(c.matches(Regex("2EF2000[01]"))) {
                 labScratchByte=c.takeLast(2).toInt(16)
