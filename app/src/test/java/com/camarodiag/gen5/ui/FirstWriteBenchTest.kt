@@ -37,6 +37,7 @@ class FirstWriteBenchTest {
         assertTrue(checks[6].detailEn.contains("clientTimeout=SocketTimeoutException"))
         assertTrue(checks[6].detailEn.contains("delayedAck=6EF200"))
         assertTrue(checks[6].detailEn.contains("readback=62F20001"))
+        assertTrue(checks[6].detailEn.contains("ackStreamWritten=true"))
         assertTrue(checks[7].detailEn.contains("extended CAN"))
         assertTrue(checks.last().detailEn.contains("non-volatile"))
         assertTrue(checks.all { it.detailFr.isNotBlank() && it.detailEn.isNotBlank() })
