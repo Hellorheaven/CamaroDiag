@@ -24,6 +24,7 @@ object FlexFuelObdParameterPlan {
         MISSING_CALIBRATION_PROGRAMMING_PROFILE,
         MISSING_READBACK_DEFINITION,
         MISSING_BACKUP_AND_RECOVERY,
+        MISSING_FIRST_WRITE_SAFETY_QUALIFICATION,
         READY_FOR_QUALIFIED_REVIEW
     }
 
@@ -38,7 +39,9 @@ object FlexFuelObdParameterPlan {
         val readbackVerified: Boolean = false,
         val targetedWriteVerified: Boolean = false,
         val originalValueBackupVerified: Boolean = false,
-        val recoveryProcedureVerified: Boolean = false
+        val recoveryProcedureVerified: Boolean = false,
+        val noActuationOrPersistentSideEffectsVerified: Boolean = false,
+        val independentReadbackVerified: Boolean = false
     )
 
     /** Documentation-only gate; never sends bytes or grants permission. */
@@ -67,6 +70,9 @@ object FlexFuelObdParameterPlan {
         if (!evidence.readbackVerified) return Status.MISSING_READBACK_DEFINITION
         if (!evidence.originalValueBackupVerified || !evidence.recoveryProcedureVerified)
             return Status.MISSING_BACKUP_AND_RECOVERY
+        if (!evidence.noActuationOrPersistentSideEffectsVerified ||
+            !evidence.independentReadbackVerified
+        ) return Status.MISSING_FIRST_WRITE_SAFETY_QUALIFICATION
         return Status.READY_FOR_QUALIFIED_REVIEW
     }
 
