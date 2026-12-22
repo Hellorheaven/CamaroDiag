@@ -306,3 +306,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les deux nouveaux scénarios sont isolés dans des instances loopback jetables et restent hors de **Run All** et de toute campagne physique. F200 reste un octet fictif en RAM ; aucune commande adaptateur, aucun DID OEM et aucune écriture véhicule ne sont impliqués.
 - Vérification effectuée dans cette session : lecture des sources avant modification, mise à jour des deux fichiers Kotlin et relecture des changements sur GitHub. **Compilation, tests JUnit, CI et tests sur appareil non exécutés** ; aucun résultat d'exécution n'est revendiqué.
 - Git : branche existante chore/unified-ci, PR #139 conservée en brouillon ; aucune branche supplémentaire, aucun changement Firebase.
+
+
+### Extension du banc aux pertes de liaison
+
+- Deux scénarios supplémentaires sont raccordés au vrai serveur TCP local : abandon silencieux d'une requête avec expiration du délai côté client, et déconnexion forcée avant dispatch de la commande UDS.
+- Pour le scénario silencieux, le banc exige une exception `SocketTimeoutException`, une relecture ultérieure de la valeur initiale et les événements de capture `RX_DROPPED` / compteur de requêtes abandonnées.
+- Pour la déconnexion, il exige la fermeture observée côté client, la capture de la requête entrante, l'événement de déconnexion injectée et l'absence d'accusé positif `6E F200`. Le serveur ne doit donc pas avoir traité l'écriture.
+- Le test de campagne vérifie maintenant huit contrôles ordonnés. Ces cas restent intégralement synthétiques et ne passent jamais par un adaptateur véhicule.
+- Contrôle statique : les deux scénarios existent dans `FirstWriteBench.run()` et les clés/libellés attendus sont présents dans le test. Aucune exécution JUnit/Gradle ni CI n'a été effectuée.
