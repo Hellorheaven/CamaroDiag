@@ -334,3 +334,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le test JUnit attend maintenant neuf résultats dans l'ordre et contrôle les éléments clés du scénario d'issue ambiguë.
 - Ce cas est strictement synthétique et loopback. Il n'autorise aucune stratégie de retry sur un ECU réel ; une transaction physique dont l'accusé est perdu doit rester en état d'issue inconnue jusqu'à une lecture de réconciliation OEM sûre.
 - Sources mises à jour et relues sur GitHub. Tests, compilation, CI et essai sur appareil non exécutés.
+
+
+## 2026-12-22 — activation de la validation complète sur les Pull Requests
+
+- Analyse du dépôt : le workflow `.github/workflows/pr-unit-tests.yml` était uniquement déclaré avec `workflow_call`. Il était appelé par le workflow de release, mais aucun workflow ne le déclenchait sur les événements Pull Request.
+- Conséquence : les commits de la PR #139 ne produisaient pas de runs CI associés, même si la recette complète existait déjà. L'absence de check n'était donc pas un résultat de test, mais une absence de déclencheur.
+- Ajout de `.github/workflows/pull-request-validation.yml` : déclenchement sur ouverture, synchronisation, réouverture et sortie du brouillon ; possibilité de lancer manuellement la même campagne ; appel du workflow complet existant.
+- La validation inclut les tests unitaires Android, couverture FR/EN, lint, compilation APK et instrumentation sur API 29 à 36, compilation/self-tests du bridge Windows, tests natifs Linux et connecteurs. Les simulateurs de laboratoire facultatifs restent désactivés par défaut et activables manuellement.
+- Concurrence configurée sans annulation d'une campagne déjà démarrée ; permissions limitées à la lecture du contenu. Aucun secret Firebase ou accès d'écriture GitHub ajouté.
+- Le nouveau workflow est poussé sur la branche de la PR. Il doit maintenant être déclenché par GitHub Actions ; aucun résultat de run n'est encore revendiqué dans cette session.
