@@ -512,3 +512,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les chemins STN de lecture continuent à utiliser `exchange` read-only ; les observations dédiées conservent leurs contrôles de payload propres. `sendOnly` reste limité à TesterPresent supprimé.
 - Tests ajoutés : refus des services mutateurs avant toute commande adaptateur sur l'API générique, ordre configuration → garde → STPX sur la voie opérateur, et absence de STPX si le contexte est refusé. Test de câblage confirmant que GMLAN et FlexFuel utilisent la voie opérateur interne.
 - Aucun identifiant ou service OEM supplémentaire introduit. Aucune commande physique envoyée.
+
+
+## 2026-12-22 — garde du moteur de flash générique
+
+- Le moteur de programmation mémoire `EcuWriteTransaction.execute` disposait déjà d'une admission par registre matériel validé (registre actuellement vide), d'une sauvegarde persistante et d'un journal durable, mais son API publique ne demandait pas de consentement opérateur.
+- L'entrée publique exige maintenant un `Approval` OK + Oui et un callback de contexte courant. Elle revendique le consentement une seule fois après la préparation et la présence d'un pilote validé, puis transmet une garde au moteur.
+- Le moteur réévalue cette garde immédiatement avant chaque effacement de secteur et chaque unité d'écriture. Les lectures de préflight/readback ne consomment pas le consentement. Les tests vérifient le nombre de contrôles, le refus d'une autorisation non revendiquée et l'arrêt si le contexte est devenu obsolète avant le premier effacement.
+- Le moteur interne de test reste utilisable avec pilote synthétique et journal mémoire ; il n'est pas exposé à l'application. Aucun pilote matériel n'a été ajouté au registre et aucune écriture physique n'a été tentée.
