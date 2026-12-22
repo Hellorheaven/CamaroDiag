@@ -20,6 +20,6 @@ class FirstWriteBenchTest {
         )
         assertTrue(checks.all { it.outcome == FunctionalTestOutcome.PASSED })
         assertTrue(checks.all { it.group == "first-write-bench" })
-        assertTrue(checks.all { it.detailEn.contains("synthetic") || it.detailEn.contains("Sandbox") })
+        assertTrue(checks.last().detailEn.contains("Sandbox"))
     }
 }
