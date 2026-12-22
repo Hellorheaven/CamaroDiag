@@ -175,7 +175,11 @@ object FlexFuelObdParameterTransaction {
         val expected = reviewedOriginal.copyOf()
         val target = requested.copyOf()
         try {
-            if (!definition.permits(target)) return Result(Outcome.REFUSED)
+            // The original value must be restorable through this exact
+            // profile too. Never perform a forward write whose pre-image is
+            // outside the same allowlist used by the explicit restore path.
+            if (!definition.permits(expected) || !definition.permits(target))
+                return Result(Outcome.REFUSED)
             return session.exclusive {
                 val client = session.client
                 fun current() = session.samePhysicalConnection() && session.authorizedOwnerAndStationary() &&
