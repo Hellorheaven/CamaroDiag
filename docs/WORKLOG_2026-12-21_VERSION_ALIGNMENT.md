@@ -631,3 +631,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Renforcement du test commun HEX/S-record à 600 lignes vides ; l'annulation est déclenchée au troisième contrôle (entrée de l'inspection, première ligne, puis ligne 257), ce qui prouve le contrôle périodique plutôt que le seul contrôle final.
 - Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt, app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
 - Validation : revue statique du parcours brut et de la position des contrôles ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 45 — annulation pendant le pré-scan des documents XML DPS (22/12/2026)
+
+- Le détecteur documentaire XML limitait bien les documents à 512 Kio, mais utilisait indexOfFirst sans garde pour ignorer le préfixe blanc. Un document de taille maximale rempli d'espaces pouvait donc monopoliser le thread avant le parsing SAX coopératif.
+- Remplacement par un balayage byte par byte qui appelle le garde toutes les 4096 positions. Les critères de préfixe (espaces ASCII, BOM, premier caractère XML) sont conservés ; la limite de taille et les protections SAX restent inchangées.
+- Test ajouté : annulation au deuxième point de contrôle pendant le balayage d'un préfixe blanc de 64 Kio.
+- Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/DpsConfigurationDocumentReview.kt, diagnostic/src/test/java/com/camarodiag/gen5/data/obd/DpsConfigurationDocumentReviewTest.kt.
+- Validation : revue statique des chemins de détection et propagation de CancellationException ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
