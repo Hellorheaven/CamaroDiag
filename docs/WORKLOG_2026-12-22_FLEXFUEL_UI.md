@@ -623,3 +623,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Test Android supplémentaire du scénario F1A0 en CAN 29 bits / 500 kbit/s : filtre ECM étendu, lecture initiale, écriture 5AA5, acquittement, relecture, restauration 0000 et relecture finale ; les cibles fonctionnelle/broadcast et TCM sont refusées.
 - La couverture du premier essai Android correspond désormais aux deux formats d'adressage classiques CAN 11/29 bits déjà exercés par le moteur C++ et la DLL PassThru Windows.
 - Une nouvelle CI complète est nécessaire sur cette révision, car la précédente a mis en évidence cette accolade résiduelle.
+
+
+### Non-régression de saturation via l'API PassThru Windows
+
+- Le test de la DLL virtuelle Windows couvre maintenant le cas où les 32 emplacements de réception sont occupés : une tentative d'écriture F1A0 doit renvoyer `BufferFull` avec zéro message accepté.
+- Après vidage explicite de la file via l'IOCTL de banc, une lecture indépendante doit encore retourner `0000`. La garantie d'atomicité est donc testée au niveau du moteur Kotlin, du moteur C++ et de l'ABI PassThru réellement appelée par le client Windows.
+- Les deux formats CAN 11/29 bits sont parcourus par la boucle de test existante.

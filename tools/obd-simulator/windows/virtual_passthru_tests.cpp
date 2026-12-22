@@ -201,6 +201,22 @@ int main(int argc,char** argv){
             count=1;require(PassThruWriteMsgsFn(channel,&request,&count,2000)==Ok,"restore verification request");
             count=1;require(PassThruReadMsgsFn(channel,&response,&count,2000)==Ok&&
                 response.Data[7]==0x00&&response.Data[8]==0x00,"restored value independently verified");
+            // Queue saturation must reject a scratch write before changing RAM.
+            for(int n=0;n<32;++n){
+                request=message(tx,flags,{0x01,0x0D});
+                count=1;require(PassThruWriteMsgsFn(channel,&request,&count,2000)==Ok&&count==1,
+                    "fill virtual response queue");
+            }
+            request=message(tx,flags,{0x2E,0xF1,0xA0,0xBE,0xEF});
+            count=1;require(PassThruWriteMsgsFn(channel,&request,&count,2000)==BufferFull&&count==0,
+                "full queue refuses scratch write before mutation");
+            require(PassThruIoctlFn(channel,8,nullptr,nullptr)==Ok,"clear saturated response queue");
+            request=message(tx,flags,{0x22,0xF1,0xA0});
+            count=1;require(PassThruWriteMsgsFn(channel,&request,&count,2000)==Ok,"read scratch after overflow");
+            count=1;require(PassThruReadMsgsFn(channel,&response,&count,2000)==Ok&&response.DataSize==9&&
+                response.Data[4]==0x62&&response.Data[5]==0xF1&&response.Data[6]==0xA0&&
+                response.Data[7]==0x00&&response.Data[8]==0x00,
+                "overflowed write left volatile RAM unchanged");
             request=message(tx,flags,{0x08,0x02});
             count=1;require(PassThruWriteMsgsFn(channel,&request,&count,2000)==NotSupported&&count==0,"active request refused");
             char errorText[256]{};
