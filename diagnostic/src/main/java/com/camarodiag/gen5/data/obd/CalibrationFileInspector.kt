@@ -393,6 +393,7 @@ object CalibrationFileInspector {
         var dataRecordCount = 0
         var countRecordSeen = false
         var dataRecordType: Int? = null
+        var headerRecordSeen = false
         val ranges = mutableListOf<CalibrationAddressRange>()
         val warnings = mutableListOf<String>()
         for ((lineIndex, line) in lines.withIndex()) {
@@ -419,6 +420,12 @@ object CalibrationFileInspector {
             for (i in 0 until addressWidth) address = (address shl 8) or bytes[1 + i].toLong()
             val dataLength = count - addressWidth - 1
             recordCount++
+            if (type == 0) {
+                if (lineIndex != 0 || headerRecordSeen || address != 0L) {
+                    return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Enregistrement d'en-tête S0 dupliqué, déplacé ou avec adresse non nulle.", "Duplicate, misplaced or non-zero-address S0 header record.")
+                }
+                headerRecordSeen = true
+            }
             if (type == 5 || type == 6) {
                 if (countRecordSeen || dataLength != 0 || address != dataRecordCount.toLong()) {
                     return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Enregistrement de comptage S5/S6 incohérent.", "Inconsistent S5/S6 record count.")
@@ -438,6 +445,9 @@ object CalibrationFileInspector {
                 dataBytes += dataLength
             }
             if (type in setOf(7, 8, 9)) {
+                if (dataLength != 0) {
+                    return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Un enregistrement de terminaison S$type ne doit pas contenir de données.", "S$type termination record must not contain data.")
+                }
                 val expectedTermination = when (dataRecordType) {
                     1 -> 9
                     2 -> 8
