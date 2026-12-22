@@ -35,9 +35,10 @@ class OwnerObdSimulatorTest {
         assertEquals("NO DATA\\r>",e.exchange("22F200"))
         e.exchange("ATSH7E0")
         assertEquals("62F20000\\r>",e.exchange("22F200"))
-        assertEquals("6EF200\\r>",e.exchange("2EF20001"))
+        val admitted=OwnerSimParameters(labWriteAdmission=true)
+        assertEquals("6EF200\\r>",e.exchange("2EF20001",admitted))
         assertEquals("62F20001\\r>",e.exchange("22F200"))
-        assertEquals("6EF200\\r>",e.exchange("2EF20000"))
+        assertEquals("6EF200\\r>",e.exchange("2EF20000",admitted))
         assertEquals("62F20000\\r>",e.exchange("22F200"))
         // No other DID, value, bus or addressing mode is admitted.
         for(cmd in listOf("2EF20002","2EF20101","2E123401","2EF2000100"))
@@ -51,11 +52,12 @@ class OwnerObdSimulatorTest {
     @Test fun volatileScratchWriteRequiresExplicitSimulatorAdmission(){
         val e=OwnerElmFixture(false)
         e.exchange("ATE0");e.exchange("ATS0");e.exchange("ATSH7E0")
-        val denied=OwnerSimParameters(labAdmission=false)
+        val denied=OwnerSimParameters(labWriteAdmission=false)
         assertEquals("7F2E22\\r>",e.exchange("2EF20001",denied))
         assertEquals("62F20000\\r>",e.exchange("22F200",denied))
-        assertEquals("6EF200\\r>",e.exchange("2EF20001",OwnerSimParameters(labAdmission=true)))
-        assertEquals("62F20001\\r>",e.exchange("22F200",OwnerSimParameters(labAdmission=true)))
+        val admitted=OwnerSimParameters(labWriteAdmission=true)
+        assertEquals("6EF200\\r>",e.exchange("2EF20001",admitted))
+        assertEquals("62F20001\\r>",e.exchange("22F200"))
     }
 
     @Test fun volatileScratchWriteIsRestrictedToClassicElevenBitFiveHundredKCan(){
@@ -69,13 +71,15 @@ class OwnerObdSimulatorTest {
         assertEquals("NO DATA\\r>",e.exchange("2EF20001"))
         e.exchange("ATSP6")
         e.exchange("ATSH7E0")
-        assertEquals("6EF200\\r>",e.exchange("2EF20001"))
+        assertEquals("7F2E22\\r>",e.exchange("2EF20001"))
+        assertEquals("6EF200\\r>",e.exchange("2EF20001",OwnerSimParameters(labWriteAdmission=true)))
     }
 
     @Test fun volatileScratchDidIsPerFixtureAndNeverPersisted(){
         val first=OwnerElmFixture(false)
         first.exchange("ATE0");first.exchange("ATS0");first.exchange("ATSH7E0")
-        assertEquals("6EF200\\r>",first.exchange("2EF20001"))
+        assertEquals("7F2E22\\r>",first.exchange("2EF20001"))
+        assertEquals("6EF200\\r>",first.exchange("2EF20001",OwnerSimParameters(labWriteAdmission=true)))
         assertEquals("62F20001\\r>",first.exchange("22F200"))
 
         val fresh=OwnerElmFixture(false)
