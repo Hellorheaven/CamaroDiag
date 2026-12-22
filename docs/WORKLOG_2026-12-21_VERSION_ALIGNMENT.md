@@ -447,3 +447,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
 - Commits : `36fb28045045bc0f21f932d1192b6dff4972b297`, `b295fa54e1772971f0b5017cf1964e05c89c6b44`, `c4081a220c6b8a883ecb6a97bc2fb4aca5f6353b`, `407d70ae71d91162d6edf9878c6ea9bd0e2ae53b`, `c21088871aa3398d0ea017f6e9430330f1d9edf3`.
 - Validation : revue statique des points de contrôle et du traitement de `CancellationException) ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 25 — parcours paresseux des enregistrements HEX/S-record (22/12/2026)
+
+- Les parseurs matérialisaient auparavant toutes les lignes normalisées dans une liste avant d'appliquer la limite de 2 millions d'enregistrements. Un fichier hostile composé de lignes très courtes pouvait donc provoquer une forte allocation mémoire avant le contrôle de limite.
+- Le parcours utilise maintenant `lineSequence()` et vérifie la limite au fil de l'eau. Le contenu source reste la seule copie complète ; aucune liste secondaire de millions de chaînes n'est construite.
+- Fichier : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`.
+- Commits : `37d25f9246b31cc9facc24b47bde5db53c8adcc6`, `38ae702206390a46afa4c3a7f404774f7372a518`.
+- Validation : revue statique des limites et du parcours lazy ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
