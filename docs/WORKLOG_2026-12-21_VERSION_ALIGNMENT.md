@@ -781,7 +781,7 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Reprise du chantier fonctionnel FlexFuel #52 sans créer de mini-lots par fonction.
 - Externalisation des messages utilisateur du panneau d'audit d'identité FlexFuel LFX 2012 vers des ressources Android FR/EN : route GMLAN, observations VAT, identité, DID C0, lecture mémoire, familles E39/E39A, comparaison CAL/CVN/OS et provenance documentaire.
 - Externalisation des textes du panneau de recommandation du capteur éthanol et du format de ligne du contexte moteur.
-- Ajout de contrôles de non-régression couvrant les ressources des panneaux et la parité des paramètres de format.
+- Ajout de contrôles de non-régression couvrant les ressources des panneaux, la parité des paramètres de format, l'absence de prose codée en dur et l'absence de clés XML dupliquées.
 - Vérification statique depuis les fichiers GitHub : 100 clés référencées par les trois panneaux, aucune ressource manquante en FR/EN, aucun paramètre de format divergent. Les seuls littéraux de texte restants dans le panneau d'audit sont les codes techniques LFX, CALID et CVN.
 - Documentation dédiée : `docs/WORKLOG_2026-12-22_FLEXFUEL_UI.md`.
 - Tests ajoutés mais non exécutés ; aucune compilation Android, CI, campagne release ou validation physique. Aucun DID, profil d'écriture ou droit d'activation ajouté. PR #139 reste ouverte et non fusionnée.
