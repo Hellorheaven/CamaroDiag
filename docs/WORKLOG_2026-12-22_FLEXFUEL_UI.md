@@ -158,3 +158,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction : la valeur d'origine examinée et la valeur cible doivent toutes deux appartenir à l'allow-list exacte du profil avant le moindre échange ECU. Une valeur d'origine hors liste est refusée avant lecture physique, sauvegarde ou écriture ; la restauration explicite ne pourra donc pas être promise à tort.
 - Régression synthétique ajoutée : valeur initiale hors allow-list => `REFUSED`, zéro échange ECU, aucune sauvegarde, aucune écriture. Un second test vérifie que la valeur déjà présente donne `NO_CHANGE` sans sauvegarde ni trame d'écriture.
 - Tests ajoutés, non exécutés. Aucun build, aucun test véhicule, aucune écriture ECU. Le candidat réel E39/E39A reste non qualifié ; la page **Tests fonctionnels** reste le seul point d'entrée de validation physique.
+
+
+## 2026-12-22 — entrée dédiée au premier essai d’écriture sur émulateur ECU
+
+- Ajout dans la page **Tests fonctionnels** d'une carte et d'un bouton autonomes « Premier essai d’écriture — banc émulateur ECU uniquement ». Ce contrôle est visuellement séparé de « Tout exécuter » et ne transmet aucune commande.
+- Le bouton ouvre un avertissement dédié. Il précise que le simulateur OBD Android actuel est strictement en lecture seule et refuse les commandes de programmation ; il ne charge pas le firmware utilisateur et ne constitue pas un émulateur de programmation ECU.
+- Le premier essai reste bloqué tant que le transport vers l'émulateur chargé avec le firmware, l'identité ECU exacte, un paramètre OEM qualifié, la relecture indépendante et la restauration vérifiée ne sont pas raccordés. Aucun fallback vers le véhicule physique et aucun appel à Run All.
+- Textes externalisés en anglais et français. Régression statique ajoutée pour l'existence de l'entrée dédiée, sa séparation de Run All et l'absence de second bouton Run All.
+- **Non réalisé dans cette modification :** raccordement au protocole du logiciel/boîtier d'émulation externe et transmission d'une écriture réelle vers son firmware. Il faut identifier son interface de communication avant d'implémenter ce transport ; aucune commande n'a été envoyée.
+- Aucun test automatisé, build Android, test fonctionnel applicatif ni test matériel exécuté. Les tests fonctionnels véhicule restent à lancer uniquement depuis la page de l'application, une fois l'adaptateur et le véhicule connectés. Pour le premier essai d'écriture, la cible prévue est l'émulateur firmware, pas le véhicule.
