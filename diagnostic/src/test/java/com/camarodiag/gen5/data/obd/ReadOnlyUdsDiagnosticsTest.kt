@@ -51,6 +51,15 @@ class ReadOnlyUdsDiagnosticsTest {
     }
 
     @Test
+    fun genericIsoTpTransportRejectsUnscopedMemoryReadBeforeCanTraffic() = runBlocking {
+        val raw = FakeCanTransport()
+        val transport = IsoTpUdsPayloadTransport(raw, 0x7E0, 0x7E8)
+        val memoryRead = byteArrayOf(0x23, 0x24, 0, 0, 0x10, 0, 0, 0x20)
+        assertTrue(runCatching { transport.exchange(memoryRead, 1000) }.isFailure)
+        assertTrue("Unscoped memory reads must not reach raw CAN", raw.sent.isEmpty())
+    }
+
+    @Test
     fun genericIsoTpSendOnlyIsLimitedToSuppressedTesterPresent() = runBlocking {
         val raw = FakeCanTransport()
         val transport = IsoTpUdsPayloadTransport(raw, 0x7E0, 0x7E8)

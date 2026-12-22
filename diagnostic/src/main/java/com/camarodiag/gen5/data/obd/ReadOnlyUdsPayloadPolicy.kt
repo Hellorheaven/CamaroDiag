@@ -1,8 +1,9 @@
 package com.camarodiag.gen5.data.obd
 
 /**
- * Read-only gate for the generic J2534 UDS transport. State-changing and
- * ambiguous services must use the dedicated operator-consent bridge methods.
+ * Base read-only UDS service-shape policy shared by physical transports.
+ * ReadMemoryByAddress (0x23) additionally requires an explicit scoped-memory
+ * admission; transports without that facility must use allowsUnscopedExchange.
  */
 object ReadOnlyUdsPayloadPolicy {
     fun allowsExchange(payload: ByteArray): Boolean {
@@ -18,6 +19,10 @@ object ReadOnlyUdsPayloadPolicy {
             else -> false
         }
     }
+
+    /** Read-only requests safe for transports that cannot enforce a VIN/address memory scope. */
+    fun allowsUnscopedExchange(payload: ByteArray): Boolean =
+        allowsExchange(payload) && (payload[0].toInt() and 0xFF) != 0x23
 
     fun allowsSendOnly(payload: ByteArray): Boolean =
         payload.contentEquals(byteArrayOf(0x3E, 0x80.toByte()))

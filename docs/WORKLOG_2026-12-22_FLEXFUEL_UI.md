@@ -538,3 +538,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le contrat `UdsPayloadTransport` documente maintenant explicitement que `exchange` générique est read-only et que `sendOnly` est réservé à TesterPresent supprimé.
 - Le pont J2534 Windows n'acceptait déjà dans `SendOnly` que des services classés lecture par son validateur. La frontière est désormais plus étroite : uniquement `3E 80`, avec tests natifs couvrant `3E 00`, lectures, écritures et payloads vides. Cela évite qu'un client réseau authentifié utilise le mode sans réponse comme raccourci diagnostique ou de mutation.
 - Aucun protocole OEM ni DID ajouté. Aucun changement de la voie d'écriture opérateur `exchangeRaw`, qui reste distincte et exige les deux confirmations explicites. Aucun ECU/adaptateur physique utilisé.
+
+
+## 2026-12-22 — mémoire UDS réservée aux routes à portée vérifiée
+
+- La revue croisée des transports a identifié que la forme UDS `23 ReadMemoryByAddress` était autorisée par la liste read-only commune, mais que STN et ISO-TP CAN bruts ne disposent pas du même mécanisme de portée VIN/adresse que le pont J2534.
+- Ajout de `allowsUnscopedExchange` : les lectures DID/DTC restent possibles, mais `0x23` est refusé sur les transports sans admission mémoire dédiée. Le validateur de forme de base reste disponible au pont J2534, où le pilote Windows exige son profil mémoire courant et son VIN correspondant.
+- STN et ISO-TP CAN appliquent désormais cette variante non scopée avant toute configuration adaptateur ou trame CAN. Les routes E39 dédiées `observeE39CalibrationRead` / `observeE39BootPartRead` restent distinctes et conservent leurs contrôles exacts de requête et de contexte.
+- Tests ajoutés : la forme mémoire reste reconnue par le validateur de base, mais est refusée par la politique non scopée ; STN et ISO-TP prouvent le refus avant toute E/S. Aucun accès mémoire physique n'a été exécuté.

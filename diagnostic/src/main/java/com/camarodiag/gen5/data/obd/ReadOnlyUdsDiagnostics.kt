@@ -64,7 +64,7 @@ class IsoTpUdsPayloadTransport(
     override val physicalResponseCanId: Int get() = responseCanId
     override val physicalCanIdExtended: Boolean get() = extendedCanId
     override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
-        require(ReadOnlyUdsPayloadPolicy.allowsExchange(payload)) {
+        require(ReadOnlyUdsPayloadPolicy.allowsUnscopedExchange(payload)) {
             "Generic ISO-TP UDS exchange is read-only; state-changing services require a qualified operator route."
         }
         return channel.exchange(payload, timeoutMs)

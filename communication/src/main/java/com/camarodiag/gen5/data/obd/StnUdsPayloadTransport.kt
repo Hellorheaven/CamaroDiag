@@ -35,7 +35,7 @@ class StnUdsPayloadTransport(
     }
 
     override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
-        require(ReadOnlyUdsPayloadPolicy.allowsExchange(payload)) {
+        require(ReadOnlyUdsPayloadPolicy.allowsUnscopedExchange(payload)) {
             "Generic STN UDS exchange is read-only; state-changing services require the qualified operator route."
         }
         return exchangeInternal(payload, timeoutMs, observation = false)

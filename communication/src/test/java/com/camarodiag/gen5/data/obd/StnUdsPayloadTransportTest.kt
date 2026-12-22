@@ -151,6 +151,17 @@ class StnUdsPayloadTransportTest {
         assertFalse(commands.any { it.startsWith("STPX") })
     }
 
+    @Test fun genericStnExchangeRejectsUnscopedMemoryReadBeforeAdapterIo() = runBlocking {
+        val commands = mutableListOf<String>()
+        val transport = StnUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
+            commands += command
+            "OK"
+        }
+        val memoryRead = byteArrayOf(0x23, 0x24, 0, 0, 0x10, 0, 0, 0x20)
+        assertTrue(runCatching { transport.exchange(memoryRead, 1000) }.isFailure)
+        assertTrue("Unscoped memory reads must not configure or use the adapter", commands.isEmpty())
+    }
+
     @Test fun sendsSuppressedTesterPresentWithoutWaitingForEcuReply() = runBlocking {
         val commands = mutableListOf<String>()
         val transport = StnUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
