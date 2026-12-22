@@ -191,29 +191,29 @@ class CalibrationFileInspectorTest {
             val error = runCatching {
                 CalibrationFileInspector.inspect(name, "\n".repeat(600).toByteArray()) {
                     checks++
-                    if (checks == 4) throw IllegalStateException("cancelled")
+                    if (checks == 5) throw IllegalStateException("cancelled")
                 }
             }.exceptionOrNull()
             assertTrue(error is IllegalStateException)
-            assertEquals(4, checks)
+            assertEquals(5, checks)
         }
     }
 
     @Test
     fun checksCancellationDuringIntelHexRecordParsing() {
         val records = buildString {
-            repeat(300) { append(":0100000001FE\n") }
+            repeat(600) { append(":0100000001FE\n") }
             append(":00000001FF\n")
         }.toByteArray()
         var checks = 0
         val error = runCatching {
             CalibrationFileInspector.inspect("large.hex", records) {
                 checks++
-                if (checks == 2) throw IllegalStateException("cancelled")
+                if (checks == 3) throw IllegalStateException("cancelled")
             }
         }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
-        assertEquals(2, checks)
+        assertEquals(3, checks)
     }
 
     @Test
