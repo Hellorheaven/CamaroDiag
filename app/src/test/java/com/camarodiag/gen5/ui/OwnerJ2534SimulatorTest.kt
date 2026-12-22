@@ -60,7 +60,7 @@ class OwnerJ2534SimulatorTest {
     }
     @Test fun firstWriteBenchUsesOnlyPhysicalSyntheticEcmVolatileRamAndRestoresIt(){
         val s=OwnerJ2534Simulator(false,OwnerSimBus.CAN11_500)
-        fun cmd(c:String)=s.exchange(c,fixture).removeSuffix("\\r>")
+        fun cmd(c:String)=s.exchange(c,fixture).removeSuffix("\r>")
         assertEquals("OK CDPT/1 SYNTHETIC ISO15765",cmd("HELLO"))
         assertEquals("OK",cmd("OPEN"))
         assertEquals("OK",cmd("CONNECT 6 11 500000"))
@@ -78,6 +78,13 @@ class OwnerJ2534SimulatorTest {
         assertEquals("OK",cmd("WRITE 000007E0 22F1A0"))
         assertEquals("OK 000007E8 62F1A00000",cmd("READ"))
         assertEquals("OK",cmd("CLOSE"))
+    }
+    @Test fun functionalTestsFirstWriteEntryRunsTheCompleteBenchScenario(){
+        val checks=FirstWriteBench.run()
+        assertEquals(15,checks.size)
+        assertTrue(checks.all{it.outcome==FunctionalTestOutcome.PASSED})
+        assertTrue(checks.any{it.key.endsWith("verify-readback")})
+        assertTrue(checks.any{it.key.endsWith("restore-readback")})
     }
     @Test fun queueCapacityIsAtomicAndFaultsDoNotInventReplies(){
         val s=OwnerJ2534Simulator(false,OwnerSimBus.AUTO)

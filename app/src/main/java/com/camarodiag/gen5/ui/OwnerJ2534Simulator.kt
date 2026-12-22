@@ -172,7 +172,7 @@ internal object FirstWriteBench {
         val parameters = OwnerSimParameters()
         val checks = mutableListOf<FunctionalTestCheck>()
         var opened = false
-        fun command(value: String): String = simulator.exchange(value, parameters).removeSuffix("\\r>")
+        fun command(value: String): String = simulator.exchange(value, parameters).removeSuffix("\r>")
         fun verify(key: String, en: String, fr: String, expected: String, actual: String) {
             val passed = actual == expected
             checks += FunctionalTestCheck(
