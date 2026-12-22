@@ -83,7 +83,7 @@ internal fun FlexFuelObdParameterStatusPanel(
             }
         }
         Text(stringResource(R.string.flexfuel_targeted_transaction_status,
-            FlexFuelObdParameterTransaction.qualifiedEditorNumbers.size, 7),
+            FlexFuelObdParameterTransaction.qualifiedEditorNumbers.size),
             color = TextMuted, fontSize = 12.sp)
         Text(stringResource(R.string.flexfuel_obd_parameters_disabled),
             color = TextMuted, fontSize = 11.sp)
