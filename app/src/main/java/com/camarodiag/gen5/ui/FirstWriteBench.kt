@@ -13,22 +13,29 @@ internal object FirstWriteBench {
         val socket: Socket,
         val captureId: String
     ) : AutoCloseable {
+        private fun readPrompt(commandLabel: String): String {
+            val response = StringBuilder()
+            while (!response.endsWith(">")) {
+                val next = socket.getInputStream().read()
+                check(next >= 0) { "Simulator socket closed before prompt for $commandLabel" }
+                check(response.length < 4096) { "Simulator response exceeded 4096 characters for $commandLabel" }
+                response.append(next.toChar())
+            }
+            return response.toString().substringBefore(">")
+                .split('\r').lastOrNull { it.isNotBlank() }?.trim()
+                ?: error("Simulator returned an empty response for $commandLabel")
+        }
+
         fun command(value: String): String {
             require(value.matches(Regex("[A-Z0-9]+"))) { "Invalid bench command token" }
             val output = socket.getOutputStream()
             output.write((value + "\r").toByteArray(Charsets.US_ASCII))
             output.flush()
-            val response = StringBuilder()
-            while (!response.endsWith(">")) {
-                val next = socket.getInputStream().read()
-                check(next >= 0) { "Simulator socket closed before prompt for $value" }
-                check(response.length < 4096) { "Simulator response exceeded 4096 characters for $value" }
-                response.append(next.toChar())
-            }
-            return response.toString().substringBefore(">")
-                .split('\r').lastOrNull { it.isNotBlank() }?.trim()
-                ?: error("Simulator returned an empty response for $value")
+            return readPrompt(value)
         }
+
+        /** Reads a delayed response left pending after the caller's first timeout. */
+        fun readDelayedResponse(): String = readPrompt("delayed response")
 
         fun configure(parameters: OwnerSimParameters) {
             check(simulator.updateParameters(parameters) { true }) {
@@ -249,6 +256,31 @@ internal object FirstWriteBench {
             }
         }
 
+        val delayedWriteOutcome = attempt {
+            openSession().use { session ->
+                session.configure(OwnerSimParameters(
+                    labWriteAdmission = true,
+                    delayMs = 2_500
+                ))
+                val timeout = runCatching { session.command("2EF20001") }.exceptionOrNull()
+                val delayedAck = if (timeout is SocketTimeoutException) {
+                    runCatching { session.readDelayedResponse() }.getOrNull()
+                } else null
+                session.configure(OwnerSimParameters(labWriteAdmission = true))
+                val readback = session.command("22F200")
+                val evidence = session.evidence()
+                val delayedAckCaptured = evidence.contains("TX_DELAY_MS") &&
+                    evidence.contains("364546323030")
+                Attempt(
+                    timeout is SocketTimeoutException && delayedAck == "6EF200" &&
+                        readback == "62F20001" && delayedAckCaptured,
+                    "clientTimeout=${timeout?.javaClass?.simpleName ?: "none"}; " +
+                        "delayedAck=$delayedAck; readback=$readback; delayedAckCaptured=$delayedAckCaptured",
+                    evidence
+                )
+            }
+        }
+
         val allowlist = attempt {
             openSession().use { session ->
                 session.configure(OwnerSimParameters(labWriteAdmission = true))
@@ -328,6 +360,14 @@ internal object FirstWriteBench {
                 disconnectLink,
                 "The server captured the write request and injected disconnect, with no positive UDS write acknowledgement in the capture.",
                 "Le serveur a capturé la requête d'écriture puis injecté la déconnexion, sans accusé positif UDS d'écriture dans la capture."
+            ),
+            row(
+                "late-ack-timeout",
+                "A client timeout can occur after the write was already applied",
+                "Le délai côté client peut survenir après l'application de l'écriture",
+                delayedWriteOutcome,
+                "The client timed out, then received the delayed positive acknowledgement; an independent read showed the new value. The timeout was ambiguous, not proof of failure.",
+                "Le client a expiré, puis reçu l'accusé positif retardé ; une lecture indépendante a montré la nouvelle valeur. Le timeout était ambigu, pas une preuve d'échec."
             ),
             row(
                 "write-allowlist",
