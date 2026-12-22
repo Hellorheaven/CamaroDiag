@@ -1948,6 +1948,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!current.mapDirty) return
         calibrationScope.launch(Dispatchers.IO) {
             var createdFile: File? = null
+            var sourceBytes: ByteArray? = null
+            var modifiedBytes: ByteArray? = null
             try {
                 check(stillCurrent())
                 val mapId = current.selectedMapId ?: error("Aucune table sélectionnée.")
@@ -1963,7 +1965,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                             ?: error("Valeur non numérique à la cellule ligne ${row + 1}, colonne ${column + 1}.")
                     }
                 }
-                val modifiedBytes = CalibrationTableCodec.applyEdits(source.readBytes(), definition, editedValues, current.mapDefinitions)
+                sourceBytes = source.readBytes()
+                modifiedBytes = CalibrationTableCodec.applyEdits(
+                    sourceBytes, definition, editedValues, current.mapDefinitions
+                )
                 val directory = File(host.getApplication<Application>().filesDir, "calibrations")
                 check(directory.exists() || directory.mkdirs()) { "Impossible de créer le dossier de cartographies." }
                 val name = current.importedFileName.orEmpty().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "calibration.bin" }
@@ -2009,6 +2014,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     ))
                 }
             } finally {
+                // Both arrays contain a complete ECU image. The persisted
+                // output file is intentional; the in-memory working copies are not.
+                sourceBytes?.fill(0)
+                modifiedBytes?.fill(0)
                 createdFile?.let { runCatching { it.delete() } }
             }
         }
