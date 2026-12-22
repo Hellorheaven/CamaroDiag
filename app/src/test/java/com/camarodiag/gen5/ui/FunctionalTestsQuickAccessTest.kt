@@ -73,6 +73,6 @@ class FunctionalTestsQuickAccessTest {
         val dedicatedCard = source.substring(source.indexOf("This control is deliberately isolated from Run All"), runAll)
         assertFalse("Dedicated entry must not be disabled by the campaign state", dedicatedCard.contains("enabled = !state.running"))
         assertEquals("The dedicated entry must not add another Run All callback", 1,
-            Regex("Button\\\\(onClick = onRunAll").findAll(source).count())
+            Regex("Button\\(onClick = onRunAll").findAll(source).count())
     }
 }
