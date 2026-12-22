@@ -136,6 +136,13 @@ class CalibrationTableCodecTest {
     }
 
     @Test
+    fun parsesTsvDefinitionsWithClassicCarriageReturnLineEndings() {
+        val classic = CalibrationTableCodec.template.replace("\n", "\r")
+        val parsed = CalibrationTableCodec.parseDefinitions(classic)
+        assertEquals("example_fuel", parsed.definitions.single().id)
+    }
+
+    @Test
     fun parsesCommaSeparatedDefinitionsWithQuotedNamesAndExplicitAxes() {
         val csv = listOf(
             "id,name,offset,rows,columns,type,endian,scale,bias,unit,minimum,maximum,x_offset,x_type,x_endian,x_scale,x_bias,x_unit,y_offset,y_type,y_endian,y_scale,y_bias,y_unit",
