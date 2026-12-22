@@ -20,9 +20,9 @@ internal enum class OwnerSimLinkFault { NONE, SILENT, DISCONNECT }
 internal data class OwnerSimParameters(val rpm:Int=800,val coolant:Int=90,val speed:Int=0,
     val engineDtc:Boolean=false,val transmission:Boolean=false,val fault:OwnerSimFault=OwnerSimFault.NONE,
     val delayMs:Int=0,val linkFault:OwnerSimLinkFault=OwnerSimLinkFault.NONE,
-    val labAdmission:Boolean=true){
+    val labAdmission:Boolean=true,val labWriteAdmission:Boolean=false){
     fun valid()=rpm in 0..8000&&coolant in -40..215&&speed in 0..255&&delayMs in 0..10000
-    fun evidence()="RPM=$rpm;COOLANT_C=$coolant;SPEED_KMH=$speed;ENGINE_DTC=$engineDtc;TCM=$transmission;FAULT=${fault.name};DELAY_MS=$delayMs;LINK_FAULT=${linkFault.name};LAB_ADMISSION=$labAdmission"
+    fun evidence()="RPM=$rpm;COOLANT_C=$coolant;SPEED_KMH=$speed;ENGINE_DTC=$engineDtc;TCM=$transmission;FAULT=${fault.name};DELAY_MS=$delayMs;LINK_FAULT=${linkFault.name};LAB_ADMISSION=$labAdmission;LAB_WRITE_ADMISSION=$labWriteAdmission"
 }
 
 /** Independent synthetic ELM bench. No physical adapter or ECU dependencies. */
@@ -195,7 +195,7 @@ internal class OwnerElmFixture(private val diesel:Boolean,private val bus:OwnerS
             p.fault.response?.let { return it }
             if(c == "22F200")return format(listOf(0x62,0xF2,0x00,labScratchByte))
             if(c.matches(Regex("2EF2000[01]"))) {
-                if(!p.labAdmission)return format(listOf(0x7F,0x2E,0x22))
+                if(!p.labWriteAdmission)return format(listOf(0x7F,0x2E,0x22))
                 labScratchByte=c.takeLast(2).toInt(16)
                 return format(listOf(0x6E,0xF2,0x00))
             }
