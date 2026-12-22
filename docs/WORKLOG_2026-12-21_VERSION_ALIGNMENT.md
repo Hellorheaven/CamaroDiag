@@ -381,3 +381,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Commit : `9b52210ff1b267b9be8165f4288463cbf202dd2f`.
 - Validation : revue statique du cycle de vie du flux et du buffer ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 18 — nettoyage des snapshots de secteurs du planificateur d'écriture partielle (22/12/2026)
+
+- Le planificateur `EcuPartialWritePlanner.preview` renvoie des copies complètes des secteurs (octets d'origine et octets patchés) pour permettre une vérification experte. Le prévisualiseur UI n'affiche toutefois que les compteurs et adresses : il ne doit pas conserver ces images de secteurs.
+- Le planificateur remet maintenant à zéro les snapshots déjà construits si la préparation échoue en cours de route. Le prévisualiseur UI efface tous les snapshots de secteurs dans son `finally`, en plus des deux images BIN source.
+- Fichiers : `communication/src/main/java/com/camarodiag/gen5/data/obd/EcuPartialWritePlanner.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commits : `65d89a4bc18efd18cbd5505b609f6c8163f13088`, `3a2a0c07d64a2df9172a120dee62a449458cfdd9`.
+- Validation : revue statique du cycle de vie des snapshots en succès/échec/retour anticipé ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
