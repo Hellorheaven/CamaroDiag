@@ -17,7 +17,7 @@ internal object FirstWriteBench {
             parameters: OwnerSimParameters = OwnerSimParameters(labWriteAdmission = true)
         ): String = ecu.exchange(value, parameters)
             .substringBefore(">")
-            .split('\\r')
+            .split('\r')
             .last { it.isNotBlank() }
 
         val ecu = fixture()
