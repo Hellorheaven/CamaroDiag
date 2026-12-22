@@ -109,6 +109,21 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun checksCancellationEvenWhenCalibrationFileContainsOnlyBlankLines() {
+        for (name in listOf("blank.hex", "blank.s19")) {
+            var checks = 0
+            val error = runCatching {
+                CalibrationFileInspector.inspect(name, "\n".repeat(300).toByteArray()) {
+                    checks++
+                    if (checks == 2) throw IllegalStateException("cancelled")
+                }
+            }.exceptionOrNull()
+            assertTrue(error is IllegalStateException)
+            assertEquals(2, checks)
+        }
+    }
+
+    @Test
     fun checksCancellationDuringIntelHexRecordParsing() {
         val records = buildString {
             repeat(300) { append(":0100000001FE\n") }
