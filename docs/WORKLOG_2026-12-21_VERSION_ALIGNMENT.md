@@ -698,3 +698,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Le test d'une ligne HEX de 2 millions de caractères vérifie maintenant que seuls trois contrôles de garde ont lieu (entrée inspection, scanner octets, entrée parseur), donc que le reste de la ligne n'est pas parcouru.
 - Fichiers : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt, app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt.
 - Validation : revue statique du chemin de sortie anticipée et du nombre de contrôles attendu ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 51 — lecture locale des BIN par blocs annulables (22/12/2026)
+
+- Plusieurs chemins de travail (comparaison, aperçu de secteurs, import de définitions, chargement de table et sauvegarde d'édition) utilisaient `File.readBytes()` sans contrôle d'annulation pendant la lecture. Une image de 32 Mio pouvait donc continuer à être copiée après changement de véhicule, de compte ou de contexte.
+- Ajout de `readBoundedCalibrationFile` : limite de 32 Mio, lecture par blocs de 8 Kio, contrôle du contexte à chaque bloc, vérification de longueur avant/après lecture et effacement des buffers temporaires dans `finally`.
+- Remplacement des lectures `readBytes()` identifiées dans les cinq parcours concernés. L'aperçu de secteurs vérifie également que les chemins de référence n'ont pas changé pendant les lectures.
+- Tests ajoutés : contenu exact et contrôles par blocs, propagation de l'annulation, refus d'une taille supérieure à la limite.
+- Fichiers : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt, app/src/test/java/com/camarodiag/gen5/ui/CalibrationFileReaderTest.kt.
+- Validation : revue statique des appels et des chemins de nettoyage ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
