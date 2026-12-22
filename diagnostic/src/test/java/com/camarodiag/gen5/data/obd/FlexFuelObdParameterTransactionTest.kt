@@ -150,6 +150,7 @@ class FlexFuelObdParameterTransactionTest {
             evidenceReference = "Synthetic incomplete evidence",
             qualifiedIdentity = identity,
             qualifiedEditorNumber = 201,
+            qualifiedReadDid = 0x1234,
             qualifiedWriteDid = 0xA1,
             qualifiedService = FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
             procedureRevision = "synthetic-v1"
@@ -180,6 +181,7 @@ class FlexFuelObdParameterTransactionTest {
             evidenceReference = "Synthetic evidence for a different parameter",
             qualifiedIdentity = identity,
             qualifiedEditorNumber = 20220,
+            qualifiedReadDid = 0x1234,
             qualifiedWriteDid = 0xA2,
             qualifiedService = FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
             procedureRevision = "synthetic-v1"
