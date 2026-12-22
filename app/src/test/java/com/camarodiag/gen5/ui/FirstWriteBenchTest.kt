@@ -6,7 +6,7 @@ import org.junit.Test
 
 class FirstWriteBenchTest {
     @Test
-    fun benchExercisesCompleteSimulatorWriteLifecycleAndFailureGuards() {
+    fun benchExercisesCompleteLoopbackWriteLifecycleAndFailureGuards() {
         val checks = FirstWriteBench.run()
 
         assertEquals(
@@ -22,9 +22,10 @@ class FirstWriteBenchTest {
         )
         assertTrue(checks.all { it.outcome == FunctionalTestOutcome.PASSED })
         assertTrue(checks.all { it.group == "first-write-bench" })
-        assertTrue(checks.first().detailEn.contains("simulator"))
+        assertTrue(checks.first().detailEn.contains("TCP loopback"))
         assertTrue(checks[2].detailEn.contains("NRC 0x22"))
         assertTrue(checks[3].detailEn.contains("BUS ERROR"))
+        assertTrue(checks[4].detailEn.contains("extended CAN"))
         assertTrue(checks.last().detailEn.contains("non-volatile"))
     }
 }
