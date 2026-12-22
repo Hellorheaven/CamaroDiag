@@ -427,3 +427,23 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelOfflineBytePatch.kt`.
 - Commits : `61d536dc094e0b5791eec46b24bef2b6698eea64`, `5f1e4a3113fbe23a9b6cb06c290aecf219ba3ae4` (vecteur de test SHA-256 standard).
 - Validation : revue statique ; aucun test Gradle/Kotlin, build, CI ou essai physique exécuté.
+
+
+## Lot 23 — limites d'adresses réelles des formats Intel HEX et Motorola S-record (22/12/2026)
+
+- Intel HEX : un enregistrement de données ne peut plus traverser la frontière de 64 Kio de son champ adresse 16 bits, même si l'adresse linéaire étendue rendrait l'adresse finale globalement représentable.
+- Motorola S-record : la fin d'un enregistrement est maintenant contrôlée selon la largeur propre au type (S1 = 16 bits, S2 = 24 bits, S3 = 32 bits). Un S1/S2 qui déborde son espace ne peut plus être accepté simplement parce que l'adresse finale tient dans 32 bits.
+- Tests ajoutés pour les débordements S1/S2/S3 et la frontière Intel HEX.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
+- Commits : `36fb28045045bc0f21f932d1192b6dff4972b297`, `b295fa54e1772971f0b5017cf1964e05c89c6b44`, `c4081a220c6b8a883ecb6a97bc2fb4aca5f6353b`, `407d70ae71d91162d6edf9878c6ea9bd0e2ae53b`, `ca89713c807167bd2976c8b1d52a5b935c7abf0f`.
+- Validation : sommes de contrôle des vecteurs S-record vérifiées indépendamment ; revue statique des bornes ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+## Lot 24 — annulation effective pendant l'inspection des formats importés (22/12/2026)
+
+- Le paramètre `guard` existait dans l'API d'inspection, mais il n'était pas transmis aux parseurs Intel HEX, Motorola S-record ni à l'inspection ZIP. Une importation volumineuse pouvait donc continuer après l'annulation ou le changement de contexte.
+- Les trois parcours reçoivent maintenant le garde ; les parseurs texte le consultent toutes les 256 lignes, l'archive à chaque entrée et chaque bloc décompressé. Le garde est aussi contrôlé au début et à la fin de l'inspection.
+- Une `CancellationException` dans le parcours ZIP est propagée au lieu d'être transformée en simple fichier invalide.
+- Tests ajoutés pour l'annulation périodique HEX/S-record et la propagation de l'annulation ZIP.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
+- Commits : `36fb28045045bc0f21f932d1192b6dff4972b297`, `b295fa54e1772971f0b5017cf1964e05c89c6b44`, `c4081a220c6b8a883ecb6a97bc2fb4aca5f6353b`, `407d70ae71d91162d6edf9878c6ea9bd0e2ae53b`, `c21088871aa3398d0ea017f6e9430330f1d9edf3`.
+- Validation : revue statique des points de contrôle et du traitement de `CancellationException) ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
