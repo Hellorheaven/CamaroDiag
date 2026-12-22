@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.camarodiag.gen5.data.obd.Lfx2012ControllerReferences
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +25,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     onPin: () -> Unit, onClear: () -> Unit,
     onPinOs: () -> Unit, onClearOs: () -> Unit,
     vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null) {
+    val context = LocalContext.current
     val selected = selectedVin.trim().uppercase(java.util.Locale.ROOT)
     val current = state.fuelIdentityCurrent?.takeIf { it.vin == selected }
     val baseline = state.fuelIdentityBaseline?.takeIf { it.vin == selected }
@@ -105,7 +107,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     if(!report.bootPartTransportAvailable) Text(stringResource(R.string.flexfuel_identity_vat_c0_unavailable),color=TextMuted,fontSize=11.sp)
                     else {
                         fun bootDetail(row:com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.BootPartObservation?):String =
-                            row?.partNumber?.toString() ?: row?.negativeCode?.let { stringResource(R.string.flexfuel_identity_vat_nrc,it) }
+                            row?.partNumber?.toString() ?: row?.negativeCode?.let { context.getString(R.string.flexfuel_identity_vat_nrc,it) }
                                 ?: row?.status?.name ?: "—"
                         Text(stringResource(R.string.flexfuel_identity_vat_c0_pair,bootDetail(report.bootPartBefore),bootDetail(report.bootPartAfter)),
                             fontSize=12.sp)
