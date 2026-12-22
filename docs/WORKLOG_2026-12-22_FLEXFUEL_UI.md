@@ -272,3 +272,4 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Complément d'intégration UI : exécution du banc déplacée sur `Dispatchers.IO`, bouton désactivé pendant le scénario, indicateur de progression, nettoyage des anciens résultats au redémarrage et message d'erreur localisé FR/EN. L'interface Compose ne réalise plus les échanges socket sur le thread principal.
 - Durcissement du cycle de vie du client loopback : fermeture du socket même si la connexion ou la préparation ELM échoue avant la création de la session.
 - Les six contrôles retournent désormais un détail d'échec explicite si une réponse ou une preuve attendue manque, au lieu d'afficher le texte de succès en cas de résultat négatif.
+- La coroutine UI propage désormais correctement `CancellationException` au lieu de la traiter comme une panne ordinaire ; le nettoyage de l'état de progression reste dans `finally`.
