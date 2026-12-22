@@ -187,3 +187,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout de cinq tests JUnit : première transition + readback, pré-image modifiée refusée, valeur identique sans écriture, restauration distincte, absence de surface transport véhicule.
 - Tests ajoutés mais non exécutés ; compilation non exécutée. Aucun test physique, aucune commande véhicule et aucune écriture ECU. La campagne physique reste exclusivement dans la page **Tests fonctionnels**, véhicule et adaptateur connectés.
 - Commits : `8155c34cd8652e7473cd2ae04bfed2de064a9c99` (sandbox), `1b8538b68654d2bfe353041bf65a11200ab88fb2` (tests).
+
+
+- Intégration dans la page **Tests fonctionnels** : le bouton dédié ouvre maintenant le bac à sable interactif ; l'opérateur peut effectuer une transition synthétique DISABLED → ENABLED, observer le compteur et le journal, puis lancer une restauration séparée. Les actions restent indépendantes de Run All et des campagnes véhicule.
+- Correction des descriptions EN/FR : l'écran indique désormais explicitement que le banc est uniquement en mémoire, que le réglage n'est pas OEM, et qu'aucune trame CAN/UDS, commande adaptateur ou écriture ECU n'est envoyée. L'interface d'émulateur externe n'est pas encore intégrée.
+- Tests de non-régression UI ajustés pour vérifier les actions apply/restore et leur séparation du Run All. Tests non exécutés.
+- Commits UI : `45c8ee698793723aea912c10e5182a9413002fa3`, `d6dad517836efcf5bbdfd642128e9725ddc4fe9b`, `c9132597a4ce43ae4e92bf456ed8cbd530f28083`, `5d49fd3f5fc97fa01b20e6706063a37098e0a4b2`, `5f512ac48ea620668cec1648ab4147b36c892b85`.
