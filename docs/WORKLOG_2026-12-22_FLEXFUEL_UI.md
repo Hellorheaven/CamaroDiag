@@ -399,3 +399,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Vérification locale isolée des deux corrections portables : le fragment GNU Make avec le dollar final échappé valide bien `2.1.2`, l'expression régulière MSBuild normalisée accepte un fichier CRLF, et un petit programme C++20 compilé avec `-Wall -Wextra -Werror` affiche correctement `CamaroDiag 2.1.2`. Le SDK .NET et l'environnement Android complets ne sont pas disponibles dans ce conteneur ; la CI reste la validation de référence.
+
+
+## 2026-12-22 — corrélation stricte des preuves TX/RX du banc UDS
+
+- Le banc premier essai ne se contente plus de repérer une intention de réponse dans la capture : chaque scénario d'écriture/restauration corrèle la commande ELM exacte (RX_COMMAND), l'intention de réponse UDS (TX_INTENT) et l'événement TX_STREAM_WRITTEN correspondant avant la commande suivante.
+- Le refus par défaut exige désormais la preuve de transmission locale du NRC 0x22 et de la relecture indépendante de la valeur inchangée.
+- Le scénario d'erreurs de transport exige la preuve de la relecture après les erreurs injectées ; les événements NO DATA / BUS ERROR / UNABLE TO CONNECT restent également contrôlés.
+- Le timeout avec ACK retardé utilise la même corrélation commande/réponse que les autres scénarios. Cela évite qu'un événement TX d'une autre commande valide artificiellement le test.
+- Les assertions JUnit vérifient les nouveaux critères de capture pour écriture, restauration, refus par défaut et erreurs de transport.
+- Limite explicitement conservée : TX_STREAM_WRITTEN prouve seulement que le serveur local a terminé son écriture dans le flux socket. Cela ne prouve ni réception par le client, ni ACK applicatif, ni comportement d'un ECU.
+- Aucun adaptateur, véhicule ou calculateur utilisé ; aucun test physique exécuté. Les tests restent regroupés dans la page Tests fonctionnels pour la validation de release convenue.
