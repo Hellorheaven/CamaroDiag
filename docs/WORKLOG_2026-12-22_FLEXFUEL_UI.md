@@ -410,3 +410,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les assertions JUnit vérifient les nouveaux critères de capture pour écriture, restauration, refus par défaut et erreurs de transport.
 - Limite explicitement conservée : TX_STREAM_WRITTEN prouve seulement que le serveur local a terminé son écriture dans le flux socket. Cela ne prouve ni réception par le client, ni ACK applicatif, ni comportement d'un ECU.
 - Aucun adaptateur, véhicule ou calculateur utilisé ; aucun test physique exécuté. Les tests restent regroupés dans la page Tests fonctionnels pour la validation de release convenue.
+
+
+- Couverture supplémentaire du parseur de capture : cas positif avec séquence complète, refus si la commande ou la réponse ne correspond pas, refus si seule l'intention TX existe, et refus si l'événement de fin d'écriture précède la réponse. Le helper est exposé uniquement au module de test (visibilité internal), sans nouvelle API applicative.
