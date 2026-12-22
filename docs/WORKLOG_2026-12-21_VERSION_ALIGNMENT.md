@@ -502,3 +502,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
 - Commit : `d8decaaf871bdcd78668ba2588a58b96346d40ad`.
 - Validation : revue statique du contrat `String.lineSequence()) ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 31 — classification fail-closed des utilitaires DPS insensible à la casse (22/12/2026)
+
+- Les noms connus de scripts MEC/SBAT étaient reconnus avec une casse stricte, contrairement à la reconnaissance des fichiers `calfilXX.DTM`. Une simple variation de casse pouvait donc faire perdre le classement « utilitaire non cartographie ».
+- Les préfixes/suffixes connus sont maintenant comparés sans distinction de casse ; le contenu reste opaque et aucun utilitaire n'est exécuté.
+- Test ajouté pour quatre variantes minuscules de noms MEC/SBAT.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationFileInspector.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationFileInspectorTest.kt`.
+- Commits : `eb43348d73d0c4f0d484ed5823f2d6b0a1635bf0`, `7f2fed6721bf07a661e0c7248dffa840cb07de39`.
+- Validation : revue statique des comparaisons de noms ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
