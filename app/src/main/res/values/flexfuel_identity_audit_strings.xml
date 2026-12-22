@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flexfuel_identity_gmlan_route_notice">Native GM ECU reads use the selected physical interface; GDS2 is not launched. The Windows bridge remains reserved for CamaroDiag.</string>
+    <string name="flexfuel_identity_gmlan_unavailable">GM read unavailable: verify the physical VIN, ECM responder 7E8 and the connector CAN capability first.</string>
+    <string name="flexfuel_identity_vat_read_button">Check FlexFuel candidates on ECM (read only)</string>
+    <string name="flexfuel_identity_vat_read_notice">In reference BIN 12648907, service 22 returns one byte for 20A3. The table does not list 4D04, which remains a VAT candidate. The pass includes two reads of DID C0 (boot software part) and seven GM memory windows when supported by the transport. These reads do not prove activation.</string>
+    <string name="flexfuel_identity_vat_pending">Pending or malformed reply: transport disconnected for safety. Reconnect before retrying.</string>
+    <string name="flexfuel_identity_vat_interrupted">Read unconfirmed or interrupted.</string>
+    <string name="flexfuel_identity_vat_history">Historical evidence · VIN %1$s · OSID %2$s</string>
+    <string name="flexfuel_identity_vat_observed">Observation captured: %1$s</string>
+    <string name="flexfuel_identity_vat_identity_matched">ECM identity confirmed before and after the read.</string>
+    <string name="flexfuel_identity_vat_identity_unconfirmed">Final identity unconfirmed (VIN/OSID not reread or changed); partial evidence only.</string>
+    <string name="flexfuel_identity_vat_c0_unavailable">DID C0 unavailable on this transport; no attempt made.</string>
+    <string name="flexfuel_identity_vat_c0_changed">C0 reply changed: read stopped.</string>
+    <string name="flexfuel_identity_vat_c0_match">Boot software part 12632286 matches.</string>
+    <string name="flexfuel_identity_vat_c0_unknown">Boot software part unconfirmed.</string>
+    <string name="flexfuel_identity_vat_c0_limit">C0 proves neither active boot mode nor the firmware fingerprint.</string>
+    <string name="flexfuel_identity_vat_projection_unavailable">20A3 projection unavailable: boot software reference differs or is unconfirmed.</string>
+    <string name="flexfuel_identity_vat_projection_range">20A3 · Possible internal raw value in the reference BIN from %1$d to %2$d. Unit unconfirmed. Default frequency remains unknown over OBD.</string>
+    <string name="flexfuel_identity_vat_memory_unavailable">GM memory read 23 unavailable on this transport; no attempt made.</string>
+    <string name="flexfuel_identity_vat_memory_title">Seven GM 23/63 calibration windows</string>
+    <string name="flexfuel_identity_vat_memory_limit">Raw values and address echoes only: parameter meanings and units remain unconfirmed. No writing.</string>
+</resources>
