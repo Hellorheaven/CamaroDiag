@@ -556,3 +556,11 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
 - Commits : `245a4fe972c862cde52ac6804764e488c0e8f198`, `2a9b29eb600721e62a70d2b639ba2c06cb9eeb19`, `73e409cc7ca17bcd051a3b39a4afab2fb9233d84`.
 - Validation : revue statique des états de parsing et des cas de test ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 37 — non-régression des guillemets échappés CSV (22/12/2026)
+
+- Ajout d'un cas positif pour les guillemets doublés dans un nom de table CSV (`Fuel ""premium""`), afin de conserver la syntaxe CSV valide après le durcissement du parseur.
+- Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
+- Commit : `ba349fd896940bb879a024458ee3ed788b113178`.
+- Validation : revue statique du vecteur et du décodage attendu ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
