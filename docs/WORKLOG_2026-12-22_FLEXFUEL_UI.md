@@ -416,3 +416,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Durcissement final de la corrélation : la requête RX doit maintenant correspondre exactement à la commande ASCII suivie du terminateur CR, et la recherche de fin de flux s'arrête aussi devant une nouvelle intention TX. Les fixtures couvrent les commandes intercalées et les intentions de réponse concurrentes, pour empêcher qu'un événement de transmission étranger valide la mauvaise commande.
+
+
+## 2026-12-22 — maîtrise de la file CI des Pull Requests
+
+- Analyse des exécutions GitHub Actions : le workflow PR conservait les anciennes campagnes en cours (cancel-in-progress=false) tout en mettant les validations du dernier commit en attente. Le job Linux ARMv7 peut durer nettement plus longtemps que les autres architectures ; il retardait donc la validation du code le plus récent.
+- Le workflow PR annule maintenant les campagnes devenues obsolètes lorsqu'un nouveau commit arrive sur la même PR. Le job de compilation/packaging Linux multi-architecture reçoit en plus une limite de 45 minutes, afin qu'une émulation ARM bloquée ne monopolise pas indéfiniment la file.
+- La CI est un contrôle automatisé de build et de tests logiciels ; elle ne remplace pas la campagne de tests fonctionnels dans l'application, et ne déclenche aucun essai ECU physique.
