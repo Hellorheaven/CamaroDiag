@@ -9,7 +9,7 @@ object J2534ReadOnlyUdsPolicy {
         if (payload.isEmpty()) return false
         val sid = payload[0].toInt() and 0xFF
         return when (sid) {
-            0x10 -> payload.size == 2 && (payload[1].toInt() and 0x7F) in 1..0x7F
+            0x10 -> payload.contentEquals(byteArrayOf(0x10, 0x01))
             0x1A -> isGmlanIdentityRead(payload)
             0x22 -> payload.size == 3
             0x19 -> payload.size >= 2 && (payload[1].toInt() and 0x7F) in 1..0x7F
