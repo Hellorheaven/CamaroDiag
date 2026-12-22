@@ -63,7 +63,7 @@ internal static class BridgeSelfTests
                 draft=false,prerelease,tag_name=releaseTag??firmwareTag,target_commitish=sha,
                 assets=new[]{new{name,browser_download_url=url,size=2000,digest}}
             }}));
-            return BridgeUpdateManager.SelectConnectorImage(json.RootElement);
+            return BridgeUpdateManager.SelectConnectorImage(json.RootElement,firmwareCommit);
         }
         var officialFirmware=SelectFirmware(firmwareName,firmwareCommit,firmwareUrl,"sha256:"+new string('b',64));
         Assert(officialFirmware?.Size==2000&&officialFirmware.Sha256==new string('b',64),"Exact-version firmware digest selected");
