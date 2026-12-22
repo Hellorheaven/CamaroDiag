@@ -37,7 +37,9 @@ class CalibrationFileInspectorTest {
 
     @Test
     fun checksCancellationWhileSkippingUnknownFileWhitespacePrefix() {
-        val content = ByteArray(20_000) { 0x20 }
+        // Larger than the XML document-review cap so this exercises the
+        // generic unknown-file prefix scanner rather than the XML pre-scan.
+        val content = ByteArray(3 * 1024 * 1024) { 0x20 }
         var checks = 0
         val error = runCatching {
             CalibrationFileInspector.inspect("opaque.data", content) {
