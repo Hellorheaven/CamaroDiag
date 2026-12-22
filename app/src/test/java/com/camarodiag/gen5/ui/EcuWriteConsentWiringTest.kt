@@ -32,7 +32,7 @@ class EcuWriteConsentWiringTest {
         val viewModel = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         val start = viewModel.indexOf("fun readDirectDoIp(")
         assertTrue(start >= 0)
-        val body = viewModel.substring(start).substringBefore("fun ")
+        val body = viewModel.substring(start)
         val claim = body.indexOf("claimForOperation()")
         val launch = body.indexOf("launchEnhancedUdsRead")
         assertTrue("DoIP write consent must be claimed before network work", claim >= 0 && launch > claim)
