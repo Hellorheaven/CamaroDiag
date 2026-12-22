@@ -390,6 +390,8 @@ object CalibrationFileInspector {
         var dataBytes = 0L
         var recordCount = 0
         var terminationSeen = false
+        var dataRecordCount = 0
+        var countRecordSeen = false
         val ranges = mutableListOf<CalibrationAddressRange>()
         val warnings = mutableListOf<String>()
         for ((lineIndex, line) in lines.withIndex()) {
@@ -416,7 +418,15 @@ object CalibrationFileInspector {
             for (i in 0 until addressWidth) address = (address shl 8) or bytes[1 + i].toLong()
             val dataLength = count - addressWidth - 1
             recordCount++
+            if (type == 5 || type == 6) {
+                if (countRecordSeen || dataLength != 0 || address != dataRecordCount.toLong()) {
+                    return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Enregistrement de comptage S5/S6 incohérent.", "Inconsistent S5/S6 record count.")
+                }
+                countRecordSeen = true
+            }
             if (type in 1..3 && dataLength > 0) {
+                if (countRecordSeen) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Données présentes après l'enregistrement de comptage S5/S6.", "Data found after S5/S6 count record.")
+                dataRecordCount++
                 val end = address + dataLength - 1
                 if (end < address || end > 0xFFFFFFFFL) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Adresse S-record hors limite.", "S-record address out of range.")
                 ranges += CalibrationAddressRange(address, end)
