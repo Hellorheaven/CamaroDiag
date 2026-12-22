@@ -490,3 +490,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Tests ajoutés pour ATZ/ATSH/ATSP, les payloads ECU représentatifs, les commandes vides/incomplètes et les tentatives d'injection CR/LF/NUL/fin de ligne. Test de câblage vérifiant que la politique est appelée avant `sendAtCommandInternal`.
 - Aucun protocole ECU ni commande d'écriture ajoutés. Les lectures continuent à utiliser les API diagnostiques de lecture ; aucune confirmation n'est ajoutée à leur parcours.
 - CI non encore validée pour le HEAD courant ; tests ajoutés mais non exécutés localement.
+
+
+- Durcissement final de la grammaire AT : seuls les caractères ASCII alphanumériques, espaces et `@` sont acceptés après normalisation. Les séparateurs `;`, `|`, antislash, CR/LF, NUL et caractères de fin de ligne sont refusés ; cela ferme aussi les variantes d'injection par séparateur qui ne reposent pas sur un saut de ligne.
