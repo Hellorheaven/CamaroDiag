@@ -1963,7 +1963,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                             ?: error("Valeur non numérique à la cellule ligne ${row + 1}, colonne ${column + 1}.")
                     }
                 }
-                val modifiedBytes = CalibrationTableCodec.applyEdits(source.readBytes(), definition, editedValues)
+                val modifiedBytes = CalibrationTableCodec.applyEdits(source.readBytes(), definition, editedValues, current.mapDefinitions)
                 val directory = File(host.getApplication<Application>().filesDir, "calibrations")
                 check(directory.exists() || directory.mkdirs()) { "Impossible de créer le dossier de cartographies." }
                 val name = current.importedFileName.orEmpty().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "calibration.bin" }
