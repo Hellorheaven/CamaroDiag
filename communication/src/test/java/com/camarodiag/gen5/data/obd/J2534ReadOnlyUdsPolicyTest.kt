@@ -15,7 +15,7 @@ class J2534ReadOnlyUdsPolicyTest {
             bytes(0x1A, 0x90),
             bytes(0x22, 0xF1, 0x90),
             bytes(0x19, 0x02, 0xFF),
-            bytes(0x23, 0x24, 0x00, 0x10, 0x00, 0x20)
+            bytes(0x23, 0x24, 0x00, 0x00, 0x10, 0x00, 0x00, 0x20)
         )) assertTrue(request.joinToString("") { "%02X".format(it.toInt() and 255) },
             J2534ReadOnlyUdsPolicy.allowsExchange(request))
     }
@@ -41,7 +41,7 @@ class J2534ReadOnlyUdsPolicyTest {
     }
 
     @Test fun readMemoryShapeMustMatchDeclaredAddressAndLengthWidths() {
-        assertTrue(J2534ReadOnlyUdsPolicy.allowsExchange(bytes(0x23, 0x24, 0, 0, 0x10, 0, 0x20)))
+        assertTrue(J2534ReadOnlyUdsPolicy.allowsExchange(bytes(0x23, 0x24, 0, 0, 0x10, 0, 0, 0x20)))
         assertFalse(J2534ReadOnlyUdsPolicy.allowsExchange(bytes(0x23, 0x24, 0, 0x10)))
         assertFalse(J2534ReadOnlyUdsPolicy.allowsExchange(bytes(0x23, 0xF4, 0, 0, 0x10, 0, 0x20)))
     }
