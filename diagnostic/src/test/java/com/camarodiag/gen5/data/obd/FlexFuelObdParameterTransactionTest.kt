@@ -36,7 +36,12 @@ class FlexFuelObdParameterTransactionTest {
             oemWriteMethodVerified = true,
             independentReadbackVerified = true,
             recoveryProcedureVerified = true,
-            evidenceReference = "Synthetic fixture only"
+            evidenceReference = "Synthetic fixture only",
+            qualifiedIdentity = identity,
+            qualifiedEditorNumber = 201,
+            qualifiedWriteDid = 0xA1,
+            qualifiedService = FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
+            procedureRevision = "synthetic-v1"
         )
     )
 
@@ -129,7 +134,12 @@ class FlexFuelObdParameterTransactionTest {
             oemWriteMethodVerified = true,
             independentReadbackVerified = true,
             recoveryProcedureVerified = false,
-            evidenceReference = "Synthetic incomplete evidence"
+            evidenceReference = "Synthetic incomplete evidence",
+            qualifiedIdentity = identity,
+            qualifiedEditorNumber = 201,
+            qualifiedWriteDid = 0xA1,
+            qualifiedService = FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
+            procedureRevision = "synthetic-v1"
         )
         val definition = FlexFuelObdParameterTransaction.Definition(
             201, identity, 0x1234, 0xA1,
@@ -139,6 +149,36 @@ class FlexFuelObdParameterTransactionTest {
         )
         val result = FlexFuelObdParameterTransaction.execute(
             definition, bytes(0), bytes(1), approval(), session
+        )
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+        assertFalse(result.writeAttempted)
+        assertTrue(session.wire.requests.isEmpty())
+    }
+
+    @Test fun qualificationForAnotherParameterCannotAuthorizeThisWrite() = runBlocking {
+        val session = Session()
+        val qualified = definition()
+        val wrongTargetQualification = FlexFuelObdParameterTransaction.FirstWriteQualification(
+            noActuationOrPersistentSideEffectsVerified = true,
+            reversibleWithVerifiedRestore = true,
+            oemWriteMethodVerified = true,
+            independentReadbackVerified = true,
+            recoveryProcedureVerified = true,
+            evidenceReference = "Synthetic evidence for a different parameter",
+            qualifiedIdentity = identity,
+            qualifiedEditorNumber = 20220,
+            qualifiedWriteDid = 0xA2,
+            qualifiedService = FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
+            procedureRevision = "synthetic-v1"
+        )
+        val mismatched = FlexFuelObdParameterTransaction.Definition(
+            201, identity, 0x1234, 0xA1,
+            FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
+            1, listOf(bytes(0), bytes(1)), "Synthetic fixture",
+            firstWriteQualification = wrongTargetQualification
+        )
+        val result = FlexFuelObdParameterTransaction.execute(
+            mismatched, bytes(0), bytes(1), approval(), session
         )
         assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
         assertFalse(result.writeAttempted)
