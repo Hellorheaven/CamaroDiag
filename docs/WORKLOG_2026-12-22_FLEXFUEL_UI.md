@@ -610,3 +610,8 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Cause Android : la fonction `sendRawCanFrameWithStatus` utilisait `run { withContext { commandSessionMutex.withLock { ... }}}` mais ne fermait pas les deux portées externes. Le compilateur interprétait alors les méthodes suivantes comme locales, provoquant une cascade de symboles non résolus (`sendAtCommandInternal`, `sendAtCommand`) et des erreurs de types secondaires.
 - Cause C++ : le test du catalogue de firmware construisait le champ JSON `target_commitish` avec des antislashs non échappés correctement dans le littéral C++ ; correction vers le littéral JSON exact `"target_commitish":"<sha>",`.
 - Corrections ciblées appliquées avant toute nouvelle validation. Aucune règle d'accès ECU ou configuration Firebase modifiée.
+
+
+- La correction de portée Kotlin ajoute la fermeture du bloc `run` autour de l'opération CAN ; le bloc `withContext(IO)` et le verrou de session restent tous deux bornés avant la déclaration des méthodes suivantes.
+- Le littéral C++ du test catalogue produit désormais un JSON valide avec des guillemets échappés une seule fois.
+- La révision de correction doit être revalidée par une nouvelle exécution complète de CI ; le run précédent était attaché au SHA antérieur et ne peut pas valider ces changements.
