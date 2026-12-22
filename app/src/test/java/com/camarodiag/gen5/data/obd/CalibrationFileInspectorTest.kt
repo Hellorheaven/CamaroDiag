@@ -236,11 +236,11 @@ class CalibrationFileInspectorTest {
         val error = runCatching {
             CalibrationFileInspector.inspect("large.hex", records) {
                 checks++
-                if (checks == 3) throw IllegalStateException("cancelled")
+                if (checks == 5) throw IllegalStateException("cancelled")
             }
         }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
-        assertEquals(3, checks)
+        assertEquals(5, checks)
     }
 
     @Test
