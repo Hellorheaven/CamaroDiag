@@ -70,17 +70,29 @@ internal object FirstWriteBench {
         Attempt(false, "${failure.javaClass.simpleName}: ${failure.message ?: "no diagnostic message"}")
     }
 
-    /** Confirms the server completed the socket write for the matching response intent. */
-    private fun hasCompletedTransmit(evidence: String, payloadHexPrefix: String): Boolean {
+    /**
+     * Correlates one exact ASCII ELM command with its response intent and the
+     * server's completed local stream write. This deliberately does not claim
+     * that the TCP peer received or acknowledged the bytes.
+     */
+    private fun hasCompletedResponse(
+        evidence: String,
+        commandHex: String,
+        responseHexPrefix: String
+    ): Boolean {
         val events = evidence.lineSequence().mapNotNull { line ->
             val columns = line.split('\t')
             if (columns.size != 5 || columns[0].toLongOrNull() == null) null
             else columns[3] to columns[4]
         }.toList()
-        val intent = events.indexOfLast { (direction, hex) ->
-            direction == "TX_INTENT" && hex.startsWith(payloadHexPrefix)
+        val request = events.indexOfLast { (direction, hex) ->
+            direction == "RX_COMMAND" && hex.startsWith(commandHex)
         }
-        if (intent < 0) return false
+        if (request < 0) return false
+        val intent = (request + 1 until events.size).firstOrNull { index ->
+            val (direction, hex) = events[index]
+            direction == "TX_INTENT" && hex.startsWith(responseHexPrefix)
+        } ?: return false
         return events.drop(intent + 1).takeWhile { it.first != "RX_COMMAND" }
             .any { it.first == "TX_STREAM_WRITTEN" }
     }
@@ -100,12 +112,12 @@ internal object FirstWriteBench {
                 )
                 val writeEvidence = session.evidence()
                 val writeCapture = writeEvidence.contains("SYNTHETIC_LOOPBACK_ONLY") &&
-                    writeEvidence.contains("RX_COMMAND") && writeEvidence.contains("TX_INTENT") &&
-                    writeEvidence.contains("3245463230303031")
+                    hasCompletedResponse(writeEvidence, "3245463230303031", "364546323030")
                 write = Attempt(
                     before == "62F20000" && writeAck == "6EF200" &&
                         afterWrite == "62F20001" && writeCapture,
-                    "write(before=$before, ack=$writeAck, readback=$afterWrite); writeCaptureComplete=$writeCapture"
+                    "write(before=$before, ack=$writeAck, readback=$afterWrite); " +
+                        "requestResponseStreamCompleted=$writeCapture"
                 )
 
                 val restoreAck = session.command("2EF20000")
@@ -115,10 +127,13 @@ internal object FirstWriteBench {
                     "restore(ack=$restoreAck, readback=$afterRestore); capture not yet checked"
                 )
                 val restoreEvidence = session.evidence()
-                val restoreCapture = restoreEvidence.contains("3245463230303030")
+                val restoreCapture = hasCompletedResponse(
+                    restoreEvidence, "3245463230303030", "364546323030"
+                )
                 restore = Attempt(
                     restoreAck == "6EF200" && afterRestore == "62F20000" && restoreCapture,
-                    "restore(ack=$restoreAck, readback=$afterRestore); restoreCaptureComplete=$restoreCapture"
+                    "restore(ack=$restoreAck, readback=$afterRestore); " +
+                        "requestResponseStreamCompleted=$restoreCapture"
                 )
             }
         } catch (failure: Exception) {
@@ -197,10 +212,11 @@ internal object FirstWriteBench {
                 val unchanged = session.command("22F200")
                 val evidence = session.evidence()
                 val evidenceOk = evidence.contains("4C41425F57524954455F41444D495353494F4E3D66616C7365") &&
-                    evidence.contains("374632453232")
+                    hasCompletedResponse(evidence, "3245463230303031", "374632453232") &&
+                    hasCompletedResponse(evidence, "323246323030", "3632463230303030")
                 Attempt(
                     denied == "7F2E22" && unchanged == "62F20000" && evidenceOk,
-                    "response=$denied; readback=$unchanged; denialCaptureComplete=$evidenceOk",
+                    "response=$denied; readback=$unchanged; denialAndReadbackStreamsCompleted=$evidenceOk",
                     evidence
                 )
             }
@@ -224,7 +240,7 @@ internal object FirstWriteBench {
                     noData == "NO DATA" && busError == "BUS ERROR" &&
                         unavailable == "UNABLE TO CONNECT" && unchanged == "62F20000" && evidenceOk,
                     "NO DATA=$noData; BUS ERROR=$busError; UNABLE TO CONNECT=$unavailable; " +
-                        "readback=$unchanged; faultCaptureComplete=$evidenceOk",
+                        "readback=$unchanged; faultCaptureAndReadbackStreamCompleted=$evidenceOk",
                     evidence
                 )
             }
@@ -291,7 +307,9 @@ internal object FirstWriteBench {
                 val evidence = session.evidence()
                 val delayedAckCaptured = evidence.contains("TX_DELAY_MS") &&
                     evidence.contains("364546323030")
-                val ackStreamWritten = hasCompletedTransmit(evidence, "364546323030")
+                val ackStreamWritten = hasCompletedResponse(
+                    evidence, "3245463230303031", "364546323030"
+                )
                 Attempt(
                     timeout is SocketTimeoutException && delayedAck == "6EF200" &&
                         readback == "62F20001" && delayedAckCaptured && ackStreamWritten,
