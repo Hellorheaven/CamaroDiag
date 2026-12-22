@@ -503,3 +503,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Tests unitaires et tests de câblage ajoutés. À exécuter dans la campagne CI du lot ; aucune écriture physique envoyée.
 
 - Le service SessionControl générique J2534 est lui aussi limité au retour/maintien de la session par défaut (`10 01`) ; les sessions étendues/programming ne passent pas par la voie générique read-only.
+
+
+## 2026-12-22 — séparation STN lecture / écriture opérateur
+
+- Le transport STN partageait la même API publique `exchange` pour les lectures et les services de modification. Ajout de la même politique read-only générique que pour J2534 sur `exchange`, et création d'une méthode interne `exchangeOperator` qui exige un callback de garde opérateur avant le premier STPX ECU.
+- Raccordement de la méthode interne aux deux seuls parcours de mutation STN actuellement qualifiés dans le manager : action GMLAN et transaction de paramètre FlexFuel. Les callbacks revérifient le contexte physique et, pour les écritures, le consentement courant ; la garde existante au niveau de la commande STPX reste également en place.
+- Les chemins STN de lecture continuent à utiliser `exchange` read-only ; les observations dédiées conservent leurs contrôles de payload propres. `sendOnly` reste limité à TesterPresent supprimé.
+- Tests ajoutés : refus des services mutateurs avant toute commande adaptateur sur l'API générique, ordre configuration → garde → STPX sur la voie opérateur, et absence de STPX si le contexte est refusé. Test de câblage confirmant que GMLAN et FlexFuel utilisent la voie opérateur interne.
+- Aucun identifiant ou service OEM supplémentaire introduit. Aucune commande physique envoyée.
