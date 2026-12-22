@@ -76,3 +76,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - L'avertissement de consentement précise désormais qu'un composant EVAP peut être actionné, que la commande ne réalise/ne valide pas le test de fuite, que la procédure constructeur doit être vérifiée pour le véhicule exact et que la perte de réponse laisse un résultat incertain sans nouvelle tentative automatique.
 - Aucun protocole, identifiant, précondition technique ou comportement de transmission n'a été modifié. Aucun ordre physique n'a été envoyé.
 - Contrôle effectué : les deux chaînes ciblées ont été remplacées dans les ressources EN/FR. Compilation, tests automatisés et campagne physique non exécutés ; validation fonctionnelle à faire dans la page **Tests fonctionnels** avec l'adaptateur et le véhicule.
+
+
+## 2026-12-22 — sémantique EVAP conservée dans le rapport exporté
+
+- Le rapport JSON de la campagne EVAP Mode 08 expose maintenant explicitement `commandSemantics=TEMPORARY_MODE08_ACTUATION_REQUEST`, `calibrationWritePerformed=false` et `persistentSettingChangePerformed=false`.
+- L'avertissement exporté précise qu'un composant EVAP peut être actionné, qu'un ACK ne prouve ni la fin du test de fuite ni la fin du moniteur, et qu'aucune nouvelle tentative automatique ne doit être faite après un résultat incertain.
+- Il s'agit d'une clarification additive du rapport ; la commande, ses conditions d'exécution et le protocole n'ont pas été changés. Aucun ordre physique envoyé.
+- Vérification statique de la zone modifiée effectuée par relecture du code source. Compilation et tests non exécutés ; campagne véhicule toujours réservée à la page **Tests fonctionnels**.
