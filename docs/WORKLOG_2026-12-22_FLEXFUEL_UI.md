@@ -352,3 +352,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout d'une corrélation ordonnée : recherche du TX_INTENT correspondant à l'accusé positif 6E F200, puis exigence d'un événement TX_STREAM_WRITTEN avant la requête RX_COMMAND suivante.
 - Le contrôle distingue ainsi la réponse préparée par le simulateur de son écriture effective dans le flux TCP local. Cela reste une preuve locale de sortie socket, pas un accusé de réception applicatif du client ni une preuve ECU.
 - Le test JUnit exige maintenant ackStreamWritten=true en plus du timeout, de l'accusé retardé et de la relecture 62 F200 01.
+
+
+## 2026-12-22 — corrections de compilation révélées par la première CI PR
+
+- Les premiers jobs de validation ont révélé deux défauts indépendants dans la lecture de la version produit :
+  - MSBuild utilisait des ancres de fin de ligne qui ne toléraient pas le caractère CR des fichiers CRLF sur Windows. Les deux expressions de lecture VERSION_PREFIX et VERSION_PATCH acceptent maintenant un CR optionnel.
+  - Le Makefile Linux utilisait un dollar final dans une expression passée à `$(shell ...)` sans l'échapper pour GNU Make. Make interprétait ce dollar comme une référence de variable et la commande shell recevait une quote incomplète. Le dollar final de l'expression régulière est maintenant doublé pour être transmis littéralement au shell.
+- Les deux corrections sont appliquées aux fichiers communs du build ; aucune version de produit ni donnée de configuration Firebase n'a été modifiée.
+- La première CI a également validé `verify-pr95-readonly.ps1` et le job `native-ecu-debug`. Les jobs Windows bridge, Windows discovery et Linux native parser ont échoué sur les erreurs de version/Makefile ci-dessus. Les autres jobs étaient encore en cours au relevé.
+- Une nouvelle exécution est attendue sur le HEAD corrigé ; les corrections ne sont pas déclarées validées avant les résultats de cette nouvelle campagne.
