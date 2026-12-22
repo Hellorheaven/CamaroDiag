@@ -84,6 +84,15 @@ class CalibrationFileInspectorTest {
     }
 
     @Test
+    fun appliesExtendedSegmentAddressRecordsToSubsequentData() {
+        val input = ":020000020010EC\n:01001000AA45\n:00000001FF\n".toByteArray()
+        val result = CalibrationFileInspector.inspect("segment.hex", input)
+        assertTrue(result.valid)
+        assertEquals(1L, result.payloadBytes)
+        assertEquals(0x110L, result.addressRanges.single().start)
+    }
+
+    @Test
     fun rejectsOverlappingIntelHexDataAddresses() {
         val input = ":020000000102FB\n:0100010003FB\n:00000001FF\n".toByteArray()
         val result = CalibrationFileInspector.inspect("overlap.hex", input)
