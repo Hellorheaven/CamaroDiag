@@ -546,3 +546,13 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichier : `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
 - Commit : `d01fab922ade7fc8bb7863c76d1d548f59ef1a7f`.
 - Validation : revue statique du parcours et du format de test ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 36 — validation stricte des guillemets CSV/TSV des définitions (22/12/2026)
+
+- Le parseur de lignes acceptait auparavant un guillemet au milieu d'un champ non cité et du texte arbitraire après la fermeture d'un champ cité. Cela pouvait décaler silencieusement les colonnes d'une définition de cartographie.
+- Les guillemets doivent maintenant commencer un champ (les espaces précédents sont ignorés), les guillemets doublés restent pris en charge, et aucun caractère non blanc n'est accepté après la fermeture avant le séparateur. Les champs non terminés restent rejetés.
+- Tests ajoutés pour guillemet au milieu d'un champ, texte après fermeture et champ non terminé.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
+- Commits : `245a4fe972c862cde52ac6804764e488c0e8f198`, `2a9b29eb600721e62a70d2b639ba2c06cb9eeb19`, `73e409cc7ca17bcd051a3b39a4afab2fb9233d84`.
+- Validation : revue statique des états de parsing et des cas de test ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
