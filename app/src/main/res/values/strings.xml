@@ -2050,4 +2050,5 @@
     <string name="dtc_display_information">Additional information</string>
     <string name="dtc_documentation_assistant">Documentation assistant</string>
     <string name="dtc_short_unavailable">Description unavailable</string>
+    <string name="flexfuel_obd_parameters_first_write_safety">Blocked: first-write safety proof is incomplete. Evidence must establish no unintended actuation or persistent side effect and an independent readback.</string>
 </resources>
