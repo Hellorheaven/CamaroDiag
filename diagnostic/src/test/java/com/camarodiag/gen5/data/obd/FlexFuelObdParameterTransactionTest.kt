@@ -48,13 +48,13 @@ class FlexFuelObdParameterTransactionTest {
             requests.add(pdu)
             return when {
                 pdu == listOf(0x22, 0x12, 0x34) -> { onRead(); bytes(0x62, 0x12, 0x34, value) }
-                pdu == listOf(0x3B, 0xA1, 1) -> {
-                    value = 1
+                pdu.size == 3 && pdu[0] == 0x3B && pdu[1] == 0xA1 -> {
+                    value = pdu[2]
                     onWrite()
                     bytes(0x7B, if (returnWrongAck) 0xA2 else 0xA1)
                 }
-                pdu == listOf(0x2E, 0x12, 0x34, 1) -> {
-                    value = 1
+                pdu.size == 4 && pdu[0] == 0x2E && pdu[1] == 0x12 && pdu[2] == 0x34 -> {
+                    value = pdu[3]
                     onWrite()
                     bytes(0x6E, 0x12, if (returnWrongAck) 0x35 else 0x34)
                 }
@@ -106,6 +106,38 @@ class FlexFuelObdParameterTransactionTest {
         assertEquals(listOf(listOf(0x22,0x12,0x34), listOf(0x22,0x12,0x34),
             listOf(0x3B,0xA1,1), listOf(0x22,0x12,0x34)), session.wire.requests)
         assertTrue(FlexFuelObdParameterTransaction.qualifiedEditorNumbers.isEmpty())
+    }
+
+    @Test fun restorationIsASeparateApprovedTransactionWithItsOwnBackupAndReadback() = runBlocking {
+        val session = Session()
+        val first = FlexFuelObdParameterTransaction.execute(
+            definition(), bytes(0), bytes(1), approval(), session
+        )
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REQUESTED_VALUE_OBSERVED, first.outcome)
+        assertEquals(1, session.wire.value)
+
+        // Restoration is explicit and separately approved; it is not an
+        // automatic rollback hidden inside the first transaction.
+        val restored = FlexFuelObdParameterTransaction.restore(
+            definition(), bytes(1), bytes(0), approval(), session
+        )
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REQUESTED_VALUE_OBSERVED, restored.outcome)
+        assertTrue(restored.writeAttempted)
+        assertTrue(restored.originalBackupPersisted)
+        assertEquals(0, session.wire.value)
+        assertArrayEquals(bytes(1), session.backup)
+        assertEquals(2, session.wire.requests.count { it.firstOrNull() == 0x3B })
+    }
+
+    @Test fun restorationRejectsValuesOutsideTheExactProfileAllowListBeforeAnyReadOrWrite() = runBlocking {
+        val session = Session()
+        val result = FlexFuelObdParameterTransaction.restore(
+            definition(), bytes(1), bytes(2), approval(), session
+        )
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, result.outcome)
+        assertFalse(result.writeAttempted)
+        assertTrue(session.wire.requests.isEmpty())
+        assertNull(session.backup)
     }
 
     @Test fun cancellationAfterWriteBoundaryPreservesUnknownOutcomeAndNeverRetries() = runBlocking {
