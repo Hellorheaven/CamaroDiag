@@ -65,8 +65,14 @@ object DpsConfigurationDocumentReview {
         val line: Int, val section: Section? = null,
         val value: StringBuilder = StringBuilder(), var hasChild: Boolean = false)
 
-    private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
-        .digest(bytes).joinToString("") { "%02x".format(java.util.Locale.ROOT, it.toInt() and 255) }
+    private fun sha256(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return try {
+            digest.joinToString("") { "%02x".format(java.util.Locale.ROOT, it.toInt() and 255) }
+        } finally {
+            digest.fill(0)
+        }
+    }
 
     fun inspect(source: ByteArray, guard: () -> Unit = {}): Report? {
         if (source.size !in 1..MAX_BYTES) return null
