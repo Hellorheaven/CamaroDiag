@@ -349,18 +349,34 @@ object CalibrationTableCodec {
     fun applyEdits(
         binary: ByteArray,
         definition: CalibrationMapDefinition,
-        values: List<List<Double>>
+        values: List<List<Double>>,
+        knownDefinitions: Collection<CalibrationMapDefinition> = listOf(definition)
     ): ByteArray {
         validateBounds(binary.size, definition)
         require(values.size == definition.rows && values.all { it.size == definition.columns }) {
             "La matrice fournie ne correspond pas aux dimensions de la table."
         }
-        val tableRange = definition.fileOffset until definition.endExclusive
-        val axes = listOfNotNull(definition.xAxis, definition.yAxis)
-        require(axes.none { axis ->
-            tableRange.first < axis.endExclusive && axis.fileOffset < tableRange.last + 1L
+        require(knownDefinitions.any { it.id == definition.id && it == definition }) {
+            "Le catalogue fourni ne contient pas exactement la définition de table à modifier."
+        }
+        knownDefinitions.forEach { validateBounds(binary.size, it) }
+        val editedStart = definition.fileOffset
+        val editedEnd = definition.endExclusive
+        val protectedRanges = knownDefinitions
+            .filterNot { it.id == definition.id }
+            .flatMap { other ->
+                buildList {
+                    add(other.fileOffset to other.endExclusive)
+                    other.xAxis?.let { add(it.fileOffset to it.endExclusive) }
+                    other.yAxis?.let { add(it.fileOffset to it.endExclusive) }
+                }
+            } + listOfNotNull(definition.xAxis, definition.yAxis).map {
+                it.fileOffset to it.endExclusive
+            }
+        require(protectedRanges.none { (start, end) ->
+            editedStart < end && start < editedEnd
         }) {
-            "Modification refusée : la zone de la table chevauche les données de son axe X ou Y."
+            "Modification refusée : la zone de la table chevauche un axe ou une autre table du catalogue."
         }
         val edited = binary.copyOf()
         values.forEachIndexed { row, rowValues ->
