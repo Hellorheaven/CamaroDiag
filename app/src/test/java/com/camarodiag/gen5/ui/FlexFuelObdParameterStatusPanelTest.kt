@@ -41,10 +41,10 @@ class FlexFuelObdParameterStatusPanelTest {
         val key = "flexfuel_targeted_transaction_status"
         val enLine = english.lineSequence().first { it.contains("name=\"$key\"") }
         val frLine = french.lineSequence().first { it.contains("name=\"$key\"") }
-        assertTrue(enLine.contains("%1\\$d"))
-        assertTrue(frLine.contains("%1\\$d"))
-        assertFalse(enLine.contains("%2\\$d"))
-        assertFalse(frLine.contains("%2\\$d"))
+        assertTrue(enLine.contains("%1\$d"))
+        assertTrue(frLine.contains("%1\$d"))
+        assertFalse(enLine.contains("%2\$d"))
+        assertFalse(frLine.contains("%2\$d"))
     }
 
     @Test fun historyIsAvailableWithoutCorpusAndNotDuplicatedInKnowledgeUi() {
