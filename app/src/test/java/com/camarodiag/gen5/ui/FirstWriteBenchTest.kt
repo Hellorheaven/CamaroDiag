@@ -89,15 +89,25 @@ class FirstWriteBenchTest {
         assertEquals(false, FirstWriteBench.hasCompletedResponse(
             streamBelongsToPreviousEvent, "3245463230303031", "364546323030"
         ))
+
+        val nextCommandBeforeStream = capture(
+            "RX_COMMAND", "3245463230303031",
+            "TX_INTENT", "364546323030",
+            "RX_COMMAND", "323246323030",
+            "TX_STREAM_WRITTEN", ""
+        )
+        assertEquals(false, FirstWriteBench.hasCompletedResponse(
+            nextCommandBeforeStream, "3245463230303031", "364546323030"
+        ))
     }
 
     private fun capture(vararg events: String): String {
         val rows = events.toList().chunked(2).mapIndexed { index, pair ->
-            "${index + 1}\\t2026-12-22T00:00:00Z\\t${index + 1}\\t${pair[0]}\\t${pair[1]}"
+            "${index + 1}\t2026-12-22T00:00:00Z\t${index + 1}\t${pair[0]}\t${pair[1]}"
         }
-        return "SYNTHETIC_LOOPBACK_ONLY\\tSCHEMA=6\\n" +
-            "SEQUENCE\\tUTC\\tELAPSED_US\\tDIRECTION\\tHEX\\n" +
-            rows.joinToString("\\n")
+        return "SYNTHETIC_LOOPBACK_ONLY\tSCHEMA=6\n" +
+            "SEQUENCE\tUTC\tELAPSED_US\tDIRECTION\tHEX\n" +
+            rows.joinToString("\n")
     }
 
 }
