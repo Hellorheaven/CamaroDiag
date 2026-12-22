@@ -6,6 +6,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EcuWriteConsentFlowTest {
+    @Test fun concurrentClaimsAllowExactlyOneMutation() {
+        val approval = EcuWriteConsentFlow.approval(
+            EcuWriteConsentFlow.Step.CONFIRMATION, true, true
+        )!!
+        val workers = java.util.concurrent.Executors.newFixedThreadPool(12)
+        val ready = java.util.concurrent.CountDownLatch(12)
+        val start = java.util.concurrent.CountDownLatch(1)
+        try {
+            val attempts = (1..12).map {
+                workers.submit<Boolean> {
+                    ready.countDown()
+                    check(start.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    approval.claimForOperation()
+                }
+            }
+            assertTrue("Workers did not reach the claim barrier",
+                ready.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            start.countDown()
+            val winners = attempts.count {
+                it.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            }
+            assertEquals("Exactly one concurrent operation may consume consent", 1, winners)
+        } finally {
+            start.countDown()
+            workers.shutdownNow()
+        }
+    }
+
     @Test fun oneApprovalCanAuthorizeOnlyOneMutationOperation() {
         val approval = EcuWriteConsentFlow.approval(
             EcuWriteConsentFlow.Step.CONFIRMATION, true, true
