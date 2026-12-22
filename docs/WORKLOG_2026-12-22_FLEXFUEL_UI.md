@@ -344,3 +344,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La validation inclut les tests unitaires Android, couverture FR/EN, lint, compilation APK et instrumentation sur API 29 à 36, compilation/self-tests du bridge Windows, tests natifs Linux et connecteurs. Les simulateurs de laboratoire facultatifs restent désactivés par défaut et activables manuellement.
 - Concurrence configurée sans annulation d'une campagne déjà démarrée ; permissions limitées à la lecture du contenu. Aucun secret Firebase ou accès d'écriture GitHub ajouté.
 - Le nouveau workflow est poussé sur la branche de la PR. Il doit maintenant être déclenché par GitHub Actions ; aucun résultat de run n'est encore revendiqué dans cette session.
+
+
+### Renforcement de la preuve de l'accusé UDS retardé
+
+- Le scénario de timeout ambigu ne se contente plus de trouver les octets de l'accusé dans le journal global.
+- Ajout d'une corrélation ordonnée : recherche du TX_INTENT correspondant à l'accusé positif 6E F200, puis exigence d'un événement TX_STREAM_WRITTEN avant la requête RX_COMMAND suivante.
+- Le contrôle distingue ainsi la réponse préparée par le simulateur de son écriture effective dans le flux TCP local. Cela reste une preuve locale de sortie socket, pas un accusé de réception applicatif du client ni une preuve ECU.
+- Le test JUnit exige maintenant ackStreamWritten=true en plus du timeout, de l'accusé retardé et de la relecture 62 F200 01.
