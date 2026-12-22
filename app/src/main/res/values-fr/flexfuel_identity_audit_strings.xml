@@ -64,4 +64,13 @@
     <string name="flexfuel_identity_ecu_family_reported">Famille indiquée : %1$s</string>
     <string name="flexfuel_identity_ecu_family_ambiguous">Nom ECU ambigu : %1$s</string>
     <string name="flexfuel_identity_ecu_family_limit">Information issue de ce relevé, pas une confirmation matérielle.</string>
+    <string name="flexfuel_identity_vat_protocol"> · protocole %1$d</string>
+    <string name="flexfuel_identity_vat_nrc">NRC %1$02X</string>
+    <string name="flexfuel_identity_ecu_value_changed">ECU : valeur modifiée</string>
+    <string name="flexfuel_identity_delta_order_only">%1$s : ordre uniquement</string>
+    <string name="flexfuel_identity_delta_added">%1$s · ajoutés : %2$s</string>
+    <string name="flexfuel_identity_delta_removed">%1$s · supprimés : %2$s</string>
+    <string name="flexfuel_identity_ecu_name">ECU : %1$s</string>
+    <string name="flexfuel_identity_calid_list">CALID : %1$s</string>
+    <string name="flexfuel_identity_cvn_list">CVN : %1$s</string>
 </resources>
