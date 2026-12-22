@@ -137,3 +137,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Durcissement complémentaire du contrat de qualification d'écriture : les preuves sont désormais liées à la référence documentaire exacte, à l'identité complète du calculateur, au numéro d'éditeur, au DID de lecture, au DID d'écriture, au service et à la révision de procédure. Une qualification issue d'un autre profil ou d'une autre route ne peut pas être réutilisée.
 - Test synthétique ajouté pour les substitutions de référence, DID de lecture, DID d'écriture, numéro de paramètre et OS. Les tests restent non exécutés ; aucune validation matérielle n'a été tentée.
+
+## 2026-12-22 — cohérence des fixtures de qualification DID de lecture
+
+- Relecture croisée du contrat `FirstWriteQualification` et de ses tests : le moteur exige bien que la preuve soit liée au DID de lecture exact, au DID d'écriture, à l'identité, au numéro d'éditeur, au service et à la référence documentaire.
+- Deux fixtures synthétiques de tests ne renseignaient pas le nouveau champ `qualifiedReadDid` alors que la fixture principale le faisait. Elles sont maintenant alignées sur le DID de lecture synthétique `0x1234` ; le test de non-réutilisation continue de vérifier explicitement qu'un autre DID de lecture invalide la qualification.
+- Correction de cohérence source/tests uniquement. Tests non exécutés, compilation non exécutée, aucune campagne véhicule et aucune écriture ECU. La première écriture réelle reste bloquée tant qu'un paramètre OEM/OS sûr et restaurable n'est pas prouvé.
