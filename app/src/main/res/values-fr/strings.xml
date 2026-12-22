@@ -2057,5 +2057,5 @@
     <string name="functional_first_write_bench_title">Premier essai d’écriture — banc émulateur ECU uniquement</string>
     <string name="functional_first_write_bench_hint">Accès dédié, séparé de Tout exécuter et de tous les tests véhicule. Ouvre-le quand tu souhaites travailler sur le test d’écriture de l’émulateur.</string>
     <string name="functional_first_write_bench_button">Ouvrir le test du premier essai d’écriture</string>
-    <string name="functional_first_write_bench_description">Cet espace est réservé au premier essai d’écriture sur ton émulateur ECU chargé avec ton firmware. Il est indépendant de Tout exécuter et des tests sur véhicule. Le simulateur OBD intégré actuel est en lecture seule ; il reste à raccorder l’interface de communication de l’émulateur et son protocole d’écriture/relecture. Ouvrir cet espace n’envoie aucune commande.</string>
+    <string name="functional_first_write_bench_description">Ce banc est une répétition isolée en mémoire, sans connexion à ton émulateur chargé avec le firmware ni au véhicule. Le réglage synthétique n'est pas un paramètre OEM. Les boutons modifient uniquement l'état local du bac à sable : aucune trame CAN/UDS, commande adaptateur ou écriture ECU n'est envoyée. Le transport vers l'émulateur externe n'est pas encore intégré.</string>
 </resources>
