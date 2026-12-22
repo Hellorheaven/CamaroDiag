@@ -93,8 +93,16 @@ object CalibrationFileInspector {
                         appendCharacter(' ')
                     }
                     pendingWhitespace = 0
+                    if (exceedsLimit) {
+                        yield(BoundedTextLine(line.toString(), true))
+                        return@sequence
+                    }
                 }
                 appendCharacter(value.toChar())
+                if (exceedsLimit) {
+                    yield(BoundedTextLine(line.toString(), true))
+                    return@sequence
+                }
             }
             index++
         }
