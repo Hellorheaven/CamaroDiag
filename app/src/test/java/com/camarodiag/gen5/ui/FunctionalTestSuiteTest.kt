@@ -67,6 +67,7 @@ class FunctionalTestSuiteTest {
         assertFalse(campaign.contains("writeDataByIdentifier"))
         assertFalse(campaign.contains("writeGmlanDataByIdentifier"))
         assertFalse(campaign.contains("restore("))
+        assertFalse(campaign.contains("execute("))
         assertTrue(campaign.contains("captureOperatingSystem("))
         assertTrue(campaign.contains("flexFuelArchiveStore.audit(token.scope)"))
         assertTrue(campaign.contains("flexFuelArchiveStore.auditExperimentalLayouts(token.scope)"))
