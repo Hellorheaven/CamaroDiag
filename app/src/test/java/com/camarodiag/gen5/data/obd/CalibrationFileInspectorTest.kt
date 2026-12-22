@@ -71,8 +71,8 @@ class CalibrationFileInspectorTest {
     @Test
     fun checksCancellationDuringIntelHexRecordParsing() {
         val records = buildString {
-            repeat(300) { append(":0100000001FE\\n") }
-            append(":00000001FF\\n")
+            repeat(300) { append(":0100000001FE\n") }
+            append(":00000001FF\n")
         }.toByteArray()
         var checks = 0
         val error = runCatching {
@@ -182,9 +182,9 @@ class CalibrationFileInspectorTest {
     @Test
     fun rejectsMotorolaDataRecordsThatOverflowTheirAddressWidth() {
         val cases = listOf(
-            "S105FFFF0102F9\\nS9030000FC\\n",
-            "S206FFFFFF0102F9\\nS804000000FB\\n",
-            "S307FFFFFFFF01FC\\nS70500000000FA\\n"
+            "S105FFFF0102F9\nS9030000FC\n",
+            "S206FFFFFF0102F9\nS804000000FB\n",
+            "S307FFFFFFFF01FC\nS70500000000FA\n"
         )
         for (input in cases) {
             val result = CalibrationFileInspector.inspect("address-overflow.srec", input.toByteArray())
@@ -196,8 +196,8 @@ class CalibrationFileInspectorTest {
     @Test
     fun checksCancellationDuringMotorolaRecordParsing() {
         val records = buildString {
-            repeat(300) { append("S1061000010203E3\\n") }
-            append("S9031000EC\\n")
+            repeat(300) { append("S1061000010203E3\n") }
+            append("S9031000EC\n")
         }.toByteArray()
         var checks = 0
         val error = runCatching {
