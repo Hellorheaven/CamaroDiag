@@ -256,3 +256,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Tests et compilation toujours non exécutés dans cet environnement. Les contrôles sont ajoutés au code mais leur statut d'exécution n'est pas revendiqué. Aucun essai véhicule.
 
 - Relecture statique du runner après extension : correction du littéral Kotlin de séparation CR afin d'éviter une erreur de compilation. Contrôle du texte source et des six clés de résultats effectué ; aucune compilation n'a été exécutée.
+
+
+## 2026-12-22 — intégration bout en bout du banc UDS via le serveur TCP loopback de l'application
+
+- Remplacement de l'appel direct à `OwnerElmFixture.exchange()` dans le runner par un scénario client/serveur TCP sur `127.0.0.1`, en démarrant le vrai `OwnerObdSimulator` de l'application sur un port éphémère.
+- Le runner envoie désormais les commandes ELM via le socket accepté par le serveur, et lit les réponses jusqu'au prompt ELM. Le moteur ELM/UDS de production du simulateur traite les commandes dans son chemin normal ; ce n'est plus un appel direct au fixture.
+- Les scénarios sont séparés en sessions jetables : cycle écriture/relecture/restauration, refus d'écriture par défaut, injection de trois erreurs de communication, contrôle des DID/valeurs/adressages/profils, et nouvelle instance vierge.
+- L'admission d'écriture est activée uniquement par `updateParameters()` sur l'instance loopback après connexion du client. L'instance démarre avec `labWriteAdmission=false`. Aucun transport Bluetooth/Wi-Fi/J2534 ou adaptateur véhicule n'est sélectionné par le runner.
+- Les captures natives du simulateur sont contrôlées : entête `SYNTHETIC_LOOPBACK_ONLY`, événements RX_COMMAND/TX_INTENT, trames d'écriture/restauration et paramètres d'admission. Les contrôles d'erreur inspectent les octets capturés (hexadécimal), pas des chaînes non présentes dans le journal.
+- La page **Tests fonctionnels** conserve son bouton dédié, isolé de Run All et des campagnes véhicule. Les libellés FR/EN précisent maintenant que le test passe par le serveur TCP local et conserve une preuve TX/RX.
+- Test unitaire du runner actualisé pour exiger six contrôles PASS et la preuve d'exécution par boucle locale. Tests non exécutés et compilation non exécutée dans cette session.
+- Aucun test physique, aucune commande envoyée à un adaptateur, aucun DID OEM modifié. F200 reste un registre synthétique RAM volatil, sans correspondance avec le calculateur LFX/E39/E39A.
