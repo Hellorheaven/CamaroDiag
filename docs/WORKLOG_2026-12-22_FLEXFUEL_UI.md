@@ -107,3 +107,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Deux tests synthétiques ajoutés : qualification absente et qualification incomplète, avec vérification de zéro échange ECU. Les tests de transaction existants utilisent une qualification de fixture explicitement synthétique ; cela ne qualifie aucun véhicule.
 - Le statut de la page « Tests fonctionnels » précise maintenant les conditions bloquantes du premier essai. Les tests physiques restent à exécuter depuis cette page, véhicule connecté, et n'ont pas été lancés ici.
 - Aucun profil de production E39/E39A n'est qualifié à ce stade. Aucune écriture physique n'est autorisée par ces changements.
+
+
+## 2026-12-22 — qualification liée à la cible exacte
+
+- Renforcement du verrou ajouté précédemment : les cinq preuves de sécurité ne sont plus seulement des booléens génériques. La qualification porte maintenant l'identité ECU complète, le numéro de paramètre éditeur, l'identifiant d'écriture, la famille de service et la révision de procédure.
+- `isCompleteFor(definition)` compare ces éléments à la définition réellement demandée. Une preuve valable pour ECM 20220 / DID 0xA2 ne peut pas autoriser ECM 201 / DID 0xA1, ni une autre identité E39/E39A.
+- Ajout d'un test synthétique de non-transfert de qualification entre deux paramètres. La qualification de fixture reste explicitement artificielle et ne qualifie aucun véhicule.
+- Le premier essai réel reste bloqué : les sources de recherche confirment une programmation de zone de calibration E39 2012, mais ne fournissent pas de procédure OEM d'écriture individuelle sûre et réversible sur OS 12648907. Un « no-op » n'est pas assimilé à une opération sans risque : l'écriture peut tout de même provoquer une programmation ou un effet non réversible.
+- Aucun test physique ni aucune commande ECU n'ont été exécutés. Les tests fonctionnels physiques restent exclusivement lancés depuis la page « Tests fonctionnels » lorsque le véhicule et l'interface sont connectés. Les tests JUnit ajoutés sont à intégrer à la campagne logicielle groupée, pas exécutés à chaque commit.
