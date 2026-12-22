@@ -527,3 +527,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La politique read-only UDS a été déplacée dans le module diagnostic afin d'être partagée par les transports. Le transport ISO-TP CAN brut l'applique désormais lui aussi : `exchange` refuse les services de modification et `sendOnly` n'autorise que TesterPresent supprimé (`3E 80`).
 - Tests synthétiques ajoutés avec un faux transport CAN : lecture DID autorisée, services 0x2E/0x3B/0x14/0x31 refusés sans ajouter de trame, et send-only mutateur refusé sans émission.
 - Les voies d'écriture physiques restent les chemins opérateur qualifiés (consentement, identité, contexte et readback) ; les transports génériques ne constituent plus un raccourci d'écriture.
+
+
+- Renforcement complémentaire de la voie STN interne : `exchangeOperator` ne reçoit plus un callback arbitraire pouvant être vide ; il exige maintenant l'objet `Approval` revendiqué et le prédicat de contexte courant, puis appelle lui-même `requireCurrentForTransmit` après configuration adaptateur et avant STPX. Les chemins GMLAN et FlexFuel transmettent leur consentement et leur contexte physique/compte/véhicule.
