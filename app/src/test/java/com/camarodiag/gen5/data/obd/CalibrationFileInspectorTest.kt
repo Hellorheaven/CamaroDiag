@@ -42,11 +42,11 @@ class CalibrationFileInspectorTest {
         val error = runCatching {
             CalibrationFileInspector.inspect("opaque.data", content) {
                 checks++
-                if (checks == 2) throw IllegalStateException("cancelled")
+                if (checks == 3) throw IllegalStateException("cancelled")
             }
         }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
-        assertEquals(2, checks)
+        assertEquals(3, checks)
     }
 
     @Test
