@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipInputStream
 import java.util.Locale
+import java.util.concurrent.CancellationException
 
 enum class CalibrationFileFormat(val label: String) {
     RAW_BINARY("BIN / raw binary"),
@@ -140,11 +141,11 @@ object CalibrationFileInspector {
                 content.size.toLong(), 0, standaloneFraming = framing)
         }
         return when {
-            isZipArchive(content) -> inspectZipArchive(content, fileName)
+            isZipArchive(content) -> inspectZipArchive(content, fileName, guard)
             extension in externalTuneProjectExtensions -> externalTuneProjectInspection(content.size.toLong(), extension)
             extension in setOf("xdf", "a2l", "xml", "mapdef", "dam", "dcm") -> externalDefinitionInspection(content.size.toLong(), extension)
-            extension in setOf("hex", "ihx") -> inspectIntelHex(content)
-            extension in setOf("s19", "srec", "s28", "s37", "mot") -> inspectSRecord(content)
+            extension in setOf("hex", "ihx") -> inspectIntelHex(content, guard)
+            extension in setOf("s19", "srec", "s28", "s37", "mot") -> inspectSRecord(content, guard)
             extension in setOf("bin", "rom", "ori", "mod", "cal", "img") ->
                 CalibrationFileInspection(
                     CalibrationFileFormat.RAW_BINARY, true,
@@ -155,9 +156,9 @@ object CalibrationFileInspector {
             else -> {
                 val text = content.toString(StandardCharsets.US_ASCII).trimStart()
                 when {
-                    text.startsWith(":") -> inspectIntelHex(content)
+                    text.startsWith(":") -> inspectIntelHex(content, guard)
                     text.startsWith("S0") || text.startsWith("S1") || text.startsWith("S2") || text.startsWith("S3") ->
-                        inspectSRecord(content)
+                        inspectSRecord(content, guard)
                     else -> CalibrationFileInspection(
                         CalibrationFileFormat.UNKNOWN, false,
                         "Format de fichier non reconnu ; données conservées sans interprétation.",
@@ -183,7 +184,7 @@ object CalibrationFileInspector {
      * Archives are imported byte-for-byte. Inspection lists a bounded set of
      * members but does not extract or decode vendor-specific binary payloads.
      */
-    private fun inspectZipArchive(content: ByteArray, fileName: String): CalibrationFileInspection {
+    private fun inspectZipArchive(content: ByteArray, fileName: String, guard: () -> Unit): CalibrationFileInspection {
         val entries = mutableListOf<String>()
         val suffixes = linkedSetOf<String>()
         var entryCount = 0
@@ -193,6 +194,7 @@ object CalibrationFileInspector {
             ZipInputStream(ByteArrayInputStream(content)).use { zip ->
                 val buffer = ByteArray(8192)
                 while (true) {
+                    guard()
                     val entry = zip.nextEntry ?: break
                     if (!entry.isDirectory) {
                         entryCount++
@@ -210,6 +212,7 @@ object CalibrationFileInspector {
                         name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                             .takeIf(String::isNotBlank)?.let(suffixes::add)
                         while (true) {
+                            guard()
                             val read = zip.read(buffer)
                             if (read < 0) break
                             uncompressedBytes += read
@@ -259,6 +262,8 @@ object CalibrationFileInspector {
                 checksumValidation = "Conteneur ZIP lisible ; contenu ECU non vérifié",
                 warnings = details
             )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             CalibrationFileInspection(
                 CalibrationFileFormat.ZIP_ARCHIVE, false,
@@ -296,7 +301,7 @@ object CalibrationFileInspector {
             )
         )
 
-    private fun inspectIntelHex(content: ByteArray): CalibrationFileInspection {
+    private fun inspectIntelHex(content: ByteArray, guard: () -> Unit): CalibrationFileInspection {
         val lines = content.toString(StandardCharsets.US_ASCII)
             .replace("\r", "")
             .split("\n")
@@ -316,6 +321,7 @@ object CalibrationFileInspector {
         val warnings = mutableListOf<String>()
 
         for ((lineIndex, line) in lines.withIndex()) {
+            if ((lineIndex and 0xFF) == 0) guard()
             if (eofSeen) return invalid(CalibrationFileFormat.INTEL_HEX, "Donnée présente après l'enregistrement EOF.", "Data found after EOF record.")
             if (!line.startsWith(":")) return invalid(CalibrationFileFormat.INTEL_HEX, "Ligne HEX invalide à la ligne ${lineIndex + 1}.", "Invalid HEX line ${lineIndex + 1}.")
             val encoded = line.substring(1)
@@ -337,6 +343,9 @@ object CalibrationFileInspector {
 
             when (type) {
                 0x00 -> if (count > 0) {
+                    if (address + count > 0x10000) {
+                        return invalid(CalibrationFileFormat.INTEL_HEX, "Un enregistrement de données traverse une frontière de 64 Kio.", "Intel HEX data record crosses a 64 KiB boundary.")
+                    }
                     val start = baseAddress + address
                     val end = start + count - 1
                     if (end < start || end > 0xFFFFFFFFL || end - start > MAX_ADDRESS_SPAN) {
@@ -387,7 +396,7 @@ object CalibrationFileInspector {
         )
     }
 
-    private fun inspectSRecord(content: ByteArray): CalibrationFileInspection {
+    private fun inspectSRecord(content: ByteArray, guard: () -> Unit): CalibrationFileInspection {
         val lines = content.toString(StandardCharsets.US_ASCII)
             .replace("\r", "")
             .split("\n")
@@ -406,6 +415,7 @@ object CalibrationFileInspector {
         val ranges = mutableListOf<CalibrationAddressRange>()
         val warnings = mutableListOf<String>()
         for ((lineIndex, line) in lines.withIndex()) {
+            if ((lineIndex and 0xFF) == 0) guard()
             if (terminationSeen) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Donnée après enregistrement de terminaison.", "Data after termination record.")
             if (line.length < 4 || line[0] != 'S' || line[1] !in '0'..'9') {
                 return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Enregistrement S invalide à la ligne ${lineIndex + 1}.", "Invalid S-record at line ${lineIndex + 1}.")
@@ -452,7 +462,8 @@ object CalibrationFileInspector {
                 dataRecordType = type
                 dataRecordCount++
                 val end = address + dataLength - 1
-                if (end < address || end > 0xFFFFFFFFL) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Adresse S-record hors limite.", "S-record address out of range.")
+                val maxAddress = (1L shl (addressWidth * 8)) - 1L
+                if (end < address || end > maxAddress) return invalid(CalibrationFileFormat.MOTOROLA_S_RECORD, "Adresse S-record hors limite.", "S-record address out of range.")
                 ranges += CalibrationAddressRange(address, end)
                 dataBytes += dataLength
             }
