@@ -378,11 +378,18 @@ object CalibrationTableCodec {
         }) {
             "Modification refusée : la zone de la table chevauche un axe ou une autre table du catalogue."
         }
+        // Reject non-finite and out-of-policy values before allocating a
+        // second full firmware image. Encoding-range failures are still guarded
+        // below and wipe the temporary copy.
+        values.forEach { rowValues ->
+            rowValues.forEach { engineeringValue ->
+                validateEngineeringValue(definition, engineeringValue)
+            }
+        }
         val edited = binary.copyOf()
         try {
             values.forEachIndexed { row, rowValues ->
                 rowValues.forEachIndexed { column, engineeringValue ->
-                    validateEngineeringValue(definition, engineeringValue)
                     val cellIndex = row * definition.columns + column
                     val byteOffset = safeByteOffset(definition.fileOffset, cellIndex, definition.valueType.byteWidth)
                     writeEngineeringValue(
