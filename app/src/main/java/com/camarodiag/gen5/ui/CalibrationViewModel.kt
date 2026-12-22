@@ -1752,6 +1752,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 originalBytes = originalImage
                 val modifiedImage = modified.readBytes()
                 modifiedBytes = modifiedImage
+                val planningContext = currentCoroutineContext()
                 val plan = EcuPartialWritePlanner.preview(
                     EcuPartialWritePlanner.Layout(
                         regionStartAddress = regionStartAddress,
@@ -1762,7 +1763,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     ),
                     originalImage,
                     modifiedImage
-                )
+                ) {
+                    planningContext.ensureActive()
+                    val latest = _calibrationWorkspace.value
+                    if (!isCurrentAccountGeneration(ownerGeneration) ||
+                        latest.comparisonFilePath != snapshot.comparisonFilePath ||
+                        latest.importedFilePath != snapshot.importedFilePath ||
+                        latest.activeFilePath != snapshot.activeFilePath
+                    ) throw CancellationException("Calibration context changed during sector planning")
+                }
                 sectorPlan = plan
                 if (!isCurrentAccountGeneration(ownerGeneration)) return@launch
                 if (_calibrationWorkspace.value.comparisonFilePath != snapshot.comparisonFilePath ||
