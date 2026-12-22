@@ -9,6 +9,44 @@ class FlexFuelObdParameterPlanTest {
         operatingSystemId = "12648907", vinCorroborated = true
     )
 
+    @Test fun missingRequirementsReportsEveryOutstandingGateInOrder() {
+        val plan = FlexFuelObdParameterPlan
+        assertEquals(
+            listOf(
+                FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+                FlexFuelObdParameterPlan.Status.MISSING_SERVICE_DEFINITION,
+                FlexFuelObdParameterPlan.Status.MISSING_READBACK_DEFINITION,
+                FlexFuelObdParameterPlan.Status.MISSING_BACKUP_AND_RECOVERY,
+                FlexFuelObdParameterPlan.Status.MISSING_FIRST_WRITE_SAFETY_QUALIFICATION
+            ),
+            plan.missingRequirements(identity().copy(vinCorroborated = false))
+        )
+
+        val complete = identity().copy(
+            service = FlexFuelObdParameterPlan.ServiceFamily.VERIFIED_OEM_PARAMETER,
+            parameterIdentifierVerified = true,
+            targetedWriteVerified = true,
+            readbackVerified = true,
+            originalValueBackupVerified = true,
+            recoveryProcedureVerified = true,
+            noActuationOrPersistentSideEffectsVerified = true,
+            independentReadbackVerified = true
+        )
+        assertTrue(plan.missingRequirements(complete).isEmpty())
+        assertEquals(FlexFuelObdParameterPlan.Status.READY_FOR_QUALIFIED_REVIEW,
+            plan.assess(complete))
+    }
+
+    @Test fun calibrationAreaRouteIsReportedSeparatelyFromTargetedParameterService() {
+        val candidate = identity().copy(
+            service = FlexFuelObdParameterPlan.ServiceFamily.DOCUMENTED_CALIBRATION_AREA_OBD
+        )
+        assertEquals(
+            FlexFuelObdParameterPlan.Status.MISSING_CALIBRATION_PROGRAMMING_PROFILE,
+            FlexFuelObdParameterPlan.missingRequirements(candidate)[1]
+        )
+    }
+
     @Test fun identifiedEcuAndFirmwareOffsetsDoNotAuthorizeAnObdWrite() {
         val plan = FlexFuelObdParameterPlan
         assertEquals(FlexFuelObdParameterPlan.Status.MISSING_SERVICE_DEFINITION, plan.assess(identity()))
