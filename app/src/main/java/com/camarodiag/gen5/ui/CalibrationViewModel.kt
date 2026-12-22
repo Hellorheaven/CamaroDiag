@@ -1841,17 +1841,26 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 }
                 sectorPlan = plan
                 requirePlanningContextCurrent()
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    partialWriteSummary = localizedContext.getString(
-                        R.string.cal_expert_patch_summary,
-                        plan.changedBytes,
-                        plan.affectedSectors.size
-                    ),
-                    partialWriteChangedBytes = plan.changedBytes,
-                    partialWriteSectorAddresses = plan.affectedSectors.take(16).map {
-                        "0x" + it.absoluteAddress.toString(16).uppercase()
-                    }
+                val summary = localizedContext.getString(
+                    R.string.cal_expert_patch_summary,
+                    plan.changedBytes,
+                    plan.affectedSectors.size
                 )
+                val addresses = plan.affectedSectors.take(16).map {
+                    "0x" + it.absoluteAddress.toString(16).uppercase()
+                }
+                // Do not publish a plan calculated from an old image onto a
+                // workspace concurrently changed after the context check.
+                while (true) {
+                    requirePlanningContextCurrent()
+                    val latest = _calibrationWorkspace.value
+                    val updated = latest.copy(
+                        partialWriteSummary = summary,
+                        partialWriteChangedBytes = plan.changedBytes,
+                        partialWriteSectorAddresses = addresses
+                    )
+                    if (_calibrationWorkspace.compareAndSet(latest, updated)) break
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
