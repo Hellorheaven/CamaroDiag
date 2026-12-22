@@ -66,6 +66,10 @@ internal object FirstWriteBench {
                 val before = session.command("22F200")
                 val writeAck = session.command("2EF20001")
                 val afterWrite = session.command("22F200")
+                write = Attempt(
+                    false,
+                    "write(before=$before, ack=$writeAck, readback=$afterWrite); capture not yet checked"
+                )
                 val writeEvidence = session.evidence()
                 val writeCapture = writeEvidence.contains("SYNTHETIC_LOOPBACK_ONLY") &&
                     writeEvidence.contains("RX_COMMAND") && writeEvidence.contains("TX_INTENT") &&
@@ -78,6 +82,10 @@ internal object FirstWriteBench {
 
                 val restoreAck = session.command("2EF20000")
                 val afterRestore = session.command("22F200")
+                restore = Attempt(
+                    false,
+                    "restore(ack=$restoreAck, readback=$afterRestore); capture not yet checked"
+                )
                 val restoreEvidence = session.evidence()
                 val restoreCapture = restoreEvidence.contains("3245463230303030")
                 restore = Attempt(
