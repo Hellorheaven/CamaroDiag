@@ -151,13 +151,13 @@ class CalibrationFileInspectorTest {
         for (name in listOf("blank.hex", "blank.s19")) {
             var checks = 0
             val error = runCatching {
-                CalibrationFileInspector.inspect(name, "\n".repeat(300).toByteArray()) {
+                CalibrationFileInspector.inspect(name, "\n".repeat(600).toByteArray()) {
                     checks++
-                    if (checks == 2) throw IllegalStateException("cancelled")
+                    if (checks == 3) throw IllegalStateException("cancelled")
                 }
             }.exceptionOrNull()
             assertTrue(error is IllegalStateException)
-            assertEquals(2, checks)
+            assertEquals(3, checks)
         }
     }
 
