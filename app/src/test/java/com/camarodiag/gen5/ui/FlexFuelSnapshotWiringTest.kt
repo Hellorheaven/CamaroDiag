@@ -110,7 +110,7 @@ class FlexFuelSnapshotWiringTest {
         fun placeholders(xml: String, key: String): List<String> {
             val body = Regex("""<string name="$key"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
                 .find(xml)?.groupValues?.get(1) ?: error("Missing resource body: $key")
-            return Regex("""%(?:\\d+\\$)?[0-9]*[sdifX]""").findAll(body)
+            return Regex("""%(?:\d+\$)?[0-9]*[sdifX]""").findAll(body)
                 .map { it.value }.toList().sorted()
         }
         for (key in keys) {
