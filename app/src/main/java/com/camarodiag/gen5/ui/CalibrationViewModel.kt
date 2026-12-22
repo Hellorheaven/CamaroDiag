@@ -1507,10 +1507,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     val context = currentCoroutineContext()
                     PcmHammerPackageInspection.inspect(selectedBytes) { context.ensureActive(); check(current()) }
                 } else null
+                val inspectionContext = currentCoroutineContext()
                 val inspection = if (phz != null) CalibrationFileInspection(
                     CalibrationFileFormat.ZIP_ARCHIVE, true, "PHZ v1",
                     phz.verifiedBytes, phz.images.size, emptyList(), "SHA-256", emptyList()
-                ) else CalibrationFileInspector.inspect(displayName, selectedBytes)
+                ) else CalibrationFileInspector.inspect(displayName, selectedBytes) {
+                    inspectionContext.ensureActive()
+                    check(current())
+                }
                 val phzWarnings = phz?.let { packageReport ->
                     buildList {
                         add(localizedContext.getString(R.string.cal_phz_notice))
@@ -1655,7 +1659,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 } ?: error("Impossible d'ouvrir le second fichier.")
                 comparisonBytes = selectedBytes
                 require(selectedBytes.isNotEmpty()) { "Le fichier sélectionné est vide." }
-                val inspection = CalibrationFileInspector.inspect(displayName, selectedBytes)
+                val inspectionContext = currentCoroutineContext()
+                val inspection = CalibrationFileInspector.inspect(displayName, selectedBytes) {
+                    inspectionContext.ensureActive()
+                    check(current())
+                }
                 require(inspection.format.name == "RAW_BINARY") {
                     "La comparaison octet par octet nécessite un second fichier BIN brut."
                 }
