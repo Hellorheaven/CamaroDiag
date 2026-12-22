@@ -2054,9 +2054,9 @@
     <string name="dtc_documentation_assistant">Assistant documentaire</string>
     <string name="dtc_short_unavailable">Description indisponible</string>
     <string name="flexfuel_obd_parameters_first_write_safety">Bloqué : les preuves de sécurité du premier essai sont incomplètes. Elles doivent établir l’absence d’actionnement parasite ou d’effet persistant ainsi qu’une relecture indépendante.</string>
-    <string name="functional_first_write_bench_title">Premier essai d’écriture — banc logiciel interne</string>
-    <string name="functional_first_write_bench_hint">Écriture, relecture et restauration d'une RAM volatile sur l'ECU logiciel fictif interne. Aucun véhicule ni émulateur externe n'est contacté.</string>
-    <string name="functional_first_write_bench_button">Lancer le test du premier essai d’écriture</string>
-    <string name="functional_first_write_bench_description">Essai du banc logiciel interne uniquement : écrit une valeur de deux octets dans le DID fictif F1A0 de la RAM volatile de l'ECU simulé, la relit indépendamment, puis restaure et vérifie la valeur initiale. Aucune écriture en flash, calibration, actionneur, calculateur physique ou émulateur externe chargé avec un firmware.</string>
+    <string name="functional_first_write_bench_title">Répétition du premier essai — simulation isolée uniquement</string>
+    <string name="functional_first_write_bench_hint">Exécute une écriture synthétique puis une restauration explicite entièrement en mémoire. Aucun calculateur, adaptateur, émulateur firmware ou véhicule n'est contacté.</string>
+    <string name="functional_first_write_bench_button">Lancer la répétition d'écriture isolée</string>
+    <string name="functional_first_write_bench_description">Cette action modifie uniquement une valeur synthétique en mémoire. Ce n'est pas un essai sur l'émulateur chargé du firmware ni sur le véhicule, et cela ne constitue aucune preuve d'un paramètre OEM ou d'une écriture ECU.</string>
     <string name="functional_first_write_bench_result_title">Résultat du banc de premier essai d'écriture</string>
 </resources>
