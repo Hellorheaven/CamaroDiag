@@ -43,9 +43,36 @@ class FlexFuelObdParameterPlanTest {
         assertEquals(FlexFuelObdParameterPlan.Status.MISSING_READBACK_DEFINITION, plan.assess(candidate))
         assertEquals(FlexFuelObdParameterPlan.Status.MISSING_BACKUP_AND_RECOVERY,
             plan.assess(candidate.copy(readbackVerified = true)))
+        val backedUp = candidate.copy(readbackVerified = true,
+            originalValueBackupVerified = true, recoveryProcedureVerified = true)
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_FIRST_WRITE_SAFETY_QUALIFICATION,
+            plan.assess(backedUp))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_FIRST_WRITE_SAFETY_QUALIFICATION,
+            plan.assess(backedUp.copy(independentReadbackVerified = true)))
         assertEquals(FlexFuelObdParameterPlan.Status.READY_FOR_QUALIFIED_REVIEW,
-            plan.assess(candidate.copy(readbackVerified = true,
-                originalValueBackupVerified = true, recoveryProcedureVerified = true)))
+            plan.assess(backedUp.copy(
+                noActuationOrPersistentSideEffectsVerified = true,
+                independentReadbackVerified = true)))
+    }
+
+
+    @Test fun firstWriteRequiresEvidenceOfNoSideEffectsAndIndependentReadback() {
+        val candidate = identity().copy(
+            service = FlexFuelObdParameterPlan.ServiceFamily.VERIFIED_OEM_PARAMETER,
+            parameterIdentifierVerified = true,
+            targetedWriteVerified = true,
+            readbackVerified = true,
+            originalValueBackupVerified = true,
+            recoveryProcedureVerified = true,
+            noActuationOrPersistentSideEffectsVerified = true
+        )
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_FIRST_WRITE_SAFETY_QUALIFICATION,
+            FlexFuelObdParameterPlan.assess(candidate))
+        assertEquals(FlexFuelObdParameterPlan.Status.READY_FOR_QUALIFIED_REVIEW,
+            FlexFuelObdParameterPlan.assess(candidate.copy(independentReadbackVerified = true)))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_FIRST_WRITE_SAFETY_QUALIFICATION,
+            FlexFuelObdParameterPlan.assess(candidate.copy(noActuationOrPersistentSideEffectsVerified = false,
+                independentReadbackVerified = true)))
     }
 
     @Test fun harmlessIdentityWhitespaceAndFamilyCaseAreNormalizedWithoutWeakeningOsValidation() {
