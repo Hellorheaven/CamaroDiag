@@ -582,3 +582,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction : réserver la place de l'acquittement avant toute mutation, comme dans le moteur C++.
 - Tests ajoutés sur Android et CDPT natif : remplir la file à 32 réponses, tenter une écriture, vider la file puis relire F1A0 ; la valeur doit rester 0000.
 - Aucun scénario d'écriture n'est accepté sans possibilité d'acquitter et de relire son résultat.
+
+
+### Correction de transparence IHM du bouton Android
+
+- Vérification du raccordement réel dans `MainViewModel.runFirstWriteBench()` : le bouton Android appelle `FirstWriteBench.run()`, qui utilise directement `OwnerJ2534Simulator` en mémoire. Il n'ouvre pas le serveur TCP local et ne produit pas de capture réseau, contrairement à l'ancien texte d'aide FR/EN.
+- Les libellés FR/EN sont corrigés pour annoncer précisément le banc synthétique en mémoire, le DID privé F1A0 et l'absence de TCP/J2534/véhicule/firmware OEM. L'interface ne présente donc plus ce scénario local comme une validation de l'émulateur externe.
+- Le serveur TCP CDPT/1 natif et la DLL PassThru PC disposent désormais de leur propre scénario testé par CTest ; le bouton Android reste volontairement identifié comme simulation interne tant que l'interface du véritable émulateur externe n'est pas fournie.
