@@ -394,5 +394,8 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 ### Correction du build natif Linux — sortie de version
 
 - Les logs Linux AMD64/ARM64 ont dépassé le parsing de version et la préparation du paquet, puis ont révélé une erreur C++ dans `main.cpp` : concaténation directe de deux littéraux/pointeurs `const char[]` pour `--version`.
-- Remplacement par un appel formaté `printf("CamaroDiag %s\\n", CAMARODIAG_VERSION)`, compatible C++20 et sans allocation temporaire.
+- Remplacement par un appel formaté `printf("CamaroDiag %s\n", CAMARODIAG_VERSION)`, compatible C++20 et sans allocation temporaire.
 - Les erreurs de version/Makefile précédentes ne masquaient donc pas uniquement un problème de configuration : la compilation native comporte aussi ce défaut latent. Le nouveau HEAD doit confirmer la correction par les jobs Linux.
+
+
+- Vérification locale isolée des deux corrections portables : le fragment GNU Make avec le dollar final échappé valide bien `2.1.2`, l'expression régulière MSBuild normalisée accepte un fichier CRLF, et un petit programme C++20 compilé avec `-Wall -Wextra -Werror` affiche correctement `CamaroDiag 2.1.2`. Le SDK .NET et l'environnement Android complets ne sont pas disponibles dans ce conteneur ; la CI reste la validation de référence.
