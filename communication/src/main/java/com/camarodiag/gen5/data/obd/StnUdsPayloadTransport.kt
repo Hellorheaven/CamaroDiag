@@ -45,10 +45,16 @@ class StnUdsPayloadTransport(
     internal suspend fun exchangeOperator(
         payload: ByteArray,
         timeoutMs: Long,
-        beforeTransmit: () -> Unit
+        approval: EcuWriteConsentFlow.Approval,
+        isOperatorContextCurrent: () -> Boolean
     ): ByteArray {
         require(payload.isNotEmpty() && payload.size <= 4095)
-        return exchangeInternal(payload, timeoutMs, observation = false, beforeTransmit = beforeTransmit)
+        return exchangeInternal(
+            payload, timeoutMs, observation = false,
+            beforeTransmit = {
+                EcuWriteConsentFlow.requireCurrentForTransmit(approval, isOperatorContextCurrent)
+            }
+        )
     }
 
     override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
