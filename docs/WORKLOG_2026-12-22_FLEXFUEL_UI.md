@@ -145,3 +145,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction de cohérence source/tests uniquement. Tests non exécutés, compilation non exécutée, aucune campagne véhicule et aucune écriture ECU. La première écriture réelle reste bloquée tant qu'un paramètre OEM/OS sûr et restaurable n'est pas prouvé.
 
 - Complément UI Tests fonctionnels : le texte de qualification précise maintenant qu'une écriture de la valeur déjà présente (« no-op ») n'est pas présumée inoffensive. Cela évite de choisir artificiellement un premier essai en écrivant la même valeur pour contourner l'absence de preuve OEM. « Tout exécuter » reste strictement sans écriture ECU.
+
+## 2026-12-22 — non-opération si la valeur demandée est déjà présente
+
+- Ajout d'une régression ciblée sur le chemin `NO_CHANGE` de `FlexFuelObdParameterTransaction.execute`.
+- Quand la valeur relue correspond déjà à la valeur demandée, la transaction doit s'arrêter avant la sauvegarde et avant toute commande d'écriture. Le test vérifie le résultat `NO_CHANGE`, `writeAttempted=false`, aucune sauvegarde persistée, aucune trame GMLAN `0x3B` ni UDS `0x2E`, et conservation de la valeur initiale.
+- Ce contrôle empêche de transformer un contrôle de valeur identique en écriture inutile. Il ne qualifie pas un premier paramètre réel et ne remplace pas les preuves OEM/OS. Test ajouté mais non exécuté ; aucun build ni essai véhicule lancé.
