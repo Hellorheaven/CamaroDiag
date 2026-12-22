@@ -90,7 +90,9 @@ class StnUdsPayloadTransport(
     }
 
     override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) = mutex.withLock {
-        require(payload.isNotEmpty() && payload.size <= 4095)
+        require(payload.contentEquals(byteArrayOf(0x3E, 0x80.toByte()))) {
+            "STN send-only is reserved for suppressed TesterPresent; ECU mutations require the qualified operator route."
+        }
         ensureConfigured(timeoutMs)
         val command = "STPX h:${formatId(requestCanId)}, d:${payload.toHex()}, t:${timeoutMs.coerceIn(1L, 65535L)}, r:0"
         val result = sendCommand(command, timeoutMs)
