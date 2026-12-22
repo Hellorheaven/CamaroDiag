@@ -484,3 +484,12 @@ Commit : `4cc78a3412522bd9a686b478619aafd7e33f41f8`.
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/CalibrationTableCodec.kt`, `app/src/test/java/com/camarodiag/gen5/data/obd/CalibrationTableCodecTest.kt`.
 - Commits : `25b1b01b5687b5f9538d8a8227d5400ad15cfdf9`, `e9d295033c971c755ad12994160f673c416f9f9e`.
 - Validation : revue statique des bornes ; aucun test Gradle/Kotlin, build ou essai physique exécuté.
+
+
+## Lot 29 — nettoyage du digest des schémas XSD GM DPS (22/12/2026)
+
+- Le contrôle d'empreinte des schémas XSD fournis par l'utilisateur créait un digest SHA-256 temporaire de 32 octets qui n'était pas effacé après comparaison.
+- Le calcul conserve exactement le même résultat et efface maintenant le digest dans un `finally`.
+- Fichier : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/DpsConfigurationSchemaReview.kt`.
+- Commit : `f66f956c358d5cfd76a4a6f4f912c913c31eb99f`.
+- Validation : revue statique ; les tests existants couvrent la reconnaissance des empreintes des XSD fournis, mais aucun test Gradle/Kotlin, build ou essai physique n'a été exécuté.
