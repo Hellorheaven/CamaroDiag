@@ -69,5 +69,5 @@
     <string name="flexfuel_fueltype_hyb_mix">Hybride électrique et thermique</string>
     <string name="flexfuel_fueltype_hyb_reg">Hybride à récupération d’énergie</string>
     <string name="flexfuel_fueltype_bi_diesel">Bicarburation utilisant le gazole</string>
-    <string name="flexfuel_targeted_transaction_status">Moteur de transaction OBD ciblée implémenté ; %1$d définition de paramètre OEM de production est actuellement qualifiée.</string>
+    <string name="flexfuel_targeted_transaction_status">Moteur de transaction OBD ciblée implémenté ; définitions de paramètres OEM de production qualifiées : %1$d.</string>
 </resources>
