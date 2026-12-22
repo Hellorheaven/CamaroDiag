@@ -428,7 +428,6 @@ object CalibrationFileInspector {
         val lines = content.toString(StandardCharsets.US_ASCII)
             .lineSequence()
             .map(String::trim)
-            .filter(String::isNotEmpty)
         var dataBytes = 0L
         var recordCount = 0
         var terminationSeen = false
