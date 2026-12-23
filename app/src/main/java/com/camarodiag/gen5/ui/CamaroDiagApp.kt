@@ -990,8 +990,9 @@ fun CamaroDiagApp(
                     })
                 DiagTab.MILEAGE -> {
                     // Entering the odometer screen performs one read-only audit
-                    // when the current physical session has no result. It never
-                    // launches an exploratory GM DID scan automatically.
+                    // when the current session has no result. If standard OBD is
+                    // unavailable, the audit still publishes an explicit unavailable
+                    // status without querying the ECU; it never starts a GM DID scan.
                     val readAvailable = viewModel.canConsoleReadObd()
                     val auditBlocked = diagnosticAdmissionBlocked || isBusy || mileageAuditBusy || isObdScanning ||
                         functionalTests.running || mileageExploreBusy || liveCanMonitorState.isCapturing ||
@@ -1008,7 +1009,7 @@ fun CamaroDiagApp(
                     // A previously denied audit must be reconsidered when they change.
                     LaunchedEffect(accountUid, connectionGeneration, vehicle, readAvailable, auditBlocked,
                         diagnosticAdmissionRevision, licenseLevel, licenseConfirmed, simulationProfile) {
-                        if (!autoAuditRequested && mileageReport == null && readAvailable && !auditBlocked) {
+                        if (!autoAuditRequested && mileageReport == null && !auditBlocked) {
                             autoAuditRequested = viewModel.runMileageAudit()
                         }
                     }

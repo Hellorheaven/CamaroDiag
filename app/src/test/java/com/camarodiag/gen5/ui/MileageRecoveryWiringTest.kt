@@ -11,13 +11,26 @@ class MileageRecoveryWiringTest {
     @Test fun automaticAuditWaitsForIdleAndRestoresHistoryWithoutProprietaryScan() {
         val page = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")
         assertTrue(page.contains("remember(accountUid, connectionGeneration, vehicle, simulationProfile)"))
-        assertTrue(page.contains("!autoAuditRequested && mileageReport == null && readAvailable && !auditBlocked"))
+        assertTrue(page.contains("!autoAuditRequested && mileageReport == null && !auditBlocked"))
         assertTrue(page.contains("viewModel.restoreMileageExploration()"))
         assertTrue(page.contains("viewModel.runMileageAudit()"))
         assertFalse(page.contains("viewModel.probeMileageRoute("))
         assertTrue(page.contains("onStopAudit = viewModel::stopMileageAudit"))
         assertTrue(page.contains("val auditBlocked = diagnosticAdmissionBlocked ||"))
         assertTrue(page.contains("diagnosticAdmissionRevision, licenseLevel"))
+    }
+
+    @Test fun unavailableStandardChannelStillPublishesAnAuditWithoutQueryingTheEcu() {
+        val page = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")
+        assertTrue(page.contains("!autoAuditRequested && mileageReport == null && !auditBlocked"))
+        assertFalse(page.contains("mileageReport == null && readAvailable && !auditBlocked"))
+        val audit = model.substringAfter("fun runMileageAudit(): Boolean")
+        val unavailable = audit.substringAfter("val unavailable = MileageAuditEngine.unavailableStandardReading")
+            .substringBefore("val observation = if")
+        assertTrue(unavailable.contains("if (unavailable != null)"))
+        assertTrue(unavailable.contains("readings += unavailable"))
+        assertFalse(unavailable.contains("withScopedObdCommandSession"))
+        assertFalse(unavailable.contains("readStandardOdometerObservation"))
     }
 
     @Test fun auditCancellationNeverRepublishesPreviousReportAsFresh() {
@@ -57,7 +70,7 @@ class MileageRecoveryWiringTest {
         assertFalse(recovery.contains("onRefreshAudit()"))
         assertFalse(recovery.contains("onProbeRoute("))
         val automatic = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")
-        assertTrue(automatic.contains("!autoAuditRequested && mileageReport == null && readAvailable && !auditBlocked"))
+        assertTrue(automatic.contains("!autoAuditRequested && mileageReport == null && !auditBlocked"))
     }
 
     @Test fun crossScreenStopIsExplicitAndBoundToTheCurrentConsole() {

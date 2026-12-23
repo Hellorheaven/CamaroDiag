@@ -664,3 +664,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction du fixture boot-part : le NRC terminal 0x31 est émis uniquement sur la première observation ; la seconde lecture synthétique retourne la valeur prévue par le scénario, permettant de tester la vérification avant/après sans incohérence du simulateur.
 - Aucun élargissement de la politique d'écriture physique, aucun bypass ISO-TP, aucune modification Firebase. Aucun calculateur réel sollicité.
 - Les tests sont intégrés au prochain passage CI groupé ; aucun résultat n'est présumé avant exécution.
+
+
+## 2026-12-23 — Odomètre : résultat explicite même sans canal OBD standard
+
+- Correction de l'entrée automatique dans l'onglet Odomètre : elle ne dépend plus de `readAvailable`. Cette dépendance empêchait précisément l'audit de démarrer lorsqu'aucun canal OBD standard n'était disponible, laissant l'écran sans rapport ni diagnostic exploitable.
+- Le ViewModel possède déjà une branche de refus sans E/S : `MileageAuditEngine.unavailableStandardReading(...)` construit une ligne `DEMO`, `J2534` ou `NO_PHYSICAL_CONNECTION`, puis l'audit publie ce résultat. La branche ne lance ni PID ni session diagnostique. L'interface déclenche désormais aussi ce chemin.
+- Le garde d'admission, les droits Premium, les jobs concurrents et les changements de contexte restent inchangés. Quand le canal devient disponible ou que la génération de connexion change, les dépendances de l'effet permettent une nouvelle tentative.
+- Ajout d'une régression UI vérifiant que l'audit démarre sans canal standard et que le chemin indisponible ne lance aucun échange ECU. Les tests existants du moteur vérifient déjà les états DEMO / absence de connexion / pont J2534 et l'absence de valeur kilométrique.
+- Aucun DID BCM/IPC supposé, aucune lecture exploratoire automatique, aucune écriture compteur, aucune donnée véhicule personnelle ajoutée.
