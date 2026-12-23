@@ -673,3 +673,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le garde d'admission, les droits Premium, les jobs concurrents et les changements de contexte restent inchangés. Quand le canal devient disponible ou que la génération de connexion change, les dépendances de l'effet permettent une nouvelle tentative.
 - Ajout d'une régression UI vérifiant que l'audit démarre sans canal standard et que le chemin indisponible ne lance aucun échange ECU. Les tests existants du moteur vérifient déjà les états DEMO / absence de connexion / pont J2534 et l'absence de valeur kilométrique.
 - Aucun DID BCM/IPC supposé, aucune lecture exploratoire automatique, aucune écriture compteur, aucune donnée véhicule personnelle ajoutée.
+
+
+## 2026-12-23 — distinction entre preuve carburant et preuve FlexFuel
+
+- Revue du parcours physique SAE J1979 de la page **Tests fonctionnels** : le contrôle global `release:flex-fuel` utilisait `Snapshot.hasReportedFuelData`. Cette propriété est volontairement vraie dès qu'une correction carburant (PID 06/07/08/09) est rapportée, même si les PID FlexFuel 51/52 ne fournissent aucune donnée.
+- Cela pouvait faire apparaître le contrôle global FlexFuel comme réussi sur la seule base des trims moteur. Les lignes détaillées restaient indépendantes, mais le statut global était trop permissif et ambigu.
+- Correction complète du contrat : ajout de `Snapshot.hasReportedFlexFuelSignal`, vrai uniquement lorsqu'une teneur en éthanol PID 52 est réellement rapportée (y compris 0 %) ou lorsqu'un type de carburant PID 51 reconnu autre que `NONE` est rapporté. Les trims restent disponibles et évalués séparément ; ils ne suffisent plus à faire réussir le contrôle FlexFuel.
+- Raccordement de `FunctionalTestsViewModel` à cette propriété pour le statut de la ligne globale. Aucun nouvel échange ECU n'est ajouté ; aucune commande d'écriture n'est introduite.
+- Régression ajoutée : trims seuls = données carburant présentes mais aucun signal FlexFuel ; PID 52 à zéro = signal rapporté ; PID 51 code ETH = signal reconnu ; PID 51 code NONE = pas de preuve FlexFuel.
+- Commits sur `chore/unified-ci` : `a64e34d334c920733f6e8c86cb64ca3d6b5d7706`, `6c038e911add5f962e990fc5697d8d4e289ae977`, `6d7840b55ccd30587e9e2f29b63f0974f2359a92`. Fichiers relus après écriture GitHub et présence du nouveau contrat vérifiée.
+- Tests automatisés, compilation Android, CI, campagne groupée depuis **Tests fonctionnels** et essai physique non exécutés dans cette session. Aucun essai ECU, merge, release ou changement Firebase.
