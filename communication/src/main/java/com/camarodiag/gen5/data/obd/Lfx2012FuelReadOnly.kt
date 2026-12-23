@@ -165,6 +165,9 @@ object Lfx2012FuelReadOnly {
         /** A fuel-type-only survey is useful evidence even without ethanol or trim data. */
         val hasReportedFuelData: Boolean get() = readings.any { it.availability == Availability.REPORTED } ||
             fuelType?.availability == Availability.REPORTED
+        /** FlexFuel-specific evidence excludes fuel trims alone: PID 06-09 do not prove ethanol capability. */
+        val hasReportedFlexFuelSignal: Boolean get() = ethanolPercent != null ||
+            fuelType?.mnemonic?.let { it != "NONE" } == true
         /** Always false: physical PID support is not evidence of FlexFuel activation. */
         val flexFuelCalibratedOrSensorVerified: Boolean get() = false
     }
