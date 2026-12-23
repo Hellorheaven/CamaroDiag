@@ -55,14 +55,18 @@ class FunctionalTestSuiteTest {
                 com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Reading(pid, missing)
             })
         val gasolineChecks = FunctionalTestPlanner.flexFuelSignalChecks(gasolineOnly, vin)
-        assertEquals(FunctionalTestOutcome.NOT_TESTED,
-            gasolineChecks.single { it.key == "release:flex-fuel-type" }.outcome)
+        val gasolineTypeCheck = gasolineChecks.single { it.key == "release:flex-fuel-type" }
+        assertEquals(FunctionalTestOutcome.NOT_TESTED, gasolineTypeCheck.outcome)
+        assertTrue(gasolineTypeCheck.detailEn.contains("ethanol blend=false"))
+        assertTrue(gasolineTypeCheck.detailFr.contains("mélange éthanol=false"))
         assertTrue(gasolineChecks.none { it.outcome == FunctionalTestOutcome.PASSED })
         val ethanolTypeOnly = gasolineOnly.copy(fuelType =
             com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.FuelTypeReading(reported, 3))
-        assertEquals(FunctionalTestOutcome.PASSED,
-            FunctionalTestPlanner.flexFuelSignalChecks(ethanolTypeOnly, vin)
-                .single { it.key == "release:flex-fuel-type" }.outcome)
+        val ethanolTypeCheck = FunctionalTestPlanner.flexFuelSignalChecks(ethanolTypeOnly, vin)
+            .single { it.key == "release:flex-fuel-type" }
+        assertEquals(FunctionalTestOutcome.PASSED, ethanolTypeCheck.outcome)
+        assertTrue(ethanolTypeCheck.detailEn.contains("ethanol blend=true"))
+        assertTrue(ethanolTypeCheck.detailFr.contains("mélange éthanol=true"))
         assertTrue(FunctionalTestPlanner.releaseReadChecks().filter { it.key in checks.map { row -> row.key } }
             .all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
     }
