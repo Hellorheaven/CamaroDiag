@@ -268,13 +268,14 @@ object FunctionalTestPlanner {
         val reportedContext = sample.operatingContext.count { it.raw != null }
         val contextSize = com.camarodiag.gen5.data.obd.LfxFuelOperatingContext.PIDS.size
         val typeRecognized = type?.isEthanolBlend == true
-        val typeDetail = "PID 51: ${type?.availability ?: "NOT_REQUESTED"}, raw=${type?.raw}, code=${type?.mnemonic}, ethanolBlend=${type?.isEthanolBlend == true}"
+        val typeDetailEn = "PID 51: ${type?.availability ?: "NOT_REQUESTED"}, raw=${type?.raw}, code=${type?.mnemonic}, ethanol blend=${type?.isEthanolBlend == true}"
+        val typeDetailFr = "PID 51 : ${type?.availability ?: "NON_DEMANDE"}, brut=${type?.raw}, code=${type?.mnemonic}, mélange éthanol=${type?.isEthanolBlend == true}"
         return listOf(
             result("flex-ethanol", ethanol.raw != null,
                 "PID 52: ${ethanol.availability}, raw=${ethanol.raw}, percent=${ethanol.percent}; sensor not established.",
                 "PID 52 : ${ethanol.availability}, brut=${ethanol.raw}, pourcentage=${ethanol.percent} ; capteur non confirmé."),
             result("flex-fuel-type", typeRecognized,
-                "$typeDetail; activation not established.", "$typeDetail ; activation non confirmée."),
+                "$typeDetailEn; activation not established.", "$typeDetailFr ; activation non confirmée."),
             result("flex-trims", reportedTrims == trims.size,
                 "$reportedTrims/${trims.size} reported; ${trims.joinToString { "%02X=%s".format(java.util.Locale.ROOT,it.pid,it.availability) }}.",
                 "$reportedTrims/${trims.size} relevées ; ${trims.joinToString { "%02X=%s".format(java.util.Locale.ROOT,it.pid,it.availability) }}."),
