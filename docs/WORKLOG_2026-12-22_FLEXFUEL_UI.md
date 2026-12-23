@@ -694,3 +694,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Régressions renforcées dans le module communication et la campagne fonctionnelle : trims seuls refusés ; PID 52 à 0 accepté comme mesure ; codes 1 (GAS) et 2 (METH) refusés ; 3 (ETH), 11 (BI_ETH) et 18 (HYB_ETH) acceptés ; code 0 (NONE) refusé ; campagne avec essence seule sans PID 52 ne passe aucun contrôle FlexFuel.
 - Commits de ce complément : `1023d4d2b83800e81cd702b1dc81b36a412570c8`, `1901353ead67e361435cb25acbe486d6b83a0dba`, `025cd16b9201b43b9265840730efa555070c139e`, `8574974d8aaca61401f80e4db3459359009bd634`.
 - Ces corrections sont intégrées sur la branche existante `chore/unified-ci` / PR #139. Aucun nouveau branchement, aucune écriture ECU, aucun changement Firebase. Tests automatisés et compilation non exécutés dans cette session ; leur exécution reste groupée avec la validation release.
+
+
+- Complément de robustesse après revue Kotlin : le getter `isEthanolBlend` traite explicitement un mnemonic absent comme `false` sans déballage nullable. Commit : `5f5e48d8f67068d51ec0b8c1bab4eba867dbc456`.
+- Dernier contrôle GitHub de ce commit : aucun workflow run ni statut CI retourné pour ce SHA ; cela ne vaut pas résultat de tests. La compilation et les tests restent à effectuer lors de la validation groupée.
