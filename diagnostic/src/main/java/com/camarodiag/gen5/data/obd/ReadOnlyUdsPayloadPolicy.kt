@@ -28,6 +28,7 @@ object ReadOnlyUdsPayloadPolicy {
         payload.contentEquals(byteArrayOf(0x3E, 0x80.toByte()))
 
     private fun validReadMemoryShape(payload: ByteArray): Boolean {
+        // Smallest legal request: SID + ALFID + one address byte + one size byte.
         if (payload.size < 4 || (payload[0].toInt() and 0xFF) != 0x23) return false
         val format = payload[1].toInt() and 0xFF
         val sizeLength = format ushr 4

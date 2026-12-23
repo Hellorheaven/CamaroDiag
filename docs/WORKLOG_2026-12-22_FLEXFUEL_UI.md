@@ -651,3 +651,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les tests sont ajoutés pour la validation groupée CI ; ils ne sont pas déclarés passés avant le résultat du run attaché au nouveau HEAD.
 
 - Contrôle final de la matrice ALFID : le cas de largeur 4+1 reste valide ; le cas de largeur 5+1 est utilisé pour le rejet hors plage. L'accolade fermante de la classe de test est explicitement présente. Cette correction est intégrée au même lot avant validation finale.
+
+- Vérification d'intégration avant recette : le transport STN conserve son test de refus de `0x23` avant toute E/S adaptateur ; la politique commune est appelée par le pont J2534 avec portée mémoire dédiée. La nouvelle matrice vérifie les formes autorisées au niveau du contrat commun, sans ouvrir la voie mémoire des transports non scopés.
