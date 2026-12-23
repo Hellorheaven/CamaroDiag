@@ -112,6 +112,8 @@ object Lfx2012FuelReadOnly {
             require(raw == null || raw in 0..255)
         }
         val mnemonic: String? get() = raw?.let { code -> FUEL_TYPE_CODES.getOrNull(code) }
+        /** Only explicit ethanol-capable SAE fuel classes support a FlexFuel-type inference. */
+        val isEthanolBlend: Boolean get() = mnemonic in setOf("ETH", "BI_ETH", "HYB_ETH")
     }
 
     private val FUEL_TYPE_CODES = listOf(
@@ -167,7 +169,7 @@ object Lfx2012FuelReadOnly {
             fuelType?.availability == Availability.REPORTED
         /** FlexFuel-specific evidence excludes fuel trims alone: PID 06-09 do not prove ethanol capability. */
         val hasReportedFlexFuelSignal: Boolean get() = ethanolPercent != null ||
-            fuelType?.mnemonic?.let { it != "NONE" } == true
+            fuelType?.isEthanolBlend == true
         /** Always false: physical PID support is not evidence of FlexFuel activation. */
         val flexFuelCalibratedOrSensorVerified: Boolean get() = false
     }
