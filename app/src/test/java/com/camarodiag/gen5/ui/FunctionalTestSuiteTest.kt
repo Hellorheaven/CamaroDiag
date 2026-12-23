@@ -24,7 +24,7 @@ class FunctionalTestSuiteTest {
         assertTrue(!fr.contains("serveur TCP en boucle locale du simulateur OBD"))
     }
 
-    @Test fun flexFuelRecipeSeparatesIndividualSignalCoverageWithoutAdditionalReads() {
+    @Test fun flexFuelRecipeSeparatesEthanolTypeAndCoverageWithoutAdditionalReads() {
         val vin = "2G1FA1E3XC0000001"
         val pids = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.PIDS
         val reported = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Availability.REPORTED
@@ -43,12 +43,26 @@ class FunctionalTestSuiteTest {
             .all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
         val complete = sample.copy(readings = pids.map { pid ->
             com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Reading(pid, reported, 0.0, if (pid == 0x52) 0 else 128)
-        }, fuelType = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.FuelTypeReading(reported, 1),
+        }, fuelType = com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.FuelTypeReading(reported, 3),
             operatingContext = com.camarodiag.gen5.data.obd.LfxFuelOperatingContext.PIDS.map { pid ->
                 com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.ContextReading(pid, reported, 0)
             })
         assertTrue(FunctionalTestPlanner.flexFuelSignalChecks(complete, vin)
             .all { it.outcome == FunctionalTestOutcome.PASSED })
+        val gasolineOnly = complete.copy(fuelType =
+            com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.FuelTypeReading(reported, 1),
+            readings = pids.map { pid ->
+                com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Reading(pid, missing)
+            })
+        val gasolineChecks = FunctionalTestPlanner.flexFuelSignalChecks(gasolineOnly, vin)
+        assertEquals(FunctionalTestOutcome.NOT_TESTED,
+            gasolineChecks.single { it.key == "release:flex-fuel-type" }.outcome)
+        assertTrue(gasolineChecks.none { it.outcome == FunctionalTestOutcome.PASSED })
+        val ethanolTypeOnly = gasolineOnly.copy(fuelType =
+            com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.FuelTypeReading(reported, 3))
+        assertEquals(FunctionalTestOutcome.PASSED,
+            FunctionalTestPlanner.flexFuelSignalChecks(ethanolTypeOnly, vin)
+                .single { it.key == "release:flex-fuel-type" }.outcome)
         assertTrue(FunctionalTestPlanner.releaseReadChecks().filter { it.key in checks.map { row -> row.key } }
             .all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
     }
