@@ -698,3 +698,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Complément de robustesse après revue Kotlin : le getter `isEthanolBlend` traite explicitement un mnemonic absent comme `false` sans déballage nullable. Commit : `5f5e48d8f67068d51ec0b8c1bab4eba867dbc456`.
 - Dernier contrôle GitHub de ce commit : aucun workflow run ni statut CI retourné pour ce SHA ; cela ne vaut pas résultat de tests. La compilation et les tests restent à effectuer lors de la validation groupée.
+
+- Régression UI complétée : la campagne vérifie aussi le détail FR/EN affiché pour essence seule (`ethanol blend=false`) et type éthanol (`true`). Commit : `167939cccfd0a689e9279b1cba6d992a69596a0c`.
