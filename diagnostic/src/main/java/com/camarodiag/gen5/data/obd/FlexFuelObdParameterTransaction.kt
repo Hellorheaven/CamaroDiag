@@ -180,6 +180,11 @@ object FlexFuelObdParameterTransaction {
             // outside the same allowlist used by the explicit restore path.
             if (!definition.permits(expected) || !definition.permits(target))
                 return Result(Outcome.REFUSED)
+            // Consume the operator's separate YES exactly once, after the exact
+            // profile/value checks but before acquiring the physical session or
+            // performing the first ECU read. A reused approval can never start
+            // a second transaction.
+            if (!approval.claimForOperation()) return Result(Outcome.REFUSED)
             return session.exclusive {
                 val client = session.client
                 fun current() = session.samePhysicalConnection() && session.authorizedOwnerAndStationary() &&

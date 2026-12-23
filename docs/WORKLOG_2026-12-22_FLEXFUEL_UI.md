@@ -653,3 +653,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle final de la matrice ALFID : le cas de largeur 4+1 reste valide ; le cas de largeur 5+1 est utilisé pour le rejet hors plage. L'accolade fermante de la classe de test est explicitement présente. Cette correction est intégrée au même lot avant validation finale.
 
 - Vérification d'intégration avant recette : le transport STN conserve son test de refus de `0x23` avant toute E/S adaptateur ; la politique commune est appelée par le pont J2534 avec portée mémoire dédiée. La nouvelle matrice vérifie les formes autorisées au niveau du contrat commun, sans ouvrir la voie mémoire des transports non scopés.
+
+
+## 2026-12-23 — lot de cohérence transaction FlexFuel / frontière UDS générique
+
+- Analyse des rapports JUnit CI : les transactions FlexFuel synthétiques qualifiées étaient toutes refusées parce que `execute()` appelait `requireCurrentForTransmit()` sans jamais consommer le consentement par `Approval.claimForOperation()`. Le claim atomique est maintenant effectué après validation du profil et des valeurs, mais avant la première lecture ECU. Une même approbation ne peut plus démarrer une seconde transaction ; un test dédié vérifie l'absence de seconde E/S.
+- Le fixture de test UDS FlexFuel est maintenant qualifié sur son DID/service exact, comme le fixture GMLAN, afin que les scénarios de révocation et de restauration couvrent réellement les deux dialectes plutôt que d'être arrêtés prématurément par un profil volontairement incomplet.
+- Les tests UDS génériques ont été réalignés sur la frontière physique actuelle : une `UdsAccessPolicy.verified` ne rend pas le transport ISO-TP générique inscriptible. Les demandes de changement de session, d'écriture DID et le TesterPresent non supprimé sont rejetés avant toute trame CAN ; les tests ne prétendent plus que l'allowlist seule constitue un chemin opérateur qualifié.
+- Correction des attentes de trames de lecture DID : les DIDs 0x20A3 et 0x4D04 sont encodés sur deux octets (`22 20 A3`, `22 4D 04`), sans octet nul supplémentaire.
+- Correction du fixture boot-part : le NRC terminal 0x31 est émis uniquement sur la première observation ; la seconde lecture synthétique retourne la valeur prévue par le scénario, permettant de tester la vérification avant/après sans incohérence du simulateur.
+- Aucun élargissement de la politique d'écriture physique, aucun bypass ISO-TP, aucune modification Firebase. Aucun calculateur réel sollicité.
+- Les tests sont intégrés au prochain passage CI groupé ; aucun résultat n'est présumé avant exécution.

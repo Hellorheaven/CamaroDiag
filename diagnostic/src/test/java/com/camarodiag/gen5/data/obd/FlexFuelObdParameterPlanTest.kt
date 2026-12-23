@@ -43,7 +43,7 @@ class FlexFuelObdParameterPlanTest {
         )
         assertEquals(
             FlexFuelObdParameterPlan.Status.MISSING_CALIBRATION_PROGRAMMING_PROFILE,
-            FlexFuelObdParameterPlan.missingRequirements(candidate)[1]
+            FlexFuelObdParameterPlan.missingRequirements(candidate).first()
         )
     }
 

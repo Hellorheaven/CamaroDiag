@@ -37,7 +37,8 @@ class GmlanFlexFuelCandidateReadTest {
             requests.add(listOf(0x1A,0xC0))
             bootCalls++
             return when(bootMode) {
-                2 -> bytes(0x7F,0x1A,0x31)
+                2 -> if(bootCalls==1) bytes(0x7F,0x1A,0x31)
+                    else bytes(0x5A,0xC0,0,0xC0,0xC0,0xDE)
                 3 -> bytes(0x7F,0x1A,0x78)
                 4 -> bytes(0x5A,0xC1,0,0xC0,0xC0,0xDE)
                 6 -> bytes(0x5A,0xC0,0,0,0,0)
@@ -106,7 +107,7 @@ class GmlanFlexFuelCandidateReadTest {
         assertFalse(r.parameterSemanticsVerified)
         assertEquals("5A",r.observations.first().bytesHex)
         assertEquals(0x31,r.observations.last().negativeCode)
-        assertEquals(listOf("220020A3","22004D04"),r.observations.map { it.requestHex })
+        assertEquals(listOf("2220A3","224D04"),r.observations.map { it.requestHex })
         assertEquals(listOf("6220A390","7F2231"),r.observations.map { it.responseHex })
         assertEquals(10,wire.requests.size)
         assertFalse(r.bootPartTransportAvailable)
@@ -131,7 +132,7 @@ class GmlanFlexFuelCandidateReadTest {
         val row=report.observations.single { it.did==0x4D04 }
         assertEquals(GmlanFlexFuelCandidateRead.Status.POSITIVE,row.status)
         assertEquals("112233",row.bytesHex)
-        assertEquals("22004D04",row.requestHex)
+        assertEquals("224D04",row.requestHex)
         assertEquals("624D04112233",row.responseHex)
         assertFalse(report.parameterSemanticsVerified)
         assertFalse(report.permitsWriting)
@@ -236,7 +237,7 @@ class GmlanFlexFuelCandidateReadTest {
             assertFalse(r.finalIdentityMatched)
             assertEquals(5,wire.requests.size)
             assertEquals(1,r.observations.size)
-            assertEquals("220020A3",r.observations.single().requestHex)
+            assertEquals("2220A3",r.observations.single().requestHex)
             assertEquals(when {
                 wire.pending -> "7F2278"
                 wire.wrongEcho -> "6220A490"
@@ -282,7 +283,7 @@ class GmlanFlexFuelCandidateReadTest {
         assertTrue(partial.stoppedOnUnresolvedResponse)
         assertEquals(GmlanFlexFuelCandidateRead.FinalIdentityStatus.UNCONFIRMED,
             partial.finalIdentityStatus)
-        assertEquals(listOf("220020A3","22004D04"),partial.observations.map { it.requestHex })
+        assertEquals(listOf("2220A3","224D04"),partial.observations.map { it.requestHex })
         assertEquals(7,changed.requests.size)
     }
 }

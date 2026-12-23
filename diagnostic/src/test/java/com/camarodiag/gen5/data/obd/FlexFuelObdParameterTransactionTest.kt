@@ -48,7 +48,21 @@ class FlexFuelObdParameterTransactionTest {
 
     private fun udsDefinition() = FlexFuelObdParameterTransaction.Definition(
         201, identity, 0x1234, 0x1234, FlexFuelObdParameterTransaction.WriteService.UDS_TWO_BYTES,
-        1, listOf(bytes(0), bytes(1)), "Synthetic fixture only"
+        1, listOf(bytes(0), bytes(1)), "Synthetic fixture only",
+        firstWriteQualification = FlexFuelObdParameterTransaction.FirstWriteQualification(
+            noActuationOrPersistentSideEffectsVerified = true,
+            reversibleWithVerifiedRestore = true,
+            oemWriteMethodVerified = true,
+            independentReadbackVerified = true,
+            recoveryProcedureVerified = true,
+            evidenceReference = "Synthetic fixture only",
+            qualifiedIdentity = identity,
+            qualifiedEditorNumber = 201,
+            qualifiedReadDid = 0x1234,
+            qualifiedWriteDid = 0x1234,
+            qualifiedService = FlexFuelObdParameterTransaction.WriteService.UDS_TWO_BYTES,
+            procedureRevision = "synthetic-v1"
+        )
     )
 
     private inner class Wire : UdsPayloadTransport {
@@ -212,6 +226,23 @@ class FlexFuelObdParameterTransactionTest {
         assertTrue(session.wire.requests.isEmpty())
         assertNull(session.backup)
         assertEquals(2, session.wire.value)
+    }
+
+    @Test fun oneOperatorApprovalCannotBeReusedForASecondTransaction() = runBlocking {
+        val session = Session()
+        val singleUseApproval = approval()
+        val first = FlexFuelObdParameterTransaction.execute(
+            definition(), bytes(0), bytes(1), singleUseApproval, session
+        )
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REQUESTED_VALUE_OBSERVED, first.outcome)
+        val requestsAfterFirst = session.wire.requests.size
+        val second = FlexFuelObdParameterTransaction.execute(
+            definition(), bytes(1), bytes(0), singleUseApproval, session
+        )
+        assertEquals(FlexFuelObdParameterTransaction.Outcome.REFUSED, second.outcome)
+        assertFalse(second.writeAttempted)
+        assertEquals(requestsAfterFirst, session.wire.requests.size)
+        assertEquals(1, session.wire.requests.count { it.firstOrNull() == 0x3B })
     }
 
     @Test fun sameValuePreflightReturnsNoChangeWithoutBackupOrWrite() = runBlocking {
