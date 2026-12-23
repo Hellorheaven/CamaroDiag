@@ -849,7 +849,7 @@ internal class FunctionalTestsViewModel(private val host: MainViewModel) : ViewM
                                 "; firstUnresolvedPid=${survey.firstUnresolvedPid}; requestedInventoryComplete=${survey.firstUnresolvedPid?.let{it>0x52}?:true}" +
                                 "; requestedSupportPages=00/20/40; contextRequested=${survey.contextRequested}; context=[$context]" +
                                 "; ethanolCoverage=$ethanol; activationVerified=false"
-                            if (sample.hasReportedFuelData)
+                            if (sample.hasReportedFlexFuelSignal)
                                 "Verified fuel observation; $detail" to "Relevé carburant vérifié ; $detail"
                             else "UNVERIFIED: $detail" to "NON VÉRIFIÉ : $detail"
                         }
