@@ -640,3 +640,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - `FunctionalTestsScreen` utilisait `fr` sans le définir. La langue est maintenant dérivée de la configuration Compose locale, ce qui aligne les libellés de résultat avec la langue active.
 - Le test du catalogue Linux supposait à tort que deux chaînes de 40 caractères hexadécimaux minuscules différentes pouvaient être distinguées comme « bon/mauvais commit » alors qu'aucun commit de référence n'est fourni à la fonction. La règle testée est corrigée : rejet d'une longueur incorrecte et d'un SHA hexadécimal majuscule, tout en conservant la validation stricte du format 40 caractères minuscules.
 - Ces corrections sont groupées dans un seul commit afin d'éviter une succession de déclenchements CI. Elles restent à valider par le run attaché au nouveau HEAD ; aucun résultat vert n'est revendiqué à ce stade.
+
+
+## 2026-12-23 — conformance ReadMemoryByAddress et réparation du garde CI Android
+
+- Le run CI `51071157617` a confirmé que le lint, les ressources FR/EN, les APK debug/instrumentation, Windows, les connecteurs ESP32/STM32, les paquets Linux (amd64/arm64/armhf), le parser natif et le replay J1979 passaient. Le job Android restait en échec car `ReadOnlyUdsPayloadPolicyTest.kt` n'avait pas son accolade finale de classe après l'édition précédente. La cause exacte est corrigée et la classe conserve désormais tous ses cas dans sa portée.
+- La revue fonctionnelle de la même politique a révélé un défaut réel supplémentaire : `validReadMemoryShape` rejetait tout payload de moins de cinq octets, alors qu'un ALFID avec une longueur d'adresse d'un octet et une longueur de taille d'un octet produit un service `23` de quatre octets (SID + ALFID + adresse + taille). Le minimum est corrigé à quatre octets ; les longueurs déclarées restent bornées indépendamment à 1..4.
+- La matrice de tests couvre maintenant les 16 combinaisons valides d'ALFID (largeur d'adresse et de taille de 1 à 4), vérifie qu'elles restent refusées par les transports non scopés, et rejette les largeurs nulles/supérieures à quatre, les payloads tronqués et les octets surnuméraires.
+- Les chemins non scopés continuent de refuser intégralement le service `0x23`. Aucun changement d'autorisation d'écriture, de consentement, de transport opérateur, de DID FlexFuel ou de profil OEM. Aucun échange ECU physique.
+- Les tests sont ajoutés pour la validation groupée CI ; ils ne sont pas déclarés passés avant le résultat du run attaché au nouveau HEAD.
+
+- Contrôle final de la matrice ALFID : le cas de largeur 4+1 reste valide ; le cas de largeur 5+1 est utilisé pour le rejet hors plage. L'accolade fermante de la classe de test est explicitement présente. Cette correction est intégrée au même lot avant validation finale.
