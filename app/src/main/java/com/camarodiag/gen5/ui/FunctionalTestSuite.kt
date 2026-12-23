@@ -267,8 +267,8 @@ object FunctionalTestPlanner {
         val reportedTrims = trims.count { it.raw != null }
         val reportedContext = sample.operatingContext.count { it.raw != null }
         val contextSize = com.camarodiag.gen5.data.obd.LfxFuelOperatingContext.PIDS.size
-        val typeRecognized = type?.mnemonic?.let { it != "NONE" } == true
-        val typeDetail = "PID 51: ${type?.availability ?: "NOT_REQUESTED"}, raw=${type?.raw}, code=${type?.mnemonic}"
+        val typeRecognized = type?.isEthanolBlend == true
+        val typeDetail = "PID 51: ${type?.availability ?: "NOT_REQUESTED"}, raw=${type?.raw}, code=${type?.mnemonic}, ethanolBlend=${type?.isEthanolBlend == true}"
         return listOf(
             result("flex-ethanol", ethanol.raw != null,
                 "PID 52: ${ethanol.availability}, raw=${ethanol.raw}, percent=${ethanol.percent}; sensor not established.",
