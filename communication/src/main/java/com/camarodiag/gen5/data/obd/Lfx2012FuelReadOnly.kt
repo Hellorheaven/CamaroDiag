@@ -113,7 +113,7 @@ object Lfx2012FuelReadOnly {
         }
         val mnemonic: String? get() = raw?.let { code -> FUEL_TYPE_CODES.getOrNull(code) }
         /** Only explicit ethanol-capable SAE fuel classes support a FlexFuel-type inference. */
-        val isEthanolBlend: Boolean get() = mnemonic in setOf("ETH", "BI_ETH", "HYB_ETH")
+        val isEthanolBlend: Boolean get() = mnemonic?.let { it in setOf("ETH", "BI_ETH", "HYB_ETH") } == true
     }
 
     private val FUEL_TYPE_CODES = listOf(
