@@ -192,6 +192,30 @@ class Lfx2012FuelReadOnlyTest {
         }
     }
 
+    @Test fun flexFuelSignalRequiresEthanolOrRecognizedNonNoneFuelType() {
+        val vin = "2G1FA1E3XC0000001"
+        val trimOnly = Lfx2012FuelReadOnly.Snapshot(
+            Lfx2012FuelReadOnly.Source.ELM, 1L,
+            pids.map { pid -> if (pid == 0x06) Lfx2012FuelReadOnly.Reading(
+                pid, Lfx2012FuelReadOnly.Availability.REPORTED, 0.0, 128)
+                else Lfx2012FuelReadOnly.Reading(pid, Lfx2012FuelReadOnly.Availability.UNSUPPORTED) },
+            vin, "7E8")
+        assertTrue(trimOnly.hasReportedFuelData)
+        assertFalse(trimOnly.hasReportedFlexFuelSignal)
+
+        val ethanolZero = trimOnly.copy(readings = pids.map { pid -> if (pid == 0x52)
+            Lfx2012FuelReadOnly.Reading(pid, Lfx2012FuelReadOnly.Availability.REPORTED, 0.0, 0)
+            else trimOnly.reading(pid) })
+        assertTrue(ethanolZero.hasReportedFlexFuelSignal)
+
+        val recognizedFuelType = trimOnly.copy(fuelType =
+            Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.REPORTED, 3))
+        assertTrue(recognizedFuelType.hasReportedFlexFuelSignal)
+        val noFuelType = trimOnly.copy(fuelType =
+            Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.REPORTED, 0))
+        assertFalse(noFuelType.hasReportedFlexFuelSignal)
+    }
+
     @Test fun explicitZeroEthanolIsDifferentFromUnsupportedEthanol() {
         val p = setOf(0x52)
         val survey = Lfx2012FuelReadOnly.Survey(
