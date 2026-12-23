@@ -192,7 +192,7 @@ class Lfx2012FuelReadOnlyTest {
         }
     }
 
-    @Test fun flexFuelSignalRequiresEthanolOrRecognizedNonNoneFuelType() {
+    @Test fun flexFuelSignalRequiresEthanolOrAnEthanolCapableFuelType() {
         val vin = "2G1FA1E3XC0000001"
         val trimOnly = Lfx2012FuelReadOnly.Snapshot(
             Lfx2012FuelReadOnly.Source.ELM, 1L,
@@ -211,6 +211,18 @@ class Lfx2012FuelReadOnlyTest {
         val recognizedFuelType = trimOnly.copy(fuelType =
             Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.REPORTED, 3))
         assertTrue(recognizedFuelType.hasReportedFlexFuelSignal)
+        val gasolineOnly = trimOnly.copy(fuelType =
+            Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.REPORTED, 1))
+        assertFalse(gasolineOnly.hasReportedFlexFuelSignal)
+        val methanolOnly = trimOnly.copy(fuelType =
+            Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.REPORTED, 2))
+        assertFalse(methanolOnly.hasReportedFlexFuelSignal)
+        val bioEthanol = trimOnly.copy(fuelType =
+            Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.REPORTED, 11))
+        assertTrue(bioEthanol.hasReportedFlexFuelSignal)
+        val hybridEthanol = trimOnly.copy(fuelType =
+            Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.REPORTED, 18))
+        assertTrue(hybridEthanol.hasReportedFlexFuelSignal)
         val noFuelType = trimOnly.copy(fuelType =
             Lfx2012FuelReadOnly.FuelTypeReading(Lfx2012FuelReadOnly.Availability.REPORTED, 0))
         assertFalse(noFuelType.hasReportedFlexFuelSignal)
