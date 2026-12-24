@@ -11,7 +11,6 @@ class FlexFuelVatCandidateReadPolicyTest {
     private val vin = "1G1FA1RXXR0123456"
     private val vehicle = VehicleProfile(
         modelYear = 2012,
-        generation = CamaroGeneration.GEN5,
         engine = CamaroEngine.LFX,
         vin = vin
     )
