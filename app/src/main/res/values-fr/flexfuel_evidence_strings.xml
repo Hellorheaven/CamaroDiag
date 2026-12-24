@@ -70,4 +70,11 @@
     <string name="flexfuel_fueltype_hyb_reg">Hybride à récupération d’énergie</string>
     <string name="flexfuel_fueltype_bi_diesel">Bicarburation utilisant le gazole</string>
     <string name="flexfuel_targeted_transaction_status">Moteur de transaction OBD ciblée implémenté ; définitions de paramètres OEM de production qualifiées : %1$d.</string>
+    <string name="flexfuel_obd_identity_fields_missing">Identité physique incomplète. Preuves manquantes :</string>
+    <string name="flexfuel_obd_identity_field_family">Famille ECU candidate E39/E39A lue physiquement</string>
+    <string name="flexfuel_obd_identity_field_osid">OS ID sur huit chiffres</string>
+    <string name="flexfuel_obd_identity_field_vin">Concordance VIN du véhicule physique actif</string>
+    <string name="flexfuel_obd_identity_field_hardware">Hardware Part Number issu de la même capture ECU</string>
+    <string name="flexfuel_obd_identity_field_calibration">Calibration ID issu de la même capture ECU</string>
+    <string name="flexfuel_obd_identity_field_cvn">CVN issu de la même capture ECU</string>
 </resources>
