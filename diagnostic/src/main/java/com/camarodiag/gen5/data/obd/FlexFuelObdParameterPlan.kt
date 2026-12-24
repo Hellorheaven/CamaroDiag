@@ -49,6 +49,9 @@ object FlexFuelObdParameterPlan {
         val independentReadbackVerified: Boolean = false
     )
 
+    private fun hasCanonicalIdentityToken(value: String?): Boolean =
+        value != null && value.isNotBlank() && value == value.trim()
+
     /**
      * Returns every outstanding qualification prerequisite in operator order.
      * This is a documentary checklist only: it never sends bytes or grants permission.
@@ -64,9 +67,9 @@ object FlexFuelObdParameterPlan {
             // The currently supported documentary identity reports an eight-digit GM OS ID.
             osId?.matches(Regex("[0-9]{8}")) == true &&
             osId != "00000000" && evidence.vinCorroborated &&
-            !evidence.hardwarePartNumber.isNullOrBlank() &&
-            !evidence.calibrationId.isNullOrBlank() &&
-            !evidence.calibrationVerificationNumber.isNullOrBlank()
+            hasCanonicalIdentityToken(evidence.hardwarePartNumber) &&
+            hasCanonicalIdentityToken(evidence.calibrationId) &&
+            hasCanonicalIdentityToken(evidence.calibrationVerificationNumber)
         if (!identityValid) missing += Status.MISSING_ECU_IDENTITY
 
         when {
