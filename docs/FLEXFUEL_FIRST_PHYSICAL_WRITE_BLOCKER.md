@@ -83,3 +83,16 @@ Le parcours diagnostic profilé expose désormais un objet `ProfiledUdsIdentityC
 Le plan FlexFuel dispose d'un adaptateur strict `evidenceFromProfiledUdsCapture` : il ne retient que l'ECM Gen5 2012 LFX, avec famille E39/E39A, OS ID huit chiffres, HW Part Number, Calibration ID, CVN et VIN tous présents et concordants. Il refuse explicitement les sessions déclarées simulées, un autre module, une autre année/motorisation, un VIN divergent ou un fingerprint incomplet. Le service reste `UNKNOWN` : l'identité seule ne déverrouille aucune écriture.
 
 Limite de raccordement : le panneau FlexFuel actuel n'est pas encore alimenté par un résultat `ProfiledUdsModuleInventory` ; il conserve donc les trois champs absents et le statut bloqué. Le booléen `physicalSessionConfirmed` est une assertion du futur appelant, pas une preuve matérielle intrinsèque du transport. Aucun caller ne doit le positionner à vrai avant d'avoir établi l'origine physique hors simulation. L'objet de capture lui-même documente explicitement qu'il ne certifie pas la nature physique du transport.
+
+## Audit du raccordement applicatif UDS profilé — 24/12/2026
+
+La revue du code d'exécution Android confirme que la capture profilée ajoutée au module diagnostic n'est pas encore un parcours utilisable depuis l'application :
+
+- Les définitions `DocumentedUdsReadProfile` trouvées dans le dépôt sont actuellement des fixtures de tests ; aucune collection de profils OEM de production ECM E39/E39A 2012 LFX n'est enregistrée.
+- `BluetoothObdManager` expose des profils de transport UDS disponibles et des sessions de lecture génériques, mais ces profils décrivent la capacité de transport CAN, pas les DIDs d'identité OEM d'un ECM précis.
+- Le chemin Android `CalibrationViewModel.readUdsDid` lit un DID explicitement saisi via `withSelectedUdsReadSession` ; il ne constitue pas un `RawCanFrameTransport` de confiance injecté dans `ProfiledUdsModuleInventory` et ne possède pas de définition de six DIDs d'identité validée pour le calculateur cible.
+- La lecture GMLAN existante est une voie séparée. Fusionner ses VIN/OSID avec des valeurs UDS génériques sans liaison démontrée du même endpoint et de la même session créerait une fausse preuve de fingerprint.
+
+**Conséquence :** ne pas brancher `physicalSessionConfirmed = true` sur le seul fait que `isSimulationActive` est faux, ni convertir une saisie manuelle de DID en profil OEM. L'interface continue d'afficher les champs non établis comme absents.
+
+**Travail nécessaire pour fermer ce blocage :** (1) obtenir et documenter les six définitions DID exactes pour un profil ECM OEM ciblé ; (2) fournir un adaptateur de transport qui conserve l'exclusivité de session, l'endpoint réellement interrogé et l'origine physique/non replay ; (3) faire produire le résultat depuis le ViewModel avec invalidation sur changement de VIN, adaptateur, compte et session ; (4) raccorder la capture à l'UI et à l'export ; (5) tester les chemins ELM/STN/J2534 séparément et les échecs/annulations. Aucune de ces étapes ne doit être simulée par des valeurs déduites.
