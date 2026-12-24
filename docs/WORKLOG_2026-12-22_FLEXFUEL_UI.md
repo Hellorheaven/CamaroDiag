@@ -750,3 +750,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - État CI observé après les derniers commits : le run PR `51555003272` a été annulé sur ses jobs Android/Windows/natifs/unitaires (connecteurs ignorés), et aucun run n'est encore associé au dernier commit documentaire `e55f470b1c2cf3ba33c1b1aed8650dbe77461b46`. Aucun résultat vert n'est revendiqué ; la validation doit être relancée en un seul passage groupé une fois le lot stabilisé.
+
+
+## 2026-12-24 — parité stricte du fingerprint physique FlexFuel
+
+- Revue de sécurité du contrat de qualification et de la définition de transaction : le plan normalisait la casse de la famille ECU et les espaces de l'OS ID, tandis que `Definition` exigeait les valeurs exactes. Un candidat pouvait donc obtenir un statut documentaire plus favorable qu'il ne pouvait satisfaire le profil transactionnel.
+- Le plan n'effectue plus cette normalisation pour les champs physiques : famille exacte `E39`/`E39A`, OS ID exact sur huit chiffres non nul. Le RPO moteur conserve sa comparaison insensible à la casse/aux espaces, car il s'agit d'une métadonnée de sélection et non d'un token du fingerprint transport.
+- Le moteur transactionnel impose maintenant des tokens non vides et canoniques (sans espaces en bordure) pour Hardware Part Number, Calibration ID et CVN. Les règles exactes de famille, OS ID et VIN restent également appliquées à la construction de la définition.
+- Tests ajoutés : plan refusant famille en minuscules/espaces et OS ID entouré d'espaces ; définition transactionnelle refusant tokens matériels/calibration manquants, blancs ou paddés, famille non canonique, OS ID invalide et VIN de longueur incorrecte. Les fixtures valides restent acceptées.
+- Commits : `3607cb57a68bc39910d0b9dfc8d50d1b494af9c3` (validation de la définition), `79c2cbca61894f3d9eed49aff7334b6093d321c9` (tests tokens), `5797ced04e8fc766a399b4ad2ec49fe0094dc087` (plan strict), `5a388153041a55a0b4015840fb0512c9ab061872` (tests plan), `912d116472c620820d14cbd17b324724b74ade25` (tests famille/OS/VIN), `1614ffc13573aa75491cadb97236595239709d72` (document blocage).
+- Le CVN est comparé à l'identité initiale avant écriture ; après écriture, le contrôle d'endpoint permet son évolution éventuelle tout en exigeant VIN, famille, hardware, OS ID et Calibration ID identiques. Ce comportement est couvert par le test existant `changedCvnAfterWriteDoesNotInvalidateOtherwiseIdenticalEndpoint`.
+- Aucun DID, profil OEM, service d'écriture ou valeur FlexFuel n'a été inventé. Aucune écriture physique, aucun changement Firebase, aucun merge. Les tests restent à exécuter en validation groupée ; aucun résultat Gradle/CI n'est revendiqué.
