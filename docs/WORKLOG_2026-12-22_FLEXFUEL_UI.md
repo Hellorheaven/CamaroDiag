@@ -803,3 +803,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le raccordement ne sera pas fabriqué à partir d'une simple liste de CAN IDs ou de valeurs Mode 09 : cela mélangerait des acquisitions et transformerait une capacité de transport en preuve d'identité ECU.
 - Document de blocage complété avec les constats de code, l'impact sur l'UI et les étapes nécessaires à une intégration réellement physique. `physicalSessionConfirmed` reste une assertion explicite du futur appelant et ne doit pas être forcée à vrai sans preuve de provenance du transport.
 - Aucun profil OEM, DID, VIN, OSID ou service d'écriture inventé ; aucune modification Firebase ; aucune écriture physique. Validation Gradle/CI toujours à faire en passage groupé, aucun test déclaré passé.
+
+## 2026-12-24 — lot complet : admission stricte de lecture des candidats FlexFuel VAT
+
+- La condition d'accès à la lecture des candidats VAT était intégralement enfouie dans `CalibrationViewModel` et ne disposait pas d'une matrice de tests unitaires directe. Extraction vers `FlexFuelVatCandidateReadPolicy` : la règle de production et les tests partagent maintenant un unique prédicat pur.
+- Le garde conserve toutes les exigences précédentes : Camaro Gen5 2012 LFX, Camaro physique correspondant, absence de mode démo/simulation, VIN Mode 09 attribué au répondant ECM et concordant, OSID GMLAN attendu `12648907`, VIN GMLAN identique, répondant `7E8`, absence d'échec GMLAN et profil de transport CAN standard 33 disponible.
+- La méthode ViewModel construit explicitement l'observation GMLAN depuis la capture courante ; aucune valeur n'est récupérée d'un autre écran ou d'une ancienne capture. Le prédicat ne crée pas de transport et n'envoie aucune trame.
+- Tests ajoutés : admission positive ; rejet année/moteur ; rejet démo/simulation/contexte véhicule ; rejet VIN Mode 09 absent ou divergent ; rejet GMLAN absent/en échec/OSID incorrect/VIN incorrect/répondant incorrect ; rejet des profils de transport absents ou différents.
+- Ce lot ne modifie pas les opérations de lecture elles-mêmes, n'autorise aucune écriture et ne change pas le statut du blocage OEM FlexFuel. Les tests Gradle et la CI restent à exécuter en validation groupée ; aucun résultat vert n'est revendiqué.
