@@ -83,7 +83,7 @@ class FlexFuelObdParameterStatusPanelTest {
         val english = File("src/main/res/values/strings.xml").readText()
         val french = File("src/main/res/values-fr/strings.xml").readText()
         val identityEn = english.lineSequence().first { it.contains("name=\"flexfuel_obd_parameters_observed_identity\"") }
-        val identityFr = french.lineSequence().first { it.contains("name=\\\"flexfuel_obd_parameters_observed_identity\\\"") }
+        val identityFr = french.lineSequence().first { it.contains("name=\"flexfuel_obd_parameters_observed_identity\"") }
         assertTrue(identityEn.contains("family candidate"))
         assertTrue(identityEn.contains("corroborated OS ID"))
         assertTrue(identityFr.contains("famille ECU candidate"))
