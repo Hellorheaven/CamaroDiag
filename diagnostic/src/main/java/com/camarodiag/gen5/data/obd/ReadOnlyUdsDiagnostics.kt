@@ -565,6 +565,13 @@ class ProfiledUdsReadSession private constructor(
     val identity: UdsEcuIdentity,
     private val client: UdsReadOnlyClient
 ) {
+    /**
+     * Immutable fingerprint assembled only after every identity DID was read
+     * and checked against this exact profile in this session.
+     */
+    val identityCapture: ProfiledUdsIdentityCapture =
+        ProfiledUdsIdentityCapture.from(profile, identity)
+
     suspend fun readDid(did: Int): ByteArray {
         require(profile.allowsDid(did)) {
             "DID 0x" + did.toString(16).uppercase(Locale.ROOT) + " is not in this profile's read-only allowlist."
@@ -666,3 +673,41 @@ data class UdsEcuIdentity(
     val calibrationVerificationNumber: String?,
     val vin: String?
 )
+
+/**
+ * Immutable provenance envelope for the six identity values read by one
+ * ProfiledUdsReadSession. It records the profile endpoint; it does not by
+ * itself claim that the underlying transport was physical.
+ */
+class ProfiledUdsIdentityCapture internal constructor(
+    val profileId: String,
+    val moduleId: String,
+    val generation: CamaroGeneration,
+    val modelYears: IntRange,
+    val engineRpo: String,
+    val controllerFamily: String,
+    val requestCanId: Int,
+    val responseCanId: Int,
+    val extendedCanId: Boolean,
+    val verifiedVin: String,
+    val evidenceReference: String,
+    val identity: UdsEcuIdentity
+) {
+    internal companion object {
+        fun from(profile: DocumentedUdsReadProfile, identity: UdsEcuIdentity) =
+            ProfiledUdsIdentityCapture(
+                profileId = profile.profileId,
+                moduleId = profile.moduleId,
+                generation = profile.generation,
+                modelYears = profile.modelYears,
+                engineRpo = profile.engineRpo,
+                controllerFamily = profile.controllerFamily,
+                requestCanId = profile.requestCanId,
+                responseCanId = profile.responseCanId,
+                extendedCanId = profile.extendedCanId,
+                verifiedVin = profile.verifiedVin,
+                evidenceReference = profile.evidenceReference,
+                identity = identity
+            )
+    }
+}
