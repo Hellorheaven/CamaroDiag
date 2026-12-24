@@ -65,3 +65,11 @@ Le contrôle a été étendu au format exact des identifiants, et pas seulement 
 La revue a trouvé que le plan retirait les espaces et convertissait la famille ECU en majuscules, alors que le moteur transactionnel refusait ces mêmes chaînes. Le plan pouvait donc annoncer une identité recevable que le moteur d'écriture refuserait. Cette normalisation divergente est supprimée ; les tests vérifient explicitement la parité et les formats invalides.
 
 Aucun DID, service OEM, paramètre FlexFuel ou profil E39/E39A réel n'est ajouté par ce durcissement. Le premier write physique reste bloqué tant que les preuves OEM, sauvegarde/restauration, relecture indépendante et récupération ne sont pas réunies. Validation Gradle/CI non exécutée ici.
+
+## Affichage des champs d'identité réellement manquants — 24/12/2026
+
+Le statut de qualification ne se contente plus d'un unique avertissement « identité ECU manquante ». Le plan expose maintenant la liste structurée des six champs requis : famille ECU, OS ID, corroboration VIN, Hardware Part Number, Calibration ID et CVN. Le panneau FlexFuel affiche chaque champ absent séparément, avec libellés anglais/français.
+
+État observé dans le parcours UI actuel : la famille candidate et l'OS ID peuvent provenir des captures physiques déjà corroborées ; le panneau ne raccorde pas encore une capture UDS complète portant simultanément Hardware Part Number, Calibration ID et CVN à cette même session/réponse ECU. Ces champs restent donc manquants au lieu d'être reconstitués à partir de valeurs provenant d'autres écrans ou captures. La lecture Mode 09 ou une identité UDS générique ne doit pas être fusionnée avec l'OS ID GMLAN sans preuve d'un même endpoint et d'une même acquisition.
+
+Le prochain raccordement nécessite une capture immuable issue d'une seule session physique qui conserve le VIN, le répondant CAN, la famille, l'OS ID, le Hardware Part Number, le Calibration ID et le CVN. À défaut, le statut `MISSING_ECU_IDENTITY` reste actif. Aucun profil OEM, DID FlexFuel ou write physique n'est activé par cet affichage.
