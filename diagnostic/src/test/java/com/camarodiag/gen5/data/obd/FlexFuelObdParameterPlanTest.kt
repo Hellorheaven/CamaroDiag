@@ -6,7 +6,10 @@ import org.junit.Test
 class FlexFuelObdParameterPlanTest {
     private fun identity() = FlexFuelObdParameterPlan.Evidence(
         modelYear = 2012, engineRpo = "LFX", ecuFamily = "E39",
-        operatingSystemId = "12648907", vinCorroborated = true
+        operatingSystemId = "12648907", vinCorroborated = true,
+        hardwarePartNumber = "12681234",
+        calibrationId = "12648907",
+        calibrationVerificationNumber = "AB12"
     )
 
     @Test fun missingRequirementsReportsEveryOutstandingGateInOrder() {
@@ -125,6 +128,24 @@ class FlexFuelObdParameterPlanTest {
             FlexFuelObdParameterPlan.assess(normalized.copy(operatingSystemId = "1264890")))
         assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
             FlexFuelObdParameterPlan.assess(normalized.copy(operatingSystemId = "12648907x")))
+    }
+
+
+    @Test fun physicalIdentityRequiresHardwareCalibrationAndCvnOnTheSameProfile() {
+        val plan = FlexFuelObdParameterPlan
+        val complete = identity()
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_SERVICE_DEFINITION,
+            plan.assess(complete))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            plan.assess(complete.copy(hardwarePartNumber = null)))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            plan.assess(complete.copy(hardwarePartNumber = "  ")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            plan.assess(complete.copy(calibrationId = null)))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            plan.assess(complete.copy(calibrationVerificationNumber = null)))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            plan.assess(complete.copy(calibrationVerificationNumber = " ")))
     }
 
     @Test fun unknownEcuAndAnotherEngineAreNotTreatedAsCompatible() {
