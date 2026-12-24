@@ -116,18 +116,20 @@ class FlexFuelObdParameterPlanTest {
                 independentReadbackVerified = true)))
     }
 
-    @Test fun harmlessIdentityWhitespaceAndFamilyCaseAreNormalizedWithoutWeakeningOsValidation() {
-        val normalized = identity().copy(
-            engineRpo = " lfx ",
-            ecuFamily = " e39a ",
-            operatingSystemId = " 12648907 "
-        )
+    @Test fun physicalIdentityTokensMustMatchTransactionCanonicalForm() {
+        val canonical = identity().copy(engineRpo = " lfx ")
         assertEquals(FlexFuelObdParameterPlan.Status.MISSING_SERVICE_DEFINITION,
-            FlexFuelObdParameterPlan.assess(normalized))
+            FlexFuelObdParameterPlan.assess(canonical))
         assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
-            FlexFuelObdParameterPlan.assess(normalized.copy(operatingSystemId = "1264890")))
+            FlexFuelObdParameterPlan.assess(canonical.copy(ecuFamily = " e39a ")))
         assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
-            FlexFuelObdParameterPlan.assess(normalized.copy(operatingSystemId = "12648907x")))
+            FlexFuelObdParameterPlan.assess(canonical.copy(ecuFamily = "e39a")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            FlexFuelObdParameterPlan.assess(canonical.copy(operatingSystemId = " 12648907 ")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            FlexFuelObdParameterPlan.assess(canonical.copy(operatingSystemId = "1264890")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            FlexFuelObdParameterPlan.assess(canonical.copy(operatingSystemId = "12648907x")))
     }
 
 
