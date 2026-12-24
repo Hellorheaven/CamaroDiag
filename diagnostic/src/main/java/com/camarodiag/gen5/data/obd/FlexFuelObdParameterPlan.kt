@@ -59,8 +59,10 @@ object FlexFuelObdParameterPlan {
      */
     fun missingRequirements(evidence: Evidence): List<Status> {
         val missing = mutableListOf<Status>()
-        val family = evidence.ecuFamily?.trim()?.uppercase(java.util.Locale.ROOT)
-        val osId = evidence.operatingSystemId?.trim()
+        // Match the transaction engine's exact physical identity contract:
+        // it does not normalize ECU family or OS ID before binding a write profile.
+        val family = evidence.ecuFamily
+        val osId = evidence.operatingSystemId
         val identityValid = evidence.modelYear == 2012 &&
             evidence.engineRpo.trim().equals("LFX", ignoreCase = true) &&
             family in setOf("E39", "E39A") &&
