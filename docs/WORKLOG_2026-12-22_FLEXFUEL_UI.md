@@ -744,3 +744,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Complément de non-régression transactionnelle du même lot : le test de dérive d'identité pendant la relecture post-écriture couvre maintenant OSID, Hardware Part Number, Calibration ID, VIN et famille ECU. Toute dérive de ces champs rend la relecture non concluante ; le CVN reste volontairement traité à part, car il peut légitimement évoluer après une modification de calibration, comme couvert par le test existant. Commit : `229d1c00aa2e5dae953a4109126eefd8f0324665`.
 - Relecture du modèle `UdsEcuIdentity` sur la branche : les noms de propriétés utilisés par les nouveaux tests correspondent bien au modèle (`controllerFamily`, `hardwarePartNumber`, `operatingSystemId`, `calibrationId`, `calibrationVerificationNumber`, `vin`). Compilation et exécution des tests toujours non réalisées.
+
+
+- Durcissement de la même empreinte : les champs Hardware Part Number, Calibration ID et CVN doivent maintenant être canoniques (non vides, sans espaces parasites en bordure), car la comparaison transactionnelle est exacte et ne normalise pas ces identifiants. Tests négatifs ajoutés pour les valeurs préfixées/suffixées d'espaces. Commits : `f33a63beaf11e993e63089cbdce62e0aabda0014` (contrat), `72b417bfbdf65548e87bd1dd6e6af5616ef5f80c` (tests).
