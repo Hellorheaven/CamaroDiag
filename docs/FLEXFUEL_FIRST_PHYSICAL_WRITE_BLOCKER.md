@@ -51,3 +51,17 @@ Le plan documentaire exige maintenant explicitement la référence matérielle, 
 Cette exigence aligne le prérequis documentaire avec l'empreinte que le moteur transactionnel compare avant l'écriture. Les tests couvrent chacun des champs manquants ou blancs. Cela ne qualifie toujours aucun OS OEM, aucun DID FlexFuel et aucune méthode d'écriture : le statut `READY_FOR_QUALIFIED_REVIEW` reste une invitation à revue, jamais une autorisation d'écriture.
 
 Validation d'exécution Gradle/CI non réalisée dans cette session ; les tests ont été ajoutés pour le prochain passage groupé.
+
+
+## Parité stricte de l'identité entre plan et transaction — 24/12/2026
+
+Le contrôle a été étendu au format exact des identifiants, et pas seulement à leur présence :
+
+- Famille ECU : uniquement `E39` ou `E39A`, sans normalisation de casse ou d'espaces dans le plan, comme dans la définition de transaction.
+- OS ID : huit chiffres exacts, sans espaces périphériques et différent de `00000000`.
+- Hardware Part Number, Calibration ID et CVN : non vides et sans espaces périphériques.
+- VIN physique : format VIN de 17 caractères validé dans la définition de transaction ; le plan documentaire exige toujours la corroboration VIN.
+
+La revue a trouvé que le plan retirait les espaces et convertissait la famille ECU en majuscules, alors que le moteur transactionnel refusait ces mêmes chaînes. Le plan pouvait donc annoncer une identité recevable que le moteur d'écriture refuserait. Cette normalisation divergente est supprimée ; les tests vérifient explicitement la parité et les formats invalides.
+
+Aucun DID, service OEM, paramètre FlexFuel ou profil E39/E39A réel n'est ajouté par ce durcissement. Le premier write physique reste bloqué tant que les preuves OEM, sauvegarde/restauration, relecture indépendante et récupération ne sont pas réunies. Validation Gradle/CI non exécutée ici.
