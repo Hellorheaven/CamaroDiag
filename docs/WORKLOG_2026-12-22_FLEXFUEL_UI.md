@@ -776,3 +776,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Aucun DID ni service OEM inventé, aucune écriture physique, aucun changement Firebase, aucun merge. Validation Gradle/CI non exécutée dans ce lot ; aucun test n'est déclaré passé.
 
 - Finition UI du lot : suppression du message générique d'identité lorsqu'il ferait doublon avec la liste détaillée ; le garde générique reste disponible pour un mauvais millésime ou RPO. Test source ajouté pour cette règle. Relecture des assertions Kotlin de ressources corrigée. Le run GitHub Actions interrogé sur le HEAD `fe6e6a426b2ce2d35b050a364f0a40c25e7eee3c` ne retourne aucun workflow ; tests Gradle et compilation non exécutés.
+
+- Dernier durcissement du lot : les trois champs Hardware Part Number / Calibration ID / CVN sont explicitement transmis comme absents par le panneau tant qu'aucune capture `ProfiledUdsReadSession` complète n'est raccordée. Le test du panneau empêche leur remplacement par des valeurs Mode 09 ou d'un autre écran. Cela rend la cause du blocage déterministe au lieu de dépendre de valeurs par défaut implicites.
