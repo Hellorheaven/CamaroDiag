@@ -75,3 +75,11 @@ Le statut de qualification ne se contente plus d'un unique avertissement « iden
 Le prochain raccordement nécessite une capture immuable issue d'une seule session physique qui conserve le VIN, le répondant CAN, la famille, l'OS ID, le Hardware Part Number, le Calibration ID et le CVN. À défaut, le statut `MISSING_ECU_IDENTITY` reste actif. Aucun profil OEM, DID FlexFuel ou write physique n'est activé par cet affichage.
 
 - Ajustement UI complémentaire : lorsque les six champs sont détaillés, le message générique `MISSING_ECU_IDENTITY` est masqué pour éviter une répétition ; il reste visible si le blocage concerne l'année ou le moteur plutôt qu'un champ de fingerprint.
+
+## Capture UDS profilée et preuve d'identité sur une seule session — 24/12/2026
+
+Le parcours diagnostic profilé expose désormais un objet `ProfiledUdsIdentityCapture` immuable, construit uniquement après lecture des six DID d'identité et validation de chaque valeur contre le même profil. Il conserve l'identifiant de profil, le module, la génération, les années, le RPO, les CAN ID requête/réponse, le VIN validé, la référence documentaire et les six valeurs réellement lues. L'inventaire de modules restitue cet objet avec son résultat read-only.
+
+Le plan FlexFuel dispose d'un adaptateur strict `evidenceFromProfiledUdsCapture` : il ne retient que l'ECM Gen5 2012 LFX, avec famille E39/E39A, OS ID huit chiffres, HW Part Number, Calibration ID, CVN et VIN tous présents et concordants. Il refuse explicitement les sessions déclarées simulées, un autre module, une autre année/motorisation, un VIN divergent ou un fingerprint incomplet. Le service reste `UNKNOWN` : l'identité seule ne déverrouille aucune écriture.
+
+Limite de raccordement : le panneau FlexFuel actuel n'est pas encore alimenté par un résultat `ProfiledUdsModuleInventory` ; il conserve donc les trois champs absents et le statut bloqué. Le booléen `physicalSessionConfirmed` est une assertion du futur appelant, pas une preuve matérielle intrinsèque du transport. Aucun caller ne doit le positionner à vrai avant d'avoir établi l'origine physique hors simulation. L'objet de capture lui-même documente explicitement qu'il ne certifie pas la nature physique du transport.
