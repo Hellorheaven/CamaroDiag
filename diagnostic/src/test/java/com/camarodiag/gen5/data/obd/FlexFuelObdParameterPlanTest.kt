@@ -146,6 +146,12 @@ class FlexFuelObdParameterPlanTest {
             plan.assess(complete.copy(calibrationVerificationNumber = null)))
         assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
             plan.assess(complete.copy(calibrationVerificationNumber = " ")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            plan.assess(complete.copy(hardwarePartNumber = " HW-TEST")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            plan.assess(complete.copy(calibrationId = "CAL-TEST ")))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            plan.assess(complete.copy(calibrationVerificationNumber = " AB12")))
     }
 
     @Test fun unknownEcuAndAnotherEngineAreNotTreatedAsCompatible() {
