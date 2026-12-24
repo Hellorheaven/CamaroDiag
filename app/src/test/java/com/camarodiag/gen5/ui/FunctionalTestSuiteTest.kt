@@ -591,8 +591,8 @@ class FunctionalTestSuiteTest {
             "flexfuel_obd_vin_match_unverified"
         )
         keys.forEach { key ->
-            assertTrue("Missing EN resource: $key", en.contains("""name="$key""""))
-            assertTrue("Missing FR resource: $key", fr.contains("""name="$key""""))
+            assertTrue("Missing EN resource: $key", en.contains("name=\"$key\""))
+            assertTrue("Missing FR resource: $key", fr.contains("name=\"$key\""))
             assertTrue("Panel does not render: $key", panel.contains("R.string.$key"))
         }
         assertTrue(panel.contains("observedFamily ?: \"—\""))
@@ -600,6 +600,6 @@ class FunctionalTestSuiteTest {
         assertTrue(panel.contains("physicallyCorroborated"))
         assertTrue(panel.contains("physicallyCorroborated && !state.gmlanIdentityFailed"))
         assertTrue(panel.contains("current.responder == it.responseCanId"))
-        assertTrue(panel.contains('it == "E39" || it == "E39A"'))
+        assertTrue(panel.contains("it == \\\"E39\\\" || it == \\\"E39A\\\""))
     }
 }
