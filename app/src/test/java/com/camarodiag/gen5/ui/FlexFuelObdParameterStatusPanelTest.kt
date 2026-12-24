@@ -110,6 +110,15 @@ class FlexFuelObdParameterStatusPanelTest {
         assertTrue(source.contains("physicallyCorroborated && !state.gmlanIdentityFailed"))
         assertTrue(source.contains("current != null && current.responder == it.responseCanId"))
         assertTrue(source.contains("it == \"E39\" || it == \"E39A\""))
+        val evidenceEn = File("src/main/res/values/flexfuel_evidence_strings.xml").readText()
+        val evidenceFr = File("src/main/res/values-fr/flexfuel_evidence_strings.xml").readText()
+        listOf("flexfuel_obd_identity_fields_missing", "flexfuel_obd_identity_field_family",
+            "flexfuel_obd_identity_field_osid", "flexfuel_obd_identity_field_vin",
+            "flexfuel_obd_identity_field_hardware", "flexfuel_obd_identity_field_calibration",
+            "flexfuel_obd_identity_field_cvn").forEach { key ->
+            assertTrue("Missing EN evidence resource $key", evidenceEn.contains("name=\\"$key\\""))
+            assertTrue("Missing FR evidence resource $key", evidenceFr.contains("name=\\"$key\\""))
+        }
     }
 
 }
