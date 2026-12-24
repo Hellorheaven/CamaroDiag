@@ -20,7 +20,6 @@ class FlexFuelObdParameterStatusPanelTest {
         assertTrue(source.contains("state.vinComparison?.matches == true"))
         assertTrue(source.contains("?.takeIf { it.vin == vin }"))
         assertTrue(source.contains("?.takeIf { it == \"E39\" || it == \"E39A\" }"))
-        assertTrue(source.contains("state.vinComparison?.matches == true"))
         assertTrue(source.contains("state.gmlanIdentity"))
         assertTrue(source.contains("service = FlexFuelObdParameterPlan.ServiceFamily.UNKNOWN"))
         assertFalse(source.contains("ServiceFamily.DOCUMENTED_CALIBRATION_AREA_OBD"))
@@ -79,10 +78,11 @@ class FlexFuelObdParameterStatusPanelTest {
             assertTrue(french.contains("name=\"$key\""))
         }
     }
+
     @Test fun observedIdentitySummaryIsLocalizedAndUsesOnlyCorroboratedOsEvidence() {
         val english = File("src/main/res/values/strings.xml").readText()
         val french = File("src/main/res/values-fr/strings.xml").readText()
-        val identityEn = english.lineSequence().first { it.contains("name=\\\"flexfuel_obd_parameters_observed_identity\\\"") }
+        val identityEn = english.lineSequence().first { it.contains("name=\"flexfuel_obd_parameters_observed_identity\"") }
         val identityFr = french.lineSequence().first { it.contains("name=\\\"flexfuel_obd_parameters_observed_identity\\\"") }
         assertTrue(identityEn.contains("family candidate"))
         assertTrue(identityEn.contains("corroborated OS ID"))
