@@ -82,7 +82,10 @@ internal fun FlexFuelObdParameterStatusPanel(
             Text(stringResource(R.string.flexfuel_obd_parameters_review),
                 color = CamaroAmber, fontSize = 12.sp)
         } else {
-            missingRequirements.forEach { requirement ->
+            missingRequirements
+                .filterNot { it == FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY &&
+                    missingIdentityFields.isNotEmpty() }
+                .forEach { requirement ->
                 val message = when (requirement) {
                     FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY ->
                         R.string.flexfuel_obd_parameters_identity
