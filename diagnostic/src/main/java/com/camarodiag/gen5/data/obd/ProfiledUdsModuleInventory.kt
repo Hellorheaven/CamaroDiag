@@ -28,8 +28,8 @@ object ProfiledUdsModuleInventory {
         val moduleId: String,
         val status: Status,
         val identity: UdsEcuIdentity? = null,
-        val identityCapture: ProfiledUdsIdentityCapture? = null,
-        val detail: String
+        val detail: String,
+        val identityCapture: ProfiledUdsIdentityCapture? = null
     ) {
         val hardwareConfirmed: Boolean get() = false
         val programmingAuthorized: Boolean get() = false
