@@ -1,7 +1,6 @@
 package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.domain.model.CamaroEngine
-import com.camarodiag.gen5.domain.model.CamaroGeneration
 import com.camarodiag.gen5.domain.model.VehicleProfile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
