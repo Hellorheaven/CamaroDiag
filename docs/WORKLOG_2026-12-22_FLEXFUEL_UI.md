@@ -747,3 +747,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Durcissement de la même empreinte : les champs Hardware Part Number, Calibration ID et CVN doivent maintenant être canoniques (non vides, sans espaces parasites en bordure), car la comparaison transactionnelle est exacte et ne normalise pas ces identifiants. Tests négatifs ajoutés pour les valeurs préfixées/suffixées d'espaces. Commits : `f33a63beaf11e993e63089cbdce62e0aabda0014` (contrat), `72b417bfbdf65548e87bd1dd6e6af5616ef5f80c` (tests).
+
+
+- État CI observé après les derniers commits : le run PR `51555003272` a été annulé sur ses jobs Android/Windows/natifs/unitaires (connecteurs ignorés), et aucun run n'est encore associé au dernier commit documentaire `e55f470b1c2cf3ba33c1b1aed8650dbe77461b46`. Aucun résultat vert n'est revendiqué ; la validation doit être relancée en un seul passage groupé une fois le lot stabilisé.
