@@ -711,3 +711,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits de cette évolution : `a692164f2b6dbde8c316e3e7f74376e308273482` (panneau), `f2ccb400e08255ee90de3628fa62e3ead898b167` (EN), `ff9f90c860adb1f1eb47787d7b292a8a1d000797` (FR), `40f420a6df035842b42c9c8b7f2b85c1ef62b3db` (première version du test), `cff5cbf36053a23d8fc813e0d3fc03827f9b75b2` (test replacé dans la classe), `2d7e27aaacf5a3cde3c8b7cd5ee559fa4ac0d2a6` (format), `a60d919510f55f47c9587b1a6387de2669fd9304` (gardes de corroboration), `62a5d04c4e39a6b9c46b07445f2e9c55ca519bc8` (journal), `7a03250179622ba5a849d5d1fe891e68380ef64d` (mise à jour des références).
 - **Validation non exécutée** : ni Gradle, ni tests unitaires, ni campagne groupée de tests fonctionnels, ni essai physique. Le test ajouté est une protection source/ressources, pas une preuve d'exécution.
 - Le blocage OEM reste inchangé : aucune définition qualifiée du service ciblé E39/E39A, du paramètre exact, de la lecture indépendante, de la sauvegarde/restauration ou de la procédure de programmation n'est introduite. Aucun write ECU n'est déclenché.
+
+
+## 2026-12-24 — consolidation des tests du statut FlexFuel
+
+- Revue du lot précédent : les assertions de rendu d'identité avaient été placées dans le test générique de campagne. Elles sont maintenant regroupées dans `FlexFuelObdParameterStatusPanelTest`, le test dédié au panneau, et le doublon a été retiré de `FunctionalTestSuiteTest`.
+- Le test dédié vérifie désormais les trois nouvelles ressources en anglais et français, leur raccordement au panneau, le filtrage E39/E39A, ainsi que les conditions physiques qui empêchent d'afficher un OS ID non corroboré : VIN physique concordant, absence d'échec GMLAN, capture présente et répondant identique.
+- Correction des littéraux Kotlin du test de source : chaînes XML et famille ECU comparées avec des chaînes Kotlin correctement échappées.
+- Commits de consolidation : `a7d3ea333034311ee63554286b7b14f57d1cf2d1` et `b7b209357f1f1f6d66c9c38616148fade6caa3bb` (correction des littéraux), `e22ef07d6230732ecacdcfb8f74c4a42c3d1c3e1` (test dédié), `78ed71a499bb447aa55376fc33f9c367c36b6177` (retrait du doublon).
+- Contrôle statique via relecture GitHub : les trois clés existent exactement une fois dans chaque locale, le panneau les utilise, et les gardes de corroboration sont présentes.
+- **Non exécuté** : compilation Kotlin/Android et tests Gradle. Le contrôle statique du contenu ne remplace pas leur exécution.
