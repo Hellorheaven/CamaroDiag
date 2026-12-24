@@ -67,6 +67,9 @@ object FlexFuelObdParameterTransaction {
             qualifiedService == definition.service
     }
 
+    private fun hasCanonicalIdentityToken(value: String?): Boolean =
+        value != null && value.isNotBlank() && value == value.trim()
+
     class Definition internal constructor(
         val editorNumber: Int,
         val identity: UdsEcuIdentity,
@@ -88,7 +91,7 @@ object FlexFuelObdParameterTransaction {
                 identity.operatingSystemId != "00000000")
             require(identity.vin?.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) == true)
             require(listOf(identity.hardwarePartNumber, identity.calibrationId,
-                identity.calibrationVerificationNumber).all { !it.isNullOrBlank() })
+                identity.calibrationVerificationNumber).all(::hasCanonicalIdentityToken))
             require(readDid in 0..0xFFFF)
             require(writeDid in (if (service == WriteService.GMLAN_ONE_BYTE) 0..0xFF else 0..0xFFFF))
             require(byteCount in 1..64 && values.size in 1..256 && values.all { it.size == byteCount })
