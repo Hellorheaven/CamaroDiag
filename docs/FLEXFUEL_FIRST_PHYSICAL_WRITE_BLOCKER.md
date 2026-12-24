@@ -21,7 +21,7 @@ Le premier essai physique ne peut donc pas être choisi à partir d'un DID candi
 
 ## Éléments précis manquants
 
-1. Identification physique du contrôleur exact : E39 ou E39A, référence matérielle, OSID, Calibration ID et CVN relevés sur la même session que le VIN.
+1. Identification physique complète du contrôleur exact : E39 ou E39A, référence matérielle (Hardware Part Number), OSID, Calibration ID, CVN et VIN relevés et corroborés sur la même session physique. Le plan de qualification refuse désormais toute identité à laquelle manque l'un de ces champs ; une famille candidate ou un OS ID isolé ne suffisent pas.
 2. Source OEM/OS traçable établissant le paramètre unique, sa largeur, son codage, ses valeurs admises et sa sémantique.
 3. Méthode d'écriture exacte pour ce paramètre : service, DID/identifiant, session diagnostic, conditions de sécurité et prérequis.
 4. Preuve que la modification ne commande aucun actionneur et ne crée aucun effet persistant non voulu.
@@ -31,7 +31,8 @@ Le premier essai physique ne peut donc pas être choisi à partir d'un DID candi
 
 ## Mise en œuvre requise après qualification
 
-- Ajouter une définition immuable, limitée à l'identité ECU/OS et au paramètre qualifiés.
+- Ajouter une définition immuable, limitée à l'empreinte physique complète (famille, Hardware Part Number, OSID, Calibration ID, CVN, VIN) et au paramètre qualifiés.
+- Maintenir une parité stricte entre le plan documentaire et le moteur transactionnel : le premier ne peut pas déclarer une identité complète si le second refuserait son empreinte matérielle ou de calibration.
 - Lier lecture, sauvegarde, écriture et relecture à la même connexion physique, au même véhicule et au même calculateur.
 - Exiger consentement explicite juste avant la transmission.
 - Une seule écriture, aucun retry automatique et aucune restauration automatique en cas de résultat incertain.
@@ -41,3 +42,12 @@ Le premier essai physique ne peut donc pas être choisi à partir d'un DID candi
 ## Décision actuelle
 
 Ne pas sélectionner arbitrairement un paramètre et ne pas envoyer de trame d'écriture. Le premier essai physique reste désactivé jusqu'à obtention des preuves ci-dessus. Ce blocage est technique et documenté ; il ne doit pas être contourné par une valeur « supposée sans risque ».
+
+
+## Contrôle de cohérence du plan de qualification — 24/12/2026
+
+Le plan documentaire exige maintenant explicitement la référence matérielle, le Calibration ID et le CVN, en plus de la famille E39/E39A, de l'OSID huit chiffres et du VIN corroboré. Ces trois champs doivent être non vides et provenir de la même identité physique ; leur absence maintient le statut `MISSING_ECU_IDENTITY`.
+
+Cette exigence aligne le prérequis documentaire avec l'empreinte que le moteur transactionnel compare avant l'écriture. Les tests couvrent chacun des champs manquants ou blancs. Cela ne qualifie toujours aucun OS OEM, aucun DID FlexFuel et aucune méthode d'écriture : le statut `READY_FOR_QUALIFIED_REVIEW` reste une invitation à revue, jamais une autorisation d'écriture.
+
+Validation d'exécution Gradle/CI non réalisée dans cette session ; les tests ont été ajoutés pour le prochain passage groupé.
