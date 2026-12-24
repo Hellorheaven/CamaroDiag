@@ -28,6 +28,12 @@ class FlexFuelObdParameterStatusPanelTest {
         assertTrue(source.contains("!state.gmlanIdentityFailed"))
         assertTrue(source.contains("current != null && current.responder == it.responseCanId"))
         assertTrue(source.contains("it.vin == vin"))
+        val identityEn = english.lineSequence().first { it.contains("name=\\\"flexfuel_obd_parameters_observed_identity\\\"") }
+        val identityFr = french.lineSequence().first { it.contains("name=\\\"flexfuel_obd_parameters_observed_identity\\\"") }
+        assertTrue(identityEn.contains("family candidate"))
+        assertTrue(identityEn.contains("corroborated OS ID"))
+        assertTrue(identityFr.contains("famille ECU candidate"))
+        assertTrue(identityFr.contains("OS ID corroboré"))
         assertTrue(source.contains("MISSING_CALIBRATION_PROGRAMMING_PROFILE"))
         assertFalse(source.contains("writeDataByIdentifier("))
         assertFalse(source.contains("FlexFuelObdParameterTransaction.execute("))
