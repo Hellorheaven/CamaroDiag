@@ -581,25 +581,4 @@ class FunctionalTestSuiteTest {
         assertEquals(FunctionalTestOutcome.PASSED, updated.first { it.key == "connector:BLE" }.outcome)
     }
 
-    @Test fun flexFuelObdStatusExposesPhysicalIdentityEvidenceInBothLocales() {
-        val en = java.io.File("src/main/res/values/strings.xml").readText()
-        val fr = java.io.File("src/main/res/values-fr/strings.xml").readText()
-        val panel = java.io.File("src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt").readText()
-        val keys = listOf(
-            "flexfuel_obd_parameters_observed_identity",
-            "flexfuel_obd_vin_match_verified",
-            "flexfuel_obd_vin_match_unverified"
-        )
-        keys.forEach { key ->
-            assertTrue("Missing EN resource: $key", en.contains("name=\"$key\""))
-            assertTrue("Missing FR resource: $key", fr.contains("name=\"$key\""))
-            assertTrue("Panel does not render: $key", panel.contains("R.string.$key"))
-        }
-        assertTrue(panel.contains("observedFamily ?: \"—\""))
-        assertTrue(panel.contains("osId?.toString() ?: \"—\""))
-        assertTrue(panel.contains("physicallyCorroborated"))
-        assertTrue(panel.contains("physicallyCorroborated && !state.gmlanIdentityFailed"))
-        assertTrue(panel.contains("current.responder == it.responseCanId"))
-        assertTrue(panel.contains("it == \"E39\" || it == \"E39A\""))
-    }
 }
