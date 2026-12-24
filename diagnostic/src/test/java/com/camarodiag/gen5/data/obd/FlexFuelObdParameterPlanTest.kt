@@ -162,6 +162,10 @@ class FlexFuelObdParameterPlanTest {
             listOf(FlexFuelObdParameterPlan.IdentityField.OPERATING_SYSTEM_ID),
             FlexFuelObdParameterPlan.missingIdentityFields(complete.copy(operatingSystemId = " 12648907 "))
         )
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            FlexFuelObdParameterPlan.assess(complete.copy(modelYear = 2013)))
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
+            FlexFuelObdParameterPlan.assess(complete.copy(engineRpo = "LLT")))
     }
 
     @Test fun physicalIdentityRequiresHardwareCalibrationAndCvnOnTheSameProfile() {
