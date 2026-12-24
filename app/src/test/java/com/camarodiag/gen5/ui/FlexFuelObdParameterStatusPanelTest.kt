@@ -16,6 +16,7 @@ class FlexFuelObdParameterStatusPanelTest {
         assertTrue(source.contains("missingRequirements.forEach"))
         assertTrue(source.contains("FlexFuelObdParameterPlan.missingIdentityFields(evidence)"))
         assertTrue(source.contains("missingIdentityFields.forEach"))
+        assertTrue(source.contains("filterNot { it == FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY"))
         listOf("flexfuel_obd_identity_fields_missing", "flexfuel_obd_identity_field_family",
             "flexfuel_obd_identity_field_osid", "flexfuel_obd_identity_field_vin",
             "flexfuel_obd_identity_field_hardware", "flexfuel_obd_identity_field_calibration",
