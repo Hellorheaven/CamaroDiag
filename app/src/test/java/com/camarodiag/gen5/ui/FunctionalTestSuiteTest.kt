@@ -580,6 +580,7 @@ class FunctionalTestSuiteTest {
         assertEquals(FunctionalTestOutcome.FAILED, updated.first { it.key == "module:ECM" }.outcome)
         assertEquals(FunctionalTestOutcome.PASSED, updated.first { it.key == "connector:BLE" }.outcome)
     }
+
     @Test fun flexFuelObdStatusExposesPhysicalIdentityEvidenceInBothLocales() {
         val en = java.io.File("src/main/res/values/strings.xml").readText()
         val fr = java.io.File("src/main/res/values-fr/strings.xml").readText()
