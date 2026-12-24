@@ -1,5 +1,9 @@
 package com.camarodiag.gen5.data.obd
 
+import com.camarodiag.gen5.domain.model.CamaroGeneration
+import com.camarodiag.gen5.domain.model.VehicleProfile
+import java.util.Locale
+
 /**
  * CamaroDiag 2.1.2 FlexFuel: the operator-facing path is a targeted OEM
  * parameter transaction through the vehicle diagnostic connector, NOT a
@@ -60,6 +64,58 @@ object FlexFuelObdParameterPlan {
 
     private fun hasCanonicalIdentityToken(value: String?): Boolean =
         value != null && value.isNotBlank() && value == value.trim()
+
+    /**
+     * Converts a single profile-validated UDS identity capture into FlexFuel
+     * evidence. The caller must independently confirm that the session used a
+     * physical adapter (simulation/replay is not sufficient).
+     *
+     * Returns null for another module/year/engine, a VIN mismatch, or any
+     * non-canonical identity token. No values are borrowed from other captures.
+     */
+    fun evidenceFromProfiledUdsCapture(
+        capture: ProfiledUdsIdentityCapture,
+        vehicle: VehicleProfile,
+        physicalSessionConfirmed: Boolean
+    ): Evidence? {
+        if (!physicalSessionConfirmed ||
+            vehicle.generation != CamaroGeneration.GEN5 ||
+            vehicle.modelYear != 2012 ||
+            !vehicle.engine.rpo.equals("LFX", ignoreCase = true) ||
+            !capture.moduleId.equals("ECM", ignoreCase = true) ||
+            capture.generation != CamaroGeneration.GEN5 ||
+            2012 !in capture.modelYears ||
+            !capture.engineRpo.equals("LFX", ignoreCase = true) ||
+            capture.evidenceReference.isBlank()
+        ) return null
+
+        val identity = capture.identity
+        val family = identity.controllerFamily
+        val osId = identity.operatingSystemId
+        val selectedVin = vehicle.vin.trim().uppercase(Locale.ROOT)
+        if (family !in setOf("E39", "E39A") ||
+            family != capture.controllerFamily ||
+            family != capture.controllerFamily.uppercase(Locale.ROOT) ||
+            osId?.matches(Regex("[0-9]{8}")) != true ||
+            osId != osId.trim() || osId == "00000000" ||
+            identity.hardwarePartNumber?.let(::hasCanonicalIdentityToken) != true ||
+            identity.calibrationId?.let(::hasCanonicalIdentityToken) != true ||
+            identity.calibrationVerificationNumber?.let(::hasCanonicalIdentityToken) != true ||
+            identity.vin != selectedVin ||
+            capture.verifiedVin.trim().uppercase(Locale.ROOT) != selectedVin
+        ) return null
+
+        return Evidence(
+            modelYear = vehicle.modelYear,
+            engineRpo = vehicle.engine.rpo,
+            ecuFamily = family,
+            operatingSystemId = osId,
+            vinCorroborated = true,
+            hardwarePartNumber = identity.hardwarePartNumber,
+            calibrationId = identity.calibrationId,
+            calibrationVerificationNumber = identity.calibrationVerificationNumber
+        )
+    }
 
     /**
      * Lists the exact missing physical identity fields. This is intentionally
