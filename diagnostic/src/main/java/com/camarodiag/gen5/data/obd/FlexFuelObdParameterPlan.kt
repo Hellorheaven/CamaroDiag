@@ -34,6 +34,11 @@ object FlexFuelObdParameterPlan {
         val ecuFamily: String?,
         val operatingSystemId: String?,
         val vinCorroborated: Boolean,
+        // Physical identity must match the transaction engine's exact ECU
+        // fingerprint; family + OS ID + VIN alone are not sufficient.
+        val hardwarePartNumber: String? = null,
+        val calibrationId: String? = null,
+        val calibrationVerificationNumber: String? = null,
         val service: ServiceFamily = ServiceFamily.UNKNOWN,
         val parameterIdentifierVerified: Boolean = false,
         val readbackVerified: Boolean = false,
@@ -58,7 +63,10 @@ object FlexFuelObdParameterPlan {
             family in setOf("E39", "E39A") &&
             // The currently supported documentary identity reports an eight-digit GM OS ID.
             osId?.matches(Regex("[0-9]{8}")) == true &&
-            osId != "00000000" && evidence.vinCorroborated
+            osId != "00000000" && evidence.vinCorroborated &&
+            !evidence.hardwarePartNumber.isNullOrBlank() &&
+            !evidence.calibrationId.isNullOrBlank() &&
+            !evidence.calibrationVerificationNumber.isNullOrBlank()
         if (!identityValid) missing += Status.MISSING_ECU_IDENTITY
 
         when {
