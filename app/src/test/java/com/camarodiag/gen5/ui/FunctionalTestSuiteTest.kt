@@ -600,6 +600,6 @@ class FunctionalTestSuiteTest {
         assertTrue(panel.contains("physicallyCorroborated"))
         assertTrue(panel.contains("physicallyCorroborated && !state.gmlanIdentityFailed"))
         assertTrue(panel.contains("current.responder == it.responseCanId"))
-        assertTrue(panel.contains("it == \\\"E39\\\" || it == \\\"E39A\\\""))
+        assertTrue(panel.contains("it == \"E39\" || it == \"E39A\""))
     }
 }
