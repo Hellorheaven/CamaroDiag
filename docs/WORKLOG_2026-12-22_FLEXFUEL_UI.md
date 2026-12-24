@@ -724,3 +724,8 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Complément de couverture du même lot : le test dédié inclut maintenant aussi la ressource du blocage de sécurité du premier write et vérifie que l'identité candidate ne vient pas d'une simulation, que le VIN de capture correspond au véhicule sélectionné et que l'OS ID est lié au même répondant physique. Commit test : `a704532d818bc1efba1b5d08a038d5a81601d679`.
+
+
+- Clarification IHM EN/FR : la famille est explicitement qualifiée de **candidate**, tandis que l'OS ID est présenté comme **corroboré**. Le texte ne confond donc plus un nom de contrôleur observé avec une identification OEM qualifiée. Ressources : `73187dbf764ae19de4376f9dc271136cf77d6877` (EN), `e5b0a60f746a3d93b1129d7ab2dc99eb216c7bd6` (FR).
+- La couverture du test dédié a été étendue aux formulations candidate/corroborated et aux ressources de tous les blocages ; corrections de placement et de littéraux Kotlin effectuées après relecture. Commits de test successifs : `a704532d818bc1efba1b5d08a038d5a81601d679`, `6b53b5b877a13b252d8acf1a6e2b5e3ae5bfaefb`, `00c52a63cee7f5da8741163c348b999a2ec2b487`, `5175a6ab8ac4597f327147fb9e32f1b6f0ab730d`, `9c0069047a27da001241fa8432450ba091f152ed`.
+- Contrôle statique final à refaire après cette dernière correction ; aucun test Gradle n'est déclaré exécuté.
