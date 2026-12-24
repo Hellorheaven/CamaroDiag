@@ -696,17 +696,29 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     fun canReadFlexFuelVatCandidates(): Boolean {
-        val vehicle = _vehicle.value
         val state = _calibrationWorkspace.value
-        val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
-        return Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear,vehicle.engine.rpo,vin) &&
-            hasMatchingPhysicalCamaro() && !obdManager.isDemoMode && !obdManager.isSimulationActive &&
-            !state.ecuIdentityFromSimulation && state.physicalEcmVinMode09Matched &&
-            state.ecuVinResponse == vin && state.vinComparison?.matches == true &&
-            !state.gmlanIdentityFailed && state.gmlanIdentity?.let {
-                it.vin == vin && it.operatingSystemId == 12648907L &&
-                    it.responseCanId.removePrefix("0x").removePrefix("0X").equals("7E8",true)
-            } == true && 33 in obdManager.availableUdsReadProfiles(0x7E0,0x7E8)
+        val identity = state.gmlanIdentity
+        return FlexFuelVatCandidateReadPolicy.allows(
+            FlexFuelVatCandidateReadPolicy.Input(
+                vehicle = _vehicle.value,
+                matchingPhysicalCamaro = hasMatchingPhysicalCamaro(),
+                demoMode = obdManager.isDemoMode,
+                simulationActive = obdManager.isSimulationActive,
+                identityFromSimulation = state.ecuIdentityFromSimulation,
+                physicalEcmVinMode09Matched = state.physicalEcmVinMode09Matched,
+                mode09Vin = state.ecuVinResponse,
+                mode09VinMatches = state.vinComparison?.matches == true,
+                gmlanIdentity = identity?.let {
+                    FlexFuelVatCandidateReadPolicy.GmlanObservation(
+                        vin = it.vin,
+                        operatingSystemId = it.operatingSystemId,
+                        responseCanId = it.responseCanId
+                    )
+                },
+                gmlanIdentityFailed = state.gmlanIdentityFailed,
+                availableUdsReadProfiles = obdManager.availableUdsReadProfiles(0x7E0, 0x7E8)
+            )
+        )
     }
 
     fun readFlexFuelVatCandidates() {
