@@ -700,3 +700,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Dernier contrôle GitHub de ce commit : aucun workflow run ni statut CI retourné pour ce SHA ; cela ne vaut pas résultat de tests. La compilation et les tests restent à effectuer lors de la validation groupée.
 
 - Régression UI complétée : la campagne vérifie aussi le détail FR/EN affiché pour essence seule (`ethanol blend=false`) et type éthanol (`true`). Commit : `167939cccfd0a689e9279b1cba6d992a69596a0c`.
+
+
+## 2026-12-24 — identité physique visible dans le statut OBD FlexFuel
+
+- Le panneau `FlexFuelObdParameterStatusPanel` affiche maintenant les éléments d'identité effectivement observés en lecture seule : famille ECU candidate, OS ID corroboré (ou tiret si absent) et état explicite de concordance VIN.
+- Les trois libellés sont externalisés dans les ressources Android anglaises et françaises ; l'état VIN est localisé indépendamment. Cela évite de laisser l'utilisateur déduire l'identité à partir de la seule liste de prérequis bloquants.
+- La famille ECU reste présentée comme une observation candidate, et l'OS ID n'est affiché que si le VIN physique, le profil sélectionné, la session et le répondant GMLAN sont corroborés par le code existant. Aucun identifiant manquant n'est extrapolé.
+- Ajout d'un test de non-régression qui vérifie la présence des ressources dans les deux locales et leur raccordement au panneau.
+- Commits de cette évolution : `a692164f2b6dbde8c316e3e7f74376e308273482` (panneau), `f2ccb400e08255ee90de3628fa62e3ead898b167` (EN), `ff9f90c860adb1f1eb47787d7b292a8a1d000797` (FR), `TEST_SHA` (test), `WORKLOG_SHA` (journal).
+- **Validation non exécutée** : ni Gradle, ni tests unitaires, ni campagne groupée de tests fonctionnels, ni essai physique. Le test ajouté est une protection source/ressources, pas une preuve d'exécution.
+- Le blocage OEM reste inchangé : aucune définition qualifiée du service ciblé E39/E39A, du paramètre exact, de la lecture indépendante, de la sauvegarde/restauration ou de la procédure de programmation n'est introduite. Aucun write ECU n'est déclenché.
