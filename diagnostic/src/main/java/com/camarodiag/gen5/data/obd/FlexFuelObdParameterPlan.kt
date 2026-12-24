@@ -18,6 +18,15 @@ object FlexFuelObdParameterPlan {
         UNKNOWN
     }
 
+    enum class IdentityField {
+        ECU_FAMILY,
+        OPERATING_SYSTEM_ID,
+        VIN_CORROBORATION,
+        HARDWARE_PART_NUMBER,
+        CALIBRATION_ID,
+        CALIBRATION_VERIFICATION_NUMBER
+    }
+
     enum class Status {
         MISSING_ECU_IDENTITY,
         MISSING_SERVICE_DEFINITION,
@@ -53,6 +62,25 @@ object FlexFuelObdParameterPlan {
         value != null && value.isNotBlank() && value == value.trim()
 
     /**
+     * Lists the exact missing physical identity fields. This is intentionally
+     * independent of the UI so callers cannot collapse a partial fingerprint
+     * into a generic "ECU not identified" message.
+     */
+    fun missingIdentityFields(evidence: Evidence): List<IdentityField> = buildList {
+        if (evidence.ecuFamily !in setOf("E39", "E39A")) add(IdentityField.ECU_FAMILY)
+        val osId = evidence.operatingSystemId
+        if (osId?.matches(Regex("[0-9]{8}")) != true || osId == "00000000")
+            add(IdentityField.OPERATING_SYSTEM_ID)
+        if (!evidence.vinCorroborated) add(IdentityField.VIN_CORROBORATION)
+        if (!hasCanonicalIdentityToken(evidence.hardwarePartNumber))
+            add(IdentityField.HARDWARE_PART_NUMBER)
+        if (!hasCanonicalIdentityToken(evidence.calibrationId))
+            add(IdentityField.CALIBRATION_ID)
+        if (!hasCanonicalIdentityToken(evidence.calibrationVerificationNumber))
+            add(IdentityField.CALIBRATION_VERIFICATION_NUMBER)
+    }
+
+    /**
      * Returns every outstanding qualification prerequisite in operator order.
      * This is a documentary checklist only: it never sends bytes or grants permission.
      * Reporting all blockers avoids hiding later work behind the first failed gate.
@@ -61,17 +89,9 @@ object FlexFuelObdParameterPlan {
         val missing = mutableListOf<Status>()
         // Match the transaction engine's exact physical identity contract:
         // it does not normalize ECU family or OS ID before binding a write profile.
-        val family = evidence.ecuFamily
-        val osId = evidence.operatingSystemId
         val identityValid = evidence.modelYear == 2012 &&
             evidence.engineRpo.trim().equals("LFX", ignoreCase = true) &&
-            family in setOf("E39", "E39A") &&
-            // The currently supported documentary identity reports an eight-digit GM OS ID.
-            osId?.matches(Regex("[0-9]{8}")) == true &&
-            osId != "00000000" && evidence.vinCorroborated &&
-            hasCanonicalIdentityToken(evidence.hardwarePartNumber) &&
-            hasCanonicalIdentityToken(evidence.calibrationId) &&
-            hasCanonicalIdentityToken(evidence.calibrationVerificationNumber)
+            missingIdentityFields(evidence).isEmpty()
         if (!identityValid) missing += Status.MISSING_ECU_IDENTITY
 
         when {
