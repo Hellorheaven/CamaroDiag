@@ -729,3 +729,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Clarification IHM EN/FR : la famille est explicitement qualifiée de **candidate**, tandis que l'OS ID est présenté comme **corroboré**. Le texte ne confond donc plus un nom de contrôleur observé avec une identification OEM qualifiée. Ressources : `73187dbf764ae19de4376f9dc271136cf77d6877` (EN), `e5b0a60f746a3d93b1129d7ab2dc99eb216c7bd6` (FR).
 - La couverture du test dédié a été étendue aux formulations candidate/corroborated et aux ressources de tous les blocages ; corrections de placement et de littéraux Kotlin effectuées après relecture. Commits de test successifs : `a704532d818bc1efba1b5d08a038d5a81601d679`, `6b53b5b877a13b252d8acf1a6e2b5e3ae5bfaefb`, `00c52a63cee7f5da8741163c348b999a2ec2b487`, `5175a6ab8ac4597f327147fb9e32f1b6f0ab730d`, `9c0069047a27da001241fa8432450ba091f152ed`.
 - Contrôle statique final à refaire après cette dernière correction ; aucun test Gradle n'est déclaré exécuté.
+
+
+## 2026-12-24 — alignement identité FlexFuel entre plan documentaire et transaction physique
+
+- Revue croisée de `FlexFuelObdParameterPlan.Evidence` et de `FlexFuelObdParameterTransaction.Definition` : le plan documentaire pouvait atteindre `READY_FOR_QUALIFIED_REVIEW` avec famille ECU, OSID et VIN, alors que le moteur transactionnel compare aussi la référence matérielle, le Calibration ID et le CVN. Le feu vert documentaire était donc moins strict que l'empreinte réellement utilisée avant écriture.
+- Le modèle `Evidence` porte maintenant `hardwarePartNumber`, `calibrationId` et `calibrationVerificationNumber`. Les trois valeurs doivent être présentes et non blanches pour que l'identité soit considérée complète ; sinon le plan retourne `MISSING_ECU_IDENTITY`.
+- Les tests du plan couvrent les trois champs absents et les valeurs blanches, en plus de conserver les scénarios existants E39/E39A, LFX, OSID et VIN. Le helper de test représente désormais une empreinte complète.
+- Le document `FLEXFUEL_FIRST_PHYSICAL_WRITE_BLOCKER.md` décrit la même empreinte physique complète et explicite la parité obligatoire entre plan documentaire et moteur transactionnel.
+- Commits sur `chore/unified-ci` : `f86d8ff3cfcda71fe27c7299259746db39906c81` (contrat), `d6759ee070b4aa38eea870e60c8175e54cb80faa` (tests), `ac88e63897cf164190093cecd6243601e79ec3c2` (blocage/documentation).
+- Aucun profil OEM, DID FlexFuel ou service d'écriture n'a été inventé ou ajouté. Aucun échange ECU physique, aucune modification Firebase, aucun merge.
+- Validation d'exécution non réalisée : Gradle et les tests automatisés n'ont pas été lancés dans cette session. Les régressions sont ajoutées au prochain passage groupé de validation.
