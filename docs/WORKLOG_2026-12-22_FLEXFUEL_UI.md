@@ -765,3 +765,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Relecture Kotlin finale du constructeur transactionnel : la validation canonique des trois tokens a été rendue autonome dans le bloc `init` (sans référence de fonction vers un membre englobant), pour éviter toute ambiguïté de résolution d'un membre privé depuis la classe imbriquée. Commit : `d00e5ba4bdca936d8dd46130ee6ff39e5d74244c`.
 - Relecture GitHub après écriture : les six fichiers du lot sont présents sur `chore/unified-ci`, avec les deux tests de parité et les deux documents mis à jour. Aucun workflow CI n'est encore retourné pour le dernier commit ; compilation et tests restent non exécutés.
+
+## 2026-12-24 — lot complet : détail des preuves physiques FlexFuel manquantes
+
+- Le panneau de qualification affichait un seul blocage générique pour l'identité ECU, alors que le plan exige six éléments distincts. Ajout de `IdentityField` et de `missingIdentityFields()` dans le plan : famille E39/E39A, OS ID huit chiffres, corroboration VIN, Hardware Part Number, Calibration ID et CVN sont maintenant listés séparément et dans un ordre stable.
+- Le calcul de `MISSING_ECU_IDENTITY` réutilise cette liste structurée, afin que le détail UI et la décision du plan partagent exactement les mêmes règles.
+- Le panneau FlexFuel affiche chaque champ absent. Les sept nouveaux libellés sont localisés EN/FR et les tests source du panneau vérifient leur raccordement et leur présence dans les bons fichiers de ressources.
+- Ajout de tests unitaires du plan : identité complète sans champ manquant, six champs absents simultanément, Hardware Part Number blanc et OS ID non canonique.
+- Revue de la provenance : le panneau actuel ne possède pas encore une capture UDS unique et immuable réunissant famille, OS ID, Hardware Part Number, Calibration ID, CVN, VIN et répondant physique. Les valeurs d'autres écrans/captures ne sont pas fusionnées artificiellement. Ce manque est décrit dans le document de blocage et reste visible à l'utilisateur.
+- Aucun DID ni service OEM inventé, aucune écriture physique, aucun changement Firebase, aucun merge. Validation Gradle/CI non exécutée dans ce lot ; aucun test n'est déclaré passé.
