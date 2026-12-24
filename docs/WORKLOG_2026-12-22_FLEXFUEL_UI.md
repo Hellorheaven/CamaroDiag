@@ -794,3 +794,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le panneau FlexFuel n'est pas encore relié à un appelant de cet inventaire profilé ; les valeurs restent donc absentes dans l'UI. Aucun DID OEM FlexFuel n'est inventé et aucune écriture n'est activée.
 - Tests Gradle locaux non exécutés. CI groupée à contrôler après stabilisation du lot.
 - Compatibilité de l'API d'inventaire préservée : `identityCapture` est ajouté en fin de résultat pour ne pas déplacer les composants positionnels existants ; les tests vérifient qu'aucune capture n'est exposée pour un profil absent, invalide ou un ECU sans réponse.
+
+
+## 2026-12-24 — audit de fermeture du raccordement UDS profilé
+
+- Parcours vérifié sur la branche : `CalibrationViewModel.readUdsDid` utilise une session UDS générique avec un DID saisi ; `BluetoothObdManager` expose les profils de transport, mais pas de registre de définitions OEM des six DID d'identité pour ECM E39/E39A 2012 LFX.
+- Les occurrences de `DocumentedUdsReadProfile` disponibles sont le contrat diagnostic et des fixtures de tests ; aucune collection de profils de production n'est enregistrée. L'inventaire profilé ne peut donc pas encore être lancé honnêtement depuis l'application.
+- Le raccordement ne sera pas fabriqué à partir d'une simple liste de CAN IDs ou de valeurs Mode 09 : cela mélangerait des acquisitions et transformerait une capacité de transport en preuve d'identité ECU.
+- Document de blocage complété avec les constats de code, l'impact sur l'UI et les étapes nécessaires à une intégration réellement physique. `physicalSessionConfirmed` reste une assertion explicite du futur appelant et ne doit pas être forcée à vrai sans preuve de provenance du transport.
+- Aucun profil OEM, DID, VIN, OSID ou service d'écriture inventé ; aucune modification Firebase ; aucune écriture physique. Validation Gradle/CI toujours à faire en passage groupé, aucun test déclaré passé.
