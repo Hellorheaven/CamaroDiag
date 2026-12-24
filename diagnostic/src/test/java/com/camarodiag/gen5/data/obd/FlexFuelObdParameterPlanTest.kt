@@ -1,5 +1,8 @@
 package com.camarodiag.gen5.data.obd
 
+import com.camarodiag.gen5.domain.model.CamaroEngine
+import com.camarodiag.gen5.domain.model.CamaroGeneration
+import com.camarodiag.gen5.domain.model.VehicleProfile
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -11,6 +14,87 @@ class FlexFuelObdParameterPlanTest {
         calibrationId = "12648907",
         calibrationVerificationNumber = "AB12"
     )
+
+
+    private fun profiledCapture(
+        moduleId: String = "ECM",
+        family: String = "E39",
+        osId: String? = "12648907",
+        vin: String = "1G1FA1RXXR0123456",
+        hardware: String? = "12681234",
+        calibration: String? = "CAL-2012",
+        cvn: String? = "AB12"
+    ) = ProfiledUdsIdentityCapture(
+        profileId = "lfx-2012-e39-read-only",
+        moduleId = moduleId,
+        generation = CamaroGeneration.GEN5,
+        modelYears = 2012..2015,
+        engineRpo = "LFX",
+        controllerFamily = family,
+        requestCanId = 0x7E0,
+        responseCanId = 0x7E8,
+        extendedCanId = false,
+        verifiedVin = vin,
+        evidenceReference = "Documented read-only profile test fixture",
+        identity = UdsEcuIdentity(family, hardware, osId, calibration, cvn, vin)
+    )
+
+    private fun selectedVehicle(
+        year: Int = 2012,
+        engine: CamaroEngine = CamaroEngine.LFX,
+        vin: String = "1G1FA1RXXR0123456"
+    ) = VehicleProfile(modelYear = year, engine = engine, vin = vin)
+
+    @Test fun flexFuelEvidenceUsesAllSixValuesFromOneValidatedProfiledUdsCapture() {
+        val capture = profiledCapture()
+        val evidence = FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
+            capture, selectedVehicle(), physicalSessionConfirmed = true
+        )
+        assertNotNull(evidence)
+        assertEquals("E39", evidence!!.ecuFamily)
+        assertEquals("12648907", evidence.operatingSystemId)
+        assertTrue(evidence.vinCorroborated)
+        assertEquals("12681234", evidence.hardwarePartNumber)
+        assertEquals("CAL-2012", evidence.calibrationId)
+        assertEquals("AB12", evidence.calibrationVerificationNumber)
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_SERVICE_DEFINITION,
+            FlexFuelObdParameterPlan.assess(evidence))
+    }
+
+    @Test fun flexFuelEvidenceRejectsSimulationAndNonEcmOrMismatchedVehicleCaptures() {
+        val capture = profiledCapture()
+        assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
+            capture, selectedVehicle(), physicalSessionConfirmed = false
+        ))
+        assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
+            profiledCapture(moduleId = "TCM"), selectedVehicle(), physicalSessionConfirmed = true
+        ))
+        assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
+            capture, selectedVehicle(vin = "1G1FA1RXXR0123457"), physicalSessionConfirmed = true
+        ))
+        assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
+            capture, selectedVehicle(year = 2013), physicalSessionConfirmed = true
+        ))
+        assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
+            capture, selectedVehicle(engine = CamaroEngine.LLT), physicalSessionConfirmed = true
+        ))
+    }
+
+    @Test fun flexFuelEvidenceRejectsPartialOrNonCanonicalIdentityFromCapture() {
+        val vehicle = selectedVehicle()
+        listOf(
+            profiledCapture(family = "E39 "),
+            profiledCapture(osId = " 12648907"),
+            profiledCapture(hardware = null),
+            profiledCapture(calibration = " "),
+            profiledCapture(cvn = null),
+            profiledCapture(vin = "INVALID")
+        ).forEach { capture ->
+            assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
+                capture, vehicle, physicalSessionConfirmed = true
+            ))
+        }
+    }
 
     @Test fun missingRequirementsReportsEveryOutstandingGateInOrder() {
         val plan = FlexFuelObdParameterPlan
