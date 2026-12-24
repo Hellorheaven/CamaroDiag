@@ -46,6 +46,12 @@ internal fun FlexFuelObdParameterStatusPanel(
         ecuFamily = observedFamily,
         operatingSystemId = osId?.toString(),
         vinCorroborated = physicallyCorroborated,
+        // The current UI does not yet receive a single ProfiledUdsReadSession
+        // capture containing all three exact fingerprint tokens. Keep them
+        // explicitly absent; never borrow Mode 09 or another screen's values.
+        hardwarePartNumber = null,
+        calibrationId = null,
+        calibrationVerificationNumber = null,
         // The requested route is a single parameter, never silently
         // substituted with a vendor's calibration-area programming method.
         service = FlexFuelObdParameterPlan.ServiceFamily.UNKNOWN
