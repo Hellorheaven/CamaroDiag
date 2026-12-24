@@ -28,6 +28,7 @@ object ProfiledUdsModuleInventory {
         val moduleId: String,
         val status: Status,
         val identity: UdsEcuIdentity? = null,
+        val identityCapture: ProfiledUdsIdentityCapture? = null,
         val detail: String
     ) {
         val hardwareConfirmed: Boolean get() = false
@@ -78,6 +79,7 @@ object ProfiledUdsModuleInventory {
                         )
                         Result(moduleId, Status.IDENTIFIED_READ_ONLY,
                             identity = session.identity,
+                            identityCapture = session.identityCapture,
                             detail = "Exact ECU identity DIDs observed. Read-only; no flash qualification.")
                     } catch (error: CancellationException) {
                         throw error
