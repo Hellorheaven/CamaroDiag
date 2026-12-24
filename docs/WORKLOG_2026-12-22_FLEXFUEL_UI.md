@@ -740,3 +740,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits sur `chore/unified-ci` : `f86d8ff3cfcda71fe27c7299259746db39906c81` (contrat), `d6759ee070b4aa38eea870e60c8175e54cb80faa` (tests), `ac88e63897cf164190093cecd6243601e79ec3c2` (blocage/documentation).
 - Aucun profil OEM, DID FlexFuel ou service d'écriture n'a été inventé ou ajouté. Aucun échange ECU physique, aucune modification Firebase, aucun merge.
 - Validation d'exécution non réalisée : Gradle et les tests automatisés n'ont pas été lancés dans cette session. Les régressions sont ajoutées au prochain passage groupé de validation.
+
+
+- Complément de non-régression transactionnelle du même lot : le test de dérive d'identité pendant la relecture post-écriture couvre maintenant OSID, Hardware Part Number, Calibration ID, VIN et famille ECU. Toute dérive de ces champs rend la relecture non concluante ; le CVN reste volontairement traité à part, car il peut légitimement évoluer après une modification de calibration, comme couvert par le test existant. Commit : `229d1c00aa2e5dae953a4109126eefd8f0324665`.
+- Relecture du modèle `UdsEcuIdentity` sur la branche : les noms de propriétés utilisés par les nouveaux tests correspondent bien au modèle (`controllerFamily`, `hardwarePartNumber`, `operatingSystemId`, `calibrationId`, `calibrationVerificationNumber`, `vin`). Compilation et exécution des tests toujours non réalisées.
