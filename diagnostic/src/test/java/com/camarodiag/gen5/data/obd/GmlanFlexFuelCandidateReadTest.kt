@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.data.obd
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -273,6 +274,39 @@ class GmlanFlexFuelCandidateReadTest {
         }
         assertEquals(65536,next)
     }
+
+    @Test fun cancellationBetweenCandidateDidsNeverStartsTheNextRequest()=runBlocking {
+        val wire=Wire()
+        var guardCalls=0
+        val failure=runCatching {
+            GmlanFlexFuelCandidateRead.acquire(wire.client(),vin) {
+                guardCalls++
+                if(guardCalls==12) throw CancellationException("vehicle or transport context changed")
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is CancellationException)
+        assertEquals(5,wire.requests.size)
+        assertEquals(listOf("2220A3"),wire.requests.filter { it.firstOrNull()==0x22 }
+            .map { it.joinToString("") { byte -> "%02X".format(byte) } })
+    }
+
+    @Test fun cancellationDuringMemoryReadNeverStartsAnotherWhitelistedAddress()=runBlocking {
+        val wire=Wire().apply{memorySupport=true}
+        var guardCalls=0
+        val failure=runCatching {
+            GmlanFlexFuelCandidateRead.acquire(wire.client(),vin) {
+                guardCalls++
+                if(guardCalls==16) throw CancellationException("session superseded")
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is CancellationException)
+        assertEquals(7,wire.requests.size)
+        assertEquals(1,wire.memoryCalls)
+        assertEquals(listOf("23000483280001"),wire.requests
+            .filter { it.firstOrNull()==0x23 }
+            .map { it.joinToString("") { byte -> "%02X".format(byte) } })
+    }
+
     @Test fun wrongOsOrChangedVinCannotProduceCompletedReport()=runBlocking {
         val wrong=Wire().apply{wrongOs=true}
         assertTrue(runCatching{GmlanFlexFuelCandidateRead.acquire(wrong.client(),vin){}}.isFailure)
