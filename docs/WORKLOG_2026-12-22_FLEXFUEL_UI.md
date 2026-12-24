@@ -811,3 +811,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La méthode ViewModel construit explicitement l'observation GMLAN depuis la capture courante ; aucune valeur n'est récupérée d'un autre écran ou d'une ancienne capture. Le prédicat ne crée pas de transport et n'envoie aucune trame.
 - Tests ajoutés : admission positive ; rejet année/moteur ; rejet démo/simulation/contexte véhicule ; rejet VIN Mode 09 absent ou divergent ; rejet GMLAN absent/en échec/OSID incorrect/VIN incorrect/répondant incorrect ; rejet des profils de transport absents ou différents.
 - Ce lot ne modifie pas les opérations de lecture elles-mêmes, n'autorise aucune écriture et ne change pas le statut du blocage OEM FlexFuel. Les tests Gradle et la CI restent à exécuter en validation groupée ; aucun résultat vert n'est revendiqué.
+
+## 2026-12-24 — durcissement de l'annulation du balayage VAT
+
+- Ajout de deux tests de séquencement à `GmlanFlexFuelCandidateReadTest` : annulation entre les deux DIDs candidats et annulation pendant les lectures mémoire bornées.
+- Les tests vérifient qu'aucune requête suivante n'est émise après invalidation du contexte, et qu'aucune seconde adresse mémoire de la liste autorisée ne part après l'annulation.
+- Le comportement testé est celui du chemin commun ELM/STN/J2534 via `UdsClient` : l'acquisition propage `CancellationException` ; le gestionnaire de transport retire la session et ne présente pas un rapport incomplet comme une qualification terminée.
+- Validation CI du commit exact contenant ces nouveaux tests non encore disponible ; les tests ne sont pas déclarés passés. La validation groupée précédemment déclenchée est suivie séparément et ne couvre pas automatiquement les commits postérieurs à son SHA.
