@@ -793,3 +793,4 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La limite de transport est explicitée : `physicalSessionConfirmed` doit provenir d'une preuve d'origine physique externe au modèle de capture. Le modèle ne prétend pas, à lui seul, distinguer transport physique, replay ou simulation.
 - Le panneau FlexFuel n'est pas encore relié à un appelant de cet inventaire profilé ; les valeurs restent donc absentes dans l'UI. Aucun DID OEM FlexFuel n'est inventé et aucune écriture n'est activée.
 - Tests Gradle locaux non exécutés. CI groupée à contrôler après stabilisation du lot.
+- Compatibilité de l'API d'inventaire préservée : `identityCapture` est ajouté en fin de résultat pour ne pas déplacer les composants positionnels existants ; les tests vérifient qu'aucune capture n'est exposée pour un profil absent, invalide ou un ECU sans réponse.
