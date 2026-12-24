@@ -124,6 +124,40 @@ class FlexFuelObdParameterTransactionTest {
         }
     }
 
+    @Test fun definitionRejectsNonCanonicalHardwareAndCalibrationIdentityTokens() {
+        fun create(candidate: UdsEcuIdentity) =
+            FlexFuelObdParameterTransaction.Definition(
+                editorNumber = 201,
+                identity = candidate,
+                readDid = 0x1234,
+                writeDid = 0xA1,
+                service = FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
+                byteCount = 1,
+                permittedValues = listOf(bytes(0), bytes(1)),
+                evidenceReference = "Synthetic fixture only"
+            )
+
+        val invalidIdentities = listOf(
+            identity.copy(hardwarePartNumber = null),
+            identity.copy(hardwarePartNumber = " "),
+            identity.copy(hardwarePartNumber = " HW-TEST"),
+            identity.copy(hardwarePartNumber = "HW-TEST "),
+            identity.copy(calibrationId = null),
+            identity.copy(calibrationId = " "),
+            identity.copy(calibrationId = " CAL-TEST"),
+            identity.copy(calibrationId = "CAL-TEST "),
+            identity.copy(calibrationVerificationNumber = null),
+            identity.copy(calibrationVerificationNumber = " "),
+            identity.copy(calibrationVerificationNumber = " AB12"),
+            identity.copy(calibrationVerificationNumber = "AB12 ")
+        )
+
+        invalidIdentities.forEach { candidate ->
+            assertThrows(IllegalArgumentException::class.java) { create(candidate) }
+        }
+        assertNotNull(create(identity))
+    }
+
     @Test fun qualificationCannotBeReusedAcrossAnotherEvidenceOrReadRoute() {
         val d = definition()
         val base = d.firstWriteQualification!!
