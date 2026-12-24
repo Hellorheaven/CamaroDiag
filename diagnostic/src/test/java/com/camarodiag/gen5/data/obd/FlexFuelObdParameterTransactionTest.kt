@@ -474,18 +474,29 @@ class FlexFuelObdParameterTransactionTest {
         assertEquals(0, session.wire.value)
     }
 
-    @Test fun identityChangeDuringReadbackCannotVerifyWrite() = runBlocking {
-        val session = Session()
-        session.wire.onRead = {
-            if (session.wire.requests.size == 4)
-                session.identityNow = UdsEcuIdentity("E39", "HW-TEST", "12648908", "CAL-TEST", "AB12", vin)
+    @Test fun physicalFingerprintChangeDuringReadbackCannotVerifyWrite() = runBlocking {
+        val changedFingerprints = listOf(
+            identity.copy(operatingSystemId = "12648908"),
+            identity.copy(hardwarePartNumber = "HW-OTHER"),
+            identity.copy(calibrationId = "CAL-OTHER"),
+            identity.copy(vin = "2G1FA1E3XC0000002"),
+            identity.copy(controllerFamily = "E39A")
+        )
+        for (changedIdentity in changedFingerprints) {
+            val session = Session()
+            session.wire.onRead = {
+                if (session.wire.requests.size == 4)
+                    session.identityNow = changedIdentity
+            }
+            val result = FlexFuelObdParameterTransaction.execute(
+                definition(), bytes(0), bytes(1), approval(), session
+            )
+            assertEquals(FlexFuelObdParameterTransaction.Outcome.READBACK_UNCONFIRMED, result.outcome)
+            assertTrue(result.writeAttempted)
+            assertTrue(result.writeAcknowledged)
+            assertFalse(result.parameterReadbackVerified)
+            assertEquals(1, session.wire.requests.count { it.first() == 0x3B })
         }
-        val result = FlexFuelObdParameterTransaction.execute(definition(), bytes(0), bytes(1), approval(), session)
-        assertEquals(FlexFuelObdParameterTransaction.Outcome.READBACK_UNCONFIRMED, result.outcome)
-        assertTrue(result.writeAttempted)
-        assertTrue(result.writeAcknowledged)
-        assertFalse(result.parameterReadbackVerified)
-        assertEquals(1, session.wire.requests.count { it.first() == 0x3B })
     }
 
     @Test fun changedCvnAfterWriteDoesNotInvalidateOtherwiseIdenticalEndpoint() = runBlocking {
