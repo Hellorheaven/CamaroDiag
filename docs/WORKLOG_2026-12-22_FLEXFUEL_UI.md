@@ -782,3 +782,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - État CI réactualisé après les derniers commits du lot : run PR `51593515615` créé pour le HEAD de la branche, job `verify-revision` encore en file d'attente au dernier contrôle. Il ne s'agit pas d'un résultat vert ; attendre la fin du pipeline groupé avant de conclure sur compilation/tests.
 
 - Résultat ultérieur du run `51593515615` : `verify-revision` a terminé avec succès, mais les jobs Android unit-tests, Windows et plusieurs connecteurs ont été annulés pendant les mises à jour successives de la branche. Les jobs natifs ECU / STM32 / USB étaient encore en cours au dernier relevé. Le HEAD documentaire courant n'a pas de nouveau run associé. Aucun résultat de compilation Android ni de tests unitaires n'est donc revendiqué pour ce lot.
+
+## 2026-12-24 — lot de raccordement UDS profilé / fingerprint FlexFuel
+
+- `ProfiledUdsReadSession` expose maintenant `identityCapture`, un fingerprint immuable assemblé après lecture des six champs d'identité au cours de la même session et après validation par le profil.
+- La capture conserve le profil, module, génération, plage d'années, RPO, CAN request/response, VIN validé, référence documentaire et identité ECU décodée.
+- `ProfiledUdsModuleInventory.Result` retourne cette capture à côté de l'identité read-only, sans accorder de qualification matérielle ou d'autorisation de programmation.
+- `FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture` transforme cette capture en preuves FlexFuel seulement pour ECM / Gen5 / 2012 / LFX / E39 ou E39A, OS ID à huit chiffres, six champs concordants et VIN du véhicule sélectionné. Il rejette simulation déclarée, autre module, mauvais millésime/moteur, VIN divergent et champs incomplets.
+- Tests ajoutés : propagation des identifiants CAN et des champs au sein de la capture d'inventaire ; adaptation positive ; refus de simulation, TCM, VIN divergent, 2013, LLT et tokens incomplets/non canoniques.
+- La limite de transport est explicitée : `physicalSessionConfirmed` doit provenir d'une preuve d'origine physique externe au modèle de capture. Le modèle ne prétend pas, à lui seul, distinguer transport physique, replay ou simulation.
+- Le panneau FlexFuel n'est pas encore relié à un appelant de cet inventaire profilé ; les valeurs restent donc absentes dans l'UI. Aucun DID OEM FlexFuel n'est inventé et aucune écriture n'est activée.
+- Tests Gradle locaux non exécutés. CI groupée à contrôler après stabilisation du lot.
