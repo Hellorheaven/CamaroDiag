@@ -15,6 +15,11 @@ class FlexFuelObdParameterStatusPanelTest {
         assertTrue(source.contains("FlexFuelObdParameterPlan.missingRequirements(evidence)"))
         assertTrue(source.contains("missingRequirements.forEach"))
         assertTrue(source.contains("state.ecuIdentityFromSimulation"))
+        assertTrue(source.contains("!state.ecuIdentityFromSimulation"))
+        assertTrue(source.contains("state.ecuVinResponse == vin"))
+        assertTrue(source.contains("state.vinComparison?.matches == true"))
+        assertTrue(source.contains("?.takeIf { it.vin == vin }"))
+        assertTrue(source.contains("?.takeIf { it == \"E39\" || it == \"E39A\" }"))
         assertTrue(source.contains("state.vinComparison?.matches == true"))
         assertTrue(source.contains("state.gmlanIdentity"))
         assertTrue(source.contains("service = FlexFuelObdParameterPlan.ServiceFamily.UNKNOWN"))
@@ -22,6 +27,7 @@ class FlexFuelObdParameterStatusPanelTest {
         assertTrue(source.contains("FlexFuelObdParameterTransaction.qualifiedEditorNumbers.size"))
         assertTrue(source.contains("!state.gmlanIdentityFailed"))
         assertTrue(source.contains("current != null && current.responder == it.responseCanId"))
+        assertTrue(source.contains("it.vin == vin"))
         assertTrue(source.contains("MISSING_CALIBRATION_PROGRAMMING_PROFILE"))
         assertFalse(source.contains("writeDataByIdentifier("))
         assertFalse(source.contains("FlexFuelObdParameterTransaction.execute("))
@@ -66,7 +72,9 @@ class FlexFuelObdParameterStatusPanelTest {
             "flexfuel_obd_parameters_identity", "flexfuel_obd_parameters_service",
             "flexfuel_obd_parameters_calibration_programming_profile",
             "flexfuel_obd_parameters_readback", "flexfuel_obd_parameters_backup",
-            "flexfuel_obd_parameters_review", "flexfuel_obd_parameters_disabled").forEach { key ->
+            "flexfuel_obd_parameters_first_write_safety", "flexfuel_obd_parameters_review",
+            "flexfuel_obd_parameters_disabled", "flexfuel_obd_parameters_observed_identity",
+            "flexfuel_obd_vin_match_verified", "flexfuel_obd_vin_match_unverified").forEach { key ->
             assertTrue(english.contains("name=\"$key\""))
             assertTrue(french.contains("name=\"$key\""))
         }
