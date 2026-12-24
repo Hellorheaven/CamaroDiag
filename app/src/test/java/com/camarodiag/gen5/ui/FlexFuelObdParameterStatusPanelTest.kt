@@ -71,4 +71,23 @@ class FlexFuelObdParameterStatusPanelTest {
             assertTrue(french.contains("name=\"$key\""))
         }
     }
+    @Test fun observedIdentitySummaryIsLocalizedAndUsesOnlyCorroboratedOsEvidence() {
+        val english = File("src/main/res/values/strings.xml").readText()
+        val french = File("src/main/res/values-fr/strings.xml").readText()
+        listOf(
+            "flexfuel_obd_parameters_observed_identity",
+            "flexfuel_obd_vin_match_verified",
+            "flexfuel_obd_vin_match_unverified"
+        ).forEach { key ->
+            assertTrue("Missing EN resource $key", english.contains("name=\"$key\""))
+            assertTrue("Missing FR resource $key", french.contains("name=\"$key\""))
+            assertTrue("Missing panel binding $key", source.contains("R.string.$key"))
+        }
+        assertTrue(source.contains("observedFamily ?: \"—\""))
+        assertTrue(source.contains("osId?.toString() ?: \"—\""))
+        assertTrue(source.contains("physicallyCorroborated && !state.gmlanIdentityFailed"))
+        assertTrue(source.contains("current != null && current.responder == it.responseCanId"))
+        assertTrue(source.contains("it == \"E39\" || it == \"E39A\""))
+    }
+
 }
