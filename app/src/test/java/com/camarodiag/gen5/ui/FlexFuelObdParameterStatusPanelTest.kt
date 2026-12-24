@@ -117,8 +117,8 @@ class FlexFuelObdParameterStatusPanelTest {
             "flexfuel_obd_identity_field_osid", "flexfuel_obd_identity_field_vin",
             "flexfuel_obd_identity_field_hardware", "flexfuel_obd_identity_field_calibration",
             "flexfuel_obd_identity_field_cvn").forEach { key ->
-            assertTrue("Missing EN evidence resource $key", evidenceEn.contains("name=\"$key\\""))
-            assertTrue("Missing FR evidence resource $key", evidenceFr.contains("name=\"$key\\""))
+            assertTrue("Missing EN evidence resource $key", evidenceEn.contains("name=\"$key\""))
+            assertTrue("Missing FR evidence resource $key", evidenceFr.contains("name=\"$key\""))
         }
     }
 
