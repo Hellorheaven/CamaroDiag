@@ -140,6 +140,15 @@ class ProfiledUdsModuleInventoryTest {
         assertEquals(ProfiledUdsModuleInventory.Status.IDENTIFIED_READ_ONLY,
             result[0].status)
         assertEquals(vehicle.vin, result[0].identity?.vin)
+        val capture = result[0].identityCapture
+        assertEquals("test-bcm-profile", capture?.profileId)
+        assertEquals("BCM", capture?.moduleId)
+        assertEquals(0x7A0, capture?.requestCanId)
+        assertEquals(0x7A8, capture?.responseCanId)
+        assertEquals(vehicle.vin, capture?.identity?.vin)
+        assertEquals("HW1", capture?.identity?.hardwarePartNumber)
+        assertEquals("CAL1", capture?.identity?.calibrationId)
+        assertEquals("A1B2", capture?.identity?.calibrationVerificationNumber)
         assertFalse(result[0].hardwareConfirmed)
         assertFalse(result[0].programmingAuthorized)
         assertEquals(ProfiledUdsModuleInventory.Status.PROFILE_REQUIRED,
