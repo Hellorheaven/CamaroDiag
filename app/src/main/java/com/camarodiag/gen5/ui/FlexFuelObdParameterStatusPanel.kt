@@ -52,6 +52,7 @@ internal fun FlexFuelObdParameterStatusPanel(
     )
     val status = FlexFuelObdParameterPlan.assess(evidence)
     val missingRequirements = FlexFuelObdParameterPlan.missingRequirements(evidence)
+    val missingIdentityFields = FlexFuelObdParameterPlan.missingIdentityFields(evidence)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.flexfuel_obd_parameters_title),
             color = CamaroAmber, fontWeight = FontWeight.Bold)
@@ -62,6 +63,21 @@ internal fun FlexFuelObdParameterStatusPanel(
             stringResource(if (physicallyCorroborated) R.string.flexfuel_obd_vin_match_verified
                 else R.string.flexfuel_obd_vin_match_unverified)),
             color = TextMuted, fontSize = 11.sp)
+        if (missingIdentityFields.isNotEmpty()) {
+            Text(stringResource(R.string.flexfuel_obd_identity_fields_missing),
+                color = CamaroAmber, fontSize = 12.sp)
+            missingIdentityFields.forEach { field ->
+                val label = when (field) {
+                    FlexFuelObdParameterPlan.IdentityField.ECU_FAMILY -> R.string.flexfuel_obd_identity_field_family
+                    FlexFuelObdParameterPlan.IdentityField.OPERATING_SYSTEM_ID -> R.string.flexfuel_obd_identity_field_osid
+                    FlexFuelObdParameterPlan.IdentityField.VIN_CORROBORATION -> R.string.flexfuel_obd_identity_field_vin
+                    FlexFuelObdParameterPlan.IdentityField.HARDWARE_PART_NUMBER -> R.string.flexfuel_obd_identity_field_hardware
+                    FlexFuelObdParameterPlan.IdentityField.CALIBRATION_ID -> R.string.flexfuel_obd_identity_field_calibration
+                    FlexFuelObdParameterPlan.IdentityField.CALIBRATION_VERIFICATION_NUMBER -> R.string.flexfuel_obd_identity_field_cvn
+                }
+                Text("• " + stringResource(label), color = TextMuted, fontSize = 11.sp)
+            }
+        }
         if (status == FlexFuelObdParameterPlan.Status.READY_FOR_QUALIFIED_REVIEW && missingRequirements.isEmpty()) {
             Text(stringResource(R.string.flexfuel_obd_parameters_review),
                 color = CamaroAmber, fontSize = 12.sp)
