@@ -59,7 +59,7 @@ class ProfiledUdsModuleInventoryTest {
         assertEquals(3, missing.size)
         assertTrue(missing.all {
             it.status == ProfiledUdsModuleInventory.Status.PROFILE_REQUIRED
-                && it.identity == null && !it.programmingAuthorized
+                && it.identity == null && it.identityCapture == null && !it.programmingAuthorized
         })
         val ambiguous = ProfiledUdsModuleInventory.scan(
             vehicle, listOf(profile(), profile()), open, moduleIds = listOf("BCM"))
@@ -111,11 +111,13 @@ class ProfiledUdsModuleInventoryTest {
         val invalid = ProfiledUdsModuleInventory.scan(
             vehicle, listOf(rejected), { opened++; Frames() }, listOf("BCM"))
         assertEquals(ProfiledUdsModuleInventory.Status.PROFILE_REQUIRED, invalid.single().status)
+        assertNull(invalid.single().identityCapture)
         assertEquals(0, opened)
         val noResponse = ProfiledUdsModuleInventory.scan(
             vehicle, listOf(profile()), { opened++; Frames() }, listOf("BCM"))
         assertEquals(ProfiledUdsModuleInventory.Status.IDENTITY_UNVERIFIED,
             noResponse.single().status)
+        assertNull(noResponse.single().identityCapture)
         assertEquals(1, opened)
         assertFalse(noResponse.single().hardwareConfirmed)
     }
