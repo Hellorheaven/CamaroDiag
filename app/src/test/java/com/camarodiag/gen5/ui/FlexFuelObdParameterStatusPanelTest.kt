@@ -14,6 +14,14 @@ class FlexFuelObdParameterStatusPanelTest {
         assertTrue(source.contains("FlexFuelObdParameterPlan.assess("))
         assertTrue(source.contains("FlexFuelObdParameterPlan.missingRequirements(evidence)"))
         assertTrue(source.contains("missingRequirements.forEach"))
+        assertTrue(source.contains("FlexFuelObdParameterPlan.missingIdentityFields(evidence)"))
+        assertTrue(source.contains("missingIdentityFields.forEach"))
+        listOf("flexfuel_obd_identity_fields_missing", "flexfuel_obd_identity_field_family",
+            "flexfuel_obd_identity_field_osid", "flexfuel_obd_identity_field_vin",
+            "flexfuel_obd_identity_field_hardware", "flexfuel_obd_identity_field_calibration",
+            "flexfuel_obd_identity_field_cvn").forEach { key ->
+            assertTrue(source.contains("R.string.$key"))
+        }
         assertTrue(source.contains("state.ecuIdentityFromSimulation"))
         assertTrue(source.contains("!state.ecuIdentityFromSimulation"))
         assertTrue(source.contains("state.ecuVinResponse == vin"))
