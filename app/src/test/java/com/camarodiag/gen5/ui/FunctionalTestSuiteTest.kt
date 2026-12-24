@@ -598,5 +598,8 @@ class FunctionalTestSuiteTest {
         assertTrue(panel.contains("observedFamily ?: \"—\""))
         assertTrue(panel.contains("osId?.toString() ?: \"—\""))
         assertTrue(panel.contains("physicallyCorroborated"))
+        assertTrue(panel.contains("physicallyCorroborated && !state.gmlanIdentityFailed"))
+        assertTrue(panel.contains("current.responder == it.responseCanId"))
+        assertTrue(panel.contains('it == "E39" || it == "E39A"'))
     }
 }
