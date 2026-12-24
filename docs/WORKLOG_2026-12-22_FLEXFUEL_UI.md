@@ -721,3 +721,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits de consolidation : `a7d3ea333034311ee63554286b7b14f57d1cf2d1` et `b7b209357f1f1f6d66c9c38616148fade6caa3bb` (correction des littéraux), `e22ef07d6230732ecacdcfb8f74c4a42c3d1c3e1` (test dédié), `78ed71a499bb447aa55376fc33f9c367c36b6177` (retrait du doublon).
 - Contrôle statique via relecture GitHub : les trois clés existent exactement une fois dans chaque locale, le panneau les utilise, et les gardes de corroboration sont présentes.
 - **Non exécuté** : compilation Kotlin/Android et tests Gradle. Le contrôle statique du contenu ne remplace pas leur exécution.
+
+
+- Complément de couverture du même lot : le test dédié inclut maintenant aussi la ressource du blocage de sécurité du premier write et vérifie que l'identité candidate ne vient pas d'une simulation, que le VIN de capture correspond au véhicule sélectionné et que l'OS ID est lié au même répondant physique. Commit test : `a704532d818bc1efba1b5d08a038d5a81601d679`.
