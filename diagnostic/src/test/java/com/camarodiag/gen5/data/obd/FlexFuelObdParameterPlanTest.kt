@@ -133,6 +133,37 @@ class FlexFuelObdParameterPlanTest {
     }
 
 
+    @Test fun missingIdentityFieldsAreReportedIndividuallyAndInStableOrder() {
+        val complete = identity()
+        assertTrue(FlexFuelObdParameterPlan.missingIdentityFields(complete).isEmpty())
+        assertEquals(
+            listOf(
+                FlexFuelObdParameterPlan.IdentityField.ECU_FAMILY,
+                FlexFuelObdParameterPlan.IdentityField.OPERATING_SYSTEM_ID,
+                FlexFuelObdParameterPlan.IdentityField.VIN_CORROBORATION,
+                FlexFuelObdParameterPlan.IdentityField.HARDWARE_PART_NUMBER,
+                FlexFuelObdParameterPlan.IdentityField.CALIBRATION_ID,
+                FlexFuelObdParameterPlan.IdentityField.CALIBRATION_VERIFICATION_NUMBER
+            ),
+            FlexFuelObdParameterPlan.missingIdentityFields(complete.copy(
+                ecuFamily = "ECM",
+                operatingSystemId = null,
+                vinCorroborated = false,
+                hardwarePartNumber = null,
+                calibrationId = null,
+                calibrationVerificationNumber = null
+            ))
+        )
+        assertEquals(
+            listOf(FlexFuelObdParameterPlan.IdentityField.HARDWARE_PART_NUMBER),
+            FlexFuelObdParameterPlan.missingIdentityFields(complete.copy(hardwarePartNumber = " "))
+        )
+        assertEquals(
+            listOf(FlexFuelObdParameterPlan.IdentityField.OPERATING_SYSTEM_ID),
+            FlexFuelObdParameterPlan.missingIdentityFields(complete.copy(operatingSystemId = " 12648907 "))
+        )
+    }
+
     @Test fun physicalIdentityRequiresHardwareCalibrationAndCvnOnTheSameProfile() {
         val plan = FlexFuelObdParameterPlan
         val complete = identity()
