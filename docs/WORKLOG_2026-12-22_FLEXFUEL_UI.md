@@ -1059,3 +1059,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le rapport CSV/audit FlexFuel n'expose pas encore ces octets : leur rattachement à l'export et la persistance de la provenance physique restent à faire après disponibilité d'un profil OEM de production vérifié.
 - Fichier modifié : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt`. Commit de conservation : `d3107e5aa2c96b014661e9f8f72f6e16dff3f00c`; factorisation commune : `04f18d437b30011a4105a9a837b3252f92e73975`.
 - Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — fiabilisation de l'identité candidate E39/E39A sur 2013–2015
+
+- La carte de statut FlexFuel 2013–2015 ne dépend plus de `fuelIdentityCurrent`, capture rattachée au parcours d'historique LFX 2012. Elle lit le nom ECU Mode 09 courant uniquement lorsque `physicalEcmVinMode09Matched`, le VIN lu et le VIN sélectionné concordent ; seules les chaînes exactes E39/E39A sont présentées comme famille observée candidate.
+- L'OSID conserve une garde plus stricte : il n'est affiché que si le répondant GMLAN correspond au répondant de la capture d'identité associée. En l'absence de cette preuve pour les parcours 2013–2015, il reste absent plutôt que d'être rapproché d'un répondant supposé.
+- Le panneau précise toujours que le fingerprint six champs d'une session UDS profilée n'est pas disponible dans l'interface et ne qualifie ni l'ECU ni une écriture.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Aucun profil OEM, DID ou adresse ajouté ; aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
