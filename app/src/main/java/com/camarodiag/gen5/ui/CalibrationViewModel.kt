@@ -152,7 +152,23 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     private val fuelHistory = Lfx2012FuelHistoryWindow()
 
     fun invalidateCalibrationIdentity() { calibrationIdentityGeneration++; calibrationIdentityJob?.cancel() }
-    fun invalidateGmlanIdentity() { gmlanIdentityGeneration++; gmlanIdentityJob?.cancel() }
+    fun invalidateGmlanIdentity() {
+        gmlanIdentityGeneration++
+        gmlanIdentityJob?.cancel()
+        // Cancellation makes the old job's generation guard false, so its
+        // finally block must not be relied on to release the busy flag or
+        // clear observations tied to the invalidated physical session.
+        _calibrationWorkspace.update { state ->
+            state.copy(
+                isGmlanReading = false,
+                gmlanIdentity = null,
+                flexFuelVatRead = null,
+                flexFuelVatReadFailed = false,
+                gmlanIdentityFailed = false,
+                fuelOsIdentityCurrent = null
+            )
+        }
+    }
     fun clearFuelAcquisition() { fuelSnapshotGeneration++; fuelSnapshotJob?.cancel(); fuelHistory.clear() }
     fun nextCalibrationIdentityGeneration(): Long = ++calibrationIdentityGeneration
     fun invalidateFlexFuelArchive() { flexFuelArchiveContextGeneration++; flexFuelArchiveJob?.cancel(); _flexFuelArchive.value = FlexFuelArchiveState() }
