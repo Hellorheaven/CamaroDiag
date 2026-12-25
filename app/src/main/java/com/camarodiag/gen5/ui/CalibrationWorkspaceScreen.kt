@@ -571,7 +571,8 @@ fun CalibrationWorkspaceScreen(
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.cal_doip_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
                     val idle = !consoleBusy && !state.doIpReading && !state.isUdsReading && !state.isObdbSignalReading &&
-                        !state.isJ2534MemoryCapturing
+                        !state.isJ2534MemoryCapturing && !state.isReading && !state.isGmlanReading &&
+                        !state.isFuelSnapshotReading
                     OutlinedTextField(doIpHost, { doIpHost = it.trim().take(64) },
                         enabled = idle, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.cal_doip_host)) })
@@ -1632,7 +1633,9 @@ fun CalibrationWorkspaceScreen(
                                 },
                                 enabled = state.isJ2534BridgeConnected &&
                                     state.isJ2534MemoryReadAvailable &&
-                                    !state.isJ2534MemoryCapturing &&
+                                    !state.isJ2534MemoryCapturing && !state.isReading &&
+                                    !state.isGmlanReading && !state.isFuelSnapshotReading &&
+                                    !state.isUdsReading && !state.doIpReading &&
                                     vehicle.vin.uppercase().matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
                                     memoryAddress != null && memoryBytes != null &&
                                     memoryBytes in 1..(4 * 1024 * 1024) &&
@@ -1669,7 +1672,9 @@ fun CalibrationWorkspaceScreen(
                     Button(
                         onClick = { onReadUdsDid(udsRequestCanId, udsResponseCanId, udsDid, udsCanProtocol) },
                         enabled = canReadEnhancedUds && profileAvailable && !state.isUdsReading &&
-                            !state.doIpReading && !state.isObdbSignalReading && canIdsMatchProfile && udsDid.length == 4 &&
+                            !state.doIpReading && !state.isObdbSignalReading && !state.isReading &&
+                            !state.isGmlanReading && !state.isFuelSnapshotReading &&
+                            !state.isJ2534MemoryCapturing && canIdsMatchProfile && udsDid.length == 4 &&
                             udsCanProtocol in setOf("33", "34", "35", "36", "63", "64"),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1684,7 +1689,9 @@ fun CalibrationWorkspaceScreen(
                     OutlinedButton(
                         onClick = { onReadUdsDtcs(udsRequestCanId, udsResponseCanId, udsCanProtocol) },
                         enabled = canReadEnhancedUds && profileAvailable && !state.isUdsReading &&
-                            !state.doIpReading && !state.isObdbSignalReading && canIdsMatchProfile &&
+                            !state.doIpReading && !state.isObdbSignalReading && !state.isReading &&
+                            !state.isGmlanReading && !state.isFuelSnapshotReading &&
+                            !state.isJ2534MemoryCapturing && canIdsMatchProfile &&
                             udsCanProtocol in setOf("33", "34", "35", "36", "63", "64"),
                         modifier = Modifier.fillMaxWidth()
                     ) {
