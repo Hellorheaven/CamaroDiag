@@ -398,7 +398,7 @@ class UdsReadOnlyClient private constructor(
 
     suspend fun readDtcInformation(statusMask: Int = 0xFF): ByteArray {
         require(statusMask in 0..0xFF) { "DTC status mask must be one byte." }
-        delegatedClient?.let { return it.readDtcInformation(0x02, byteArrayOf(statusMask.toByte())) }
+        delegatedClient?.let { return it.readDtcInformation(0x02, byteArrayOf(statusMask.toByte()), timeoutMs) }
         val response = requireNotNull(channel).exchange(byteArrayOf(0x19, 0x02, statusMask.toByte()), timeoutMs)
         verifyPositiveResponse(response, 0x19)
         require(response.size >= 3 && (response[1].toInt() and 0xFF) == 0x02) {
