@@ -1175,7 +1175,9 @@ fun CamaroDiagApp(
                                     onPinOs = viewModel::pinFlexFuelOperatingSystemBaseline,
                                     onClearOs = viewModel::clearFlexFuelOperatingSystemBaseline,
                                     osBaselinePinAvailable = viewModel.canPinFlexFuelOperatingSystemBaseline(),
+                                    osBaselineClearAvailable = viewModel.canClearFlexFuelOperatingSystemBaseline(),
                                     identityBaselinePinAvailable = viewModel.canPinFlexFuelIdentityBaseline(),
+                                    identityBaselineClearAvailable = viewModel.canClearFlexFuelIdentityBaseline(),
                                     vatReadAvailable = vehicle.modelYear == 2012 && viewModel.canReadFlexFuelVatCandidates(),
                                     onReadVatCandidates = if (vehicle.modelYear == 2012) viewModel::readFlexFuelVatCandidates else null)
                             }
