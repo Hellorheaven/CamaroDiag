@@ -28,7 +28,7 @@ The CSV includes the selected VIN, session identifier, read source, timestamps, 
 
 Changing vehicles or connections, or starting a nonchronological series, resets the current history. Only observations still held in memory are exported. This is not durable telemetry recording or continuous automatic acquisition.
 
-**Qualification**: compilation and physical hardware testing of this export path remain pending on the current PR. These statistics do not establish FlexFuel activation.
+**Release validation**: compilation, automated checks and physical hardware validation are intentionally grouped at the CamaroDiag 2.1.2 release gate; no intermediate test/build is run during development. These statistics do not establish FlexFuel activation.
 
 ## What it does not prove
 

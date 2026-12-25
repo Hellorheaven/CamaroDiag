@@ -28,7 +28,7 @@ Le fichier CSV inclut le VIN sélectionné, l'identifiant de session, la source 
 
 Un changement de véhicule ou de connexion, ou une nouvelle série de relevés non chronologiques, réinitialise l'historique courant. Seuls les relevés encore en mémoire sont exportés : ce n'est ni une sauvegarde permanente de la télémétrie, ni une acquisition automatique en continu.
 
-**Qualification** : la compilation et les essais sur matériel de ce parcours d'export sont encore en attente sur la PR en cours. Ne pas interpréter les statistiques comme une preuve d'activation FlexFuel.
+**Validation de release** : la compilation, les contrôles automatisés et la validation sur matériel sont regroupés au jalon de release CamaroDiag 2.1.2 ; aucun test ni build intermédiaire n'est lancé pendant le développement. Ne pas interpréter les statistiques comme une preuve d'activation FlexFuel.
 
 ## Ce que ce relevé ne prouve pas
 

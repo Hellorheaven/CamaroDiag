@@ -918,3 +918,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le panneau affiche maintenant soit l'intervalle documentaire disponible, soit un état neutre indiquant qu'aucune projection n'est calculable et renvoyant aux observations ECU brutes. Le message ne prétend pas attribuer une cause unique lorsque plusieurs critères peuvent manquer.
 - Le libellé spécifique limité au cas C0 a été remplacé par le message générique ; ressources EN/FR alignées. Aucune valeur ni règle d'acquisition/qualification modifiée.
 - Aucun test, build, compilation, CI ou échange ECU lancé.
+
+## 2026-12-25 — alignement de la documentation FlexFuel sur le jalon de validation 2.1.2
+
+- Les guides LFX 2012 EN/FR indiquaient que compilation et essais physiques étaient « en attente sur la PR », ce qui pouvait laisser entendre une validation intermédiaire à effectuer.
+- Les deux versions précisent maintenant que compilation, contrôles automatisés et validation physique sont regroupés au jalon de release 2.1.2, conformément au mode de développement demandé. Les limites fonctionnelles et l'absence de preuve d'activation FlexFuel restent inchangées.
+- Aucun test, build, compilation, CI ou échange ECU lancé.
