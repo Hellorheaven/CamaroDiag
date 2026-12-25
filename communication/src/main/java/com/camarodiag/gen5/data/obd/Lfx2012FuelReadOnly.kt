@@ -195,15 +195,18 @@ object Lfx2012FuelReadOnly {
             require(operatingContext.isEmpty()||verifiedVin!=null)
             require(rawResponses.keys.all { it in PIDS } && rawResponses.keys.all { it in readings.map(Reading::pid) })
             require(rawResponses.all { (pid, raw) ->
-                CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)?.singleOrNull() == readings.first { it.pid == pid }.raw
-            }) { "Retained raw fuel replies must match the corresponding decoded observation." }
-            require(rawFuelTypeResponse == null ||
-                CamaroUdsProtocol.parseLfxFuelPidBytes(rawFuelTypeResponse, FUEL_TYPE)?.singleOrNull() == fuelType?.raw)
+                val decoded = CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)?.singleOrNull()
+                readings.first { it.pid == pid }.raw?.let { it == decoded } ?: true
+            }) { "A qualified fuel byte must match its retained raw reply; unqualified replies remain raw evidence only." }
+            require(rawFuelTypeResponse == null || fuelType?.raw?.let { qualified ->
+                CamaroUdsProtocol.parseLfxFuelPidBytes(rawFuelTypeResponse, FUEL_TYPE)?.singleOrNull() == qualified
+            } != false)
             require(rawContextResponses.keys.all { pid -> LfxFuelOperatingContext.width(pid) != null })
             require(rawContextResponses.all { (pid, raw) ->
-                LfxFuelOperatingContext.parsePinnedReply(pid, raw)?.fold(0) { acc, byte -> (acc shl 8) or byte } ==
-                    operatingContext.firstOrNull { it.pid == pid }?.raw
-            }) { "Retained raw context replies must match their decoded observation." }
+                val decoded = LfxFuelOperatingContext.parsePinnedReply(pid, raw)
+                    ?.fold(0) { acc, byte -> (acc shl 8) or byte }
+                operatingContext.firstOrNull { it.pid == pid }?.raw?.let { it == decoded } ?: true
+            }) { "A qualified context value must match its retained raw reply; unqualified replies remain raw evidence only." }
             require(readings.map { it.pid } == PIDS) {
                 "Missing or reordered physical fuel readings."
             }
