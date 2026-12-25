@@ -1442,3 +1442,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`. Commit : `25fd261206659f6f4ca3fa229be66198da41a2d0`.
 - Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Limite : si l'utilisateur annule le sélecteur, aucun fichier n'est créé et l'instantané est libéré au retour du callback ; aucun contenu VAT n'est envoyé automatiquement.
+
+
+## 2026-12-25 — sérialisation complète des acquisitions FlexFuel et des canaux UDS/DoIP
+
+- Revue croisée des entrées d'acquisition dans `CalibrationViewModel`, de la carte LFX partagée entre l'onglet FlexFuel et l'écran Calibration, et du panneau d'audit E39/E39A.
+- Défaut corrigé : la lecture du snapshot carburant 2012 ne refusait pas explicitement une lecture GMLAN, une capture mémoire J2534, une lecture UDS ou une session DoIP déjà active. Les gardes de démarrage de `readLfx2012FuelSnapshot`, `readFlexFuelIdentification` et `readCalibrationIdentification` vérifient maintenant ces états en plus des autres acquisitions concurrentes.
+- Les actions GMLAN et VAT ont été alignées sur les mêmes états de contention UDS/DoIP. La carte LFX dans l'écran Calibration transmet maintenant un état `busy` couvrant toutes les acquisitions d'identité, carburant, UDS, DoIP et mémoire J2534. Le bouton GMLAN de l'écran Calibration tient également compte d'une session DoIP active.
+- Le panneau d'audit inclut directement les états UDS et DoIP dans son verrou local, sans dépendre uniquement du booléen transmis par son parent. L'onglet FlexFuel agrège également les acquisitions d'identité Mode 09, GMLAN, carburant et mémoire J2534 dans son état occupé.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `CamaroDiagApp.kt`, `CalibrationWorkspaceScreen.kt`, `FlexFuelIdentityAuditPanel.kt`.
+- Commits : `d5086c40b751f7f7836b01adeac56b163e5c29ee`, `acf589450393f33098e53e3b5ef7c8ea70717a64`, `418c7d2a15c5dd51febc0d9531472e51678fbb64`, `ddf6c2fca5e448d0a8ba6a800dc292baa186045d`, `bf83a86ac8f652361bb5f464ad43959ef8c722c5`, `b1b4875edaed57ef2a1d4d2f49f5788b9b14dc4f`.
+- Lecture statique uniquement : aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites inchangées : le verrou d'admission n'ajoute aucun DID/profil OEM ; aucun profil E39/E39A de production n'est qualifié. Les lectures VAT/OSID restent des observations, pas une mesure d'éthanol ni une activation.
