@@ -1579,3 +1579,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`.
 - Contrôle statique du paramètre transmis depuis `CamaroDiagApp` et des deux conditions du bouton uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
 - État : les deux boutons d'export visibles dans Calibration utilisent désormais le même verrou de disponibilité. L'export reste un rapport d'identification en lecture seule ; la qualification OEM E39/E39A et la validation physique restent incomplètes.
+
+
+## 2026-12-25 — cohérence des verrous de lecture d'identité
+
+- Audit croisé du prédicat partagé `canStartCalibrationIdentityRead()` et des gardes d'entrée de `readFlexFuelIdentification()` / `readCalibrationIdentification()`.
+- Défaut corrigé : les acquisitions de découverte DoIP (`doIpGatewayReading`) et de signaux OBDb (`isObdbSignalReading`) n'étaient pas incluses dans les gardes de disponibilité/entrée de lecture d'identité. Le bouton pouvait donc être annoncé disponible ou lancer une acquisition concurrente pendant ces opérations, alors que les autres chemins GMLAN et captures protègent déjà ces états.
+- Ajout des deux états occupés au prédicat commun et aux deux gardes d'entrée ; les lectures FlexFuel et Calibration refusent maintenant de démarrer tant qu'une de ces opérations est active.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique des trois chemins d'entrée uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- État : disponibilité et exécution des lectures d'identité mieux synchronisées avec les acquisitions DoIP/OBDb ; la validation de comportement reste réservée au jalon 2.1.2.
