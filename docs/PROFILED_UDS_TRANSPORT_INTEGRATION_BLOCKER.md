@@ -107,3 +107,8 @@ Le workspace expose maintenant une section FlexFuel pour les véhicules Gen5 LFX
 ## Raccordement du statut multi-années (25 décembre 2026)
 
 Le workspace expose maintenant une carte FlexFuel pour les Camaro Gen5 LFX 2012–2015. La carte 2012 conserve ses contrôles de relevé SAE historiques ; les années 2013–2015 n'affichent que le statut de qualification, sans extrapoler les PID ou les observations propres au parcours 2012. Le nom E39/E39A affiché comme famille observée provient désormais du champ ECU Mode 09 seulement lorsque le VIN est attribué au répondant ECM physique (garde `physicalEcmVinMode09Matched`). Il reste une observation candidate, pas une preuve d'identité suffisante. L'OSID n'est affiché que si son répondant correspond également au répondant de la capture d'identité LFX existante ; en l'absence de cette liaison pour 2013–2015, il reste volontairement absent.
+
+
+## Cohérence millésime / VIN dans l'interface (25 décembre 2026)
+
+Le panneau de qualification reçoit maintenant le millésime du véhicule sélectionné. Il ne retient ce millésime que si le VIN ECM est physiquement corroboré et si le millésime décodé depuis ce VIN correspond exactement au véhicule sélectionné et appartient à 2012–2015. En cas de VIN non corroboré, inconnu ou contradictoire, le millésime de preuve devient invalide et l'identité reste non qualifiée. Le statut est affiché dans la section d'identification ECU pour les LFX 2012–2015 ; la carte de télémétrie SAE/historique spécifique à 2012 demeure strictement limitée à 2012. Le panneau n'est pas dupliqué dans cette carte.
