@@ -205,3 +205,12 @@ Le panneau d'audit d'identité de l'onglet FlexFuel est maintenant affiché pour
 La lecture OSID GMLAN peut maintenant produire une capture d'identité OS pour 2012–2015 LFX uniquement si le VIN Mode 09 est attribué au répondant ECM physique 0x7E8, si le VIN correspond au véhicule sélectionné, si le millésime décodé du VIN correspond à l'année du véhicule, et si la capture n'est pas issue d'une simulation. La possibilité de comparer un OSID ne qualifie ni E39/E39A, ni la compatibilité FlexFuel, ni un service d'écriture. La mise en référence OS conserve en outre les contraintes de transport physique J2534 déjà existantes.
 
 Limites non levées : aucun profil OEM E39/E39A de production qualifié pour les Camaro 2012–2015 LFX ; aucun DID/service FlexFuel ciblé validé ; le fingerprint complet VIN/OSID/Hardware Part Number/Calibration ID/CVN n'est toujours pas exposé par une même capture UDS physique qualifiée. Les fonctions VAT et relevé PID sont toujours 2012 uniquement et ne doivent pas être interprétées comme une mesure d'éthanol ni une activation.
+
+
+## Séparation du nom ECU Mode 09 et de la famille matérielle E39/E39A (25 décembre 2026)
+
+Le panneau FlexFuel affichait un nom ECU Mode 09 `E39`/`E39A` comme candidat, mais le réutilisait aussi comme champ `ecuFamily` de l'objet de qualification. Cette réutilisation était trop permissive : un nom rapporté n'est pas le champ famille lu et validé par un `ProfiledUdsReadSession`. Le nom Mode 09 reste visible comme candidat documentaire ; `ecuFamily` reste absent jusqu'à réception d'une capture UDS profilée complète. La liste des preuves manquantes continue donc d'indiquer la famille ECU non qualifiée.
+
+La revue a aussi relevé deux comparaisons de type incohérentes dans les panneaux UI : `GmlanIdentityEvidence.responseCanId` est une chaîne hexadécimale, pas un entier. Les deux contrôles d'attribution au répondant 0x7E8 convertissent maintenant explicitement cette chaîne en identifiant CAN avant comparaison avec les adresses Mode 09 observées. Cela évite de comparer un `String` à un `Int` et conserve la contrainte d'attribution au répondant ECM physique.
+
+Fichiers concernés : `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelIdentityAuditPanel.kt`. Ces corrections sont de la revue statique ; aucun test, build ou compilation n'a été exécuté.
