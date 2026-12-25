@@ -1339,3 +1339,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commit code : `de72683913bf78a5ab292cc656531c7917b83284` ; commit documentaire : `16e8f68cfe1f37d08fb8b5e6377bac2ad1863088`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite : poursuivre l'audit des gardes d'actions et de la provenance de l'identité, puis mettre à jour le journal après chaque lot fonctionnel.
+
+
+### Sérialisation des acquisitions GMLAN et VAT
+
+- La revue du HEAD courant confirme un durcissement complémentaire de `readFlexFuelVatCandidates` et `readGmlanIdentification` : chaque action capture l'état avant lecture et refuse le démarrage lorsqu'une lecture GMLAN, une lecture Mode 09, un relevé carburant ou une capture mémoire J2534 est déjà en cours. Cela évite de lancer deux acquisitions concurrentes sur le même contexte de diagnostic.
+- Commit observé sur la branche : `cf2af6d757e61c530454d6c51369b4c1bf0d5d7b` (`fix(flexfuel): serialize identity and VAT acquisitions`). Revue statique du diff uniquement ; aucun test ou build.
+- Ce verrou complète les prédicats UI et ViewModel consignés ci-dessus. Il ne constitue pas un profil OEM UDS et ne modifie pas les limites d'identification E39/E39A.
