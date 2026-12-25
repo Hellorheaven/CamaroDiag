@@ -14,6 +14,9 @@ import java.util.Locale
  * definition, not an inferred UDS 0x2E or guessed GM command.
  */
 object FlexFuelObdParameterPlan {
+    /** Supported Gen5 LFX model years for the current FlexFuel workstream. */
+    val supportedModelYears: IntRange = 2012..2015
+
     enum class ServiceFamily {
         VERIFIED_OEM_PARAMETER,
         // Commercial E39/E39A tools advertise calibration-area CAN/OBD
@@ -80,11 +83,11 @@ object FlexFuelObdParameterPlan {
     ): Evidence? {
         if (!physicalSessionConfirmed ||
             vehicle.generation != CamaroGeneration.GEN5 ||
-            vehicle.modelYear != 2012 ||
+            vehicle.modelYear !in supportedModelYears ||
             !vehicle.engine.rpo.equals("LFX", ignoreCase = true) ||
             !capture.moduleId.equals("ECM", ignoreCase = true) ||
             capture.generation != CamaroGeneration.GEN5 ||
-            2012 !in capture.modelYears ||
+            vehicle.modelYear !in capture.modelYears ||
             !capture.engineRpo.equals("LFX", ignoreCase = true) ||
             capture.evidenceReference.isBlank()
         ) return null
@@ -145,7 +148,7 @@ object FlexFuelObdParameterPlan {
         val missing = mutableListOf<Status>()
         // Match the transaction engine's exact physical identity contract:
         // it does not normalize ECU family or OS ID before binding a write profile.
-        val identityValid = evidence.modelYear == 2012 &&
+        val identityValid = evidence.modelYear in supportedModelYears &&
             evidence.engineRpo.trim().equals("LFX", ignoreCase = true) &&
             missingIdentityFields(evidence).isEmpty()
         if (!identityValid) missing += Status.MISSING_ECU_IDENTITY
