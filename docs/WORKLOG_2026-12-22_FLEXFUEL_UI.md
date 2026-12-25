@@ -1013,3 +1013,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
 
 - Durcissement complémentaire : chaque session fournie au chemin `scanSessions` doit maintenant exposer un `session.profile` strictement égal au profil approuvé et figé pour le module. Une callback qui renverrait une capture d'un autre profil/VIN/endpoint ne peut pas être classée comme identification réussie ; elle devient `IDENTITY_UNVERIFIED`.
+
+
+## 2026-12-25 — raccordement réel du statut de qualification FlexFuel
+
+- Relecture du workspace et de la carte `Lfx2012FlexFuelCard` : le composable `FlexFuelObdParameterStatusPanel` existait et affichait l'absence de profil OEM, mais aucun appel n'était présent dans le parcours actif du workspace.
+- Raccordement effectué dans `CalibrationWorkspaceScreen.kt`, immédiatement après le titre de la carte FlexFuel. Le statut de qualification, les champs d'identité manquants et les prérequis bloquants sont désormais présentés dans l'interface utilisée.
+- Le panneau reste strictement informatif ; aucun bouton d'acquisition, service ECU, DID, activation ou écriture n'a été ajouté. La carte de télémétrie historique reste limitée à son périmètre LFX 2012 documenté.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit UI : `e7689d7a43cb4c669d6de6f604c2aceebfbb5331`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
