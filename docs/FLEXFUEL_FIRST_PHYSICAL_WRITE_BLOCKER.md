@@ -96,3 +96,14 @@ La revue du code d'exécution Android confirme que la capture profilée ajoutée
 **Conséquence :** ne pas brancher `physicalSessionConfirmed = true` sur le seul fait que `isSimulationActive` est faux, ni convertir une saisie manuelle de DID en profil OEM. L'interface continue d'afficher les champs non établis comme absents.
 
 **Travail nécessaire pour fermer ce blocage :** (1) obtenir et documenter les six définitions DID exactes pour un profil ECM OEM ciblé ; (2) fournir un adaptateur de transport qui conserve l'exclusivité de session, l'endpoint réellement interrogé et l'origine physique/non replay ; (3) faire produire le résultat depuis le ViewModel avec invalidation sur changement de VIN, adaptateur, compte et session ; (4) raccorder la capture à l'UI et à l'export ; (5) tester les chemins ELM/STN/J2534 séparément et les échecs/annulations. Aucune de ces étapes ne doit être simulée par des valeurs déduites.
+
+## Vérification du point d'intégration Android — 25/12/2026
+
+La lecture statique du chemin Android confirme une seconde contrainte concrète pour raccorder la capture profilée :
+
+- `BluetoothObdManager.withSelectedUdsReadSession` (communication/.../BluetoothObdManager.kt) réserve correctement la session et remet un `UdsClient` au callback. Il sélectionne les transports J2534, STN et ELM, contrôle l'époque de connexion et interdit la simulation.
+- `ProfiledUdsModuleInventory.scan` et `ProfiledUdsReadSession.open` (diagnostic/.../ProfiledUdsModuleInventory.kt et ReadOnlyUdsDiagnostics.kt) attendent actuellement un `RawCanFrameTransport` afin de construire leur propre client ISO-TP. Ce contrat n'est pas celui fourni par la session Android déjà réservée.
+- Un adaptateur naïf ne doit pas ouvrir une seconde session, contourner le verrou, créer une seconde pile ISO-TP ou perdre les métadonnées de l'endpoint sélectionné. Une éventuelle intégration doit réutiliser le `UdsClient` déjà détenu par la réservation et conserver l'epoch, le VIN, les CAN ID, le protocole et la provenance du transport jusqu'au résultat.
+- Même après résolution de ce raccordement, aucun profil OEM E39/E39A 2012 LFX n'est disponible : les six DID d'identité exacts et leur référence documentaire restent absents. Le code ne doit donc pas exposer une capture profilée en production ni fabriquer un profil depuis les DID saisis manuellement.
+
+**État :** blocage d'intégration documenté, sans nouvelle fonction exposée. La prochaine implémentation admissible est un chemin de session profilée qui réutilise le client déjà réservé, mais son activation dans l'interface reste conditionnée à l'obtention d'un profil OEM exact et traçable. Aucun test, build, compilation, CI ou échange ECU effectué.

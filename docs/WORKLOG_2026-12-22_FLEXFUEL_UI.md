@@ -905,3 +905,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le callback du sélecteur Android affichait auparavant un résultat uniquement lorsque l'URI et le snapshot CSV étaient tous deux présents. Si Android retournait une destination après une recréation de l'écran ayant perdu l'état mémoire, aucune écriture n'avait lieu et aucun message n'était affiché.
 - Le callback traite maintenant toute URI retournée comme une tentative d'enregistrement : absence de snapshot, flux impossible à ouvrir ou écriture en échec déclenchent le message localisé d'échec. L'annulation (URI nulle) reste silencieuse.
 - Aucun changement de format CSV, d'acquisition, de qualification ou de protocole. Aucun test, build, compilation ou CI lancé.
+
+## 2026-12-25 — précision du blocage d'intégration UDS profilée
+
+- Relecture statique de `BluetoothObdManager.withSelectedUdsReadSession`, `ProfiledUdsModuleInventory.scan` et `ProfiledUdsReadSession.open` : la réservation Android remet déjà un `UdsClient` issu des routes J2534/STN/ELM, tandis que l'inventaire profilé ouvre aujourd'hui sa propre pile depuis un `RawCanFrameTransport`. Un raccordement direct serait donc incorrect s'il ouvrait une deuxième session ou contournait le verrou/epoch.
+- Le blocage dédié précise maintenant le contrat d'intégration à respecter et maintient l'absence de profil OEM de production comme prérequis distinct. Aucun DID ni profil inventé, aucun nouveau bouton ou statut de qualification exposé.
+- Aucun test, build, compilation, CI ou échange ECU effectué.
