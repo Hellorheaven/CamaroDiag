@@ -498,7 +498,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val beforeRead = _calibrationWorkspace.value
         if (functionalCampaignBlocked() || beforeRead.isReading || beforeRead.isGmlanReading ||
             beforeRead.isJ2534MemoryCapturing || beforeRead.isFuelSnapshotReading ||
-            beforeRead.isUdsReading || beforeRead.doIpReading) {
+            beforeRead.isUdsReading || beforeRead.doIpReading ||
+            beforeRead.doIpGatewayReading || beforeRead.isObdbSignalReading) {
             _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
@@ -707,6 +708,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         // ECM has been attributed. Require the same fresh Mode 09 VIN/responder
         // evidence for every route before allowing the follow-up GMLAN read.
         val workspace = _calibrationWorkspace.value
+        if (workspace.isReading || workspace.isGmlanReading || workspace.isFuelSnapshotReading ||
+            workspace.isJ2534MemoryCapturing || workspace.isUdsReading || workspace.doIpReading ||
+            workspace.doIpGatewayReading || workspace.isObdbSignalReading) return false
         val vehicle = _vehicle.value
         val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
         if (!isLfxFlexFuelIdentityVehicle(vehicle)) return false
@@ -728,6 +732,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         // Keep the UI capability predicate aligned with the action's license and campaign gates.
         if (!hasPremiumLicense() || functionalCampaignBlocked()) return false
         val state = _calibrationWorkspace.value
+        if (state.isReading || state.isGmlanReading || state.isFuelSnapshotReading ||
+            state.isJ2534MemoryCapturing || state.isUdsReading || state.doIpReading ||
+            state.doIpGatewayReading || state.isObdbSignalReading) return false
         val identity = state.gmlanIdentity
         return FlexFuelVatCandidateReadPolicy.allows(
             FlexFuelVatCandidateReadPolicy.Input(
@@ -758,6 +765,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             functionalCampaignBlocked() || beforeRead.isGmlanReading || beforeRead.isReading ||
             beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
             beforeRead.isUdsReading || beforeRead.doIpReading ||
+            beforeRead.doIpGatewayReading || beforeRead.isObdbSignalReading ||
             !canReadFlexFuelVatCandidates()) return
         val account=accountSessionGeneration
         val connection=connectionAttemptGeneration
@@ -807,7 +815,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val beforeRead = _calibrationWorkspace.value
         if (functionalCampaignBlocked() || beforeRead.isGmlanReading || beforeRead.isReading ||
             beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
-            beforeRead.isUdsReading || beforeRead.doIpReading) {
+            beforeRead.isUdsReading || beforeRead.doIpReading ||
+            beforeRead.doIpGatewayReading || beforeRead.isObdbSignalReading) {
             _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
