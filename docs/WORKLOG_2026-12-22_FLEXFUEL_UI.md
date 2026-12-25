@@ -1119,3 +1119,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Raffinement de sécurité immédiatement après revue de `GmlanMode09Admission` : la preuve VIN Mode 09 est attribuée spécifiquement au répondant ECM `0x7E8`. La condition d'affichage OSID exige donc désormais `responseCanId == 0x7E8` en plus de l'appartenance à la liste des répondants observés. Un OSID provenant d'un autre ECU observé ne peut pas être présenté comme celui de l'ECM.
 - Commit complémentaire : `ad34ac5dc51e5fe77de40c622fbda10c4a0161dd`.
+
+
+## 2026-12-25 — attribution stricte de l'OSID dans l'inventaire BIN/HPT
+
+- Défaut corrigé dans `FlexFuelIdentityAuditPanel` : l'OSID GMLAN transmis à `E39FlexFuelCandidateInventoryPanel` était filtré par VIN et état de lecture, sans exiger que le répondant soit l'ECM physique `0x7E8` déjà observé en Mode 09.
+- Le panneau calcule maintenant les répondants Mode 09 courants et ne transmet l'OSID à l'inventaire documentaire que si le VIN est physiquement corroboré, que la lecture GMLAN a réussi, que le VIN GMLAN concorde et que `responseCanId == 0x7E8` appartient aux répondants observés. La garde correspond au contrat du panneau de statut.
+- Cela évite qu'un OSID appartenant à un autre calculateur influence le filtrage des références BIN/HPT. L'OSID reste une observation documentaire, pas une preuve de compatibilité ni une autorisation d'écriture.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `8e12008219a62b372084adfccd2f14f6afac5d6b`. Commit documentation : `8c4b91f9f677840aff58e7d3dd683a661286f728`.
+- Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
