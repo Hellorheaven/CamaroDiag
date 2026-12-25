@@ -3,6 +3,7 @@ package com.camarodiag.gen5.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -96,9 +97,11 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                             "CamaroDiag FlexFuel VAT evidence",
                             FlexFuelVatCandidateCsv.encode(report)
                         ))
+                        Toast.makeText(context,
+                            context.getString(R.string.flexfuel_identity_vat_copy_done),
+                            Toast.LENGTH_SHORT).show()
                     }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (LocalConfiguration.current.locales[0].language == "fr")
-                            "Copier les preuves VAT (CSV)" else "Copy VAT evidence (CSV)")
+                        Text(stringResource(R.string.flexfuel_identity_vat_copy_button))
                     }
                     OutlinedButton(onClick = {
                         val csv = FlexFuelVatCandidateCsv.encode(report)
