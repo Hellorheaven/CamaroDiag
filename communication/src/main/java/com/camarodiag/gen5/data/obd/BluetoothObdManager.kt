@@ -2522,6 +2522,37 @@ class BluetoothObdManager(context: Context) {
     }
 
     /**
+     * Opens a VIN/profile-bound identity capture inside the already selected
+     * physical UDS session. The existing transport mutex, connection epoch,
+     * STN restoration and J2534/ELM session ownership remain authoritative.
+     */
+    suspend fun withSelectedProfiledUdsReadSession(
+        vehicle: VehicleProfile,
+        profile: DocumentedUdsReadProfile,
+        protocolNumber: Int,
+        timeoutMs: Long = 5000L,
+        block: suspend (ProfiledUdsReadSession) -> T
+    ): T {
+        require(profile.requestCanId != profile.responseCanId)
+        require(protocolNumber in setOf(33, 34, 35, 36, 63, 64))
+        return withSelectedUdsReadSession(
+            requestCanId = profile.requestCanId,
+            responseCanId = profile.responseCanId,
+            protocolNumber = protocolNumber,
+            timeoutMs = timeoutMs,
+            readDids = profile.readableDids
+        ) { client ->
+            val session = ProfiledUdsReadSession.open(
+                payloadTransport = client.payloadTransport,
+                vehicle = vehicle,
+                profile = profile,
+                timeoutMs = timeoutMs
+            )
+            block(session)
+        }
+    }
+
+    /**
      * Native GM identity read for an explicitly selected physical ECU path.
      * Android ELM/STN and the CamaroDiag-owned J2534 bridge keep their existing
      * session mutex, adapter restoration and epoch checks. GDS2 is not invoked.
