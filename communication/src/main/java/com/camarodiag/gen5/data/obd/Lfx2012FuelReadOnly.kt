@@ -202,6 +202,15 @@ object Lfx2012FuelReadOnly {
             require(rawContextResponses.isEmpty() || verifiedVin != null) {
                 "Raw operating-context replies require a physically verified ECU identity."
             }
+            require(rawResponses.values.all { it.isNotBlank() }) {
+                "An empty fuel reply is absence of transport data, not a retained raw observation."
+            }
+            require(rawFuelTypeResponse == null || rawFuelTypeResponse.isNotBlank()) {
+                "An empty fuel-type reply cannot be retained as raw evidence."
+            }
+            require(rawContextResponses.values.all { it.isNotBlank() }) {
+                "An empty operating-context reply is absence of transport data, not raw evidence."
+            }
             require(rawResponses.keys.all { it in PIDS } && rawResponses.keys.all { it in readings.map(Reading::pid) })
             require(rawResponses.all { (pid, raw) ->
                 val decoded = CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)?.singleOrNull()
