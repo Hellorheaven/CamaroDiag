@@ -96,12 +96,15 @@ object FlexFuelObdParameterPlan {
         if (!physicalSessionConfirmed ||
             vehicle.generation != CamaroGeneration.GEN5 ||
             vehicle.modelYear !in supportedModelYears ||
-            !vehicle.engine.rpo.equals("LFX", ignoreCase = true) ||
+            !vehicle.engine.rpo.trim().equals("LFX", ignoreCase = true) ||
             !capture.moduleId.equals("ECM", ignoreCase = true) ||
             capture.generation != CamaroGeneration.GEN5 ||
             vehicle.modelYear !in capture.modelYears ||
-            !capture.engineRpo.equals("LFX", ignoreCase = true) ||
-            capture.evidenceReference.isBlank()
+            !capture.engineRpo.trim().equals("LFX", ignoreCase = true) ||
+            capture.requestCanId != 0x7E0 ||
+            capture.responseCanId != 0x7E8 ||
+            capture.extendedCanId ||
+            !hasCanonicalIdentityToken(capture.evidenceReference)
         ) return null
 
         val identity = capture.identity
@@ -110,6 +113,8 @@ object FlexFuelObdParameterPlan {
         val vinPattern = Regex("[A-HJ-NPR-Z0-9]{17}")
         val selectedVin = vehicle.vin.trim().uppercase(Locale.ROOT)
         if (!selectedVin.matches(vinPattern) ||
+            com.camarodiag.gen5.domain.model.VehicleVinMatcher.modelYearFromVin(selectedVin) != vehicle.modelYear ||
+            !com.camarodiag.gen5.domain.model.VehicleVinMatcher.isCamaroCandidate(selectedVin) ||
             identity.vin?.matches(vinPattern) != true ||
             !capture.verifiedVin.trim().uppercase(Locale.ROOT).matches(vinPattern) ||
             family !in setOf("E39", "E39A") ||
