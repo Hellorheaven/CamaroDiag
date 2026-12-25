@@ -85,8 +85,10 @@ object FlexFuelObdParameterPlan {
      * evidence. The caller must independently confirm that the session used a
      * physical adapter (simulation/replay is not sufficient).
      *
-     * Returns null for another module/year/engine, a VIN mismatch, or any
-     * non-canonical identity token. No values are borrowed from other captures.
+     * Returns null for another module/year/engine, a VIN or physical-endpoint
+     * mismatch, or any non-canonical identity token. The LFX path is pinned to
+     * the standard ECM 7E0 -> 7E8 channel used by the corroborating Mode 09
+     * evidence. No values are borrowed from other captures.
      */
     fun evidenceFromProfiledUdsCapture(
         capture: ProfiledUdsIdentityCapture,
