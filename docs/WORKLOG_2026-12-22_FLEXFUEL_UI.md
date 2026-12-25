@@ -1363,3 +1363,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
 - Commit : `5bab3b5209c760f44e1716388ca6a998fa84b333`.
 - Lecture statique uniquement ; aucun test, build, compilation ou CI.
+
+
+## 2026-12-25 — preuve Mode 09 obligatoire avant lecture GMLAN sur J2534
+
+- Revue de la différence entre le transport J2534 et l'attribution physique du calculateur dans `canReadGmlanIdentification()` / `readGmlanIdentification()`.
+- Défaut corrigé : la branche J2534 retournait « disponible » avant de vérifier le VIN Mode 09, le millésime décodé et le répondant ECM. L'interface imposait séparément la corroboration VIN, mais l'action ViewModel pouvait être appelée sans cette preuve. Le prédicat commun exige désormais, pour J2534 comme pour la route UDS profilée, un VIN Mode 09 physique égal au véhicule, une comparaison VIN concordante, le millésime VIN cohérent et le répondant standard 7E8 observé. L'action revalide ce prédicat avant toute lecture.
+- J2534 reste un moyen de transport et n'est jamais considéré comme une preuve d'identité ECU. Aucun profil, DID ou service OEM ajouté.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commit : `b1fd25768cf051871e6bc117139e1d054145d818`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
