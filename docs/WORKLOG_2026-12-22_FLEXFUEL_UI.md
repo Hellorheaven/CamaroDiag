@@ -1415,3 +1415,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`. Commits : `41e8f03a7f6778216ec987930ef404231416592f`, `e2fa9339afb69a064140a23a219854b64edd690e`, `4d8f4f9a5ee03cf4b1044654cc20b5703b5a5a55`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Limites inchangées : la lecture de carburant PID et l'épinglage de son fingerprint restent strictement 2012 LFX ; aucun profil OEM E39/E39A de production n'est qualifié. Les observations OSID/VAT ne constituent ni mesure d'éthanol ni autorisation d'écriture.
+
+
+## 2026-12-25 — gardes d'effacement des références d'identité FlexFuel
+
+- Revue des actions de suppression des références d'identité VIN/CALID/CVN et OSID dans `FlexFuelIdentityAuditPanel` et `CalibrationViewModel`.
+- Défaut corrigé : les boutons Clear étaient désactivés pendant les acquisitions dans l'interface, mais les méthodes ViewModel pouvaient être appelées directement sans recontrôler l'état d'acquisition. Ajout de `canClearFlexFuelIdentityBaseline()` et `canClearFlexFuelOperatingSystemBaseline()`; les actions réutilisent leurs prédicats et les boutons reçoivent désormais ces mêmes disponibilités depuis `CamaroDiagApp`.
+- L'effacement local reste possible sans licence Premium lorsqu'aucune acquisition n'est active ; il n'est pas assimilé à une opération ECU et ne touche aucune donnée véhicule distante. Il est refusé si aucune référence n'existe ou si une acquisition est en cours.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`, `CamaroDiagApp.kt`.
+- Commits : `2d257b1d5647a7d2acd46e21d513bdc64129be12`, `ef746fd0f35bc0e5c0331f36c04822f65a636cca`, `e66657c8005814a493aee6f57a53d8de1ce96d5e`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
