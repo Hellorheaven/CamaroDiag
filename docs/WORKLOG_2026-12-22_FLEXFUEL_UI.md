@@ -852,3 +852,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le contenu exporté est figé au lancement du sélecteur pour éviter qu'un changement de rapport pendant le dialogue n'exporte une autre acquisition. L'annulation ne crée aucun fichier ; l'échec d'ouverture/écriture et la réussite produisent un retour local distinct.
 - Le flux d'export comprend désormais trois actions explicites : copie presse-papiers, partage Android, enregistrement du fichier. Les trois partent du rapport historique correspondant au VIN affiché.
 - Aucun test, build ou CI lancé. Aucun accès Firebase, aucune donnée envoyée automatiquement et aucune écriture ECU.
+
+
+## 2026-12-25 — cohérence des identifiants CAN dans le CSV
+
+- Tous les identifiants CAN source/destination sont désormais exportés au même format hexadécimal explicite (`0x...`) dans chaque ligne du rapport, au lieu de mélanger hexadécimal et décimal selon la catégorie d'observation.
+- Aucun test/build/CI lancé.
