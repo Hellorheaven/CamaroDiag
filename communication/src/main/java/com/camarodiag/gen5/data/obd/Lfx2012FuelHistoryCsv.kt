@@ -73,8 +73,8 @@ object Lfx2012FuelHistoryCsv {
         output.flush()
     }
 
-    /** V2 keeps the original export method stable. Different physical
-     * dimensions are never placed in the legacy reported_percent column. */
+    /** Detailed V3 export preserves raw transport replies separately from
+     * decoded bytes and keeps physical dimensions in explicit units. */
     fun exportDetailed(samples:List<Lfx2012FuelSessionHistory.Sample>,output:Writer) {
         require(samples.size in 1..MAX_ROWS)
         val frozen=samples.map{s->s.copy(snapshot=s.snapshot.copy(
