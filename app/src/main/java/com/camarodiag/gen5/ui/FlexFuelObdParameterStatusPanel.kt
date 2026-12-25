@@ -52,6 +52,7 @@ internal fun FlexFuelObdParameterStatusPanel(
         physicallyCorroborated && !state.gmlanIdentityFailed && identity.vin == vin &&
             // The physical VIN admission is specifically attributed to the
             // Camaro ECM's 7E8 responder; do not accept another observed ECU.
+            identity.responseCanId.length == 3 &&
             gmlanResponderId != null && gmlanResponderId == 0x7E8 &&
             gmlanResponderId in observedResponderIds
     }?.operatingSystemId
