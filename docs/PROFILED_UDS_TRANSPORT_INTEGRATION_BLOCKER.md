@@ -92,3 +92,8 @@ Le panneau `FlexFuelObdParameterStatusPanel` est maintenant appelé depuis `Lfx2
 Le panneau d'audit, le panneau de statut OBD, l'affichage du fingerprint LFX et les deux actions de mémorisation (identité et OS) exigent désormais `physicalEcmVinMode09Matched` en plus de l'égalité VIN et de `vinComparison.matches`. Ce booléen provient de `GmlanMode09Admission.physicallyAttributedEcmVin` et atteste l'attribution du VIN Mode 09 au répondant ECM physique ; une simple égalité de chaînes VIN ou une réponse provenant d'un simulateur ne suffit plus. Cette garde ne qualifie pas le calculateur pour FlexFuel et ne remplace pas le profil UDS OEM manquant.
 
 - Garde de liaison ajoutée à l'inventaire : la session retournée par le fournisseur doit porter exactement le profil figé et approuvé pour ce module (profilId, VIN, endpoint, allowlist et définitions d'identité inclus via l'égalité du profil complet). Une session étrangère ne peut pas faire passer un autre calculateur pour le module demandé.
+
+
+## Couverture UI LFX 2012–2015 (25 décembre 2026)
+
+Le workspace expose maintenant une section FlexFuel pour les véhicules Gen5 LFX des années 2012 à 2015. Pour 2012, la carte historique existante reste inchangée et contient le statut de qualification. Pour 2013–2015, seule une carte de statut de qualification est affichée : aucune télémétrie SAE, PID ou procédure spécifique à 2012 n'est extrapolée aux millésimes suivants. Le statut reste fondé sur la corroboration VIN et les champs d'identité effectivement observés ; le profil OEM de production reste indisponible.
