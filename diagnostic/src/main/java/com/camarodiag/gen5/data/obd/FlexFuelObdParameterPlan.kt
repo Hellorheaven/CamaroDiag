@@ -65,7 +65,7 @@ object FlexFuelObdParameterPlan {
         val independentReadbackVerified: Boolean = false
     )
 
-    private fun hasCanonicalIdentityToken(value: String?): Boolean {
+    internal fun hasCanonicalIdentityToken(value: String?): Boolean {
         if (value.isNullOrBlank() || value != value.trim()) return false
         val normalized = value.lowercase(Locale.ROOT)
         if (normalized in setOf(
