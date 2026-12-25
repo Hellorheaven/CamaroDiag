@@ -161,3 +161,12 @@ Le constructeur de `Lfx2012FuelReadOnly.Survey` acceptait auparavant un octet d�
 Le constructeur exige maintenant que chaque valeur de `verifiedBytes` soit exactement celle extraite de la réponse brute par le parseur partagé `CamaroUdsProtocol.parseLfxFuelPidBytes`. Le byte de type de carburant est lié de la même façon à sa réponse, et chaque champ de contexte est comparé au résultat de `LfxFuelOperatingContext.parsePinnedReply`. Une valeur décodée issue d'une autre réponse ou d'une autre tentative ne peut plus être associée à un texte brut simplement non vide.
 
 Cette vérification ne qualifie pas le transport ni l'ECU à elle seule : la corroboration VIN/répondant et les gardes de session du gestionnaire physique restent nécessaires. Aucun DID, profil OEM, seuil ou paramètre FlexFuel n'est ajouté.
+
+
+## Conservation de la provenance brute des relevés physiques FlexFuel (25 décembre 2026)
+
+Le relevé validé par `inspectVerified` conserve désormais les réponses OBD textuelles exactes pour les PID carburant, le type de carburant et le contexte moteur, en plus des octets décodés. Les invariants du snapshot lient les réponses conservées aux octets observés ; les réponses invalides restent conservées comme données brutes sans devenir des mesures.
+
+La fenêtre d'historique détache également les cartes de réponses brutes lors de l'admission et de la copie. L'export CSV détaillé passe au schéma `lfx-fuel-v3` et ajoute la colonne `raw_response`, distincte de `raw_hex` (octet décodé). Le ViewModel utilise maintenant cet export détaillé pour tous les exports d'historique : le bouton existant ne perd donc plus la trame textuelle brute lorsque le contexte moteur ou une comparaison épinglée est absent.
+
+Cette provenance n'ajoute aucune qualification OEM et ne transforme pas les réponses non attribuées en mesures. Les relevés créés par l'ancien chemin générique `inspect` n'ont pas de réponse brute source associée ; les colonnes restent alors vides, sans reconstruction artificielle.
