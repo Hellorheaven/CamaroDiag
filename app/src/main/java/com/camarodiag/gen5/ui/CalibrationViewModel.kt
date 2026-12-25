@@ -1171,7 +1171,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 connectionAttemptGeneration == connectionGeneration &&
                 hasPremiumLicense()
             val idle = !latest.isReading && !latest.isGmlanReading &&
-                !latest.isFuelSnapshotReading && !latest.isJ2534MemoryCapturing &&
+                !latest.isFuelSnapshotReading && !latest.isJ2534BridgeConnecting &&
+                !latest.isJ2534MemoryCapturing &&
                 !latest.isUdsReading && !latest.doIpReading &&
                 !latest.doIpGatewayReading && !latest.isObdbSignalReading
             val samePhysicalIdentity = latest.fuelIdentityCurrent == captured &&
@@ -1198,7 +1199,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val state = _calibrationWorkspace.value
         return state.fuelIdentityBaseline != null &&
             !state.isReading && !state.isGmlanReading &&
-            !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing &&
+            !state.isFuelSnapshotReading && !state.isJ2534BridgeConnecting && !state.isJ2534MemoryCapturing &&
             !state.isUdsReading && !state.doIpReading && !state.doIpGatewayReading &&
             !state.isObdbSignalReading
     }
@@ -1209,7 +1210,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!canClearFlexFuelIdentityBaseline()) return
         _calibrationWorkspace.update { latest ->
             val idle = !latest.isReading && !latest.isGmlanReading &&
-                !latest.isFuelSnapshotReading && !latest.isJ2534MemoryCapturing &&
+                !latest.isFuelSnapshotReading && !latest.isJ2534BridgeConnecting &&
+                !latest.isJ2534MemoryCapturing &&
                 !latest.isUdsReading && !latest.doIpReading &&
                 !latest.doIpGatewayReading && !latest.isObdbSignalReading
             if (idle && latest.fuelIdentityBaseline == baseline)
@@ -1223,7 +1225,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val state = _calibrationWorkspace.value
         val current = state.fuelOsIdentityCurrent ?: return false
         return hasPremiumLicense() &&
-            !state.isGmlanReading && !state.isReading && !state.isFuelSnapshotReading &&
+            !state.isGmlanReading && !state.isReading && !state.isFuelSnapshotReading && !state.isJ2534BridgeConnecting &&
             !state.isJ2534MemoryCapturing && !state.isUdsReading && !state.doIpReading &&
             !state.doIpGatewayReading && !state.isObdbSignalReading &&
             !state.ecuIdentityFromSimulation &&
@@ -1252,7 +1254,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 connectionAttemptGeneration == connectionGeneration &&
                 hasPremiumLicense()
             val idle = !latest.isGmlanReading && !latest.isReading &&
-                !latest.isFuelSnapshotReading && !latest.isJ2534MemoryCapturing &&
+                !latest.isFuelSnapshotReading && !latest.isJ2534BridgeConnecting &&
+                !latest.isJ2534MemoryCapturing &&
                 !latest.isUdsReading && !latest.doIpReading &&
                 !latest.doIpGatewayReading && !latest.isObdbSignalReading
             val samePhysicalIdentity = latest.fuelOsIdentityCurrent == captured &&
@@ -1280,7 +1283,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val state = _calibrationWorkspace.value
         return state.fuelOsIdentityBaseline != null &&
             !state.isGmlanReading && !state.isReading &&
-            !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing &&
+            !state.isFuelSnapshotReading && !state.isJ2534BridgeConnecting && !state.isJ2534MemoryCapturing &&
             !state.isUdsReading && !state.doIpReading && !state.doIpGatewayReading &&
             !state.isObdbSignalReading
     }
@@ -1291,7 +1294,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!canClearFlexFuelOperatingSystemBaseline()) return
         _calibrationWorkspace.update { latest ->
             val idle = !latest.isGmlanReading && !latest.isReading &&
-                !latest.isFuelSnapshotReading && !latest.isJ2534MemoryCapturing &&
+                !latest.isFuelSnapshotReading && !latest.isJ2534BridgeConnecting &&
+                !latest.isJ2534MemoryCapturing &&
                 !latest.isUdsReading && !latest.doIpReading &&
                 !latest.doIpGatewayReading && !latest.isObdbSignalReading
             if (idle && latest.fuelOsIdentityBaseline == baseline)
