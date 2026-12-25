@@ -935,3 +935,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commit : `516b04c1b3a43328a7d18b95e84b13704e0b572e`.
 - Aucun test, build, compilation, CI, échange ECU, accès Firebase ou écriture ECU.
 - Suite concrète : implémenter le client UDS en lecture seule sur `UdsPayloadTransport` et factoriser la validation d’identité sans ouvrir de transport parallèle, puis raccorder le callback à la session Android réservée.
+
+
+## 2026-12-25 — raccordement du client UDS profilé au transport Android réservé
+
+- `UdsReadOnlyClient` accepte désormais `UdsPayloadTransport` et conserve le constructeur `RawCanFrameTransport` via `IsoTpUdsPayloadTransport`.
+- `ProfiledUdsReadSession.open` ajoute une surcharge PDU complet. Elle refuse le transport si les CAN IDs physiques request/response ou le format standard/étendu ne correspondent pas exactement au profil, avant tout échange ECU.
+- `UdsClient.readOnlyPayloadTransport` expose le transport de lecture de la session pour le raccordement inter-module ; aucun service d'écriture n'est ajouté au client profilé.
+- `BluetoothObdManager.withSelectedProfiledUdsReadSession` ouvre la capture profilée à l'intérieur de `withSelectedUdsReadSession`, en réutilisant le verrou de commande, l'epoch et les mécanismes de restauration STN/J2534/ELM existants. Aucun transport parallèle n'est créé.
+- Fichiers modifiés : `diagnostic/.../ReadOnlyUdsDiagnostics.kt`, `diagnostic/.../UdsClient.kt`, `communication/.../BluetoothObdManager.kt`.
+- L'interface FlexFuel n'appelle pas encore cette API : aucun profil OEM de production sourcé n'est disponible pour autoriser une sélection. Le document `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md` a été actualisé pour distinguer le blocage de contrat désormais levé du blocage documentaire restant.
+- Aucun test, build, compilation, CI, lecture ECU, écriture ECU ou accès Firebase effectué.
+- Suite concrète : examiner les profils documentaires réellement présents et vérifier si un profil ECM 2012–2015 LFX admissible existe ; si aucun, conserver l'état non qualifié sans créer de DID.
