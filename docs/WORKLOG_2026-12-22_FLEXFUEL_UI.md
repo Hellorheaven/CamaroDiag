@@ -1477,3 +1477,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits : `f7cc5302112662bfb5fb98f00935150877be8873`, `7290bdd127188ef4fcbd100bacabee99acf1bd6f`, `29b89ab975050490cd1b829255b6668f015ba193`, `441d6d7485c007a14a5e9861e3ff9bd8466e5d85`.
 - Relecture statique uniquement après publication des modifications. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Blocages inchangés : aucun profil OEM E39/E39A de production sourcé pour LFX 2012–2015 ; aucune capture UDS physique complète raccordée à l'interface tant que ce profil n'existe pas. La prochaine tâche doit poursuivre la traçabilité/provenance de session et la qualification de l'acquisition sans fabriquer de DID ni de profil.
+
+
+### Verrouillage symétrique des lectures mémoire J2534, UDS et DoIP
+
+- La revue des chemins inverses a montré que la capture mémoire J2534 et certains contrôles UDS/DoIP pouvaient encore être présentés comme disponibles pendant une acquisition FlexFuel, même si les gardes FlexFuel avaient été renforcés.
+- `captureJ2534Memory` refuse désormais de démarrer pendant une lecture Mode 09, GMLAN, carburant, UDS, DoIP ou signal OBD-B, en plus de sa propre capture et du blocage de campagne.
+- Les champs et boutons DoIP, UDS DID/DTC et capture mémoire J2534 de `CalibrationWorkspaceScreen` reflètent maintenant les mêmes états de contention. Les opérations mémoire restent read-only et leur politique d'accès existante n'est pas modifiée.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `CalibrationWorkspaceScreen.kt`. Commits : `8a0a9ce107e5412265b29b6aea0a889f91bcab6a`, `b7f4f9c112ec3c79336f173b16711102340c4751`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
