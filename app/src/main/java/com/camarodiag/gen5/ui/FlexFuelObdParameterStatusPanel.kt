@@ -31,9 +31,12 @@ internal fun FlexFuelObdParameterStatusPanel(
     val physicallyCorroborated = !state.ecuIdentityFromSimulation &&
         state.physicalEcmVinMode09Matched &&
         state.ecuVinResponse == vin && state.vinComparison?.matches == true
+    // Use the current Mode 09 ECM name only when its VIN is attributed
+    // to the physical ECM responder. The LFX 2012 fuel-history capture is
+    // intentionally not a prerequisite for the 2013-2015 identity-only card.
+    val observedFamily = state.ecuNameResponse.trim().uppercase(Locale.ROOT)
+        .takeIf { physicallyCorroborated && (it == "E39" || it == "E39A") }
     val current = state.fuelIdentityCurrent?.takeIf { it.vin == vin }
-    val observedFamily = current?.ecuName?.trim()?.uppercase(Locale.ROOT)
-        ?.takeIf { it == "E39" || it == "E39A" }
     val osId = state.gmlanIdentity?.takeIf {
         physicallyCorroborated && !state.gmlanIdentityFailed && it.vin == vin &&
             current != null && current.responder == it.responseCanId
@@ -54,7 +57,7 @@ internal fun FlexFuelObdParameterStatusPanel(
         operatingSystemId = osId?.toString(),
         vinCorroborated = physicallyCorroborated,
         // The current UI does not yet receive a single ProfiledUdsReadSession
-        // capture containing all three exact fingerprint tokens. Keep them
+        // capture containing the complete six-field identity fingerprint. Keep them
         // explicitly absent; never borrow Mode 09 or another screen's values.
         hardwarePartNumber = null,
         calibrationId = null,
