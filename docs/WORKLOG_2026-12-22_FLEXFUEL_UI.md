@@ -992,3 +992,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le panneau d'inventaire HPT/BIN reste limité aux observations historiques 2012 ; aucune extrapolation de ses offsets ou paramètres vers 2013–2015. Aucun profil ECM OEM 2013–2015 ajouté.
 - Fichiers modifiés : `diagnostic/.../FlexFuelObdParameterPlan.kt`, `diagnostic/src/test/.../FlexFuelObdParameterPlanTest.kt`, `app/.../FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — inventaire UDS multi-module sur sessions physiques réservées
+
+- Refactorisation de `ProfiledUdsModuleInventory` : les chemins CAN brut et UDS payload utilisent désormais le même traitement d'admission et de classification ; ajout de `scanPayloads` pour les transports qui fournissent déjà les PDU complets, avec contrôle obligatoire des métadonnées physiques par `ProfiledUdsReadSession.open`.
+- Ajout de `scanSessions` pour consommer des sessions profilées déjà ouvertes par le gestionnaire de transport, sans contourner le verrou, l'epoch ou la restauration du connecteur.
+- Raccordement dans `BluetoothObdManager.scanSelectedProfiledUdsModules` : inventaire séquentiel des modules, chaque module avec profil unique compatible obtient sa propre session physique profilée. Les profils manquants/ambigus sont classés avant l'ouverture du connecteur ; aucune adresse ni aucun DID n'est fabriqué.
+- Les résultats restent strictement `IDENTIFIED_READ_ONLY`, `PROFILE_REQUIRED`, `IDENTITY_UNVERIFIED` ou `NOT_EQUIPPED` ; aucune qualification de flash, autorisation d'écriture ou commande ECU mutante n'est ajoutée.
+- Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ProfiledUdsModuleInventory.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- L'interface FlexFuel reste volontairement non raccordée à cet inventaire en l'absence de profils OEM de production vérifiables. Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
