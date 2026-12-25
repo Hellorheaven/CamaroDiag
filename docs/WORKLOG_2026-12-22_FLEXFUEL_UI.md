@@ -1049,3 +1049,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
 
 - Document de blocage synchronisé avec cette dernière garde : le contrat multi-module précise désormais le binding strict de chaque capture à son profil approuvé, sans élargir le périmètre à l'UI tant qu'aucune définition OEM n'est disponible.
+
+
+## 2026-12-25 — conservation des réponses brutes d'identité UDS
+
+- `ProfiledUdsIdentityCapture` conserve désormais les octets exacts reçus pour chacun des six champs d'identité, séparément des chaînes décodées de `UdsEcuIdentity`.
+- Les tableaux d'octets sont copiés lors de la création de la capture et à chaque lecture de la propriété `rawIdentity`; les appelants ne peuvent donc pas modifier rétroactivement les observations retenues.
+- La factorisation précédente `createSession` fournit le même jeu d'observations aux trois transports (client Android réservé, PDU, CAN brut), après lecture selon l'allowlist et validation stricte du profil.
+- Le rapport CSV/audit FlexFuel n'expose pas encore ces octets : leur rattachement à l'export et la persistance de la provenance physique restent à faire après disponibilité d'un profil OEM de production vérifié.
+- Fichier modifié : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt`. Commit de conservation : `d3107e5aa2c96b014661e9f8f72f6e16dff3f00c`; factorisation commune : `04f18d437b30011a4105a9a837b3252f92e73975`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
