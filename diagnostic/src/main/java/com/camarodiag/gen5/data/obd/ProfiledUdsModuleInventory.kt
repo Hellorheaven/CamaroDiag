@@ -36,6 +36,19 @@ object ProfiledUdsModuleInventory {
     }
 
     /**
+     * Already-reserved physical-session path. The caller owns connector
+     * admission, adapter restoration and session epochs; this inventory only
+     * consumes the verified read-only identity capture supplied per module.
+     */
+    suspend fun scanSessions(
+        vehicle: VehicleProfile,
+        profiles: List<DocumentedUdsReadProfile>,
+        sessionFor: suspend (DocumentedUdsReadProfile) -> ProfiledUdsReadSession,
+        moduleIds: List<String> = CORE_CAMARO_MODULES,
+        timeoutMs: Long = 3000L
+    ): List<Result> = scanWithSession(vehicle, profiles, moduleIds, timeoutMs, sessionFor)
+
+    /**
      * Raw Classical CAN inventory path. The adapter callback is invoked only
      * after the module has exactly one compatible, documented profile.
      */
