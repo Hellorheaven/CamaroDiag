@@ -1036,3 +1036,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - La portée reste celle déjà qualifiée par le code : parcours d'audit LFX 2012. Aucun élargissement non vérifié aux années 2013–2015. Le profil UDS OEM de production et le raccordement UI correspondant restent bloqués par l'absence de source documentaire constructeur vérifiable.
 - Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — extension prudente de la section FlexFuel aux LFX 2013–2015
+
+- Extension du gate de navigation du workspace à Gen5 LFX 2012–2015.
+- 2012 conserve la carte existante (historique/observations SAE explicitement limitée à son profil documenté), avec le panneau de statut de qualification maintenant raccordé.
+- 2013–2015 affichent une carte dédiée au seul statut de qualification FlexFuel. Aucune mesure SAE/PID, donnée VAT, procédure ou capacité propre à 2012 n'est extrapolée.
+- Les deux parcours partagent les mêmes gardes d'identité : VIN physique corroboré, famille E39/E39A observée, OSID lié au VIN et répondant, autres champs d'empreinte explicitement absents tant qu'ils ne sont pas capturés ensemble.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit UI : `3d952fe3459b0b787a2351a1073fd126c88542bc`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
