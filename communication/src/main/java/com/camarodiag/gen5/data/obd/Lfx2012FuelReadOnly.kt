@@ -197,8 +197,8 @@ object Lfx2012FuelReadOnly {
             require(rawResponses.all { (pid, raw) ->
                 CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)?.singleOrNull() == readings.first { it.pid == pid }.raw
             }) { "Retained raw fuel replies must match the corresponding decoded observation." }
-            require(rawFuelTypeResponse == null || (fuelType?.raw != null &&
-                CamaroUdsProtocol.parseLfxFuelPidBytes(rawFuelTypeResponse, FUEL_TYPE)?.singleOrNull() == fuelType.raw))
+            require(rawFuelTypeResponse == null ||
+                CamaroUdsProtocol.parseLfxFuelPidBytes(rawFuelTypeResponse, FUEL_TYPE)?.singleOrNull() == fuelType?.raw)
             require(rawContextResponses.keys.all { pid -> LfxFuelOperatingContext.width(pid) != null })
             require(rawContextResponses.all { (pid, raw) ->
                 LfxFuelOperatingContext.parsePinnedReply(pid, raw)?.fold(0) { acc, byte -> (acc shl 8) or byte } ==
