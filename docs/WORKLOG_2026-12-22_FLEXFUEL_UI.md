@@ -887,3 +887,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction d'un défaut de cycle de vie dans l'export VAT : le contenu CSV en attente était mémorisé avec une clé liée au VIN sélectionné. Si l'utilisateur changeait de véhicule pendant que le sélecteur Android était ouvert, Compose réinitialisait cette valeur et le retour du sélecteur pouvait ne rien enregistrer.
 - La capture CSV reste maintenant mémorisée indépendamment du VIN courant jusqu'au retour du sélecteur. Le contenu demeure celui figé au clic sur « Enregistrer » ; un changement de sélection ne peut ni le remplacer par un autre rapport ni l'effacer avant l'écriture.
 - Aucun changement de lecture ECU, de qualification, de permission, de protocole ou de stockage distant. Aucun test, build, compilation ou CI lancé.
+
+## 2026-12-25 — gestion de l'indisponibilité du sélecteur Android CSV
+
+- Le lancement du sélecteur « Enregistrer » est maintenant protégé comme les parcours Copier et Partager. Si aucune activité système ne peut ouvrir le contrat de création de document, le CSV en attente est libéré et l'utilisateur reçoit le message d'échec localisé déjà prévu.
+- Cela évite un bouton sans retour utilisateur et évite de conserver un ancien export en mémoire après l'échec d'ouverture. Le succès et l'annulation du sélecteur conservent leur comportement existant.
+- Aucun test, build, compilation ou CI lancé ; aucune communication ECU, écriture, permission supplémentaire ou modification Firebase.

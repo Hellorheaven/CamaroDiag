@@ -126,7 +126,15 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     }
                     OutlinedButton(onClick = {
                         pendingVatCsv = FlexFuelVatCandidateCsv.encode(report)
-                        saveVatCsv.launch("CamaroDiag_FlexFuel_VAT_${report.vin}_${report.osid}.csv")
+                        val pickerOpened = runCatching {
+                            saveVatCsv.launch("CamaroDiag_FlexFuel_VAT_${report.vin}_${report.osid}.csv")
+                        }.isSuccess
+                        if (!pickerOpened) {
+                            pendingVatCsv = null
+                            Toast.makeText(context,
+                                context.getString(R.string.flexfuel_identity_vat_save_failed),
+                                Toast.LENGTH_LONG).show()
+                        }
                     }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.flexfuel_identity_vat_save_button))
                     }
