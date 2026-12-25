@@ -1531,3 +1531,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Extension du même audit aux actions Retain/Replace/Clear de la référence carburant LFX 2012. Les prédicats ViewModel Pin et Clear vérifient maintenant aussi les acquisitions Mode 09, GMLAN, capture mémoire J2534, UDS, DoIP, découverte DoIP et signaux OBD, en plus du relevé carburant. L'interface FlexFuel les désactivait déjà via `fuelBusy`; les actions ViewModel sont désormais cohérentes pour les appels directs et événements différés.
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commit : `acd2917e595275870417459a43cfdf74f4539014`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+### Disponibilité du bouton d'export des identifiants ECU
+
+- L'audit du bouton d'export du fingerprint ECU a révélé une divergence : l'interface se basait uniquement sur `state.canExportIdentification`, alors que l'action `exportEcuIdentification` exige aussi une licence Premium et un compte authentifié. En l'absence de licence/session, le bouton pouvait rester actif puis l'action retourner sans export.
+- Ajout de `canExportEcuIdentification()` dans le ViewModel, qui exige Premium, UID de compte non vide et observation exportable. L'action revalide maintenant également l'UID non vide. Le prédicat est raccordé à la carte LFX partagée dans l'onglet FlexFuel et l'écran Calibration ; l'export reste un rapport d'identification en lecture seule, jamais un backup mémoire ni une autorisation d'écriture.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `CalibrationWorkspaceScreen.kt`, `CamaroDiagApp.kt`. Commits : `a412e55034d808e8fd31d93ef487f8d3483f8f24`, `0f0c8090cbab46f4fdd8dc199bfd1a7bc822bb10`, `3c300bbea1c0bca029ccc2ce37d75b654f2518d2`.
+- Vérification statique du prédicat et des deux raccordements UI uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
