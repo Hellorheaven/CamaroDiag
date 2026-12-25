@@ -2761,6 +2761,7 @@ internal fun Lfx2012FlexFuelCard(
     val expectedVin=vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
     val primaryCapture=state.fuelIdentityCurrent?.takeIf {
         profileMatches && it.vin==expectedVin && !state.ecuIdentityFromSimulation &&
+            state.physicalEcmVinMode09Matched &&
             (isConnected || state.isJ2534BridgeConnected) && !state.isReading
     }
     val recognizedEcuName=primaryCapture?.ecuName
