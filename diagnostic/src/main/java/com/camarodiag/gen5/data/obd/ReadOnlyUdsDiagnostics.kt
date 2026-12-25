@@ -489,14 +489,11 @@ data class DocumentedUdsReadProfile(
     val verifiedVin: String,
     val evidenceReference: String
 ) {
-    private fun unverifiedIdentityLabel(value: String?): Boolean {
-        val text = value?.trim()?.lowercase(Locale.ROOT).orEmpty()
-        if (text.isBlank() || text in setOf("unknown", "n/a", "none", "null",
-                "pending", "tbd", "test", "simulated", "invalid", "no data",
-                "not supported", "-", "0", "ff")) return true
-        val bytes = text.removePrefix("0x").replace(Regex("[\\s:_-]"), "")
-        return bytes.isNotEmpty() && (bytes.all { it == '0' } || bytes.all { it == 'f' })
-    }
+    // Share the same placeholder/canonical-token policy used by FlexFuel
+    // evidence and transaction definitions; identity admission must not be
+    // weaker than the downstream qualification gate.
+    private fun unverifiedIdentityLabel(value: String?): Boolean =
+        !FlexFuelObdParameterPlan.hasCanonicalIdentityToken(value)
 
     fun compatibilityDefinitionIssues(vehicle: VehicleProfile): List<String> = buildList {
         if (profileId.isBlank()) add("Profile ID is missing.")
