@@ -294,6 +294,7 @@ fun CalibrationWorkspaceScreen(
     vehicleLabel: String,
     ecmType: String,
     isConnected: Boolean,
+    canReadIdentification: Boolean,
     fuelSurveyAvailable: Boolean,
     canReadEnhancedUds: Boolean,
     availableUdsReadProfiles: (String, String) -> Set<Int>,
@@ -1271,7 +1272,7 @@ fun CalibrationWorkspaceScreen(
         }
         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
             item(key = "lfx") {
-                Lfx2012FlexFuelCard(state, vehicle, isConnected, onReadIdentification,
+                Lfx2012FlexFuelCard(state, vehicle, isConnected, canReadIdentification, onReadIdentification,
                     onExportIdentification, onReadLfx2012FuelSnapshot, onStopLfx2012FuelSnapshot,
                     onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading ||
                         state.isReading || state.isGmlanReading || state.isFuelSnapshotReading ||
@@ -2759,6 +2760,7 @@ internal fun Lfx2012FlexFuelCard(
     state: CalibrationWorkspaceState,
     vehicle: VehicleProfile,
     isConnected: Boolean,
+    canReadIdentification: Boolean = false,
     onReadIdentification: () -> Unit,
     onExportIdentification: () -> Unit,
     onReadLfx2012FuelSnapshot: () -> Unit,
@@ -3177,8 +3179,8 @@ internal fun Lfx2012FlexFuelCard(
             // )
             OutlinedButton(
                 onClick = onReadIdentification,
-                enabled = (isConnected || state.isJ2534BridgeConnected) && !busy && !state.isReading &&
-                    !state.isFuelSnapshotReading,
+                enabled = canReadIdentification && (isConnected || state.isJ2534BridgeConnected) &&
+                    !busy && !state.isReading && !state.isFuelSnapshotReading,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.cal_read_ecu_ids))
