@@ -164,6 +164,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     } else {
                         stringResource(R.string.flexfuel_identity_vat_identity_unconfirmed)
                     },fontSize=12.sp,color=if(report.finalIdentityMatched) TextMuted else WarnRed)
+                    Text(stringResource(R.string.flexfuel_identity_vat_raw_section),
+                        fontWeight=FontWeight.Bold,fontSize=12.sp,color=CamaroAmber)
                     if(!report.bootPartTransportAvailable) Text(stringResource(R.string.flexfuel_identity_vat_c0_unavailable),color=TextMuted,fontSize=11.sp)
                     else {
                         fun bootDetail(row:com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.BootPartObservation?):String =
@@ -192,10 +194,15 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                             it.status==com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE })
                         Text(stringResource(R.string.flexfuel_identity_vat_projection_unavailable),
                             color=WarnRed,fontSize=11.sp)
+                    Text(stringResource(R.string.flexfuel_identity_vat_documentary_section),
+                        fontWeight=FontWeight.Bold,fontSize=12.sp,color=CamaroAmber)
                     com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.referenceSourceRange(report)?.let { range ->
                         Text(stringResource(R.string.flexfuel_identity_vat_projection_range,range.first,range.last),
                             fontSize=11.sp,color=TextMuted)
                     }
+                    HorizontalDivider()
+                    Text(stringResource(R.string.flexfuel_identity_vat_ecu_replies_section),
+                        fontWeight=FontWeight.Bold,fontSize=12.sp,color=CamaroAmber)
                     report.observations.forEach { observation ->
                         val status = when(observation.status) {
                             com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE -> stringResource(R.string.flexfuel_identity_vat_status_positive)
