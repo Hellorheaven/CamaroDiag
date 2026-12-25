@@ -872,3 +872,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Complément export : l’ouverture de la feuille de partage Android est maintenant protégée ; si aucune activité de partage ne peut être ouverte, l’utilisateur reçoit un retour explicite au lieu d’une fermeture inattendue. La documentation du CSV décrit désormais précisément un export cité/perte zéro, sans prétendre neutraliser les formules de tableur.
 - Fichiers complémentaires : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`.
+
+## 2026-12-25 — séparation visuelle des observations VAT et des rapprochements documentaires
+
+- Le panneau d'audit VAT distingue maintenant visuellement les données d'identité et observations capturées, les réponses ECU brutes et le rapprochement documentaire issu du BIN.
+- Les trois intitulés sont localisés EN/FR. Le libellé documentaire précise qu'il ne s'agit pas d'une mesure en direct ; les observations brutes restent présentées comme des réponses du calculateur.
+- Le changement ne modifie ni les lectures, ni les critères d'admission, ni les valeurs exportées, ni les permissions. Aucune sémantique FlexFuel ou calibration n'est déduite des observations.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`.
+- Aucun test, build, compilation, CI, accès Firebase ou échange ECU effectué.
+- Suite : poursuivre le raccordement des captures d'identité UDS profilées à l'interface uniquement lorsqu'un profil de production documenté et une provenance de transport physique vérifiable sont disponibles ; ne pas fabriquer de profil/DID pour débloquer artificiellement l'écran.
