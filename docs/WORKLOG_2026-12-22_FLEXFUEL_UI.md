@@ -947,3 +947,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - L'interface FlexFuel n'appelle pas encore cette API : aucun profil OEM de production sourcé n'est disponible pour autoriser une sélection. Le document `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md` a été actualisé pour distinguer le blocage de contrat désormais levé du blocage documentaire restant.
 - Aucun test, build, compilation, CI, lecture ECU, écriture ECU ou accès Firebase effectué.
 - Suite concrète : examiner les profils documentaires réellement présents et vérifier si un profil ECM 2012–2015 LFX admissible existe ; si aucun, conserver l'état non qualifié sans créer de DID.
+
+
+- Renforcement du cloisonnement inter-module : le gestionnaire transmet désormais le `UdsClient` de la session réservée à `ProfiledUdsReadSession.open(client, ...)`, et non le transport PDU sous-jacent. L'allowlist `readDids` de la session reste donc appliquée par `UdsClient.readDataByIdentifier`; la vue de transport précédemment envisagée a été retirée pour ne pas exposer une interface d'échange plus générale.
+- Recherche statique des constructions de `DocumentedUdsReadProfile` : seuls les profils synthétiques des sources de tests ont été trouvés ; aucun profil ECM de production documenté n'est présent dans le dépôt. Aucun test exécuté.
