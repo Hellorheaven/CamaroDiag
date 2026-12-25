@@ -1138,3 +1138,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Commit code : `34aa6e491bdab69c6404d4d2188eda8fe3117da5`. Commit documentation : `57f107837319cdcc19923c48d77b7b8bcbb15b82`.
 - Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — validation de la borne d'inventaire Mode 01 LFX
+
+- Revue croisée de `Lfx2012FuelReadOnly.Survey`, `inspectVerified`, `J2534StandardObd.discoverPartialSupport` et du raccordement `BluetoothObdManager.readPhysicalFuelSurvey`. La borne stockée est le premier PID non résolu (ex. `0x41`, `0x61`) et peut valoir `0x100` après la dernière page d'un espace PID sur un octet ; elle n'est pas limitée aux cinq PID de mesure.
+- Ajout d'une validation d'entrée `firstUnresolvedPid == null || firstUnresolvedPid in 1..0x100` dans `Survey`. Une valeur négative ou supérieure à la borne exclusive ne peut plus reclasser silencieusement les PIDs mesurés comme `UNSUPPORTED` ou masquer un défaut d'inventaire.
+- Le comportement des pages déjà validées est conservé ; aucune donnée de page inconnue n'est promue en mesure et aucune donnée absente n'est transformée en zéro.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `6e3fff5f80efe3bcfcc0d44e3b2c911906d2482a`. Commit documentation : `a15c10fd290ff5ea453f342ee82a7110b3272ba9`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
