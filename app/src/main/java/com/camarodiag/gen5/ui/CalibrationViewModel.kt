@@ -679,8 +679,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     private fun isLfxFlexFuelIdentityVehicle(vehicle: VehicleProfile): Boolean =
-        vehicle.modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
-            vehicle.engine.rpo == "LFX" && VehicleVinMatcher.isCamaroCandidate(vehicle.vin)
+        vehicle.generation == com.camarodiag.gen5.domain.model.CamaroGeneration.GEN5 &&
+            vehicle.modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
+            vehicle.engine.rpo.trim().equals("LFX", ignoreCase = true) &&
+            VehicleVinMatcher.isCamaroCandidate(vehicle.vin) &&
+            VehicleVinMatcher.modelYearFromVin(vehicle.vin) == vehicle.modelYear
 
     fun canReadGmlanIdentification(): Boolean {
         if (!hasMatchingPhysicalCamaro() || obdManager.isDemoMode ||
