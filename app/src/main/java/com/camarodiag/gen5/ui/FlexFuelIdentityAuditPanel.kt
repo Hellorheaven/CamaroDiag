@@ -286,12 +286,12 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 Text(stringResource(R.string.flexfuel_os_audit_notice), color = TextMuted, fontSize = 12.sp)
                 osBaseline?.let {
                     OperatingSystemDetails(stringResource(R.string.flexfuel_identity_baseline), it)
-                    OutlinedButton(onClick = onClearOs, enabled = osBaselineClearAvailable,
+                    OutlinedButton(onClick = onClearOs, enabled = !busy && osBaselineClearAvailable,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_identity_clear)) }
                 }
                 osCurrent?.let {
                     OperatingSystemDetails(stringResource(R.string.flexfuel_identity_latest), it)
-                    OutlinedButton(onClick = onPinOs, enabled = canStartPhysicalRead && gmlanPhysicalRouteAvailable && osBaselinePinAvailable && it != osBaseline,
+                    OutlinedButton(onClick = onPinOs, enabled = !busy && canStartPhysicalRead && gmlanPhysicalRouteAvailable && osBaselinePinAvailable && it != osBaseline,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_identity_pin)) }
                 }
                 if (osBaseline != null && osCurrent != null && osBaseline != osCurrent) {
@@ -384,13 +384,13 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             }
             if (baseline != null) {
                 IdentityCaptureDetails(stringResource(R.string.flexfuel_identity_baseline), baseline)
-                OutlinedButton(onClick = onClear, enabled = identityBaselineClearAvailable, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onClear, enabled = !busy && identityBaselineClearAvailable, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.flexfuel_identity_clear))
                 }
             }
             if (current != null) {
                 IdentityCaptureDetails(stringResource(R.string.flexfuel_identity_latest), current)
-                OutlinedButton(onClick = onPin, enabled = identityBaselinePinAvailable && current != baseline,
+                OutlinedButton(onClick = onPin, enabled = !busy && identityBaselinePinAvailable && current != baseline,
                     modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.flexfuel_identity_pin))
                 }
