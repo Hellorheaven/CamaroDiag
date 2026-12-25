@@ -1172,3 +1172,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commit code : `536d995b9b4082c95f0b42e136118b18a8d7ea18`. Commit documentation : `47842b4acaff909f00ad37479e3907b203c97b6a`.
 - Lecture statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite immédiate : revoir la persistance/export du relevé afin de conserver cette association réponse brute / valeur décodée et sa provenance sans promouvoir les observations non attribuées.
+
+
+## 2026-12-25 — conservation et export de la provenance brute FlexFuel
+
+- `Snapshot` conserve maintenant les réponses OBD brutes exactes des PID carburant, du PID type carburant et du contexte moteur, séparément des octets décodés. Les invariants relient chaque réponse parseable à la valeur de mesure correspondante ; une réponse invalide peut rester présente comme observation brute sans être promue en mesure.
+- `Lfx2012FuelHistoryWindow` détache les cartes brutes à l'admission et à la copie, afin qu'une mutation externe ne modifie pas un historique déjà accepté.
+- `Lfx2012FuelHistoryCsv.exportDetailed` produit le schéma `lfx-fuel-v3` avec une colonne `raw_response` distincte de `raw_hex`. Le ViewModel utilise cet export détaillé pour tous les exports, y compris les historiques simples, et non uniquement les comparaisons épinglées ou les relevés avec contexte moteur.
+- Les relevés historiques créés sans réponse brute source (ancien chemin générique `inspect`) conservent une cellule vide ; aucune trame n'est reconstruite ou inventée.
+- Fichiers modifiés : `Lfx2012FuelReadOnly.kt`, `Lfx2012FuelHistoryWindow.kt`, `Lfx2012FuelHistoryCsv.kt`, `CalibrationViewModel.kt`, document de blocage UDS et journal.
+- Commits code : `87ed004c7bd460e6d2f05fcb01a84b115b48a6c2`, `9a1177acc850142139b388f41e88f35a2fe358b6`, `89343802ffaa03567f578bb440356996349a2a99`, `80b8902d48a5eab576fe84f862c974fd8132f4c9`, `615ef43a10688985a5190a61901f19f051b2bb00`, `466f95856d8d9cfa43dba9a878269eb58e60d636`. Documentation : `28396d4283fc62f7db4f777010364a85c609b606`.
+- Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limite restante : la provenance brute est disponible pour le chemin physique `inspectVerified`. Les anciens snapshots ou snapshots hors de ce chemin ne peuvent pas récupérer une réponse source absente.
