@@ -31,6 +31,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     onPin: () -> Unit, onClear: () -> Unit,
     onPinOs: () -> Unit, onClearOs: () -> Unit,
     osBaselinePinAvailable: Boolean = false,
+    identityBaselinePinAvailable: Boolean = false,
     vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null) {
     val context = LocalContext.current
     // Keep the immutable export snapshot while the document picker is open, even if the selected VIN changes.
@@ -72,7 +73,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     }?.operatingSystemId
     val acquisitionBusy = busy || state.isReading || state.isGmlanReading ||
         state.isFuelSnapshotReading || state.isJ2534MemoryCapturing
-    val canPin = physicalMatch && !acquisitionBusy
+    val canStartPhysicalRead = physicalMatch && !acquisitionBusy
     Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.flexfuel_identity_audit_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
@@ -90,7 +91,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             )
             HorizontalDivider()
             OutlinedButton(onClick = onReadGmlan,
-                enabled = canPin && gmlanPhysicalRouteAvailable,
+                enabled = canStartPhysicalRead && gmlanPhysicalRouteAvailable,
                 modifier = Modifier.fillMaxWidth()) {
                 if (state.isGmlanReading) CircularProgressIndicator()
                 else Text(stringResource(R.string.cal_gmlan_read_identity))
@@ -108,7 +109,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             }
             if (onReadVatCandidates != null) {
                 OutlinedButton(onClick = onReadVatCandidates,
-                    enabled = canPin && vatReadAvailable, modifier = Modifier.fillMaxWidth()) {
+                    enabled = canStartPhysicalRead && vatReadAvailable, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.flexfuel_identity_vat_read_button))
                 }
                 Text(stringResource(R.string.flexfuel_identity_vat_read_notice),
@@ -278,7 +279,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 }
                 osCurrent?.let {
                     OperatingSystemDetails(stringResource(R.string.flexfuel_identity_latest), it)
-                    OutlinedButton(onClick = onPinOs, enabled = canPin && gmlanPhysicalRouteAvailable && osBaselinePinAvailable && it != osBaseline,
+                    OutlinedButton(onClick = onPinOs, enabled = canStartPhysicalRead && gmlanPhysicalRouteAvailable && osBaselinePinAvailable && it != osBaseline,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_identity_pin)) }
                 }
                 if (osBaseline != null && osCurrent != null && osBaseline != osCurrent) {
@@ -377,7 +378,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             }
             if (current != null) {
                 IdentityCaptureDetails(stringResource(R.string.flexfuel_identity_latest), current)
-                OutlinedButton(onClick = onPin, enabled = canPin && current != baseline,
+                OutlinedButton(onClick = onPin, enabled = identityBaselinePinAvailable && current != baseline,
                     modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.flexfuel_identity_pin))
                 }
