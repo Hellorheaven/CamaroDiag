@@ -981,3 +981,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt` ; document de blocage mis à jour.
 - Relecture statique des trois points d'entrée et du gestionnaire : aucune API d'écriture ajoutée, aucun transport parallèle, aucune nouvelle hypothèse OEM.
 - Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — extension de la qualification FlexFuel LFX aux millésimes 2012–2015
+
+- `FlexFuelObdParameterPlan.supportedModelYears` définit maintenant la plage Gen5 LFX 2012–2015. `evidenceFromProfiledUdsCapture` exige que l'année du véhicule soit dans cette plage et dans `capture.modelYears`; il ne suppose plus que 2012 doit appartenir à chaque capture.
+- `missingRequirements` n'écarte plus 2013–2015 pour la seule année modèle ; les contrôles d'identité exacts E39/E39A, OSID, VIN, HW Part Number, Calibration ID et CVN restent inchangés.
+- `FlexFuelObdParameterStatusPanel` ne force plus artificiellement `modelYear = 2012`. Il utilise `vinModelYear` uniquement si le VIN ECU est déjà corroboré physiquement au VIN sélectionné et si l'année est dans la plage prise en charge ; sinon l'année est invalide et l'état reste non qualifié.
+- Couverture source mise à jour dans `FlexFuelObdParameterPlanTest.kt` pour accepter 2013 et 2015 et refuser 2016. Les tests sont uniquement modifiés, jamais exécutés conformément à la consigne.
+- Le panneau d'inventaire HPT/BIN reste limité aux observations historiques 2012 ; aucune extrapolation de ses offsets ou paramètres vers 2013–2015. Aucun profil ECM OEM 2013–2015 ajouté.
+- Fichiers modifiés : `diagnostic/.../FlexFuelObdParameterPlan.kt`, `diagnostic/src/test/.../FlexFuelObdParameterPlanTest.kt`, `app/.../FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
