@@ -31,7 +31,9 @@ internal fun FlexFuelObdParameterStatusPanel(
     val vin = selectedVin.trim().uppercase(Locale.ROOT)
     val physicallyCorroborated = !state.ecuIdentityFromSimulation &&
         state.physicalEcmVinMode09Matched &&
-        state.ecuVinResponse == vin && state.vinComparison?.matches == true
+        state.ecuVinResponse == vin && state.vinComparison?.matches == true &&
+        modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
+        state.vinModelYear == modelYear
     // Use the current Mode 09 ECM name only when its VIN is attributed
     // to the physical ECM responder. The LFX 2012 fuel-history capture is
     // intentionally not a prerequisite for the 2013-2015 identity-only card.
@@ -57,8 +59,8 @@ internal fun FlexFuelObdParameterStatusPanel(
     // There is currently no verified GM targeted FlexFuel service for this
     // ECU/OS. Never infer one from GDS2 labels, HPT names or firmware offsets.
     // The model year is taken only from the ECU VIN already corroborated
-    // against the selected vehicle VIN. Never silently treat an unknown or
-    // unsupported VIN year as the 2012 reference vehicle.
+    // against the selected vehicle VIN and decoded to the selected year.
+    // Never silently treat an unknown or unsupported VIN year as 2012.
     val corroboratedModelYear = modelYear.takeIf {
         physicallyCorroborated &&
             modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
