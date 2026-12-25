@@ -1080,7 +1080,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val state = _calibrationWorkspace.value
         return state.fuelIdentityBaseline != null &&
             !state.isReading && !state.isGmlanReading &&
-            !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing
+            !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing &&
+            !state.isUdsReading && !state.doIpReading && !state.doIpGatewayReading &&
+            !state.isObdbSignalReading
     }
 
     fun clearFlexFuelIdentityBaseline() {
@@ -1115,7 +1117,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val state = _calibrationWorkspace.value
         return state.fuelOsIdentityBaseline != null &&
             !state.isGmlanReading && !state.isReading &&
-            !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing
+            !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing &&
+            !state.isUdsReading && !state.doIpReading && !state.doIpGatewayReading &&
+            !state.isObdbSignalReading
     }
 
     fun clearFlexFuelOperatingSystemBaseline() {
