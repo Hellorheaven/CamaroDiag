@@ -732,8 +732,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     fun readFlexFuelVatCandidates() {
+        val beforeRead = _calibrationWorkspace.value
         if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro() ||
-            functionalCampaignBlocked() || _calibrationWorkspace.value.isGmlanReading ||
+            functionalCampaignBlocked() || beforeRead.isGmlanReading || beforeRead.isReading ||
+            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
             !canReadFlexFuelVatCandidates()) return
         val account=accountSessionGeneration
         val connection=connectionAttemptGeneration
@@ -779,7 +781,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun readGmlanIdentification() {
         if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro()) return
-        if (functionalCampaignBlocked() || _calibrationWorkspace.value.isGmlanReading) {
+        val beforeRead = _calibrationWorkspace.value
+        if (functionalCampaignBlocked() || beforeRead.isGmlanReading || beforeRead.isReading ||
+            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing) {
             _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
