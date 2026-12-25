@@ -4,7 +4,13 @@ Date : 2026-12-25
 Périmètre : CamaroDiag 2.1.2 — FlexFuel / identification E39-E39A  
 Branche : `chore/unified-ci` — PR #139
 
-## Comportement actuel
+## État après le raccordement du 25 décembre 2026
+
+Le blocage de contrat de transport est levé au niveau de l’API : `UdsReadOnlyClient` accepte maintenant un `UdsPayloadTransport` en plus du transport CAN brut, et `ProfiledUdsReadSession.open` possède une surcharge qui exige la correspondance exacte des identifiants physiques exposés par le transport avec le profil. `BluetoothObdManager.withSelectedProfiledUdsReadSession` appelle cette surcharge à l’intérieur de `withSelectedUdsReadSession` ; il réutilise donc le mutex, l’epoch, la restauration STN et les routes J2534/ELM existantes. La capture reste une identification en lecture seule et ne qualifie ni une écriture ni une activation FlexFuel.
+
+Le blocage restant n’est plus l’incompatibilité d’API : il concerne l’absence de profil OEM de production sourcé et l’absence d’appel depuis un parcours UI FlexFuel avec un profil réellement documenté. Aucun profil ou DID n’a été ajouté.
+
+## Comportement initial constaté
 
 - `ProfiledUdsReadSession.open` dans `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt` accepte exclusivement un `RawCanFrameTransport`.
 - Cette session construit un `UdsReadOnlyClient` qui gère lui-même ISO-TP sur des trames CAN brutes.
@@ -43,3 +49,11 @@ Aucune décision utilisateur n’est requise pour le simple ajout du client de l
 - Aucune écriture, programmation, restauration ou activation FlexFuel autorisée.
 - Aucun test, build, compilation ou CI exécuté.
 - Firebase non touché.
+
+
+## Modifications de raccordement
+
+- `diagnostic/.../ReadOnlyUdsDiagnostics.kt` : `UdsReadOnlyClient` fonctionne désormais sur le contrat PDU complet `UdsPayloadTransport`; la surcharge profilée vérifie les métadonnées physiques request/response/format avant toute lecture d’identité. Le constructeur CAN brut existant reste disponible via un adaptateur ISO-TP.
+- `diagnostic/.../UdsClient.kt` : expose la vue `readOnlyPayloadTransport` du client afin que le module communication puisse transmettre le transport de la session réservée à l’ouverture profilée.
+- `communication/.../BluetoothObdManager.kt` : ajoute `withSelectedProfiledUdsReadSession`, qui appelle l’ouverture profilée dans `withSelectedUdsReadSession`; aucun transport parallèle ni seconde réservation n’est créé.
+- Le raccordement n’est pas encore appelé par l’interface FlexFuel : aucun profil de production documenté n’est présent pour justifier une sélection réelle. Cette étape reste volontairement bloquée jusqu’à disposer des preuves OEM nécessaires.
