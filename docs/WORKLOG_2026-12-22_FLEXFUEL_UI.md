@@ -1078,3 +1078,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Commits : `70d97e95e1515b2020581af8bee56e322c208bb6`, `5e6b289082eab50f44b4b1ee633bb693577f9ac5`.
 - Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — validation syntaxique du VIN dans la qualification FlexFuel
+
+- Renforcement de `evidenceFromProfiledUdsCapture` : le VIN du véhicule sélectionné, le VIN décodé de la capture et le VIN documentaire du profil doivent chacun respecter le format VIN de 17 caractères avant toute création d'`Evidence`. Une capture et un véhicule portant ensemble la même chaîne arbitraire/invalide ne sont plus acceptés.
+- Ajout d'un cas source correspondant dans `FlexFuelObdParameterPlanTest.kt`. Aucun test exécuté.
+- Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlan.kt`, `diagnostic/src/test/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlanTest.kt`.
+- Commits : `39b526b` (garde VIN), `ab026d0` (couverture source).
+- Aucun build, compilation, CI, lecture/écriture ECU ou accès Firebase.
