@@ -1252,3 +1252,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits code : `ccf917ea2fa3b1439b76ee296945469854ad2a3d`, `3212cf43e7edf645a2eb0310fa8795315daa186e`, `55e4bace2d62a497ef2562dec5c315ea8cd249a4`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Limite restante : la lecture OSID hors pont J2534 peut être affichée comme observation physique si attribuée, mais la mise en référence persistante reste volontairement réservée au pont J2534 ; profil UDS OEM E39/E39A toujours absent.
+
+
+## 2026-12-25 — concordance du millésime VIN dans le statut FlexFuel
+
+- Dernière revue statique du panneau de statut : la corroboration physique du VIN ne vérifiait que l'égalité textuelle et le flag Mode 09, tandis que le gate de l'année décodée était appliqué séparément au seul champ `modelYear`.
+- Correction : `physicallyCorroborated` exige maintenant également un millésime décodé égal à celui du véhicule sélectionné et compris dans 2012–2015. En cas d'année inconnue/incohérente, le VIN n'est plus présenté comme preuve corroborée dans le plan FlexFuel ; le nom ECU candidat et l'OSID ne sont pas retenus dans cette preuve.
+- Fichier modifié : `FlexFuelObdParameterStatusPanel.kt`, document de blocage UDS et journal.
+- Commit code : `f3de2e119abd6104fb1d0999fde9c53891c03a71`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
