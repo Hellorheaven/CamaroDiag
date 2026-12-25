@@ -1465,3 +1465,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits : `4e9361e97da88464f5ae0485c060c8865e29540f`, `fa46ef1843928c7431b1c4f3381941c6451e3741`.
 - Lecture statique des conditions et raccordements uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Limites restantes : profil OEM E39/E39A de production et capture UDS complète VIN/OSID/Hardware Part Number/Calibration ID/CVN toujours absents. Aucune hypothèse VAT ne devient une mesure ou une activation.
+
+
+## 2026-12-25 — propagation du délai de lecture dans les sessions UDS profilées
+
+- Revue statique de `ProfiledUdsReadSession.open(UdsClient, ...)`, `UdsReadOnlyClient` et du client UDS délégué dans `UdsClient.kt`.
+- Défaut corrigé : la surcharge de session Android acceptait un `timeoutMs` explicite, mais construisait son lecteur délégué avec le délai par défaut de 3 000 ms. Le délai demandé n'était donc pas propagé aux lectures DID d'identité ; la configuration pouvait diverger silencieusement entre la session réservée et son lecteur.
+- `UdsReadOnlyClient` transmet maintenant son budget borné à la lecture DID déléguée. `UdsClient` vérifie que ce délai reste dans le budget maximal configuré sur le transport et applique ce délai à l'échange UDS. La session profilée utilise le minimum entre le délai demandé et le budget réel du client sous-jacent : elle peut raccourcir l'attente, mais ne peut pas prolonger artificiellement le timeout du transport.
+- Aucun changement de DID, d'adresse, de profil OEM, de format d'identité ou de capacité d'écriture. La voie reste strictement en lecture seule ; aucun transport parallèle n'est créé.
+- Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/UdsClient.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt`.
+- Commits : `f7cc5302112662bfb5fb98f00935150877be8873`, `7290bdd127188ef4fcbd100bacabee99acf1bd6f`, `29b89ab975050490cd1b829255b6668f015ba193`, `441d6d7485c007a14a5e9861e3ff9bd8466e5d85`.
+- Relecture statique uniquement après publication des modifications. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Blocages inchangés : aucun profil OEM E39/E39A de production sourcé pour LFX 2012–2015 ; aucune capture UDS physique complète raccordée à l'interface tant que ce profil n'existe pas. La prochaine tâche doit poursuivre la traçabilité/provenance de session et la qualification de l'acquisition sans fabriquer de DID ni de profil.
