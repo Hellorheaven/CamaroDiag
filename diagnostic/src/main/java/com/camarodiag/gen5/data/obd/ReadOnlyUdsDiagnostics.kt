@@ -575,14 +575,16 @@ data class DocumentedUdsReadProfile(
 class ProfiledUdsReadSession private constructor(
     val profile: DocumentedUdsReadProfile,
     val identity: UdsEcuIdentity,
-    private val client: UdsReadOnlyClient
+    private val client: UdsReadOnlyClient,
+    rawIdentity: Map<UdsIdentityField, ByteArray>
 ) {
     /**
      * Immutable fingerprint assembled only after every identity DID was read
-     * and checked against this exact profile in this session.
+     * and checked against this exact profile in this session. The original
+     * response bytes remain attached separately from decoded identity labels.
      */
     val identityCapture: ProfiledUdsIdentityCapture =
-        ProfiledUdsIdentityCapture.from(profile, identity)
+        ProfiledUdsIdentityCapture.from(profile, identity, rawIdentity)
 
     suspend fun readDid(did: Int): ByteArray {
         require(profile.allowsDid(did)) {
@@ -720,7 +722,7 @@ class ProfiledUdsReadSession private constructor(
             require(issues.isEmpty()) {
                 "UDS module identity rejected: " + issues.joinToString("; ")
             }
-            return ProfiledUdsReadSession(approved, identity, client)
+            return ProfiledUdsReadSession(approved, identity, client, rawIdentity)
         }
 
         private fun decodeIdentity(
@@ -768,23 +770,41 @@ class ProfiledUdsIdentityCapture internal constructor(
     val extendedCanId: Boolean,
     val verifiedVin: String,
     val evidenceReference: String,
-    val identity: UdsEcuIdentity
+    val identity: UdsEcuIdentity,
+    rawIdentity: Map<UdsIdentityField, ByteArray>
 ) {
+    private val rawIdentitySnapshot: Map<UdsIdentityField, ByteArray> =
+        java.util.Collections.unmodifiableMap(rawIdentity.mapValues { it.value.copyOf() })
+
+    /**
+     * Original response data bytes keyed by the documented identity field.
+     * Each access returns fresh arrays so callers cannot mutate the capture.
+     * These bytes are observations, not decoded OEM facts or write authority.
+     */
+    val rawIdentity: Map<UdsIdentityField, ByteArray>
+        get() = java.util.Collections.unmodifiableMap(
+            rawIdentitySnapshot.mapValues { it.value.copyOf() }
+        )
+
     internal companion object {
-        fun from(profile: DocumentedUdsReadProfile, identity: UdsEcuIdentity) =
-            ProfiledUdsIdentityCapture(
-                profileId = profile.profileId,
-                moduleId = profile.moduleId,
-                generation = profile.generation,
-                modelYears = profile.modelYears,
-                engineRpo = profile.engineRpo,
-                controllerFamily = profile.controllerFamily,
-                requestCanId = profile.requestCanId,
-                responseCanId = profile.responseCanId,
-                extendedCanId = profile.extendedCanId,
-                verifiedVin = profile.verifiedVin,
-                evidenceReference = profile.evidenceReference,
-                identity = identity
-            )
+        fun from(
+            profile: DocumentedUdsReadProfile,
+            identity: UdsEcuIdentity,
+            rawIdentity: Map<UdsIdentityField, ByteArray>
+        ) = ProfiledUdsIdentityCapture(
+            profileId = profile.profileId,
+            moduleId = profile.moduleId,
+            generation = profile.generation,
+            modelYears = profile.modelYears,
+            engineRpo = profile.engineRpo,
+            controllerFamily = profile.controllerFamily,
+            requestCanId = profile.requestCanId,
+            responseCanId = profile.responseCanId,
+            extendedCanId = profile.extendedCanId,
+            verifiedVin = profile.verifiedVin,
+            evidenceReference = profile.evidenceReference,
+            identity = identity,
+            rawIdentity = rawIdentity
+        )
     }
 }
