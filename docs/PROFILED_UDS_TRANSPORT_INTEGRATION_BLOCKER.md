@@ -312,3 +312,8 @@ Le point d'entrée `canReadGmlanIdentification()` est propre au flux d'audit Fle
 Le garde d'épinglage du fingerprint carburant 2012 reprend le millésime de l'observation Mode 09, le répondant 7E8 et la normalisation des VIN. Les comparaisons VIN du panneau et de l'épinglage OS sont insensibles à la casse, sans accepter un VIN différent. Ces changements ne qualifient pas un profil OEM E39/E39A et ne débloquent aucun service d'écriture. La lecture VAT demeure un inventaire de candidats en lecture seule.
 
 Commits code : `41e8f03a7f6778216ec987930ef404231416592f`, `e2fa9339afb69a064140a23a219854b64edd690e`, `4d8f4f9a5ee03cf4b1044654cc20b5703b5a5a55`. Aucun test, build, compilation, CI ou communication ECU exécuté.
+
+
+## Effacement local des références d'identité — garde d'acquisition
+
+Les boutons de suppression des références d'identité et OSID étaient désactivés pendant une acquisition, mais les méthodes ViewModel ne revalidaient pas elles-mêmes cette condition. Des prédicats dédiés `canClearFlexFuelIdentityBaseline()` et `canClearFlexFuelOperatingSystemBaseline()` sont désormais partagés entre l'interface et les actions. L'effacement local reste autorisé sans licence lorsque le système est au repos ; il ne réalise aucune communication ECU. Les actions refusent maintenant un effacement sans référence existante ou pendant une lecture/capture.
