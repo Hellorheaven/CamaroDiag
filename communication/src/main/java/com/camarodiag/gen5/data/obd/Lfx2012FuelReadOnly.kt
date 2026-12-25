@@ -180,7 +180,11 @@ object Lfx2012FuelReadOnly {
         val verifiedVin: String? = null,
         val verifiedResponder: String? = null,
         val fuelType: FuelTypeReading? = null,
-        val operatingContext:List<ContextReading> = emptyList()
+        val operatingContext:List<ContextReading> = emptyList(),
+        /** Exact transport replies retained for provenance; never parsed again as a new measurement. */
+        val rawResponses: Map<Int, String> = emptyMap(),
+        val rawFuelTypeResponse: String? = null,
+        val rawContextResponses: Map<Int, String> = emptyMap()
     ) {
         init {
             require(observedAtUtcMillis > 0L)
@@ -189,6 +193,17 @@ object Lfx2012FuelReadOnly {
             require(verifiedResponder == null || verifiedResponder in setOf("7E8", "18DAF110"))
             require(operatingContext.isEmpty()||operatingContext.map{it.pid}==LfxFuelOperatingContext.PIDS)
             require(operatingContext.isEmpty()||verifiedVin!=null)
+            require(rawResponses.keys.all { it in PIDS } && rawResponses.keys.all { it in readings.map(Reading::pid) })
+            require(rawResponses.all { (pid, raw) ->
+                CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)?.singleOrNull() == readings.first { it.pid == pid }.raw
+            }) { "Retained raw fuel replies must match the corresponding decoded observation." }
+            require(rawFuelTypeResponse == null || (fuelType?.raw != null &&
+                CamaroUdsProtocol.parseLfxFuelPidBytes(rawFuelTypeResponse, FUEL_TYPE)?.singleOrNull() == fuelType.raw))
+            require(rawContextResponses.keys.all { pid -> LfxFuelOperatingContext.width(pid) != null })
+            require(rawContextResponses.all { (pid, raw) ->
+                LfxFuelOperatingContext.parsePinnedReply(pid, raw)?.fold(0) { acc, byte -> (acc shl 8) or byte } ==
+                    operatingContext.firstOrNull { it.pid == pid }?.raw
+            }) { "Retained raw context replies must match their decoded observation." }
             require(readings.map { it.pid } == PIDS) {
                 "Missing or reordered physical fuel readings."
             }
@@ -239,7 +254,10 @@ object Lfx2012FuelReadOnly {
             else ContextReading(pid,missing(pid))
         }else emptyList()
         return Snapshot(survey.source,observedAtUtcMillis,readings,survey.verifiedVin,survey.verifiedResponder,
-            fuelType,context)
+            fuelType,context,
+            survey.responses.filterValues { !it.isNullOrBlank() }.mapValues { requireNotNull(it.value) },
+            survey.fuelTypeResponse?.takeIf { it.isNotBlank() },
+            survey.contextResponses.filterValues { !it.isNullOrBlank() }.mapValues { requireNotNull(it.value) })
     }
 
     /** Invalid raw payload is explicitly unavailable, never 0%. */
