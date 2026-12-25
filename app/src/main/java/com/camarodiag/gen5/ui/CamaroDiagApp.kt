@@ -1143,6 +1143,7 @@ fun CamaroDiagApp(
                         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") item {
                             Lfx2012FlexFuelCard(calibrationWorkspace, vehicle,
                                 isConnected = viewModel.canConsoleReadObd(),
+                                canReadIdentification = viewModel.canReadFlexFuelIdentification(),
                                 fuelSurveyAvailable = viewModel.canReadPhysicalFuelSurvey(),
                                 canPinFuelReference = viewModel.canPinLfx2012FuelReference(),
                                 canClearFuelReference = viewModel.canClearLfx2012FuelReference(),
@@ -1247,6 +1248,7 @@ fun CamaroDiagApp(
                     isConnected = !adapter.deviceName.contains("Demo", ignoreCase = true) &&
                         !adapter.deviceName.contains("Simulated", ignoreCase = true) &&
                         adapter.tier != AdapterTier.DISCONNECTED,
+                    canReadIdentification = viewModel.canReadCalibrationIdentification(),
                     vehicle = vehicle,
                     onReadIdentification = { viewModel.readCalibrationIdentification() },
                     onReadGmlanIdentification = { viewModel.readGmlanIdentification() },
