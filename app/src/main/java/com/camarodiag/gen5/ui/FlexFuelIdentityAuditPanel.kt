@@ -74,8 +74,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             Text(stringResource(R.string.flexfuel_identity_audit_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_identity_audit_notice), color = TextMuted, fontSize = 12.sp)
             FlexFuelObdParameterStatusPanel(state, selectedVin, modelYear)
-            // Always show the user's 2012 Camaro LFX HPT/BIN experiments,
-            // even when the optional private/signed knowledge corpus is absent.
+            // Show the historical 2012 LFX HPT/BIN experiments only when the
+            // inventory confirms that exact model-year scope.
             // A GMLAN OS label is documentary matching evidence only; it is
             // never used to authorize an ECU write.
             E39FlexFuelCandidateInventoryPanel(
