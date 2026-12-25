@@ -13,6 +13,11 @@ internal object FlexFuelVatCandidateCsv {
             report.extendedCanId, report.protocolNumber, "", "",
             report.finalIdentityStatus.name, "", "",
             if (report.stoppedOnUnresolvedResponse) "stopped_on_unresolved_response" else "")
+        row("qualification",report.vin,report.osid,report.capturedAtEpochMillis,
+            report.requestCanId,report.responseCanId,report.extendedCanId,report.protocolNumber,
+            "","",report.finalIdentityStatus.name,"",
+            "boot_part_stable=" + report.bootPartStable + ";boot_part_changed=" + report.bootPartChanged + ";boot_part_matches_reference=" + report.bootPartMatchesReference,
+            "permits_writing=" + report.permitsWriting + ";parameter_semantics_verified=" + report.parameterSemanticsVerified)
         report.bootPartBefore?.let { boot ->
             row("boot_part_before",report.vin,report.osid,report.capturedAtEpochMillis,
                 report.requestCanId,report.responseCanId,report.extendedCanId,report.protocolNumber,
@@ -28,7 +33,8 @@ internal object FlexFuelVatCandidateCsv {
             row("memory",report.vin,report.osid,report.capturedAtEpochMillis,
                 report.requestCanId,report.responseCanId,report.extendedCanId,report.protocolNumber,
                 item.requestHex,item.responseHex,item.status.name,
-                "0x%X".format(Locale.ROOT,item.field.address),item.unsignedRaw,item.negativeCode)
+                "0x%X".format(Locale.ROOT,item.field.address),
+                "width=" + item.field.width + ";raw=" + item.unsignedRaw,item.negativeCode)
         }
         report.bootPartAfter?.let { boot ->
             row("boot_part_after",report.vin,report.osid,report.capturedAtEpochMillis,
