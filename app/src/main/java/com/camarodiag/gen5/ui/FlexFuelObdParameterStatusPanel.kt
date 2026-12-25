@@ -25,8 +25,7 @@ import java.util.Locale
 @Composable
 internal fun FlexFuelObdParameterStatusPanel(
     state: CalibrationWorkspaceState,
-    selectedVin: String,
-    modelYear: Int
+    selectedVin: String
 ) {
     val vin = selectedVin.trim().uppercase(Locale.ROOT)
     val physicallyCorroborated = !state.ecuIdentityFromSimulation &&
