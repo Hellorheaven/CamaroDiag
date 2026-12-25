@@ -29,6 +29,7 @@ import com.camarodiag.gen5.data.obd.CalibrationBinaryComparer
 import com.camarodiag.gen5.data.obd.EcuBackupArchive
 import com.camarodiag.gen5.data.obd.EcuBackupCoverage
 import com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly
+import com.camarodiag.gen5.data.obd.FlexFuelObdParameterPlan
 import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
 import com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory
 import com.camarodiag.gen5.data.obd.Lfx2012FuelHistoryWindow
