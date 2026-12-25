@@ -88,9 +88,9 @@ object FlexFuelObdParameterTransaction {
                 identity.operatingSystemId != "00000000")
             require(identity.vin?.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) == true)
             require(listOf(identity.hardwarePartNumber, identity.calibrationId,
-                identity.calibrationVerificationNumber).all { value ->
-                value != null && value.isNotBlank() && value == value.trim()
-            })
+                identity.calibrationVerificationNumber).all(
+                FlexFuelObdParameterPlan::hasCanonicalIdentityToken
+            )) { "ECU identity contains an empty, placeholder or non-canonical fingerprint token." }
             require(readDid in 0..0xFFFF)
             require(writeDid in (if (service == WriteService.GMLAN_ONE_BYTE) 0..0xFF else 0..0xFFFF))
             require(byteCount in 1..64 && values.size in 1..256 && values.all { it.size == byteCount })
