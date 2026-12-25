@@ -35,7 +35,7 @@ internal fun FlexFuelObdParameterStatusPanel(
     // Use the current Mode 09 ECM name only when its VIN is attributed
     // to the physical ECM responder. The LFX 2012 fuel-history capture is
     // intentionally not a prerequisite for the 2013-2015 identity-only card.
-    val observedFamily = state.ecuNameResponse.trim().uppercase(Locale.ROOT)
+    val reportedFamilyCandidate = state.ecuNameResponse.trim().uppercase(Locale.ROOT)
         .takeIf { physicallyCorroborated && (it == "E39" || it == "E39A") }
     // Tie the GMLAN OSID to the exact responder already observed during
     // the current physical Mode 09 identification. fuelIdentityCurrent is
@@ -65,7 +65,9 @@ internal fun FlexFuelObdParameterStatusPanel(
     val evidence = FlexFuelObdParameterPlan.Evidence(
         modelYear = corroboratedModelYear,
         engineRpo = "LFX",
-        ecuFamily = observedFamily,
+        // Mode 09 ECU name is a reported label, not a profile-validated
+        // controller-family field. Keep it visible as a candidate only.
+        ecuFamily = null,
         operatingSystemId = osId?.toString(),
         vinCorroborated = physicallyCorroborated,
         // The current UI does not yet receive a single ProfiledUdsReadSession
@@ -89,7 +91,7 @@ internal fun FlexFuelObdParameterStatusPanel(
         Text(stringResource(R.string.flexfuel_obd_parameters_profile_unavailable),
             color = CamaroAmber, fontSize = 11.sp)
         Text(stringResource(R.string.flexfuel_obd_parameters_observed_identity,
-            observedFamily ?: "—", osId?.toString() ?: "—",
+            reportedFamilyCandidate ?: "—", osId?.toString() ?: "—",
             stringResource(if (physicallyCorroborated) R.string.flexfuel_obd_vin_match_verified
                 else R.string.flexfuel_obd_vin_match_unverified)),
             color = TextMuted, fontSize = 11.sp)
