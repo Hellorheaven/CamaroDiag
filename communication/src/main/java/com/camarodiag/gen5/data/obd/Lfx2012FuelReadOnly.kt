@@ -193,6 +193,15 @@ object Lfx2012FuelReadOnly {
             require(verifiedResponder == null || verifiedResponder in setOf("7E8", "18DAF110"))
             require(operatingContext.isEmpty()||operatingContext.map{it.pid}==LfxFuelOperatingContext.PIDS)
             require(operatingContext.isEmpty()||verifiedVin!=null)
+            require(rawResponses.isEmpty() || verifiedVin != null) {
+                "Raw fuel transport replies require the same physically verified identity as the snapshot."
+            }
+            require(rawFuelTypeResponse == null || verifiedVin != null) {
+                "A raw fuel-type reply cannot be detached from its physical ECU identity."
+            }
+            require(rawContextResponses.isEmpty() || verifiedVin != null) {
+                "Raw operating-context replies require a physically verified ECU identity."
+            }
             require(rawResponses.keys.all { it in PIDS } && rawResponses.keys.all { it in readings.map(Reading::pid) })
             require(rawResponses.all { (pid, raw) ->
                 val decoded = CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)?.singleOrNull()
