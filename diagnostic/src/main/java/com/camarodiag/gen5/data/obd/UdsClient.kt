@@ -237,8 +237,6 @@ class UdsClient private constructor(
         require(timeoutMs in 1..30_000L) { "UDS timeout must be between 1 and 30000 ms." }
     }
 
-    /** Read-only transport view for profile-bound identity capture; service admission remains in this client. */
-    val readOnlyPayloadTransport: UdsPayloadTransport get() = channel
     internal val physicalRequestCanId: Int? get() = channel.physicalRequestCanId
     internal val physicalResponseCanId: Int? get() = channel.physicalResponseCanId
     internal val physicalCanIdExtended: Boolean? get() = channel.physicalCanIdExtended
