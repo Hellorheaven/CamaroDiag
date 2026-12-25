@@ -353,17 +353,20 @@ class UdsNegativeResponseException(
  * ReadDTCInformation (0x19/0x02) are exposed. It has no session-change,
  * security-access, actuator, memory-write or download API.
  */
-class UdsReadOnlyClient(
-    private val channel: UdsPayloadTransport,
-    private val timeoutMs: Long = 3000L
+class UdsReadOnlyClient private constructor(
+    private val channel: UdsPayloadTransport?,
+    private val timeoutMs: Long,
+    private val delegatedClient: UdsClient?
 ) {
+    constructor(channel: UdsPayloadTransport, timeoutMs: Long = 3000L) : this(channel, timeoutMs, null)
+    constructor(client: UdsClient) : this(null, 3000L, client)
     constructor(
         transport: RawCanFrameTransport,
         requestCanId: Int,
         responseCanId: Int,
         extendedCanId: Boolean = false,
         timeoutMs: Long = 3000L
-    ) : this(IsoTpUdsPayloadTransport(transport, requestCanId, responseCanId, extendedCanId), timeoutMs)
+    ) : this(IsoTpUdsPayloadTransport(transport, requestCanId, responseCanId, extendedCanId), timeoutMs, null)
 
     init {
         require(timeoutMs in 1..30_000L) { "UDS timeout must be between 1 and 30000 ms." }
@@ -372,7 +375,8 @@ class UdsReadOnlyClient(
     suspend fun readDataByIdentifier(did: Int): ByteArray {
         require(did in 0..0xFFFF) { "DID must be a 16-bit value." }
         val request = byteArrayOf(0x22, (did shr 8).toByte(), did.toByte())
-        val response = channel.exchange(request, timeoutMs)
+        delegatedClient?.let { return it.readDataByIdentifier(did) }
+        val response = requireNotNull(channel).exchange(request, timeoutMs)
         verifyPositiveResponse(response, 0x22)
         require(response.size >= 3) { "UDS ReadDataByIdentifier response is incomplete." }
         val returnedDid = ((response[1].toInt() and 0xFF) shl 8) or (response[2].toInt() and 0xFF)
@@ -394,7 +398,8 @@ class UdsReadOnlyClient(
 
     suspend fun readDtcInformation(statusMask: Int = 0xFF): ByteArray {
         require(statusMask in 0..0xFF) { "DTC status mask must be one byte." }
-        val response = channel.exchange(byteArrayOf(0x19, 0x02, statusMask.toByte()), timeoutMs)
+        delegatedClient?.let { return it.readDtcInformation(0x02, byteArrayOf(statusMask.toByte())) }
+        val response = requireNotNull(channel).exchange(byteArrayOf(0x19, 0x02, statusMask.toByte()), timeoutMs)
         verifyPositiveResponse(response, 0x19)
         require(response.size >= 3 && (response[1].toInt() and 0xFF) == 0x02) {
             "UDS ReadDTCInformation response did not echo subfunction 0x02."
@@ -597,6 +602,59 @@ class ProfiledUdsReadSession private constructor(
         readDtcReport(statusMask).records.map { it.toDiagnosticDtc(profile.moduleId) }
 
     companion object {
+        suspend fun open(
+            client: UdsClient,
+            vehicle: VehicleProfile,
+            profile: DocumentedUdsReadProfile,
+            timeoutMs: Long = 3000L
+        ): ProfiledUdsReadSession {
+            require(timeoutMs in 1..30_000L) {
+                "UDS ECU identification timeout must be between 1 and 30000 ms."
+            }
+            val approved = profile.copy(
+                readableDids = profile.readableDids.toSet(),
+                identityDids = profile.identityDids.toList()
+            )
+            val issuesBeforeReading = approved.compatibilityDefinitionIssues(vehicle)
+            require(issuesBeforeReading.isEmpty()) {
+                "UDS read profile rejected: " + issuesBeforeReading.joinToString("; ")
+            }
+            require(client.physicalRequestCanId == approved.requestCanId &&
+                client.physicalResponseCanId == approved.responseCanId &&
+                client.physicalCanIdExtended == approved.extendedCanId) {
+                "Reserved UDS client does not expose the exact physical endpoint required by this profile."
+            }
+            val readClient = UdsReadOnlyClient(client)
+            val rawIdentity = approved.identityDids.associate { definition ->
+                definition.field to readClient.readDataByIdentifier(definition.did)
+            }
+            val identity = UdsEcuIdentity(
+                controllerFamily = rawIdentity[UdsIdentityField.CONTROLLER_FAMILY]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CONTROLLER_FAMILY)
+                }.orEmpty(),
+                hardwarePartNumber = rawIdentity[UdsIdentityField.HARDWARE_PART_NUMBER]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.HARDWARE_PART_NUMBER)
+                },
+                operatingSystemId = rawIdentity[UdsIdentityField.OPERATING_SYSTEM_ID]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.OPERATING_SYSTEM_ID)
+                },
+                calibrationId = rawIdentity[UdsIdentityField.CALIBRATION_ID]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CALIBRATION_ID)
+                },
+                calibrationVerificationNumber = rawIdentity[UdsIdentityField.CALIBRATION_VERIFICATION_NUMBER]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CALIBRATION_VERIFICATION_NUMBER)
+                },
+                vin = rawIdentity[UdsIdentityField.VIN]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.VIN)
+                }
+            )
+            val issues = approved.compatibilityIssues(vehicle, identity)
+            require(issues.isEmpty()) {
+                "UDS module identity rejected: " + issues.joinToString("; ")
+            }
+            return ProfiledUdsReadSession(approved, identity, readClient)
+        }
+
         suspend fun open(
             payloadTransport: UdsPayloadTransport,
             vehicle: VehicleProfile,
