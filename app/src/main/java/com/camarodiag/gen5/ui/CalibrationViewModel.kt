@@ -192,7 +192,25 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             )
         }
     }
-    fun clearFuelAcquisition() { fuelSnapshotGeneration++; fuelSnapshotJob?.cancel(); fuelHistory.clear() }
+    /**
+     * Invalidate the current LFX fuel acquisition as one owned state transition.
+     * The cancelled job loses its generation and therefore cannot be trusted
+     * to clear its own busy flag or observations from the invalidated session.
+     */
+    fun clearFuelAcquisition() {
+        fuelSnapshotGeneration++
+        fuelSnapshotJob?.cancel()
+        fuelHistory.clear()
+        _calibrationWorkspace.update { state ->
+            state.copy(
+                isFuelSnapshotReading = false,
+                fuelReadOnlySnapshot = null,
+                fuelHistoryCount = 0,
+                fuelHistorySummary = null,
+                fuelSnapshotError = ""
+            )
+        }
+    }
     fun nextCalibrationIdentityGeneration(): Long = ++calibrationIdentityGeneration
     fun invalidateFlexFuelArchive() { flexFuelArchiveContextGeneration++; flexFuelArchiveJob?.cancel(); _flexFuelArchive.value = FlexFuelArchiveState() }
     fun cancelFlexFuelArchive() { flexFuelArchiveJob?.cancel() }
