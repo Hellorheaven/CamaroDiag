@@ -32,7 +32,9 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     onPin: () -> Unit, onClear: () -> Unit,
     onPinOs: () -> Unit, onClearOs: () -> Unit,
     osBaselinePinAvailable: Boolean = false,
+    osBaselineClearAvailable: Boolean = false,
     identityBaselinePinAvailable: Boolean = false,
+    identityBaselineClearAvailable: Boolean = false,
     vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null) {
     val context = LocalContext.current
     // Keep the immutable export snapshot while the document picker is open, even if the selected VIN changes.
@@ -282,7 +284,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 Text(stringResource(R.string.flexfuel_os_audit_notice), color = TextMuted, fontSize = 12.sp)
                 osBaseline?.let {
                     OperatingSystemDetails(stringResource(R.string.flexfuel_identity_baseline), it)
-                    OutlinedButton(onClick = onClearOs, enabled = !acquisitionBusy,
+                    OutlinedButton(onClick = onClearOs, enabled = osBaselineClearAvailable,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_identity_clear)) }
                 }
                 osCurrent?.let {
@@ -380,7 +382,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             }
             if (baseline != null) {
                 IdentityCaptureDetails(stringResource(R.string.flexfuel_identity_baseline), baseline)
-                OutlinedButton(onClick = onClear, enabled = !acquisitionBusy, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onClear, enabled = identityBaselineClearAvailable, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.flexfuel_identity_clear))
                 }
             }
