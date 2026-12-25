@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +39,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null) {
     val context = LocalContext.current
     // Keep the immutable export snapshot while the document picker is open, even if the selected VIN changes.
-    var pendingVatCsv by remember { mutableStateOf<String?>(null) }
+    var pendingVatCsv by rememberSaveable { mutableStateOf<String?>(null) }
     val saveVatCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         val csv = pendingVatCsv
         pendingVatCsv = null
