@@ -37,10 +37,17 @@ internal fun FlexFuelObdParameterStatusPanel(
     // intentionally not a prerequisite for the 2013-2015 identity-only card.
     val observedFamily = state.ecuNameResponse.trim().uppercase(Locale.ROOT)
         .takeIf { physicallyCorroborated && (it == "E39" || it == "E39A") }
-    val current = state.fuelIdentityCurrent?.takeIf { it.vin == vin }
+    // Tie the GMLAN OSID to the exact responder already observed during
+    // the current physical Mode 09 identification. fuelIdentityCurrent is
+    // populated only by the special 2012 fuel-history path and must not be a
+    // prerequisite for 2013–2015 LFX identity-only qualification.
+    val observedResponderIds = state.respondingEcuAddresses.mapNotNull { address ->
+        address.trim().removePrefix("0x").removePrefix("0X")
+            .takeIf(String::isNotEmpty)?.toIntOrNull(16)
+    }.toSet()
     val osId = state.gmlanIdentity?.takeIf {
         physicallyCorroborated && !state.gmlanIdentityFailed && it.vin == vin &&
-            current != null && current.responder == it.responseCanId
+            it.responseCanId in observedResponderIds
     }?.operatingSystemId
 
     // There is currently no verified GM targeted FlexFuel service for this
