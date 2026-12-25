@@ -79,15 +79,21 @@ object Lfx2012FuelHistoryCsv {
             readings=s.snapshot.readings.toList(),operatingContext=s.snapshot.operatingContext.toList()))}
         require(frozen.all { it.physicallyVerified }) { "Fuel export requires verified physical identity." }
         Lfx2012FuelSessionHistory.summarize(frozen)
-        output.write("schema,vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,value,unit,raw_hex,fuel_system_1,fuel_system_2\n")
+        output.write("schema,vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,value,unit,raw_hex,raw_response,fuel_system_1,fuel_system_2\n")
         for(s in frozen){
             fun row(pid:Int,availability:Lfx2012FuelReadOnly.Availability,value:Double?,unit:String,raw:Int?,width:Int,
                 loop1:String="",loop2:String=""){
-                val fields=listOf("lfx-fuel-v2",csv(s.identity.vin),csv(s.identity.sessionId),s.identity.source.name,
+                val rawReply = when (pid) {
+                    Lfx2012FuelReadOnly.FUEL_TYPE -> s.snapshot.rawFuelTypeResponse
+                    in LfxFuelOperatingContext.PIDS -> s.snapshot.rawContextResponses[pid]
+                    else -> s.snapshot.rawResponses[pid]
+                }.orEmpty()
+                val fields=listOf("lfx-fuel-v3",csv(s.identity.vin),csv(s.identity.sessionId),s.identity.source.name,
                     s.snapshot.observedAtUtcMillis.toString(),s.identity.responder.orEmpty(),
                     String.format(Locale.ROOT,"%02X",pid),availability.name,
                     value?.let{String.format(Locale.ROOT,"%.8f",it)}.orEmpty(),unit,
-                    raw?.let{String.format(Locale.ROOT,if(width==2)"%04X" else "%02X",it)}.orEmpty(),loop1,loop2)
+                    raw?.let{String.format(Locale.ROOT,if(width==2)"%04X" else "%02X",it)}.orEmpty(),
+                    csv(rawReply),loop1,loop2)
                 output.write(fields.joinToString(",")+"\n")
             }
             for(r in s.snapshot.readings)row(r.pid,r.availability,r.percent,"percent",r.raw,1)
