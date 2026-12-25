@@ -1261,3 +1261,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `FlexFuelObdParameterStatusPanel.kt`, document de blocage UDS et journal.
 - Commit code : `f3de2e119abd6104fb1d0999fde9c53891c03a71`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — format standard 11 bits du répondant ECM
+
+- Durcissement de l'attribution GMLAN dans les deux panneaux : l'identifiant réponse doit être de trois caractères hexadécimaux, puis convertir en `0x7E8` et correspondre au répondant Mode 09 courant. Cela écarte une représentation 29 bits de même valeur numérique sur le chemin standard 7E0→7E8.
+- Fichiers modifiés : `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelIdentityAuditPanel.kt`, document de blocage et journal.
+- Commits code : `4f42d65c93e51db55b01c06905febbf0bf53089c`, `ff77073527769f732c68d57f04dbca5163eff440`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
