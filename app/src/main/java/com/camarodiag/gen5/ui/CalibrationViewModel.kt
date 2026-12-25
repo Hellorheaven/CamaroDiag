@@ -706,6 +706,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val workspace = _calibrationWorkspace.value
         val vehicle = _vehicle.value
         val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        if (!isLfxFlexFuelIdentityVehicle(vehicle)) return false
         val physicalEcmVinAvailable = !workspace.ecuIdentityFromSimulation &&
             workspace.physicalEcmVinMode09Matched &&
             workspace.ecuVinResponse.trim().uppercase(java.util.Locale.ROOT) == vin &&
@@ -1047,9 +1048,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             !obdManager.isSimulationActive && !obdManager.isDemoMode &&
             obdManager.isPhysicalFuelSurveyAvailable() && hasMatchingPhysicalCamaro() &&
             state.physicalEcmVinMode09Matched && state.vinComparison?.matches == true &&
-            state.ecuVinResponse == current.vin &&
+            state.vinModelYear == selected.modelYear &&
+            state.ecuVinResponse.trim().uppercase(java.util.Locale.ROOT) == current.vin &&
+            state.respondingEcuAddresses.any { address ->
+                address.trim().removePrefix("0x").removePrefix("0X")
+                    .equals("7E8", ignoreCase = true)
+            } &&
             Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear, selected.engine.rpo, selected.vin) &&
-            current.vin == selected.vin.trim().uppercase(java.util.Locale.ROOT)
+            current.vin == selected.vin.trim().uppercase(java.util.Locale.ROOT) &&
+            current != state.fuelIdentityBaseline
     }
 
     fun pinFlexFuelIdentityBaseline() {
