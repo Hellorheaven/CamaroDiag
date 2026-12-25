@@ -1357,8 +1357,10 @@ fun CalibrationWorkspaceScreen(
                     // )
                     Button(
                         onClick = onReadIdentification,
-                        enabled = (isConnected || state.isJ2534BridgeConnected) &&
+                        enabled = canReadIdentification &&
+                            (isConnected || state.isJ2534BridgeConnected) &&
                             !consoleBusy && !state.isUdsReading && !state.doIpReading &&
+                            !state.doIpGatewayReading && !state.isObdbSignalReading &&
                             !state.isReading && !state.isGmlanReading &&
                             !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing,
                         modifier = Modifier.fillMaxWidth()
