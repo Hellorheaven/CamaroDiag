@@ -113,12 +113,24 @@ object Lfx2012IdentityComparison {
         val capturedAtUtcMillis: Long
     )
 
-    fun captureOperatingSystem(evidence: GmlanIdentityEvidence, expectedVin: String,
-        capturedAtUtcMillis: Long): OperatingSystemCapture? =
-        if (capturedAtUtcMillis > 0L && evidence.vin == expectedVin &&
-            Lfx2012FuelReadOnly.isTargetProfile(2012, "LFX", expectedVin) &&
+    fun captureOperatingSystem(
+        evidence: GmlanIdentityEvidence,
+        expectedVin: String,
+        capturedAtUtcMillis: Long,
+        modelYear: Int = 2012,
+        engineRpo: String = "LFX"
+    ): OperatingSystemCapture? {
+        val normalizedVin = expectedVin.trim().uppercase(java.util.Locale.ROOT)
+        val validVehicleIdentity = modelYear in 2012..2015 &&
+            engineRpo.trim().equals("LFX", ignoreCase = true) &&
+            normalizedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
+            com.camarodiag.gen5.domain.model.VehicleVinMatcher.isCamaroCandidate(normalizedVin) &&
+            com.camarodiag.gen5.domain.model.VehicleVinMatcher.modelYearFromVin(normalizedVin) == modelYear
+        return if (capturedAtUtcMillis > 0L && validVehicleIdentity &&
+            evidence.vin == normalizedVin &&
             evidence.responseCanId in setOf("7E8", "18DAF110") && !evidence.flashQualified)
             OperatingSystemCapture(evidence, capturedAtUtcMillis) else null
+    }
 
     fun compareOperatingSystem(before: OperatingSystemCapture, after: OperatingSystemCapture): Status {
         val first = before.identity
