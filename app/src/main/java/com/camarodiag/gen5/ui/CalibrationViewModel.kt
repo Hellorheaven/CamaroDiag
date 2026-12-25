@@ -675,16 +675,19 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val generation = fuelSnapshotGeneration
+        val profile = currentSimulationProfile
         fun contextCurrent() = account == accountSessionGeneration &&
             connection == connectionAttemptGeneration && generation == fuelSnapshotGeneration &&
-            vehicle == _vehicle.value && hasPremiumLicense() && !obdManager.isSimulationActive
+            vehicle == _vehicle.value && profile == currentSimulationProfile &&
+            hasPremiumLicense() && !obdManager.isSimulationActive && !obdManager.isDemoMode
         if (!contextCurrent()) return
         val pinned = fuelHistory.pinLatest(history.session, sample.observedAtUtcMillis) ?: return
         // A transport/account/vehicle invalidation may clear the history while
         // this action is being dispatched. Never republish its old summary.
         _calibrationWorkspace.update { latest ->
             if (contextCurrent() && latest.fuelReadOnlySnapshot == sample &&
-                latest.fuelHistorySummary == history && !latest.isFuelSnapshotReading &&
+                latest.fuelHistorySummary == history && !latest.isReading && !latest.isGmlanReading &&
+                !latest.isFuelSnapshotReading &&
                 !latest.isJ2534BridgeConnecting && !latest.isJ2534MemoryCapturing &&
                 !latest.isUdsReading && !latest.doIpReading &&
                 !latest.doIpGatewayReading && !latest.isObdbSignalReading)
@@ -709,15 +712,16 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val generation = fuelSnapshotGeneration
+        val profile = currentSimulationProfile
         val previousSummary = snapshot.fuelHistorySummary
         fun contextCurrent() = account == accountSessionGeneration &&
             connection == connectionAttemptGeneration && generation == fuelSnapshotGeneration &&
-            vehicle == _vehicle.value && hasPremiumLicense()
+            vehicle == _vehicle.value && profile == currentSimulationProfile && hasPremiumLicense()
         if (!contextCurrent()) return
         val report = fuelHistory.clearReference()
         _calibrationWorkspace.update { latest ->
             if (contextCurrent() && latest.fuelHistorySummary == previousSummary &&
-                !latest.isFuelSnapshotReading && !latest.isJ2534BridgeConnecting &&
+                !latest.isReading && !latest.isGmlanReading && !latest.isFuelSnapshotReading && !latest.isJ2534BridgeConnecting &&
                 !latest.isJ2534MemoryCapturing && !latest.isUdsReading &&
                 !latest.doIpReading && !latest.doIpGatewayReading && !latest.isObdbSignalReading)
                 latest.copy(fuelHistorySummary = report)
