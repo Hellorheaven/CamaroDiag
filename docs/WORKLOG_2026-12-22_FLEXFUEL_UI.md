@@ -951,3 +951,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Renforcement du cloisonnement inter-module : le gestionnaire transmet désormais le `UdsClient` de la session réservée à `ProfiledUdsReadSession.open(client, ...)`, et non le transport PDU sous-jacent. L'allowlist `readDids` de la session reste donc appliquée par `UdsClient.readDataByIdentifier`; la vue de transport précédemment envisagée a été retirée pour ne pas exposer une interface d'échange plus générale.
 - Recherche statique des constructions de `DocumentedUdsReadProfile` : seuls les profils synthétiques des sources de tests ont été trouvés ; aucun profil ECM de production documenté n'est présent dans le dépôt. Aucun test exécuté.
+
+
+## 2026-12-25 — précontrôle du profil avant réservation du transport UDS
+
+- `BluetoothObdManager.withSelectedProfiledUdsReadSession` valide maintenant le timeout, la famille de protocoles et la cohérence `extendedCanId`/protocole avant de réserver le connecteur.
+- Les contraintes complètes du profil (année/génération/RPO, VIN sélectionné et VIN documentaire, identifiants non-placeholder, endpoint, six champs d'identité, inclusion de chaque DID dans l'allowlist et référence traçable) sont évaluées avant toute négociation STN/J2534/ELM. Un profil invalide échoue donc sans configurer l'adaptateur ni déclencher de requête ECU.
+- La vérification des métadonnées physiques du client réservé reste dans `ProfiledUdsReadSession.open`, avant la première lecture d'identité. Le callback conserve la même session réservée et son allowlist.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Aucun profil ECM LFX de production n'a été ajouté ; aucune UI n'appelle encore ce parcours tant qu'une source OEM exploitable n'est pas disponible. Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
