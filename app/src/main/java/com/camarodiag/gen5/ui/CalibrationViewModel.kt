@@ -1042,6 +1042,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             obdManager.isJ2534BridgeConnected() && hasMatchingPhysicalCamaro() &&
             state.physicalEcmVinMode09Matched && state.vinComparison?.matches == true &&
             state.ecuVinResponse == current.identity.vin &&
+            current.identity.responseCanId == "7E8" &&
             isLfxFlexFuelIdentityVehicle(selected) &&
             state.vinModelYear == selected.modelYear &&
             current.identity.vin == selected.vin.trim().uppercase(java.util.Locale.ROOT)
