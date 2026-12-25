@@ -235,3 +235,12 @@ Fichier : `FlexFuelObdParameterStatusPanel.kt`. Commit : `f3de2e119abd6104fb1d09
 Les deux panneaux FlexFuel vérifient maintenant également que l'identifiant GMLAN du répondant est au format standard 11 bits (trois chiffres hexadécimaux) avant de le comparer à 0x7E8. La comparaison numérique seule aurait aussi accepté une représentation 29 bits telle que `000007E8`, alors que la voie LFX admise ici est le canal standard 7E0→7E8. La correspondance avec les répondants Mode 09 de la session courante reste obligatoire.
 
 Fichiers : `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelIdentityAuditPanel.kt`. Commits : `4f42d65c93e51db55b01c06905febbf0bf53089c`, `ff77073527769f732c68d57f04dbca5163eff440`. Aucun test/build/compilation exécuté.
+
+
+## Correction du périmètre de capture OSID pour LFX 2012–2015 (25 décembre 2026)
+
+La voie ViewModel avait été étendue aux Camaro LFX 2012–2015, mais `Lfx2012IdentityComparison.captureOperatingSystem` réutilisait encore `Lfx2012FuelReadOnly.isTargetProfile(2012, ...)`. Cette fonction refuse volontairement tout millésime autre que 2012 pour les relevés PID carburant. Conséquence : même après une lecture GMLAN valide, les millésimes 2013–2015 ne pouvaient pas produire de capture OSID FlexFuel à épingler. La capture OSID dispose maintenant d'un contrôle distinct : VIN Camaro valide, millésime VIN égal au véhicule (2012–2015), moteur LFX, VIN GMLAN identique et répondant ECM standard `7E8`. La restriction `isTargetProfile(2012, ...)` reste intacte pour les relevés carburant 2012.
+
+Le contrôle d'éligibilité du véhicule dans le ViewModel exige également explicitement la génération Gen5, RPO LFX et la concordance entre millésime sélectionné et millésime décodé du VIN. La capture OSID ne doit pas accepter le répondant étendu `18DAF110` sur ce chemin, car la preuve Mode 09 utilisée par ce flux exige actuellement le répondant ECM standard `7E8` ; accepter les deux formats créait une possibilité de mélanger deux endpoints physiques différents.
+
+Fichiers : `Lfx2012IdentityComparison.kt`, `CalibrationViewModel.kt`. Aucun test, build ou compilation exécuté.
