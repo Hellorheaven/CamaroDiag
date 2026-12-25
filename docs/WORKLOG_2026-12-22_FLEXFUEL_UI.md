@@ -1129,3 +1129,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Commit code : `8e12008219a62b372084adfccd2f14f6afac5d6b`. Commit documentation : `8c4b91f9f677840aff58e7d3dd683a661286f728`.
 - Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — attribution ECM physique du sous-ensemble Mode 09 exporté
+
+- Revue de `exportEcuIdentification` : le JSON exporté ajoutait `primaryMode09Evidence` si le VIN du snapshot correspondait au véhicule et si la source n'était pas simulée, sans exiger explicitement le marqueur d'attribution physique ECM Mode 09.
+- Le sous-ensemble n'est maintenant inclus que si `physicalEcmVinMode09Matched` et `vinComparison.matches` sont vrais, si le VIN capturé correspond au VIN sélectionné et si le répondant de capture est `0x7E8`. Les champs Mode 09 aplatis restent exportés séparément comme observations non attribuées ; la non-attribution CALID/CVN reste explicitement false.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `34aa6e491bdab69c6404d4d2188eda8fe3117da5`. Commit documentation : `57f107837319cdcc19923c48d77b7b8bcbb15b82`.
+- Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
