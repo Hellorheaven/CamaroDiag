@@ -55,6 +55,12 @@ object Lfx2012FuelReadOnly {
         val verifiedContextBytes:Map<Int,List<Int>> = emptyMap()
     ) {
         init {
+            // The value is the first PID whose support bitmap is unresolved,
+            // not a member of the fuel PID request list. 0x100 is the
+            // exclusive end boundary after the final one-byte Mode 01 page.
+            require(firstUnresolvedPid == null || firstUnresolvedPid in 1..0x100) {
+                "An unresolved Mode 01 support boundary must be within 0x01..0x100."
+            }
             require(responses.keys == PIDS.toSet()) {
                 "A fuel survey must name every requested PID, including unsupported ones."
             }
