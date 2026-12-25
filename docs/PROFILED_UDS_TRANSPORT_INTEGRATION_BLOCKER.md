@@ -61,3 +61,8 @@ Aucune décision utilisateur n’est requise pour le simple ajout du client de l
 ## Précontrôle avant réservation (25 décembre 2026)
 
 `BluetoothObdManager.withSelectedProfiledUdsReadSession` refuse désormais avant toute admission de connecteur : un timeout hors de 1 à 30000 ms, un protocole non pris en charge, un format CAN étendu qui ne correspond pas au protocole choisi, ou un profil dont les contraintes véhicule/VIN/identité/allowlist/référence documentaire sont invalides. Cela évite de négocier/configurer un adaptateur pour un profil qui sera de toute façon rejeté par `ProfiledUdsReadSession.open`. La vérification physique de l'endpoint exact reste effectuée dans `open` après création du client réservé et avant toute requête d'identité.
+
+
+## Unification de la capture d'identité (25 décembre 2026)
+
+Les trois entrées `ProfiledUdsReadSession.open` (client UDS Android déjà réservé, transport PDU et transport CAN brut) déléguaient auparavant à trois blocs copiés de décodage et de comparaison des six champs d'identité. Ces blocs sont maintenant centralisés dans `createSession(approved, client, vehicle)`. Chaque transport conserve son contrôle d'admission et son endpoint ; la capture, le décodage ASCII/HEX, la comparaison stricte VIN/famille/HW/OS/calibration/CVN et la création du fingerprint utilisent une implémentation commune. Cela réduit le risque qu'une surcharge valide une identité différemment des autres. Cette modification est une factorisation de code, pas une preuve de profil OEM ni un raccordement UI.
