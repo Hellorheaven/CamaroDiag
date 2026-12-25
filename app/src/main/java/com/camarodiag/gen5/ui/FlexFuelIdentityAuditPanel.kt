@@ -37,8 +37,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     val saveVatCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         val csv = pendingVatCsv
         pendingVatCsv = null
-        if (uri != null && csv != null) {
-            val saved = runCatching {
+        if (uri != null) {
+            val saved = csv != null && runCatching {
                 val output = requireNotNull(context.contentResolver.openOutputStream(uri))
                 output.bufferedWriter(Charsets.UTF_8).use { it.write(csv) }
             }.isSuccess

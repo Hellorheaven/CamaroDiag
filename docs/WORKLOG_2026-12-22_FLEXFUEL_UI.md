@@ -899,3 +899,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La ligne `reference_bin_projection` ne fabrique plus la requête `2220A3` et ne laisse plus la réponse vide : elle reprend maintenant les octets TX/RX de l'observation DID 0x20A3 réellement conservée dans le rapport.
 - La projection reste séparée de la ligne DID brute et garde son statut `REFERENCE_HYPOTHESIS` / `UNAVAILABLE`. Le détail indique explicitement qu'elle est dérivée de la réponse DID capturée, sans unité confirmée, sans mesure carburant directe et sans autorisation d'écriture.
 - Aucun protocole ni échange ECU modifié. Aucun test, build, compilation ou CI lancé.
+
+## 2026-12-25 — retour explicite si le CSV en attente est perdu au retour du sélecteur
+
+- Le callback du sélecteur Android affichait auparavant un résultat uniquement lorsque l'URI et le snapshot CSV étaient tous deux présents. Si Android retournait une destination après une recréation de l'écran ayant perdu l'état mémoire, aucune écriture n'avait lieu et aucun message n'était affiché.
+- Le callback traite maintenant toute URI retournée comme une tentative d'enregistrement : absence de snapshot, flux impossible à ouvrir ou écriture en échec déclenchent le message localisé d'échec. L'annulation (URI nulle) reste silencieuse.
+- Aucun changement de format CSV, d'acquisition, de qualification ou de protocole. Aucun test, build, compilation ou CI lancé.
