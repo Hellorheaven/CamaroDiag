@@ -1396,3 +1396,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt, app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt, app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt.
 - Commits : 01a51cd7047ff908dac550fe295bc5d107668625 (gardes ViewModel), 82f67b79152475f6bdd4fd3e92a34f53c6fbb78a (boutons carte), 89f5a4a0593b17fe1934e1b56e5aadcd3bdf3f18 (raccordement UI).
 - Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — raccordement des prédicats de référence carburant aux deux entrées UI
+
+- Revue statique des deux points d'entrée de `Lfx2012FlexFuelCard` : onglet FlexFuel dédié et écran Calibration. Le correctif précédent avait ajouté les prédicats `canPinFuelReference` / `canClearFuelReference` au composant carte, mais le raccordement des paramètres nommés était incomplet : arguments dupliqués dans l'appel dédié et absence des deux arguments dans l'appel de l'écran Calibration.
+- Correction : l'onglet dédié et l'écran Calibration transmettent chacun `viewModel.canPinLfx2012FuelReference()` et `viewModel.canClearLfx2012FuelReference()`. `CalibrationWorkspaceScreen` relaie les valeurs à `Lfx2012FlexFuelCard`. Les boutons Retain/Replace/Clear utilisent donc les prédicats réels aux deux emplacements ; les actions ViewModel revalident toujours les prérequis au clic.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt`.
+- Commits : `535f2ee847a1fd6d8b36366f49bec8cdb409d2fb` (paramètres de la carte et relais Calibration), `ecbb55c26fcd557a4eaebd3bf2c90f3947089ddd` (premier raccordement des appels), `77b4ecad426e3cf77cb694de594c7d7c2d78c6f8` (déduplication et raccordement final des deux entrées).
+- Contrôle statique après modification : deux appels UI, chacun avec exactement un prédicat Pin et un prédicat Clear ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
