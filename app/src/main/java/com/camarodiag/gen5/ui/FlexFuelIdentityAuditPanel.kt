@@ -62,9 +62,11 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
         address.trim().removePrefix("0x").removePrefix("0X")
             .takeIf(String::isNotEmpty)?.toIntOrNull(16)
     }.toSet()
-    val attributedEcmOsId = state.gmlanIdentity?.takeIf {
-        physicalMatch && !state.gmlanIdentityFailed && it.vin == selected &&
-            it.responseCanId == 0x7E8 && it.responseCanId in observedMode09Responders
+    val attributedEcmOsId = state.gmlanIdentity?.takeIf { identity ->
+        val gmlanResponderId = identity.responseCanId.toIntOrNull(16)
+        physicalMatch && !state.gmlanIdentityFailed && identity.vin == selected &&
+            gmlanResponderId != null && gmlanResponderId == 0x7E8 &&
+            gmlanResponderId in observedMode09Responders
     }?.operatingSystemId
     val acquisitionBusy = busy || state.isReading || state.isGmlanReading ||
         state.isFuelSnapshotReading || state.isJ2534MemoryCapturing
