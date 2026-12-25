@@ -2632,7 +2632,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     // remain unqualified, including positional CALID/CVN association.
                     observation.fuelIdentityCurrent?.takeIf {
                         !observation.ecuIdentityFromSimulation &&
-                            it.vin == profile.vin.trim().uppercase(java.util.Locale.ROOT)
+                            observation.physicalEcmVinMode09Matched &&
+                            observation.vinComparison?.matches == true &&
+                            it.vin == profile.vin.trim().uppercase(java.util.Locale.ROOT) &&
+                            it.responder == 0x7E8
                     }?.let { captured ->
                         put("primaryMode09Evidence", JSONObject().apply {
                             put("source", captured.source.name)
