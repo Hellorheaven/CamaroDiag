@@ -237,6 +237,7 @@ class UdsClient private constructor(
         require(timeoutMs in 1..30_000L) { "UDS timeout must be between 1 and 30000 ms." }
     }
 
+    internal val payloadTransport: UdsPayloadTransport get() = channel
     internal val physicalRequestCanId: Int? get() = channel.physicalRequestCanId
     internal val physicalResponseCanId: Int? get() = channel.physicalResponseCanId
     internal val physicalCanIdExtended: Boolean? get() = channel.physicalCanIdExtended
