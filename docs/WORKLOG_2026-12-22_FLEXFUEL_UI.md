@@ -1549,3 +1549,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction des descriptions et avertissements EN/FR pour correspondre au transport local, au DID et aux valeurs réellement utilisés, tout en distinguant explicitement l'absence de serveur TCP externe et de toute communication physique.
 - Aucun code de transport ECU, profil OEM, service ou comportement d'écriture physique modifié. Aucun test, build, CI, communication ECU ou essai physique exécuté.
 - Le banc reste une répétition logicielle synthétique ; l'intégration à un émulateur firmware externe demeure distincte et non réalisée faute de protocole/interface externe documenté.
+
+
+## 2026-12-25 — raccordement du bouton au véritable banc de boucle locale
+
+- L'inspection statique du chemin UI `FunctionalTestsScreen` → `CamaroDiagApp` → `MainViewModel` → `FirstWriteBench.kt` a révélé un appel résiduel à `FirstWriteBench.run()`, alors que l'objet effectivement défini et implémenté dans le fichier est `FirstWriteLoopbackBench`.
+- Correction du point d'entrée `MainViewModel.runFirstWriteBench()` pour appeler `FirstWriteLoopbackBench.run()`. Le bouton existant est ainsi raccordé au nom réel de l'implémentation et non à un objet inexistant.
+- Aucun changement au scénario synthétique, aux commandes, aux protections d'écriture ou au transport physique. Ce banc demeure exclusivement un simulateur TCP de boucle locale, sans émulateur firmware externe ni véhicule.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`, présent journal.
+- Vérification statique des déclarations et références uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- À confirmer lors de la validation groupée 2.1.2 : compilation/intégration et exécution réelle du bouton. La session ne revendique pas cette validation.
