@@ -2042,6 +2042,7 @@
     <string name="flexfuel_obd_parameters_backup">Blocked: original value backup and recovery have not been qualified.</string>
     <string name="flexfuel_obd_parameters_review">Prerequisites documented for expert review; not an authorization to write the ECU.</string>
     <string name="flexfuel_obd_parameters_disabled">FlexFuel writing is disabled. Firmware offsets and tuning-software names are not OBD commands.</string>
+    <string name="flexfuel_obd_parameters_profile_unavailable">No verified production OEM identity profile is available for this ECU yet. Identification and activation therefore remain unavailable.</string>
     <string name="owner_simulator_lab_admission">Synthetic admission allowed</string>
     <string name="owner_simulator_lab_admission_note">Read-only fictional ECM fixture (221236). This does not enable physical commands or writes.</string>
     <string name="owner_simulator_lab_admission_failed">Simulator admission change refused.</string>
