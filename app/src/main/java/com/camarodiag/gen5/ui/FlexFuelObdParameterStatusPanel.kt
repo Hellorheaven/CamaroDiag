@@ -40,8 +40,14 @@ internal fun FlexFuelObdParameterStatusPanel(
 
     // There is currently no verified GM targeted FlexFuel service for this
     // ECU/OS. Never infer one from GDS2 labels, HPT names or firmware offsets.
+    // The model year is taken only from the ECU VIN already corroborated
+    // against the selected vehicle VIN. Never silently treat an unknown or
+    // unsupported VIN year as the 2012 reference vehicle.
+    val corroboratedModelYear = state.vinModelYear
+        ?.takeIf { physicallyCorroborated && it in FlexFuelObdParameterPlan.supportedModelYears }
+        ?: 0
     val evidence = FlexFuelObdParameterPlan.Evidence(
-        modelYear = 2012,
+        modelYear = corroboratedModelYear,
         engineRpo = "LFX",
         ecuFamily = observedFamily,
         operatingSystemId = osId?.toString(),
