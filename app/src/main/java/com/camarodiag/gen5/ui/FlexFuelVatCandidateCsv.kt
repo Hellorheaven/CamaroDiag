@@ -21,7 +21,7 @@ internal object FlexFuelVatCandidateCsv {
         val referenceRange = GmlanFlexFuelCandidateRead.referenceSourceRange(report)
         row("reference_bin_projection",report.vin,report.osid,report.capturedAtEpochMillis,
             report.requestCanId,report.responseCanId,report.extendedCanId,report.protocolNumber,
-            "22 20 A3","",if(referenceRange == null) "UNAVAILABLE" else "REFERENCE_HYPOTHESIS",
+            "2220A3","",if(referenceRange == null) "UNAVAILABLE" else "REFERENCE_HYPOTHESIS",
             "0x20A3",referenceRange?.let { it.first.toString() + ".." + it.last } ?: "",
             "unit_unconfirmed;not_a_live_fuel_measurement;not_write_authorization")
         report.bootPartBefore?.let { boot ->
