@@ -117,3 +117,8 @@ Le panneau de qualification reçoit maintenant le millésime du véhicule sélec
 ## Contrat de fingerprint pour les transactions (25 décembre 2026)
 
 Le validateur `FlexFuelObdParameterPlan.hasCanonicalIdentityToken` est partagé avec le constructeur de `FlexFuelObdParameterTransaction.Definition`. Les champs Hardware Part Number, Calibration ID et CVN d'une définition transactionnelle rejettent donc aussi les valeurs placeholder (`unknown`, `n/a`, `not available`, etc.), les chaînes nulles/vides/non canoniques et les motifs composés uniquement de zéros ou de `F`. La validation de qualification et la validation à la frontière de définition ne divergent plus sur ces champs. Aucun profil de production ni transaction exécutable n'est créé par ce durcissement.
+
+
+## Politique unique des jetons d'identité et références de preuve (25 décembre 2026)
+
+`DocumentedUdsReadProfile` réutilise maintenant la validation canonique partagée de `FlexFuelObdParameterPlan` pour les quatre jetons d'identité, au lieu de maintenir une seconde liste de placeholders. La référence documentaire du profil et celle d'une définition de transaction sont également refusées si elles sont vides ou portent un placeholder connu (`unknown`, `TBD`, `not available`, valeur entièrement nulle ou `FF`, etc.). Les références synthétiques des fixtures restent clairement synthétiques ; aucune ne devient un profil de production. Aucun profil ECM LFX OEM n'a été ajouté.
