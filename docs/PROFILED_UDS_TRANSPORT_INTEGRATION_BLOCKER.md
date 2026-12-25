@@ -130,3 +130,8 @@ Correction de l'affichage du statut FlexFuel : le panneau ne conditionne plus l'
 
 
 La garde OSID est en outre restreinte au répondant `0x7E8` lui-même, et pas simplement à n'importe quelle adresse présente dans la liste Mode 09. La preuve VIN utilisée par `GmlanMode09Admission` est explicitement attribuée au répondant ECM 7E8 ; l'OSID n'est donc affiché que si son VIN concorde et si son adresse de réponse est exactement celle de ce même ECM observé.
+
+
+## Filtrage OSID de l'inventaire documentaire BIN/HPT (25 décembre 2026)
+
+Le panneau d'audit FlexFuel transmettait auparavant l'OSID GMLAN à l'inventaire documentaire après une simple égalité de VIN et l'absence d'échec de lecture. Cette garde était moins stricte que celle du panneau de statut : elle ne liait pas l'OSID au répondant ECM physique Mode 09. Le raccordement utilise maintenant la même attribution stricte : VIN ECM physiquement corroboré, VIN GMLAN concordant, lecture sans échec, réponse exactement `0x7E8` et présence de ce répondant dans les adresses Mode 09 observées. Un OSID provenant d'un autre calculateur ne peut donc plus sélectionner les références BIN/HPT de l'inventaire FlexFuel. Cette correction ne transforme pas l'OSID en preuve de compatibilité ECU et ne qualifie aucun firmware ou paramètre.
