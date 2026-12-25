@@ -135,3 +135,8 @@ La garde OSID est en outre restreinte au répondant `0x7E8` lui-même, et pas si
 ## Filtrage OSID de l'inventaire documentaire BIN/HPT (25 décembre 2026)
 
 Le panneau d'audit FlexFuel transmettait auparavant l'OSID GMLAN à l'inventaire documentaire après une simple égalité de VIN et l'absence d'échec de lecture. Cette garde était moins stricte que celle du panneau de statut : elle ne liait pas l'OSID au répondant ECM physique Mode 09. Le raccordement utilise maintenant la même attribution stricte : VIN ECM physiquement corroboré, VIN GMLAN concordant, lecture sans échec, réponse exactement `0x7E8` et présence de ce répondant dans les adresses Mode 09 observées. Un OSID provenant d'un autre calculateur ne peut donc plus sélectionner les références BIN/HPT de l'inventaire FlexFuel. Cette correction ne transforme pas l'OSID en preuve de compatibilité ECU et ne qualifie aucun firmware ou paramètre.
+
+
+## Attribution physique du sous-ensemble Mode 09 exporté (25 décembre 2026)
+
+Le JSON d'identification ECU pouvait inclure `primaryMode09Evidence` sur la seule base d'un VIN capturé égal au véhicule sélectionné et de l'absence de simulation. Le sous-ensemble est maintenant émis uniquement si `physicalEcmVinMode09Matched` et `vinComparison.matches` sont vrais et si la capture provient exactement du répondant `0x7E8`. Les champs Mode 09 aplatis restent exportés comme observations non attribuées ; l'export ne transforme pas les listes CALID/CVN en association certifiée. Cette garde n'ajoute aucune qualification de compatibilité firmware.
