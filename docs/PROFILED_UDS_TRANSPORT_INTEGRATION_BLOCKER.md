@@ -8,7 +8,7 @@ Branche : `chore/unified-ci` — PR #139
 
 Le blocage de contrat de transport est levé au niveau de l’API : `UdsReadOnlyClient` accepte maintenant un `UdsPayloadTransport` en plus du transport CAN brut, et `ProfiledUdsReadSession.open` possède une surcharge qui accepte le `UdsClient` de la session réservée et exige la correspondance exacte de ses métadonnées physiques avec le profil. `BluetoothObdManager.withSelectedProfiledUdsReadSession` appelle cette surcharge à l’intérieur de `withSelectedUdsReadSession` ; il réutilise donc le mutex, l’epoch, la restauration STN et les routes J2534/ELM existantes. La capture reste une identification en lecture seule et ne qualifie ni une écriture ni une activation FlexFuel.
 
-Le gestionnaire effectue maintenant le précontrôle du profil et de la cohérence protocole/format CAN avant de réserver ou négocier un transport. Le blocage restant concerne l’absence de profil OEM de production sourcé et l’absence d’appel depuis un parcours UI FlexFuel avec un profil réellement documenté. Aucun profil ou DID n’a été ajouté. Le panneau `FlexFuelObdParameterStatusPanel` affiche désormais explicitement ce blocage en anglais et en français, au lieu de laisser l'utilisateur déduire l'absence de profil à partir de la seule liste de prérequis.
+Le gestionnaire effectue maintenant le précontrôle du profil et de la cohérence protocole/format CAN avant de réserver ou négocier un transport. Le panneau de statut `FlexFuelObdParameterStatusPanel` est raccordé au workspace d'identification ECU pour les LFX 2012–2015 ; il expose les observations candidates et les prérequis manquants sans lancer de capture UDS. Le blocage restant pour l'identification profilée est l'absence de profil OEM de production sourcé et donc l'absence d'appel UI à `withSelectedProfiledUdsReadSession` avec un profil admissible. Aucun profil ou DID n’a été ajouté.
 
 ## Comportement initial constaté
 
@@ -112,3 +112,8 @@ Le workspace expose maintenant une carte FlexFuel pour les Camaro Gen5 LFX 2012�
 ## Cohérence millésime / VIN dans l'interface (25 décembre 2026)
 
 Le panneau de qualification reçoit maintenant le millésime du véhicule sélectionné. Il ne retient ce millésime que si le VIN ECM est physiquement corroboré et si le millésime décodé depuis ce VIN correspond exactement au véhicule sélectionné et appartient à 2012–2015. En cas de VIN non corroboré, inconnu ou contradictoire, le millésime de preuve devient invalide et l'identité reste non qualifiée. Le statut est affiché dans la section d'identification ECU pour les LFX 2012–2015 ; la carte de télémétrie SAE/historique spécifique à 2012 demeure strictement limitée à 2012. Le panneau n'est pas dupliqué dans cette carte.
+
+
+## Contrat de fingerprint pour les transactions (25 décembre 2026)
+
+Le validateur `FlexFuelObdParameterPlan.hasCanonicalIdentityToken` est partagé avec le constructeur de `FlexFuelObdParameterTransaction.Definition`. Les champs Hardware Part Number, Calibration ID et CVN d'une définition transactionnelle rejettent donc aussi les valeurs placeholder (`unknown`, `n/a`, `not available`, etc.), les chaînes nulles/vides/non canoniques et les motifs composés uniquement de zéros ou de `F`. La validation de qualification et la validation à la frontière de définition ne divergent plus sur ces champs. Aucun profil de production ni transaction exécutable n'est créé par ce durcissement.
