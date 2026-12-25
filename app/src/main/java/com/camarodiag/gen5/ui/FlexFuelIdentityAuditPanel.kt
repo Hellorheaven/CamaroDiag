@@ -60,6 +60,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     val physicalMatch = !state.ecuIdentityFromSimulation &&
         state.physicalEcmVinMode09Matched &&
         state.ecuVinResponse == selected && state.vinComparison?.matches == true &&
+        state.vinModelYear == modelYear &&
+        modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
         modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
         state.vinModelYear == modelYear &&
         modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
