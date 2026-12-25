@@ -58,7 +58,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     // Mode 09 VIN attribution was physically tied to the ECM responder.
     val physicalMatch = !state.ecuIdentityFromSimulation &&
         state.physicalEcmVinMode09Matched &&
-        state.ecuVinResponse == selected && state.vinComparison?.matches == true &&
+        state.ecuVinResponse.trim().equals(selected, ignoreCase = true) && state.vinComparison?.matches == true &&
         modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
         state.vinModelYear == modelYear
     // Documentary BIN/HPT filtering must use the OSID attributed to the same
@@ -69,7 +69,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     }.toSet()
     val attributedEcmOsId = state.gmlanIdentity?.takeIf { identity ->
         val gmlanResponderId = identity.responseCanId.toIntOrNull(16)
-        physicalMatch && !state.gmlanIdentityFailed && identity.vin == selected &&
+        physicalMatch && !state.gmlanIdentityFailed && identity.vin.equals(selected, ignoreCase = true) &&
             identity.responseCanId.length == 3 &&
             gmlanResponderId != null && gmlanResponderId == 0x7E8 &&
             gmlanResponderId in observedMode09Responders
