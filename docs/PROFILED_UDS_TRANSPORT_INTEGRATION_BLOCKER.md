@@ -90,3 +90,5 @@ Le panneau `FlexFuelObdParameterStatusPanel` est maintenant appelé depuis `Lfx2
 ## Corroboration VIN ECM dans le parcours FlexFuel (25 décembre 2026)
 
 Le panneau d'audit, le panneau de statut OBD, l'affichage du fingerprint LFX et les deux actions de mémorisation (identité et OS) exigent désormais `physicalEcmVinMode09Matched` en plus de l'égalité VIN et de `vinComparison.matches`. Ce booléen provient de `GmlanMode09Admission.physicallyAttributedEcmVin` et atteste l'attribution du VIN Mode 09 au répondant ECM physique ; une simple égalité de chaînes VIN ou une réponse provenant d'un simulateur ne suffit plus. Cette garde ne qualifie pas le calculateur pour FlexFuel et ne remplace pas le profil UDS OEM manquant.
+
+- Garde de liaison ajoutée à l'inventaire : la session retournée par le fournisseur doit porter exactement le profil figé et approuvé pour ce module (profilId, VIN, endpoint, allowlist et définitions d'identité inclus via l'égalité du profil complet). Une session étrangère ne peut pas faire passer un autre calculateur pour le module demandé.
