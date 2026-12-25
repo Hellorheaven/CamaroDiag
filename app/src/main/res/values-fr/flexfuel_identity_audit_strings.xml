@@ -81,4 +81,5 @@
     <string name="flexfuel_identity_vat_save_done">Fichier CSV des preuves VAT enregistré.</string>
     <string name="flexfuel_identity_vat_save_failed">Impossible d’enregistrer le CSV des preuves VAT.</string>
     <string name="flexfuel_identity_vat_copy_failed">Accès au presse-papiers impossible ; les preuves VAT n’ont pas été copiées.</string>
+    <string name="flexfuel_identity_vat_share_failed">Aucune application compatible n’a pu ouvrir le partage ; le CSV n’a pas été partagé.</string>
 </resources>
