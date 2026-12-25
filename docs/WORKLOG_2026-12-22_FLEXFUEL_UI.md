@@ -1690,3 +1690,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le raccordement UI/ ViewModel reste incomplet, mais ne doit pas être activé sans profil OEM de production E39/E39A 2012 LFX contenant les six DID d'identité exacts et leurs sources documentaires. Aucun profil de test ni DID saisi manuellement ne doit être promu.
 - Mise à jour de `docs/FLEXFUEL_FIRST_PHYSICAL_WRITE_BLOCKER.md` pour distinguer le blocage de transport résolu du blocage OEM toujours actif.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+
+
+## 2026-12-25 — invalidation autonome du relevé carburant LFX
+
+- Défaut de cohérence : `clearFuelAcquisition()` incrémentait la génération, annulait le job et vidait l'historique, mais ne libérait pas lui-même `isFuelSnapshotReading` et ne supprimait pas le snapshot courant ni son résumé. Les appelants principaux compensaient en réinitialisant séparément le StateFlow dans `MainViewModel`, ce qui répartissait une seule transition d'invalidation entre deux propriétaires.
+- Correction : `CalibrationViewModel.clearFuelAcquisition()` possède maintenant l'invalidation complète : nouvelle génération, annulation du job, purge de l'historique et remise à zéro atomique de l'état de lecture, du snapshot courant, du compteur, du résumé et de l'erreur.
+- `MainViewModel.invalidateFuelHistoryForConnectionChange()` délègue désormais cette transition au propriétaire de l'acquisition au lieu de dupliquer la remise à zéro. Les autres nettoyages de contexte conservent leurs réinitialisations globales déjà nécessaires.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt` et présent journal.
+- Contrôle statique : vérification des deux appelants de `clearFuelAcquisition()`, de l'ordre génération/annulation/purge/publication et de l'absence de réinitialisation concurrente du même relevé dans le délégataire. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : l'invalidation du relevé carburant LFX est désormais autonome dans son ViewModel ; la validation intégrée reste réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent en attente.
