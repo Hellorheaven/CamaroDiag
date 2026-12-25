@@ -1142,6 +1142,8 @@ fun CamaroDiagApp(
                             Lfx2012FlexFuelCard(calibrationWorkspace, vehicle,
                                 isConnected = viewModel.canConsoleReadObd(),
                                 fuelSurveyAvailable = viewModel.canReadPhysicalFuelSurvey(),
+                                canPinFuelReference = viewModel.canPinLfx2012FuelReference(),
+                                canClearFuelReference = viewModel.canClearLfx2012FuelReference(),
                                 busy = fuelBusy,
                                 onReadIdentification = { if (!fuelBusy) viewModel.readFlexFuelIdentification() },
                                 onExportIdentification = { withExportFolder {
@@ -1150,7 +1152,9 @@ fun CamaroDiagApp(
                                 onReadLfx2012FuelSnapshot = { if (!fuelBusy) viewModel.readLfx2012FuelSnapshot() },
                                 onStopLfx2012FuelSnapshot = viewModel::stopLfx2012FuelSnapshot,
                                 onPinFuelReference=viewModel::pinLfx2012FuelReference,
+                     canPinFuelReference=viewModel.canPinLfx2012FuelReference(),
                                 onClearFuelReference=viewModel::clearLfx2012FuelReference,
+                     canClearFuelReference=viewModel.canClearLfx2012FuelReference(),
                                 canPinFuelReference=viewModel.canPinLfx2012FuelReference(),
                                 canClearFuelReference=viewModel.canClearLfx2012FuelReference(),
                                 fuelModelAccountUid=accountUid.takeIf{privateKnowledge?.remoteActive==true&&!simulationActive},
