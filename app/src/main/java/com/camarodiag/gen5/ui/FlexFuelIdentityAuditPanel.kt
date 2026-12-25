@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.camarodiag.gen5.data.obd.Lfx2012ControllerReferences
+import com.camarodiag.gen5.data.obd.FlexFuelObdParameterPlan
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,7 +58,9 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     // Mode 09 VIN attribution was physically tied to the ECM responder.
     val physicalMatch = !state.ecuIdentityFromSimulation &&
         state.physicalEcmVinMode09Matched &&
-        state.ecuVinResponse == selected && state.vinComparison?.matches == true
+        state.ecuVinResponse == selected && state.vinComparison?.matches == true &&
+        modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
+        state.vinModelYear == modelYear
     // Documentary BIN/HPT filtering must use the OSID attributed to the same
     // physical ECM responder as Mode 09, never merely a VIN-matching GMLAN reply.
     val observedMode09Responders = state.respondingEcuAddresses.mapNotNull { address ->
