@@ -1096,3 +1096,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Cela aligne la validation d'une capture UDS et la validation de la définition au dernier point avant qu'une transaction puisse être envisagée. Cela ne crée aucune définition OEM, ne contourne pas l'approbation opérateur et ne rend pas les écritures disponibles.
 - Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlan.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransaction.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — politique canonique commune pour les profils UDS et références de preuve
+
+- La validation des jetons dans `DocumentedUdsReadProfile` dupliquait une liste de placeholders moins complète que celle utilisée par `FlexFuelObdParameterPlan` et les définitions de transaction. Le contrôle de profil délègue maintenant à `FlexFuelObdParameterPlan.hasCanonicalIdentityToken`, de sorte que `not available`, `unavailable` et les autres placeholders sont refusés de manière cohérente.
+- Les références documentaires des profils UDS et les références de preuve des définitions de transaction utilisent la même validation : elles doivent être non vides et ne peuvent pas être un placeholder connu. Les fixtures de tests consultées restent explicitement synthétiques ; aucune n'est utilisée comme profil de production.
+- Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransaction.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commits : `b836386`, `0837c58`, `fe132df`.
+- Lecture statique uniquement ; aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
