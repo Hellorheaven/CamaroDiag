@@ -686,7 +686,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             VehicleVinMatcher.modelYearFromVin(vehicle.vin) == vehicle.modelYear
 
     fun canReadGmlanIdentification(): Boolean {
-        if (!hasMatchingPhysicalCamaro() || obdManager.isDemoMode ||
+        if (!hasPremiumLicense() || functionalCampaignBlocked() ||
+            !hasMatchingPhysicalCamaro() || obdManager.isDemoMode ||
             obdManager.isSimulationActive) return false
         if (obdManager.isJ2534BridgeConnected()) return true
         val workspace = _calibrationWorkspace.value
@@ -703,8 +704,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     fun canReadFlexFuelVatCandidates(): Boolean {
-        // Keep the UI capability predicate aligned with the action's license gate.
-        if (!hasPremiumLicense()) return false
+        // Keep the UI capability predicate aligned with the action's license and campaign gates.
+        if (!hasPremiumLicense() || functionalCampaignBlocked()) return false
         val state = _calibrationWorkspace.value
         val identity = state.gmlanIdentity
         return FlexFuelVatCandidateReadPolicy.allows(
