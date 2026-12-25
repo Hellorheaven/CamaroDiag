@@ -1589,3 +1589,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Contrôle statique des trois chemins d'entrée uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
 - État : disponibilité et exécution des lectures d'identité mieux synchronisées avec les acquisitions DoIP/OBDb ; la validation de comportement reste réservée au jalon 2.1.2.
+
+
+### Raccordement du bouton de lecture d'identité à son prédicat ViewModel
+
+- La revue du même parcours a montré que le bouton principal de lecture d'identifiants dans Calibration recevait `canReadIdentification`, mais ne l'utilisait pas dans son état `enabled`. Il se basait sur une liste locale d'états occupés, différente du garde ViewModel, ce qui pouvait afficher une action disponible alors que le ViewModel la refusait.
+- Le bouton exige maintenant le prédicat ViewModel `canReadIdentification` en plus des conditions locales de connexion/console, et bloque explicitement la découverte DoIP et la lecture de signaux OBDb.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`.
+- Contrôle statique du paramètre transmis depuis `CamaroDiagApp`, du prédicat partagé et du bouton uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
