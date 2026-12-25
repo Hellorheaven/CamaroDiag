@@ -844,3 +844,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le CSV expose explicitement la projection documentaire issue du BIN de référence pour 20A3 uniquement lorsque les conditions strictes de `referenceSourceRange` sont satisfaites. La ligne est marquée `REFERENCE_HYPOTHESIS`, ou `UNAVAILABLE`, et précise que l'unité reste inconnue, qu'il ne s'agit pas d'une mesure carburant en direct et que cela n'autorise aucune écriture.
 - Les requêtes sont normalisées sans séparateurs dans les champs hexadécimaux. Les données restent locales jusqu'à une action explicite de copie ou de partage Android par l'utilisateur.
 - Aucun test, build ou CI lancé conformément à la consigne pré-2.1.2.
+
+
+## 2026-12-25 — export fichier CSV via sélecteur Android
+
+- Ajout d'un enregistrement natif du rapport VAT au moyen du sélecteur de destination Android (`CreateDocument`, MIME `text/csv`). L'utilisateur choisit lui-même l'emplacement et le nom du fichier ; aucune permission de stockage globale n'est requise.
+- Le contenu exporté est figé au lancement du sélecteur pour éviter qu'un changement de rapport pendant le dialogue n'exporte une autre acquisition. L'annulation ne crée aucun fichier ; l'échec d'ouverture/écriture et la réussite produisent un retour local distinct.
+- Le flux d'export comprend désormais trois actions explicites : copie presse-papiers, partage Android, enregistrement du fichier. Les trois partent du rapport historique correspondant au VIN affiché.
+- Aucun test, build ou CI lancé. Aucun accès Firebase, aucune donnée envoyée automatiquement et aucune écriture ECU.
