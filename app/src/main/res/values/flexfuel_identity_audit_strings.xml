@@ -82,4 +82,7 @@
     <string name="flexfuel_identity_vat_save_failed">Could not save VAT evidence CSV.</string>
     <string name="flexfuel_identity_vat_copy_failed">Could not access the clipboard; VAT evidence was not copied.</string>
     <string name="flexfuel_identity_vat_share_failed">No compatible sharing activity could be opened; the CSV was not shared.</string>
+    <string name="flexfuel_identity_vat_raw_section">Captured ECU identity and raw observations</string>
+    <string name="flexfuel_identity_vat_documentary_section">Documentary BIN comparison (not a live measurement)</string>
+    <string name="flexfuel_identity_vat_ecu_replies_section">Raw ECU replies</string>
 </resources>
