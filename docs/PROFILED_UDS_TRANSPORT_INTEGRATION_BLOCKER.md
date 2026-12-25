@@ -263,3 +263,12 @@ Cette correction ne modifie aucun DID, service UDS, profil OEM, donnée d'identi
 
 Fichiers : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt, app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt ; raccordement UI existant dans FlexFuelIdentityAuditPanel.kt.
 Commits : bd5b54a740c26eb0c61aecc959312d79380d734c, f0cd4bcf328ccc1360c50d8e94990a90462b75e2. Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## Cohérence des actions exposées FlexFuel avec les prérequis ViewModel
+
+La revue de l'interface a identifié et corrigé une divergence entre l'état activé du bouton d'épinglage de l'identité et les gardes réellement appliquées par `CalibrationViewModel`. L'épinglage d'identité utilise maintenant un prédicat dédié qui reprend la licence Premium, la route physique de relevé, l'absence de simulation et d'acquisition concurrente, le VIN Mode 09 corroboré, la correspondance VIN/répondant et le périmètre LFX 2012. Le panneau ne s'appuie plus sur le seul booléen générique de correspondance physique pour activer cette action.
+
+Les lectures GMLAN et VAT ont des gardes d'admission distincts de l'épinglage. Les prédicats de disponibilité prennent maintenant en compte la licence Premium ; la disponibilité VAT tient aussi compte du blocage de campagne fonctionnelle. Le raccordement du panneau à ces prédicats est effectué dans `CamaroDiagApp`.
+
+Cette correction concerne l'honnêteté de l'interface et l'admission des lectures. Elle ne lève aucun blocage de qualification OEM : aucun profil E39/E39A de production, DID FlexFuel ou service d'écriture n'est établi ici. Aucun test, build, compilation, CI, communication ECU ou écriture ECU n'a été exécuté.
