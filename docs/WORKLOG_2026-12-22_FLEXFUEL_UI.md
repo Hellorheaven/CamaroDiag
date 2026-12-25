@@ -1641,3 +1641,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt` et présent journal.
 - Vérification statique des chemins d'admission/continuation uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
 - État : défaut logiciel des gardes internes corrigé dans le code source ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et l'activation réelle restent non établies.
+
+
+## 2026-12-25 — invalidation complète des acquisitions GMLAN / VAT
+
+- Revue du cycle d'annulation de `gmlanIdentityJob` et de ses appels d'invalidation.
+- Défaut : `invalidateGmlanIdentity()` augmentait la génération et annulait le job, mais ne libérait pas `isGmlanReading` et ne supprimait pas les observations physiques liées à la session invalidée. Le `finally` des jobs ne pouvait pas corriger cela, car son garde `current()` devient faux précisément lors de l'invalidation.
+- Correction : l'invalidation libère maintenant immédiatement l'état occupé et efface les observations GMLAN, VAT et OSID courant ainsi que leurs états d'échec. Les références comparatives explicitement épinglées ne sont pas modifiées.
+- Cette remise à zéro évite de bloquer durablement les actions de lecture après un changement de contexte et empêche de présenter comme actuelles des observations issues d'une connexion/identité invalidée. L'annulation reste générationnée ; aucun résultat tardif de l'ancien job ne peut être publié par ses gardes existants.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt` et présent journal.
+- Contrôle statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : cycle logiciel d'invalidation et nettoyage de l'observation courante corrigé ; la validation intégrée reste réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent en attente.
