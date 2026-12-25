@@ -1425,3 +1425,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`, `CamaroDiagApp.kt`.
 - Commits : `2d257b1d5647a7d2acd46e21d513bdc64129be12`, `ef746fd0f35bc0e5c0331f36c04822f65a636cca`, `e66657c8005814a493aee6f57a53d8de1ce96d5e`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — désactivation du bouton Mode 09 pendant les acquisitions concurrentes
+
+- Revue du bouton de lecture d'identification ECU dans la section véhicule de `CalibrationWorkspaceScreen`. Le ViewModel refusait déjà la lecture Mode 09 pendant une lecture UDS/DoIP, une lecture d'identité, GMLAN, un relevé carburant ou une capture mémoire J2534 ; le bouton ne reflétait qu'une partie de ces états et pouvait donc rester visuellement actif sans effet.
+- Le bouton exige maintenant une connexion physique/J2534 et l'absence de `consoleBusy`, UDS, DoIP, Mode 09, GMLAN, relevé carburant et capture mémoire J2534. Les gardes du ViewModel restent la seconde ligne de défense.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`. Commit : `c1668ad887585bcf30c25804e502a8c8a9e5249f`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
