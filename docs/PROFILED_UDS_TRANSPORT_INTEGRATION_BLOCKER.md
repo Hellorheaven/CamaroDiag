@@ -127,3 +127,6 @@ Le validateur `FlexFuelObdParameterPlan.hasCanonicalIdentityToken` est partagé 
 ## Attribution OSID indépendante de l'historique LFX 2012 (25 décembre 2026)
 
 Correction de l'affichage du statut FlexFuel : le panneau ne conditionne plus l'OSID GMLAN à `fuelIdentityCurrent`, capture propre au parcours historique LFX 2012. Il exige désormais que le VIN GMLAN corresponde au VIN sélectionné et physiquement corroboré, que la lecture ne soit pas en échec et que le `responseCanId` GMLAN soit présent dans la liste des répondants effectivement observés lors de l'identification Mode 09 courante. Cela permet d'afficher l'OSID attribué au même répondant sur les millésimes 2013–2015 sans emprunter une capture 2012, ni relâcher la liaison au répondant. L'OSID reste une observation d'identité, jamais une preuve suffisante de compatibilité ou une autorisation d'écriture.
+
+
+La garde OSID est en outre restreinte au répondant `0x7E8` lui-même, et pas simplement à n'importe quelle adresse présente dans la liste Mode 09. La preuve VIN utilisée par `GmlanMode09Admission` est explicitement attribuée au répondant ECM 7E8 ; l'OSID n'est donc affiché que si son VIN concorde et si son adresse de réponse est exactement celle de ce même ECM observé.
