@@ -1504,3 +1504,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commits : `c124a50f4cacbeb118c328ac3700d67ab76a4d3a` (effacement) et `4b722789db9475f76be97d17720c7912473dc7c4` (admission des acquisitions).
 - Lecture statique des états et raccordements uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Les lectures restent bornées aux politiques et transports déjà définis ; aucun DID, service, profil ou comportement OEM n'a été ajouté.
+
+
+### Extension du budget profilé aux lectures DTC
+
+- La même divergence de délai concernait les lectures DTC exposées par `ProfiledUdsReadSession` : elles passaient par le client délégué avec son délai par défaut, au lieu du budget borné de la session.
+- Ajout d'une surcharge interne de lecture DTC avec délai explicite, validation contre le budget maximal configuré sur le client et propagation par `UdsReadOnlyClient`. Les chemins DID d'identité et DTC respectent maintenant le même budget profilé borné.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/UdsClient.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt`.
+- Commits : `63c2e26005b2bc8c03a8c583639bfec6918eb84f`, `75e4143305780888c6d2895c11b40dd03e1a44ac`.
+- Relecture statique uniquement ; aucun test, build, compilation, CI ou communication ECU.
