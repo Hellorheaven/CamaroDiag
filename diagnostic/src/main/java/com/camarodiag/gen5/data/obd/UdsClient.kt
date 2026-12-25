@@ -399,9 +399,15 @@ class UdsClient private constructor(
         }
     }
 
-    suspend fun readDtcInformation(subFunction: Int, parameters: ByteArray = byteArrayOf()): ByteArray {
+    suspend fun readDtcInformation(subFunction: Int, parameters: ByteArray = byteArrayOf()): ByteArray =
+        readDtcInformation(subFunction, parameters, timeoutMs)
+
+    internal suspend fun readDtcInformation(
+        subFunction: Int, parameters: ByteArray, attemptTimeoutMs: Long
+    ): ByteArray {
         require(subFunction in 0..0x7F)
-        val response = request(0x19, byteArrayOf(subFunction.toByte()) + parameters)
+        require(attemptTimeoutMs in 1..timeoutMs) { "DTC read timeout exceeds the UDS client budget." }
+        val response = request(0x19, byteArrayOf(subFunction.toByte()) + parameters, attemptTimeoutMs)
         require(response.size >= 2 && (response[1].toInt() and 0x7F) == subFunction) {
             "ECU did not echo the requested DTC subfunction."
         }
