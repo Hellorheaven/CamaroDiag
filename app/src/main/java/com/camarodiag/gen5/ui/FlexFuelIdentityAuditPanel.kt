@@ -107,7 +107,12 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             if (!physicalMatch) Text(stringResource(R.string.msg_gm_identity_required), color = TextMuted)
             if (state.gmlanIdentityFailed) Text(stringResource(R.string.cal_gmlan_identity_failed), color = WarnRed)
             state.gmlanIdentity?.takeIf { it.vin == selected }?.let {
-                Text(stringResource(R.string.cal_gmlan_osid, it.operatingSystemId), color = CamaroAmber)
+                val attributedToSelectedEcm = attributedEcmOsId != null
+                Text(stringResource(
+                    if (attributedToSelectedEcm) R.string.cal_gmlan_osid
+                    else R.string.cal_gmlan_osid_unattributed,
+                    it.operatingSystemId
+                ), color = if (attributedToSelectedEcm) CamaroAmber else TextMuted)
                 Text(stringResource(R.string.cal_gmlan_vin_can, it.vin, it.responseCanId), fontSize = 11.sp)
             }
             if (onReadVatCandidates != null) {
