@@ -182,3 +182,10 @@ La conservation d'une réponse brute ne signifie pas que son octet est qualifié
 Les réponses OBD brutes conservées dans un `Snapshot` sont désormais explicitement liées à l'identité physique vérifiée du même relevé. Le constructeur refuse une carte de réponses carburant, une réponse de type carburant ou des réponses de contexte moteur si le snapshot ne porte pas le VIN et le répondant physique vérifiés. Il refuse également une réponse de type carburant sans observation de type correspondante et une réponse de contexte sans ligne de contexte correspondante. Ces contrôles empêchent de rattacher à un snapshot des octets de transport orphelins ou provenant d'une acquisition non identifiée. Ils ne qualifient pas à eux seuls les réponses : les octets promus en mesures restent soumis aux contrôles de correspondance parseur/réponse brute.
 
 Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits code : `c90311437e9e3255a5472b809881bb10a2fbd0e6`, `addb2ed13147c9a51a74bca32d8c465e8c1337c7`. Lecture statique uniquement ; aucun test, build, compilation, CI ou communication ECU.
+
+
+## Rejet des réponses brutes vides ou contradictoires avec le support PID (25 décembre 2026)
+
+Le contrat de `Lfx2012FuelReadOnly.Snapshot` a été resserré sur les réponses de transport persistées : une chaîne vide ne peut pas être conservée comme observation brute ; une réponse carburant, type carburant ou contexte moteur ne peut pas être associée à un PID marqué `UNSUPPORTED`. Les réponses parseables mais non qualifiées restent admissibles comme texte brut uniquement lorsque le PID n'est pas déclaré non supporté ; elles ne deviennent pas des mesures. Pour les valeurs qualifiées, l'égalité avec le parseur partagé reste obligatoire.
+
+Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits : `dcd430fe74686fa622410038e61a3b1126b33b71` et `a33eb0209a5385acc9970ec16b429f72597ea790`. Aucun test/build/compilation/CI n'a été exécuté.
