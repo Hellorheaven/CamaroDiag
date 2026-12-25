@@ -1652,3 +1652,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt` et présent journal.
 - Contrôle statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : cycle logiciel d'invalidation et nettoyage de l'observation courante corrigé ; la validation intégrée reste réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent en attente.
+
+
+
+## 2026-12-25 — invalidation des identifiants physiques après perte de transport
+
+- Audit du chemin central `MainViewModel.reportConnectionLoss()` et des deux acquisitions d'identité Mode 09 / GMLAN-VAT.
+- Défaut constaté : une perte de transport incrémentait bien la génération de connexion et nettoyait l'historique carburant, mais ne déclenchait pas l'invalidation des acquisitions d'identité. Les gardes `current()` des jobs devenaient fausses ; leurs blocs `finally` ne pouvaient donc plus libérer `isReading` / `isGmlanReading` ni effacer les preuves physiques de la session perdue.
+- Correction : `reportConnectionLoss()` invalide maintenant explicitement les lectures Mode 09 et GMLAN/VAT avant le nettoyage du transport. `invalidateCalibrationIdentity()` annule et générationne le job, libère immédiatement `isReading` et efface VIN, CALID, CVN, attribution ECM, comparaison VIN et observations courantes. Les références comparatives explicitement épinglées sont conservées.
+- Cette invalidation est commune aux pertes Bluetooth/BLE, USB, Wi-Fi et bridge J2534 reconnues par la politique centrale de perte de connexion. Les erreurs d'une session supersédée restent ignorées par la garde existante.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`, présent journal.
+- Contrôle statique : lecture des appels centraux, des générations de connexion et des gardes de publication des deux jobs. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- État : invalidation logicielle des identifiants courants sur perte de transport raccordée au gestionnaire central ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent en attente.

@@ -151,7 +151,30 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
     private val fuelHistory = Lfx2012FuelHistoryWindow()
 
-    fun invalidateCalibrationIdentity() { calibrationIdentityGeneration++; calibrationIdentityJob?.cancel() }
+    fun invalidateCalibrationIdentity() {
+        calibrationIdentityGeneration++
+        calibrationIdentityJob?.cancel()
+        // The cancelled job no longer owns the current generation, so its
+        // finally block cannot be relied on to clear the physical identity.
+        // Keep explicitly pinned comparison baselines, but discard every
+        // observation that belonged to the invalidated transport session.
+        _calibrationWorkspace.update { state ->
+            state.copy(
+                isReading = false,
+                fuelIdentityCurrent = null,
+                ecuVinResponse = "",
+                physicalEcmVinMode09Matched = false,
+                ecuIdentityFromSimulation = false,
+                vinComparison = null,
+                vinModelYear = null,
+                ecuNameResponse = "",
+                respondingEcuAddresses = emptyList(),
+                calibrationIdResponse = "",
+                cvnResponse = "",
+                message = ""
+            )
+        }
+    }
     fun invalidateGmlanIdentity() {
         gmlanIdentityGeneration++
         gmlanIdentityJob?.cancel()
