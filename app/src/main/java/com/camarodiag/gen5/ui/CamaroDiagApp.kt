@@ -1158,7 +1158,7 @@ fun CamaroDiagApp(
                                 onExportLfx2012FuelHistory = { withExportFolder {
                                     viewModel.exportLfx2012FuelHistory("CamaroDiag_LFX_fuel_${System.currentTimeMillis()}.csv")
                                 } })
-                        } else item {
+                        } else if (!(vehicle.modelYear in 2013..2015 && vehicle.engine.rpo == "LFX")) item {
                             Text(stringResource(R.string.flexfuel_vehicle_not_qualified), color = TextMuted)
                         }
                         if (vehicle.modelYear in 2012..2015 && vehicle.engine.rpo == "LFX") {
@@ -1175,6 +1175,8 @@ fun CamaroDiagApp(
                                     vatReadAvailable = vehicle.modelYear == 2012 && viewModel.canReadFlexFuelVatCandidates(),
                                     onReadVatCandidates = if (vehicle.modelYear == 2012) viewModel::readFlexFuelVatCandidates else null)
                             }
+                        }
+                        if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
                             item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext(), ::withExportFolder,
                                 corpus=privateKnowledge?.corpus,
                                 french=LocalConfiguration.current.locales[0].language.equals("fr",ignoreCase=true),
