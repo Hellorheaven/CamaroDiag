@@ -140,3 +140,8 @@ Le panneau d'audit FlexFuel transmettait auparavant l'OSID GMLAN à l'inventaire
 ## Attribution physique du sous-ensemble Mode 09 exporté (25 décembre 2026)
 
 Le JSON d'identification ECU pouvait inclure `primaryMode09Evidence` sur la seule base d'un VIN capturé égal au véhicule sélectionné et de l'absence de simulation. Le sous-ensemble est maintenant émis uniquement si `physicalEcmVinMode09Matched` et `vinComparison.matches` sont vrais et si la capture provient exactement du répondant `0x7E8`. Les champs Mode 09 aplatis restent exportés comme observations non attribuées ; l'export ne transforme pas les listes CALID/CVN en association certifiée. Cette garde n'ajoute aucune qualification de compatibilité firmware.
+
+
+## Validation de la borne d'inventaire Mode 01 pour le relevé LFX (25 décembre 2026)
+
+Le relevé LFX stocke `firstUnresolvedPid` comme la première valeur PID dont la page de support n'est pas résolue, et non comme un membre de la liste des cinq PID carburant demandés. La borne est désormais contrainte à `0x01..0x100` : `0x100` représente la borne exclusive après la dernière page PID sur un octet. Cela conserve les frontières intermédiaires telles que `0x41` ou `0x61` tout en rejetant une sentinelle négative ou hors plage qui pourrait fausser l'état `UNSUPPORTED` / `NO_VALID_RESPONSE`. Les pages déjà observées restent utilisables ; aucune absence n'est déduite d'une page non résolue.
