@@ -198,15 +198,15 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         },color=if(report.bootPartMatchesReference==true)TextMuted else WarnRed,fontSize=11.sp)
                         Text(stringResource(R.string.flexfuel_identity_vat_c0_limit),color=TextMuted,fontSize=11.sp)
                     }
-                    if(report.bootPartTransportAvailable && report.bootPartMatchesReference!=true &&
-                        report.observations.any { it.did==0x20A3 &&
-                            it.status==com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE })
-                        Text(stringResource(R.string.flexfuel_identity_vat_projection_unavailable),
-                            color=WarnRed,fontSize=11.sp)
                     Text(stringResource(R.string.flexfuel_identity_vat_documentary_section),
                         fontWeight=FontWeight.Bold,fontSize=12.sp,color=CamaroAmber)
-                    com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.referenceSourceRange(report)?.let { range ->
-                        Text(stringResource(R.string.flexfuel_identity_vat_projection_range,range.first,range.last),
+                    val documentaryRange =
+                        com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.referenceSourceRange(report)
+                    if (documentaryRange != null) {
+                        Text(stringResource(R.string.flexfuel_identity_vat_projection_range,
+                            documentaryRange.first,documentaryRange.last),fontSize=11.sp,color=TextMuted)
+                    } else {
+                        Text(stringResource(R.string.flexfuel_identity_vat_projection_not_available),
                             fontSize=11.sp,color=TextMuted)
                     }
                     HorizontalDivider()

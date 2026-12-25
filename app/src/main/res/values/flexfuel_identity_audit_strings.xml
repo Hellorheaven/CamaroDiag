@@ -15,7 +15,6 @@
     <string name="flexfuel_identity_vat_c0_match">Boot software part 12632286 matches.</string>
     <string name="flexfuel_identity_vat_c0_unknown">Boot software part unconfirmed.</string>
     <string name="flexfuel_identity_vat_c0_limit">C0 proves neither active boot mode nor the firmware fingerprint.</string>
-    <string name="flexfuel_identity_vat_projection_unavailable">20A3 projection unavailable: boot software reference differs or is unconfirmed.</string>
     <string name="flexfuel_identity_vat_projection_range">20A3 · Possible internal raw value in the reference BIN from %1$d to %2$d. Unit unconfirmed. Default frequency remains unknown over OBD.</string>
     <string name="flexfuel_identity_vat_memory_unavailable">GM memory read 23 unavailable on this transport; no attempt made.</string>
     <string name="flexfuel_identity_vat_memory_title">Seven GM 23/63 calibration windows</string>
@@ -85,4 +84,5 @@
     <string name="flexfuel_identity_vat_raw_section">Captured ECU identity and raw observations</string>
     <string name="flexfuel_identity_vat_documentary_section">Documentary BIN comparison (not a live measurement)</string>
     <string name="flexfuel_identity_vat_ecu_replies_section">Raw ECU replies</string>
+    <string name="flexfuel_identity_vat_projection_not_available">No documentary projection can be calculated from this report; consult the raw ECU observations above.</string>
 </resources>

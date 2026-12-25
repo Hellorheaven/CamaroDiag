@@ -15,7 +15,6 @@
     <string name="flexfuel_identity_vat_c0_match">Référence de démarrage 12632286 concordante.</string>
     <string name="flexfuel_identity_vat_c0_unknown">Référence de démarrage non confirmée.</string>
     <string name="flexfuel_identity_vat_c0_limit">C0 ne prouve ni le mode de démarrage actif ni l’empreinte du firmware.</string>
-    <string name="flexfuel_identity_vat_projection_unavailable">Projection 20A3 indisponible : la référence de démarrage ne concorde pas ou reste inconnue.</string>
     <string name="flexfuel_identity_vat_projection_range">20A3 · Valeur brute interne compatible avec le BIN de référence entre %1$d et %2$d. Unité non confirmée. La fréquence par défaut reste inconnue par OBD.</string>
     <string name="flexfuel_identity_vat_memory_unavailable">Lecture mémoire GM 23 indisponible sur ce transport ; aucun essai effectué.</string>
     <string name="flexfuel_identity_vat_memory_title">Sept fenêtres de calibration GM 23/63</string>
@@ -85,4 +84,5 @@
     <string name="flexfuel_identity_vat_raw_section">Identité ECU capturée et observations brutes</string>
     <string name="flexfuel_identity_vat_documentary_section">Rapprochement documentaire du BIN (pas une mesure en direct)</string>
     <string name="flexfuel_identity_vat_ecu_replies_section">Réponses brutes du calculateur</string>
+    <string name="flexfuel_identity_vat_projection_not_available">Aucune projection documentaire ne peut être calculée à partir de ce relevé ; consulter les observations brutes du calculateur ci-dessus.</string>
 </resources>

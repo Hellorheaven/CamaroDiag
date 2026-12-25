@@ -911,3 +911,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Relecture statique de `BluetoothObdManager.withSelectedUdsReadSession`, `ProfiledUdsModuleInventory.scan` et `ProfiledUdsReadSession.open` : la réservation Android remet déjà un `UdsClient` issu des routes J2534/STN/ELM, tandis que l'inventaire profilé ouvre aujourd'hui sa propre pile depuis un `RawCanFrameTransport`. Un raccordement direct serait donc incorrect s'il ouvrait une deuxième session ou contournait le verrou/epoch.
 - Le blocage dédié précise maintenant le contrat d'intégration à respecter et maintient l'absence de profil OEM de production comme prérequis distinct. Aucun DID ni profil inventé, aucun nouveau bouton ou statut de qualification exposé.
 - Aucun test, build, compilation, CI ou échange ECU effectué.
+
+## 2026-12-25 — état explicite lorsque la projection VAT est indisponible
+
+- Le panneau affichait le titre « rapprochement documentaire » sans contenu lorsque la projection 20A3 ne pouvait pas être calculée, sauf dans un seul cas particulier de référence C0 différente. L'absence pouvait être interprétée comme un oubli d'affichage.
+- Le panneau affiche maintenant soit l'intervalle documentaire disponible, soit un état neutre indiquant qu'aucune projection n'est calculable et renvoyant aux observations ECU brutes. Le message ne prétend pas attribuer une cause unique lorsque plusieurs critères peuvent manquer.
+- Le libellé spécifique limité au cas C0 a été remplacé par le message générique ; ressources EN/FR alignées. Aucune valeur ni règle d'acquisition/qualification modifiée.
+- Aucun test, build, compilation, CI ou échange ECU lancé.
