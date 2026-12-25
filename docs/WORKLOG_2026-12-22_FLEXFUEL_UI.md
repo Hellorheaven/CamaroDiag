@@ -1308,3 +1308,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlan.kt`.
 - Commits : `4f1951ca8e50f9b7b986e459265d8a780d585598`, `cae5e3709769d7721c316dd4b21e9ec3841deb17`.
 - Limite : aucun profil de production E39/E39A n'est encore fourni, donc le convertisseur ne peut pas être raccordé à une lecture physique réelle sans fabriquer des définitions OEM.
+
+
+## 2026-12-25 — alignement des actions d'identité FlexFuel sur leurs prérequis réels
+
+- Revue statique des actions exposées dans `FlexFuelIdentityAuditPanel` et de leurs gardes ViewModel : lecture GMLAN, lecture VAT, épinglage d'identité et épinglage OS.
+- Défaut corrigé dans l'interface : le bouton d'épinglage de l'identité VIN/CALID/CVN reposait sur un garde générique `physicalMatch && !acquisitionBusy`, moins strict que l'action ViewModel. Le panneau reçoit maintenant `identityBaselinePinAvailable`, alimenté par `canPinFlexFuelIdentityBaseline()`, qui reprend les conditions réelles de licence, route physique, VIN/ECM corroborés, cible LFX 2012 et absence de simulation/acquisition concurrente. Le bouton n'apparaît donc plus activable lorsque l'action aurait retourné sans effet.
+- Les boutons de lecture GMLAN et VAT utilisent un garde distinct `canStartPhysicalRead`, afin de ne pas confondre admission de lecture et autorisation d'épinglage. Les prédicats ViewModel GMLAN/VAT tiennent désormais compte de la licence Premium ; le prédicat VAT prend également en compte le blocage de campagne fonctionnelle. Les actions continuent de revalider leurs gardes avant et pendant l'acquisition.
+- Fichiers modifiés : `FlexFuelIdentityAuditPanel.kt`, `CalibrationViewModel.kt`, `CamaroDiagApp.kt`. Commits de ce lot identifiés : `6c13877a72090764e0b9a5264c09278557d6c603` (panneau), `422f9a2bc1522feeff6bf26f1e0a9048203ebf8b` (prédicats ViewModel) ; le raccordement Compose est présent sur la branche.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites inchangées : aucune définition OEM de production E39/E39A qualifiée ; pas de fingerprint complet provenant d'une même capture UDS physique profilée. Les lectures VAT restent des observations brutes de candidats, jamais une mesure d'éthanol ni une activation.
