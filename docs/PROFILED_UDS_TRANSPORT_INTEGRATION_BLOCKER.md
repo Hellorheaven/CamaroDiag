@@ -291,3 +291,8 @@ Les actions ViewModel `readGmlanIdentification()` et `readFlexFuelVatCandidates(
 ## Attribution physique requise avant la lecture GMLAN via J2534 (25 décembre 2026)
 
 Le chemin J2534 de `canReadGmlanIdentification()` considérait auparavant le pont connecté comme suffisant pour déclarer la lecture disponible. L'interface appliquait aussi un garde VIN Mode 09, mais l'action ViewModel pouvait être appelée sans cette corroboration. Le prédicat est maintenant commun aux routes J2534 et UDS profilée : VIN Mode 09 physique identique au véhicule, comparaison VIN positive, millésime VIN concordant et répondant standard ECM 7E8 présent dans la session. L'action réévalue le prédicat avant le transport. Le pont J2534 reste un transport, jamais une preuve d'identité. Aucun profil OEM, DID ou service nouveau n'est supposé. Aucun test/build/compilation exécuté.
+
+
+## Présentation explicite d'une observation OSID GMLAN non attribuée
+
+Le panneau d'audit affichait un OSID GMLAN avec un libellé générique dès que le VIN de l'observation correspondait, même si le répondant CAN n'était pas celui de l'ECM physique corroboré par Mode 09. L'OSID brut reste consultable avec son identifiant de répondant, mais l'interface indique désormais explicitement qu'il n'est pas rattaché à l'ECM physique. Le libellé d'OSID corroboré et la couleur d'accent ne sont utilisés que lorsque l'observation répond aux conditions d'attribution au même ECM `7E8`.
