@@ -963,3 +963,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Nettoyage du document de blocage : retrait des anciens prérequis désormais réalisés (client PDU, ouverture sur client réservé, validation d'identité commune). Les éléments restants sont explicitement limités au profil ECM OEM de production, à son appel conditionnel depuis l'UI FlexFuel, à la provenance physique persistée et au rattachement des observations brutes au rapport. Aucun élément non réalisé n'est marqué terminé.
+
+
+## 2026-12-25 — affichage explicite du profil OEM indisponible
+
+- Le panneau `FlexFuelObdParameterStatusPanel` indiquait les champs d'identité absents et les prérequis non satisfaits, mais ne disait pas explicitement qu'aucun profil d'identité OEM de production n'est chargé dans le produit.
+- Ajout d'un état visible, non interactif et non trompeur, en anglais et en français : le profil de production n'est pas disponible, donc l'identification UDS profilée et l'activation restent indisponibles. L'état d'identité observée et les motifs de non-qualification existants restent affichés séparément.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `app/src/main/res/values/strings.xml`, `app/src/main/res/values-fr/strings.xml`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Aucun profil, DID, service, adresse ou procédure OEM ajouté. Aucun bouton d'acquisition supplémentaire ni aucune autorisation d'écriture. Aucun test, build, compilation, CI, échange ECU ou accès Firebase.
