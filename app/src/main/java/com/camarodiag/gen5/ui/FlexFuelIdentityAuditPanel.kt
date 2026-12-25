@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -30,6 +32,21 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     onPinOs: () -> Unit, onClearOs: () -> Unit,
     vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null) {
     val context = LocalContext.current
+    var pendingVatCsv by remember(selectedVin) { mutableStateOf<String?>(null) }
+    val saveVatCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val csv = pendingVatCsv
+        pendingVatCsv = null
+        if (uri != null && csv != null) {
+            val saved = runCatching {
+                val output = requireNotNull(context.contentResolver.openOutputStream(uri))
+                output.bufferedWriter(Charsets.UTF_8).use { it.write(csv) }
+            }.isSuccess
+            Toast.makeText(context, context.getString(
+                if (saved) R.string.flexfuel_identity_vat_save_done
+                else R.string.flexfuel_identity_vat_save_failed
+            ), Toast.LENGTH_LONG).show()
+        }
+    }
     val selected = selectedVin.trim().uppercase(java.util.Locale.ROOT)
     val current = state.fuelIdentityCurrent?.takeIf { it.vin == selected }
     val baseline = state.fuelIdentityBaseline?.takeIf { it.vin == selected }
@@ -102,6 +119,12 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                             Toast.LENGTH_SHORT).show()
                     }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.flexfuel_identity_vat_copy_button))
+                    }
+                    OutlinedButton(onClick = {
+                        pendingVatCsv = FlexFuelVatCandidateCsv.encode(report)
+                        saveVatCsv.launch("CamaroDiag_FlexFuel_VAT_${report.vin}_${report.osid}.csv")
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.flexfuel_identity_vat_save_button))
                     }
                     OutlinedButton(onClick = {
                         val csv = FlexFuelVatCandidateCsv.encode(report)
