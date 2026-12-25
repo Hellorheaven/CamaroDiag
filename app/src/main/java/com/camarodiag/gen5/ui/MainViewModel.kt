@@ -742,13 +742,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Drop observations immediately when the authenticated/transport context changes. */
     internal fun invalidateFuelHistoryForConnectionChange() {
         calibrationViewModel.clearFuelAcquisition()
-        _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-            isFuelSnapshotReading = false,
-            fuelReadOnlySnapshot = null,
-            fuelHistoryCount = 0,
-            fuelHistorySummary = null,
-            fuelSnapshotError = ""
-        )
     }
 
 
