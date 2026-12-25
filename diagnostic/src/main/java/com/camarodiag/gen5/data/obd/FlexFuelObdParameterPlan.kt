@@ -65,8 +65,20 @@ object FlexFuelObdParameterPlan {
         val independentReadbackVerified: Boolean = false
     )
 
-    private fun hasCanonicalIdentityToken(value: String?): Boolean =
-        value != null && value.isNotBlank() && value == value.trim()
+    private fun hasCanonicalIdentityToken(value: String?): Boolean {
+        if (value.isNullOrBlank() || value != value.trim()) return false
+        val normalized = value.lowercase(Locale.ROOT)
+        if (normalized in setOf(
+                "unknown", "n/a", "na", "none", "null", "pending", "tbd",
+                "test", "simulated", "invalid", "no data", "not available",
+                "unavailable", "not supported", "-"
+            )) return false
+        val compact = normalized.removePrefix("0x")
+            .replace(Regex("[\\s:_-]"), "")
+        return compact.isNotEmpty() &&
+            !compact.all { it == '0' } &&
+            !compact.all { it == 'f' }
+    }
 
     /**
      * Converts a single profile-validated UDS identity capture into FlexFuel
