@@ -2526,7 +2526,7 @@ class BluetoothObdManager(context: Context) {
      * physical UDS session. The existing transport mutex, connection epoch,
      * STN restoration and J2534/ELM session ownership remain authoritative.
      */
-    suspend fun withSelectedProfiledUdsReadSession(
+    suspend fun <T> withSelectedProfiledUdsReadSession(
         vehicle: VehicleProfile,
         profile: DocumentedUdsReadProfile,
         protocolNumber: Int,
