@@ -1454,3 +1454,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits : `d5086c40b751f7f7836b01adeac56b163e5c29ee`, `acf589450393f33098e53e3b5ef7c8ea70717a64`, `418c7d2a15c5dd51febc0d9531472e51678fbb64`, `ddf6c2fca5e448d0a8ba6a800dc292baa186045d`, `bf83a86ac8f652361bb5f464ad43959ef8c722c5`, `b1b4875edaed57ef2a1d4d2f49f5788b9b14dc4f`.
 - Lecture statique uniquement : aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Limites inchangées : le verrou d'admission n'ajoute aucun DID/profil OEM ; aucun profil E39/E39A de production n'est qualifié. Les lectures VAT/OSID restent des observations, pas une mesure d'éthanol ni une activation.
+
+
+## 2026-12-25 — revalidation des actions d'épinglage et d'effacement dans les dialogues FlexFuel
+
+- Audit statique complémentaire des actions d'épinglage/effacement dans `FlexFuelIdentityAuditPanel` et du dialogue de remplacement de référence carburant dans `CalibrationWorkspaceScreen`.
+- Défaut corrigé dans le panneau d'identité : les quatre actions locales OSID et fingerprint VIN/CALID/CVN ne tenaient pas compte du verrou global `busy` transmis par l'écran (campagne fonctionnelle, acquisition diagnostique, balayage OBD, audit kilométrique, moniteur CAN/DoIP, lectures UDS/DoIP). Elles reprennent maintenant `!busy` en plus de leurs prédicats ViewModel dédiés. Cela évite de laisser ces actions activables pendant une autre opération diagnostique, sans confondre l'effacement local avec une commande ECU.
+- Défaut corrigé dans le dialogue de remplacement de la référence carburant : le bouton de confirmation restait actif après l'ouverture du dialogue même si le contexte d'acquisition ou la mesure avait changé. Il revalide maintenant `!busy`, `canPinFuelReference`, la présence d'une mesure rapportée, l'identifiant temporel différent de la référence et l'absence de lecture carburant en cours. Le ViewModel conserve son propre contrôle au clic.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`.
+- Commits : `4e9361e97da88464f5ae0485c060c8865e29540f`, `fa46ef1843928c7431b1c4f3381941c6451e3741`.
+- Lecture statique des conditions et raccordements uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites restantes : profil OEM E39/E39A de production et capture UDS complète VIN/OSID/Hardware Part Number/Calibration ID/CVN toujours absents. Aucune hypothèse VAT ne devient une mesure ou une activation.
