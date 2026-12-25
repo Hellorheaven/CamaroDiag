@@ -369,3 +369,10 @@ Cette disponibilité ne constitue ni une identification ECU qualifiée ni une au
 Les prédicats ViewModel des actions locales de référence carburant LFX 2012 (épinglage/remplacement et effacement) refusent désormais toute opération pendant les acquisitions Mode 09, GMLAN, capture mémoire J2534, UDS, DoIP, découverte DoIP, signaux OBD ou relevé carburant. Cela aligne les appels ViewModel sur l'état global qui désactive déjà les boutons dans l'interface. Ces actions ne déclenchent aucune écriture ECU ; la correction concerne uniquement la cohérence des opérations locales de référence.
 
 Commit : `acd2917e595275870417459a43cfdf74f4539014`. Aucun test/build/compilation/CI exécuté.
+
+
+## Export du fingerprint ECU et état de licence/session
+
+Le bouton d'export des identifiants ECU utilisait auparavant uniquement la présence d'une observation exportable dans l'état UI. Or l'action exige également une licence Premium et un compte authentifié ; le bouton pouvait donc être actif sans que l'action puisse produire de fichier. Le ViewModel expose maintenant `canExportEcuIdentification()`, qui reprend ces prérequis, et la carte LFX reçoit ce prédicat dans l'onglet FlexFuel et dans l'écran Calibration. L'action vérifie à nouveau l'UID au moment de l'exécution. L'export est un rapport JSON d'identification en lecture seule ; il ne constitue pas un backup mémoire ni une permission d'écriture ECU.
+
+Commits : `a412e55034d808e8fd31d93ef487f8d3483f8f24`, `0f0c8090cbab46f4fdd8dc199bfd1a7bc822bb10`, `3c300bbea1c0bca029ccc2ce37d75b654f2518d2`. Aucun test/build/compilation/CI exécuté.
