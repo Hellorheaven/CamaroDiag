@@ -707,7 +707,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             VehicleVinMatcher.isCamaroCandidate(vehicle.vin) &&
             VehicleVinMatcher.modelYearFromVin(vehicle.vin) == vehicle.modelYear
 
-    fun canReadGmlanIdentification(): Boolean {
+    fun canReadGmlanIdentification(): Boolean = canReadGmlanIdentification(allowOwnRead = false)
+
+    private fun canReadGmlanIdentification(allowOwnRead: Boolean): Boolean {
         if (!hasPremiumLicense() || functionalCampaignBlocked() ||
             !hasMatchingPhysicalCamaro() || obdManager.isDemoMode ||
             obdManager.isSimulationActive) return false
@@ -715,7 +717,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         // ECM has been attributed. Require the same fresh Mode 09 VIN/responder
         // evidence for every route before allowing the follow-up GMLAN read.
         val workspace = _calibrationWorkspace.value
-        if (workspace.isReading || workspace.isGmlanReading || workspace.isFuelSnapshotReading ||
+        if (workspace.isReading || workspace.isGmlanReading != allowOwnRead || workspace.isFuelSnapshotReading ||
             workspace.isJ2534MemoryCapturing || workspace.isUdsReading || workspace.doIpReading ||
             workspace.doIpGatewayReading || workspace.isObdbSignalReading) return false
         val vehicle = _vehicle.value
@@ -735,11 +737,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             33 in obdManager.availableUdsReadProfiles(0x7E0,0x7E8)
     }
 
-    fun canReadFlexFuelVatCandidates(): Boolean {
+    fun canReadFlexFuelVatCandidates(): Boolean =
+        canReadFlexFuelVatCandidates(allowOwnRead = false)
+
+    private fun canReadFlexFuelVatCandidates(allowOwnRead: Boolean): Boolean {
         // Keep the UI capability predicate aligned with the action's license and campaign gates.
         if (!hasPremiumLicense() || functionalCampaignBlocked()) return false
         val state = _calibrationWorkspace.value
-        if (state.isReading || state.isGmlanReading || state.isFuelSnapshotReading ||
+        if (state.isReading || state.isGmlanReading != allowOwnRead || state.isFuelSnapshotReading ||
             state.isJ2534MemoryCapturing || state.isUdsReading || state.doIpReading ||
             state.doIpGatewayReading || state.isObdbSignalReading) return false
         val identity = state.gmlanIdentity
@@ -786,7 +791,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         gmlanIdentityJob=calibrationScope.launch {
             try {
                 fun guard() {
-                    if(!current() || !canReadFlexFuelVatCandidates())
+                    if(!current() || !canReadFlexFuelVatCandidates(allowOwnRead = true))
                         throw CancellationException("FlexFuel candidate read context changed")
                 }
                 guard()
@@ -844,9 +849,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         gmlanIdentityJob = calibrationScope.launch {
             try {
                 if (!current()) return@launch
-                check(canReadGmlanIdentification())
+                check(canReadGmlanIdentification(allowOwnRead = true))
                 val guard = {
-                    if (!current() || !canReadGmlanIdentification())
+                    if (!current() || !canReadGmlanIdentification(allowOwnRead = true))
                         throw CancellationException("GMLAN identity context changed")
                 }
                 val identity = if (obdManager.isJ2534BridgeConnected()) {
@@ -859,7 +864,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         0x7E0, 0x7E8, 33, guard
                     )
                 }
-                if (current() && canReadGmlanIdentification()) {
+                if (current() && canReadGmlanIdentification(allowOwnRead = true)) {
                     check(VehicleVinMatcher.admitsCamaroSpecificRead(vehicle.vin, identity.vin)) {
                         "GMLAN identity differs from selected physical Camaro."
                     }
