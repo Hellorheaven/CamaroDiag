@@ -92,8 +92,11 @@ class FlexFuelObdParameterPlanTest {
             profiledCapture(family = "E39 "),
             profiledCapture(osId = " 12648907"),
             profiledCapture(hardware = null),
+            profiledCapture(hardware = "unknown"),
             profiledCapture(calibration = " "),
+            profiledCapture(calibration = "00000000"),
             profiledCapture(cvn = null),
+            profiledCapture(cvn = "n/a"),
             profiledCapture(vin = "INVALID")
         ).forEach { capture ->
             assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
@@ -247,6 +250,18 @@ class FlexFuelObdParameterPlanTest {
         assertEquals(
             listOf(FlexFuelObdParameterPlan.IdentityField.HARDWARE_PART_NUMBER),
             FlexFuelObdParameterPlan.missingIdentityFields(complete.copy(hardwarePartNumber = " "))
+        )
+        assertEquals(
+            listOf(FlexFuelObdParameterPlan.IdentityField.HARDWARE_PART_NUMBER),
+            FlexFuelObdParameterPlan.missingIdentityFields(complete.copy(hardwarePartNumber = "unknown"))
+        )
+        assertEquals(
+            listOf(FlexFuelObdParameterPlan.IdentityField.CALIBRATION_ID),
+            FlexFuelObdParameterPlan.missingIdentityFields(complete.copy(calibrationId = "00000000"))
+        )
+        assertEquals(
+            listOf(FlexFuelObdParameterPlan.IdentityField.CALIBRATION_VERIFICATION_NUMBER),
+            FlexFuelObdParameterPlan.missingIdentityFields(complete.copy(calibrationVerificationNumber = "FFFFFFFF"))
         )
         assertEquals(
             listOf(FlexFuelObdParameterPlan.IdentityField.OPERATING_SYSTEM_ID),
