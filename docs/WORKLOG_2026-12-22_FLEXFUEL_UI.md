@@ -1151,3 +1151,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Durcissement complémentaire du même contrat `Survey` : `supportedPids` doit contenir exclusivement des PID Mode 01 valides `0x01..0xFF`. Les bitmaps standard construisent ces valeurs par page ; les valeurs nulles, négatives ou supérieures à un octet sont rejetées à l'entrée au lieu d'être silencieusement conservées dans l'inventaire.
 - Commit code complémentaire : `b3b6f9c528248b8074ca24fa33f96c209e2be40a`. Commit documentation : `21d65c0cca8e65ea9143e4cab7441553e814bb08`.
+
+
+## 2026-12-25 — cohérence de la borne non résolue J2534 dans Survey
+
+- Revue croisée de `J2534StandardObd.discoverPartialSupport`, `BluetoothObdManager.readPhysicalFuelSurvey` et `Lfx2012FuelReadOnly.Survey` : la découverte J2534 conserve les bitmaps des pages valides puis expose le premier PID de la page non résolue comme borne inclusive (`support.firstUnresolvedPid + 1` après conversion de la base de page).
+- Le constructeur `Survey` rejetait déjà les PID hors espace un octet, mais permettait à un inventaire J2534 incohérent de contenir des PID annoncés à partir de la borne non résolue. Il impose maintenant `supportedPids < firstUnresolvedPid` pour la source J2534 lorsque cette borne existe.
+- La règle n'est pas appliquée à ELM : le marqueur `1` peut représenter une attribution multi-répondants incomplète et non une borne numérique de bitmap. Le chemin ELM conserve donc ses observations partielles valides.
+- Fichier code : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Fichier documentaire : `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `69ada16c40a80a51115dfb672ca3b5049a9fc471`. Commit documentation : `e9c51fb1e830778aae65840dde6576128f9053a6`.
+- Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
