@@ -1379,3 +1379,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Une modification concurrente avait introduit une seconde fois le même contrôle d'année VIN dans `FlexFuelIdentityAuditPanel`. La condition a été ramenée à une seule vérification par le commit `5bab3b5209c760f44e1716388ca6a998fa84b333` ; le comportement final conserve les deux exigences (année prise en charge et année décodée concordante).
 - Le doublon d'import de `FlexFuelObdParameterPlan` apparu lors du raccordement a été supprimé dans le commit `675f5f3bf6552321aa15542d75e34167caf03698`. L'import final est unique.
 - Aucun test, build, compilation ou CI.
+
+
+### Clarification visuelle de l'OSID GMLAN non attribué
+
+- La revue des éléments visibles a relevé que le panneau affichait tout OSID GMLAN dont le VIN correspondait sous le libellé générique « GM operating system ID », même si son répondant CAN n'était pas celui du VIN Mode 09 ECM corroboré. L'observation brute reste visible, mais le libellé devient explicitement « observé, répondant non rattaché à l'ECM physique » tant que l'attribution 7E8 n'est pas établie. La couleur d'accent est réservée à l'observation attribuée.
+- Raccordement effectué dans `FlexFuelIdentityAuditPanel.kt`, ressources EN `values/gmlan_strings.xml` et FR `values-fr/gmlan_strings.xml`.
+- Commits : `cbf33d47184971ef337f1f59be248fbb73596ff5`, `1e6aa7b3380be0c8b2ee35e46326d10b90fc0788`, `fbb20bff286dbf296ad410f9a3664d83c5eb3750`.
+- Aucun test, build, compilation ou CI.
