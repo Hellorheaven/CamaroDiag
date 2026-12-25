@@ -1079,7 +1079,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             !obdManager.isSimulationActive && !obdManager.isDemoMode &&
             obdManager.isJ2534BridgeConnected() && hasMatchingPhysicalCamaro() &&
             state.physicalEcmVinMode09Matched && state.vinComparison?.matches == true &&
-            state.ecuVinResponse == current.identity.vin &&
+            state.ecuVinResponse.trim().equals(current.identity.vin, ignoreCase = true) &&
             current.identity.responseCanId == "7E8" &&
             isLfxFlexFuelIdentityVehicle(selected) &&
             state.vinModelYear == selected.modelYear &&
