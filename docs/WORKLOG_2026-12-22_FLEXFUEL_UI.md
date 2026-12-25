@@ -818,3 +818,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les tests vérifient qu'aucune requête suivante n'est émise après invalidation du contexte, et qu'aucune seconde adresse mémoire de la liste autorisée ne part après l'annulation.
 - Le comportement testé est celui du chemin commun ELM/STN/J2534 via `UdsClient` : l'acquisition propage `CancellationException` ; le gestionnaire de transport retire la session et ne présente pas un rapport incomplet comme une qualification terminée.
 - Validation CI du commit exact contenant ces nouveaux tests non encore disponible ; les tests ne sont pas déclarés passés. La validation groupée précédemment déclenchée est suivie séparément et ne couvre pas automatiquement les commits postérieurs à son SHA.
+
+
+## 2026-12-25 — lot fonctionnel : export local des preuves VAT
+
+- Ajout de `FlexFuelVatCandidateCsv`, sérialiseur CSV qui conserve VIN, OSID, horodatage, identifiants CAN, protocole, requêtes/réponses TX/RX, statuts, données DID brutes, observations mémoire et lectures Boot Part avant/après.
+- Les champs sont échappés au format CSV (guillemets doublés, retours de ligne neutralisés) ; les valeurs brutes restent textuelles et ne reçoivent aucune interprétation FlexFuel/calibration non démontrée.
+- Ajout dans l'audit d'identité d'une action de copie CSV, directement sur le rapport associé au VIN sélectionné. Aucun envoi réseau, aucune persistance distante et aucun changement de permission ECU.
+- Le rapport historique reste exportable même après déconnexion ; le bouton est présenté avec le rapport conservé, pas uniquement pendant une session physique active.
+- Aucun test exécuté conformément à la consigne : aucun test avant le jalon 2.1.2 sans demande expresse. Aucun accès Firebase et aucune écriture ECU.
