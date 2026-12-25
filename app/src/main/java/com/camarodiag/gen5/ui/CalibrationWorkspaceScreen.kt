@@ -476,7 +476,7 @@ fun CalibrationWorkspaceScreen(
     val navigationScope = rememberCoroutineScope()
     var navigationOpen by remember { mutableStateOf(false) }
     val showDoIp = doIpExpanded || state.doIpReading || state.doIpGatewayReading
-    val hasLfxPanel = vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX"
+    val hasLfxPanel = vehicle.modelYear in 2012..2015 && vehicle.engine.rpo == "LFX"
     val sectionKeys = CalibrationWorkspaceNavigation.keys(showDoIp, hasLfxPanel)
     val sections = listOf(
         R.string.cal_section_vehicle to "vehicle",
@@ -1266,14 +1266,26 @@ fun CalibrationWorkspaceScreen(
                 )
             }
         }
-        if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
+        if (hasLfxPanel) {
             item(key = "lfx") {
-                Lfx2012FlexFuelCard(state, vehicle, isConnected, onReadIdentification,
-                    onExportIdentification, onReadLfx2012FuelSnapshot, onStopLfx2012FuelSnapshot,
-                    onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading,
-                    fuelSurveyAvailable = fuelSurveyAvailable,
-                    onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference,
-                    onExportFuelComparison=onExportFuelComparison,fuelModelAccountUid=fuelModelAccountUid)
+                if (vehicle.modelYear == 2012) {
+                    Lfx2012FlexFuelCard(state, vehicle, isConnected, onReadIdentification,
+                        onExportIdentification, onReadLfx2012FuelSnapshot, onStopLfx2012FuelSnapshot,
+                        onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading,
+                        fuelSurveyAvailable = fuelSurveyAvailable,
+                        onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference,
+                        onExportFuelComparison=onExportFuelComparison,fuelModelAccountUid=fuelModelAccountUid)
+                } else {
+                    // The targeted FlexFuel qualification status applies to
+                    // the supported 2012–2015 LFX range. Keep 2012-only SAE
+                    // survey/history controls restricted to their documented path.
+                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlexFuelObdParameterStatusPanel(state, selectedVin = vehicle.vin)
+                        }
+                    }
+                }
             }
         }
         item(key = "coverage") {
