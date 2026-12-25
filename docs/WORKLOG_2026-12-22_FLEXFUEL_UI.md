@@ -1241,3 +1241,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits code : `d9215750758384d87fe4756d29c09f13b16c1476` (nom ECU candidat distinct de la famille), `9e58605daf7820c64505856a7a4a2ef3b7781b5b` (normalisation CAN dans le panneau OBD), `569f313064b18984ac5cddfc56104731ced2cb35` (normalisation CAN dans le panneau d'audit).
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite : continuer la revue de la chaîne de capture profilée vers l'interface ; aucun profil OEM E39/E39A de production n'est actuellement qualifié, donc ne pas créer de lecture active sans profil documenté.
+
+
+## 2026-12-25 — alignement du bouton de référence OS sur son véritable prérequis
+
+- Revue du chemin `canReadGmlanIdentification` → `readGmlanIdentification` → `pinFlexFuelOperatingSystemBaseline` et des états `gmlanPhysicalRouteAvailable`, `canPin` et `osCurrent` dans l'interface.
+- Défaut corrigé : le bouton de mise en référence OS pouvait être activé sur une route de lecture non-J2534, alors que le ViewModel exigeait le pont J2534 et retournait silencieusement sans action. Le nouveau prédicat `canPinFlexFuelOperatingSystemBaseline()` expose les mêmes gardes que l'action ; l'UI l'utilise pour l'état `enabled`. La méthode d'action réutilise le prédicat pour éviter une divergence future.
+- Gardes conservées : licence active, absence d'acquisition concurrente/simulation, véhicule physique LFX 2012–2015, VIN Mode 09 et répondant ECM corroborés, année VIN cohérente, capture OS actuelle liée au VIN, pont J2534 connecté.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`, `CamaroDiagApp.kt`, document de blocage UDS et journal.
+- Commits code : `ccf917ea2fa3b1439b76ee296945469854ad2a3d`, `3212cf43e7edf645a2eb0310fa8795315daa186e`, `55e4bace2d62a497ef2562dec5c315ea8cd249a4`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limite restante : la lecture OSID hors pont J2534 peut être affichée comme observation physique si attribuée, mais la mise en référence persistante reste volontairement réservée au pont J2534 ; profil UDS OEM E39/E39A toujours absent.
