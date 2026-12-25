@@ -584,27 +584,38 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
     }
 
-    fun pinLfx2012FuelReference() {
-        if(!hasPremiumLicense()||obdManager.isSimulationActive||!canReadPhysicalFuelSurvey()||
-            fuelSnapshotJob?.isCompleted==false)return
-        val state=_calibrationWorkspace.value
-        if(state.isFuelSnapshotReading||state.fuelSnapshotError.isNotBlank())return
-        val sample=state.fuelReadOnlySnapshot?:return
-        val history=state.fuelHistorySummary?:return
-        val selected=_vehicle.value
-        val vin=selected.vin.trim().uppercase(java.util.Locale.ROOT)
-        if(!Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear,selected.engine.rpo,vin)||
-            sample.verifiedVin!=vin||history.session.vin!=vin||
-            history.session.sessionId!="account-$accountSessionGeneration-connection-$connectionAttemptGeneration"||
-            history.session.source!=sample.source||history.session.responder!=sample.verifiedResponder)return
-        val pinned=fuelHistory.pinLatest(history.session,sample.observedAtUtcMillis)?:return
-        _calibrationWorkspace.update{it.copy(fuelHistorySummary=pinned)}
+    fun canPinLfx2012FuelReference(): Boolean {
+        if (!hasPremiumLicense() || obdManager.isSimulationActive ||
+            !canReadPhysicalFuelSurvey() || fuelSnapshotJob?.isCompleted == false) return false
+        val state = _calibrationWorkspace.value
+        if (state.isFuelSnapshotReading || state.fuelSnapshotError.isNotBlank()) return false
+        val sample = state.fuelReadOnlySnapshot ?: return false
+        val history = state.fuelHistorySummary ?: return false
+        val selected = _vehicle.value
+        val vin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
+        return Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear, selected.engine.rpo, vin) &&
+            sample.verifiedVin == vin && history.session.vin == vin &&
+            history.session.sessionId == "account-$accountSessionGeneration-connection-$connectionAttemptGeneration" &&
+            history.session.source == sample.source && history.session.responder == sample.verifiedResponder &&
+            sample.hasReportedFuelData && history.pinnedReferenceAtUtcMillis != sample.observedAtUtcMillis
     }
 
+    fun pinLfx2012FuelReference() {
+        if (!canPinLfx2012FuelReference()) return
+        val sample = _calibrationWorkspace.value.fuelReadOnlySnapshot ?: return
+        val history = _calibrationWorkspace.value.fuelHistorySummary ?: return
+        val pinned = fuelHistory.pinLatest(history.session, sample.observedAtUtcMillis) ?: return
+        _calibrationWorkspace.update { it.copy(fuelHistorySummary = pinned) }
+    }
+
+    fun canClearLfx2012FuelReference(): Boolean =
+        hasPremiumLicense() && fuelSnapshotJob?.isCompleted != false &&
+            !_calibrationWorkspace.value.isFuelSnapshotReading
+
     fun clearLfx2012FuelReference() {
-        if(!hasPremiumLicense()||fuelSnapshotJob?.isCompleted==false||_calibrationWorkspace.value.isFuelSnapshotReading)return
-        val report=fuelHistory.clearReference()
-        _calibrationWorkspace.update{it.copy(fuelHistorySummary=report)}
+        if (!canClearLfx2012FuelReference()) return
+        val report = fuelHistory.clearReference()
+        _calibrationWorkspace.update { it.copy(fuelHistorySummary = report) }
     }
 
     fun stopLfx2012FuelSnapshot() {
