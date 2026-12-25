@@ -858,3 +858,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Tous les identifiants CAN source/destination sont désormais exportés au même format hexadécimal explicite (`0x...`) dans chaque ligne du rapport, au lieu de mélanger hexadécimal et décimal selon la catégorie d'observation.
 - Aucun test/build/CI lancé.
+
+
+## 2026-12-25 — fiabilisation de l’export local des preuves VAT
+
+- L’export CSV ajoute maintenant un BOM UTF-8 pour améliorer la détection de l’encodage par les tableurs et préserver les accents dans les détails exportés.
+- Le bouton de copie ne signale plus un succès lorsque le service presse-papiers Android est indisponible : le résultat de l’opération est vérifié et un message d’échec localisé EN/FR est affiché.
+- Les parcours Enregistrer et Partager restent inchangés ; aucune donnée n’est envoyée automatiquement. L’export demeure déclenché par l’utilisateur depuis le rapport historique correspondant au VIN sélectionné.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`.
+- Aucune lecture ECU, écriture ECU, modification Firebase, compilation, build, test ou CI n’a été effectuée.
+- Prochaine étape : poursuivre l’intégration FlexFuel 2.1.2 en séparant plus explicitement dans l’interface les observations brutes, les rapprochements documentaires et les critères encore non qualifiés ; ne pas présenter une hypothèse VAT comme un paramètre activable.
