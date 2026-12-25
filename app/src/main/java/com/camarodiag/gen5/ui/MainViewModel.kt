@@ -241,11 +241,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // A connection started under another Firebase account must never
         // complete after the garage and session ownership have changed.
         nextConnectionGeneration()
-        // A transport loss invalidates physical ECU identity just like a
-        // vehicle/session switch. Cancel the owning jobs and clear their
-        // current observations immediately; their finally guards now fail.
-        calibrationViewModel.invalidateCalibrationIdentity()
-        calibrationViewModel.invalidateGmlanIdentity()
         invalidateFuelHistoryForConnectionChange()
         // Retain the cancelled job until the next connection can join its
         // transport cleanup; clearing it would allow overlapping handshakes.
@@ -400,6 +395,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (error is ObdSupersededSessionException) return
         if (!ObdTransportFailurePolicy.isConnectionLoss(error)) return
         nextConnectionGeneration()
+        // A transport loss invalidates physical ECU identity just like a
+        // vehicle/session switch. Cancel the owning jobs and clear their
+        // current observations immediately; their finally guards now fail.
+        calibrationViewModel.invalidateCalibrationIdentity()
+        calibrationViewModel.invalidateGmlanIdentity()
         invalidateFuelHistoryForConnectionChange()
         // Retain the cancelled job until the next connection can join its
         // transport cleanup; clearing it would allow overlapping handshakes.
