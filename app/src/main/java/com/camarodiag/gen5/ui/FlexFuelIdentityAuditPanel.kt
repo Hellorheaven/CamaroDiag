@@ -1,5 +1,7 @@
 package com.camarodiag.gen5.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -87,6 +89,16 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 state.flexFuelVatRead?.takeIf { it.vin==selected }?.let { report ->
                     Text(stringResource(R.string.flexfuel_identity_vat_history,report.vin,report.osid),
                         fontSize=11.sp,color=TextMuted)
+                    OutlinedButton(onClick = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(ClipData.newPlainText(
+                            "CamaroDiag FlexFuel VAT evidence",
+                            FlexFuelVatCandidateCsv.encode(report)
+                        ))
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (LocalConfiguration.current.locales[0].language == "fr")
+                            "Copier les preuves VAT (CSV)" else "Copy VAT evidence (CSV)")
+                    }
                     Text(stringResource(R.string.flexfuel_identity_vat_observed,
                         java.text.DateFormat.getDateTimeInstance().format(java.util.Date(report.capturedAtEpochMillis))),
                         fontSize=11.sp,color=TextMuted)
