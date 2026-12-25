@@ -700,17 +700,23 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!hasPremiumLicense() || functionalCampaignBlocked() ||
             !hasMatchingPhysicalCamaro() || obdManager.isDemoMode ||
             obdManager.isSimulationActive) return false
-        if (obdManager.isJ2534BridgeConnected()) return true
+        // J2534 is a transport capability, not proof that the selected physical
+        // ECM has been attributed. Require the same fresh Mode 09 VIN/responder
+        // evidence for every route before allowing the follow-up GMLAN read.
         val workspace = _calibrationWorkspace.value
-        val vin = _vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
-        return !workspace.ecuIdentityFromSimulation &&
+        val vehicle = _vehicle.value
+        val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        val physicalEcmVinAvailable = !workspace.ecuIdentityFromSimulation &&
             workspace.physicalEcmVinMode09Matched &&
             workspace.ecuVinResponse.trim().uppercase(java.util.Locale.ROOT) == vin &&
             workspace.vinComparison?.matches == true &&
+            workspace.vinModelYear == vehicle.modelYear &&
             workspace.respondingEcuAddresses.any { address ->
                 address.trim().removePrefix("0x").removePrefix("0X")
                     .equals("7E8",ignoreCase=true)
-            } &&
+            }
+        if (!physicalEcmVinAvailable) return false
+        return obdManager.isJ2534BridgeConnected() ||
             33 in obdManager.availableUdsReadProfiles(0x7E0,0x7E8)
     }
 
@@ -791,7 +797,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     fun readGmlanIdentification() {
-        if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro()) return
+        if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro() ||
+            !canReadGmlanIdentification()) return
         val beforeRead = _calibrationWorkspace.value
         if (functionalCampaignBlocked() || beforeRead.isGmlanReading || beforeRead.isReading ||
             beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing) {
