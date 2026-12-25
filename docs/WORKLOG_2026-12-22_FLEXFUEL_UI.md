@@ -893,3 +893,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le lancement du sélecteur « Enregistrer » est maintenant protégé comme les parcours Copier et Partager. Si aucune activité système ne peut ouvrir le contrat de création de document, le CSV en attente est libéré et l'utilisateur reçoit le message d'échec localisé déjà prévu.
 - Cela évite un bouton sans retour utilisateur et évite de conserver un ancien export en mémoire après l'échec d'ouverture. Le succès et l'annulation du sélecteur conservent leur comportement existant.
 - Aucun test, build, compilation ou CI lancé ; aucune communication ECU, écriture, permission supplémentaire ou modification Firebase.
+
+## 2026-12-25 — traçabilité de la projection documentaire dans le CSV VAT
+
+- La ligne `reference_bin_projection` ne fabrique plus la requête `2220A3` et ne laisse plus la réponse vide : elle reprend maintenant les octets TX/RX de l'observation DID 0x20A3 réellement conservée dans le rapport.
+- La projection reste séparée de la ligne DID brute et garde son statut `REFERENCE_HYPOTHESIS` / `UNAVAILABLE`. Le détail indique explicitement qu'elle est dérivée de la réponse DID capturée, sans unité confirmée, sans mesure carburant directe et sans autorisation d'écriture.
+- Aucun protocole ni échange ECU modifié. Aucun test, build, compilation ou CI lancé.
