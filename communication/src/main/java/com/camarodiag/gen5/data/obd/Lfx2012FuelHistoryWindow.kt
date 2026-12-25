@@ -80,6 +80,21 @@ class Lfx2012FuelHistoryWindow {
         return reportOrNull()
     }
 
+    /** Clear only the reference belonging to the exact observation still
+     * displayed by the caller. A delayed UI action must not clear a reference
+     * created by a newer sample/session after the action was enabled. */
+    @Synchronized
+    fun clearReference(
+        expectedIdentity: Lfx2012FuelSessionHistory.SessionIdentity,
+        expectedTimestamp: Long
+    ): Lfx2012FuelSessionHistory.Report? {
+        val latest = samples.lastOrNull() ?: return null
+        if (latest.identity != expectedIdentity ||
+            latest.snapshot.observedAtUtcMillis != expectedTimestamp) return null
+        reference = null
+        return reportOrNull()
+    }
+
     @Synchronized
     fun reportOrNull(): Lfx2012FuelSessionHistory.Report? {
         val latest=samples.lastOrNull()?:return null
