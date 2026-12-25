@@ -3,7 +3,7 @@ package com.camarodiag.gen5.ui
 import com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead
 import java.util.Locale
 
-/** Lossless, spreadsheet-safe export of the bounded read-only VAT observation. */
+/** Lossless, fully quoted CSV export of the bounded read-only VAT observation. */
 internal object FlexFuelVatCandidateCsv {
     fun encode(report: GmlanFlexFuelCandidateRead.Report): String = buildString {
         // UTF-8 BOM helps spreadsheet applications preserve accents and detect UTF-8.
