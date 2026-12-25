@@ -2704,8 +2704,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
      * backup and never grants any permission to write calibrations.
      */
 
+    fun canExportEcuIdentification(): Boolean =
+        hasPremiumLicense() && !authenticatedAccountUid.isNullOrBlank() &&
+            _calibrationWorkspace.value.canExportIdentification
+
     fun exportEcuIdentification(fileName: String) {
-        if (!requirePremiumLicense()) return
+        if (!requirePremiumLicense() || authenticatedAccountUid.isNullOrBlank()) return
         val accountUid = authenticatedAccountUid ?: return
         val profile = _vehicle.value
         val observation = _calibrationWorkspace.value
