@@ -238,6 +238,7 @@ class UdsClient private constructor(
     }
 
     internal val physicalRequestCanId: Int? get() = channel.physicalRequestCanId
+    internal val maxRequestTimeoutMs: Long get() = timeoutMs
     internal val physicalResponseCanId: Int? get() = channel.physicalResponseCanId
     internal val physicalCanIdExtended: Boolean? get() = channel.physicalCanIdExtended
 
