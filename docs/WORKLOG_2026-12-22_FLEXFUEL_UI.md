@@ -1115,3 +1115,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Commit code : `116a9783a189d8761e23dd295da981b9c29f77d9`.
 - Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+- Raffinement de sécurité immédiatement après revue de `GmlanMode09Admission` : la preuve VIN Mode 09 est attribuée spécifiquement au répondant ECM `0x7E8`. La condition d'affichage OSID exige donc désormais `responseCanId == 0x7E8` en plus de l'appartenance à la liste des répondants observés. Un OSID provenant d'un autre ECU observé ne peut pas être présenté comme celui de l'ECM.
+- Commit complémentaire : `ad34ac5dc51e5fe77de40c622fbda10c4a0161dd`.
