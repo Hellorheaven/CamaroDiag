@@ -214,3 +214,10 @@ Le panneau FlexFuel affichait un nom ECU Mode 09 `E39`/`E39A` comme candidat, ma
 La revue a aussi relevé deux comparaisons de type incohérentes dans les panneaux UI : `GmlanIdentityEvidence.responseCanId` est une chaîne hexadécimale, pas un entier. Les deux contrôles d'attribution au répondant 0x7E8 convertissent maintenant explicitement cette chaîne en identifiant CAN avant comparaison avec les adresses Mode 09 observées. Cela évite de comparer un `String` à un `Int` et conserve la contrainte d'attribution au répondant ECM physique.
 
 Fichiers concernés : `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelIdentityAuditPanel.kt`. Ces corrections sont de la revue statique ; aucun test, build ou compilation n'a été exécuté.
+
+
+## Disponibilité réelle de l'action de mise en référence OS (25 décembre 2026)
+
+Le bouton de mise en référence OS était affiché activable dès qu'une lecture GMLAN était disponible, alors que le ViewModel refusait l'action hors du pont J2534 physique. Cela créait une action apparemment disponible mais sans effet sur les autres routes. Le ViewModel expose maintenant un prédicat unique `canPinFlexFuelOperatingSystemBaseline()` qui reprend les gardes exactes de l'action (licence, session physique non simulée, VIN/répondant ECM corroborés, millésime LFX 2012–2015, OS courant et pont J2534). L'action de mise en référence réutilise ce prédicat et l'interface désactive explicitement le bouton lorsque la condition n'est pas satisfaite. Le contrôle de suppression du baseline reste indépendant et local.
+
+Fichiers : `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`, `CamaroDiagApp.kt`. Aucun test, build ou compilation exécuté.
