@@ -1486,3 +1486,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les champs et boutons DoIP, UDS DID/DTC et capture mémoire J2534 de `CalibrationWorkspaceScreen` reflètent maintenant les mêmes états de contention. Les opérations mémoire restent read-only et leur politique d'accès existante n'est pas modifiée.
 - Fichiers modifiés : `CalibrationViewModel.kt`, `CalibrationWorkspaceScreen.kt`. Commits : `8a0a9ce107e5412265b29b6aea0a889f91bcab6a`, `b7f4f9c112ec3c79336f173b16711102340c4751`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+### Précision sur la référence du capteur éthanol LFX
+
+- Revue documentaire du catalogue capteurs affiché dans `FlexFuelSensorRecommendationPanel` et `FlexFuelSensorCatalog`, avec comparaison de la fiche du kit DSX 2012–2015 Camaro LFX et du catalogue d'applications officiel Continental.
+- Constat : DSX indique que son kit LFX comprend un capteur GM Flex Fuel d'origine, mais ne publie pas son numéro de pièce. Le catalogue Continental associe bien SE1004S à GM 13577429, mais sa liste d'applications publiée ne cite pas la Camaro LFX 2012–2015. La référence était déjà marquée « candidate » et non confirmée ; le texte UI a été précisé pour dire explicitement qu'il ne s'agit pas d'une compatibilité de kit vérifiée.
+- Ressources modifiées : `app/src/main/res/values/flexfuel_sensor_strings.xml` et `app/src/main/res/values-fr/flexfuel_sensor_strings.xml`. Commits : `9bc697e60d9667ed710fe6f67f526e62a64bbc19`, `df08adef005e482f8ee81b5e9b4ef801f05f7983`.
+- Sources documentaires : fiche fournisseur DSX (kit Camaro LFX) et catalogue officiel Continental « OE Flex Fuel Sensors Application Coverage » (SE1004S / 13577429, applications publiées). Ces sources ne permettent pas d'attribuer le 13577429 au kit DSX ni de certifier son montage sur le LFX.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
