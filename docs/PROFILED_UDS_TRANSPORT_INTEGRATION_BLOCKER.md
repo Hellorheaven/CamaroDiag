@@ -97,3 +97,8 @@ Le panneau d'audit, le panneau de statut OBD, l'affichage du fingerprint LFX et 
 ## Couverture UI LFX 2012–2015 (25 décembre 2026)
 
 Le workspace expose maintenant une section FlexFuel pour les véhicules Gen5 LFX des années 2012 à 2015. Pour 2012, la carte historique existante reste inchangée et contient le statut de qualification. Pour 2013–2015, seule une carte de statut de qualification est affichée : aucune télémétrie SAE, PID ou procédure spécifique à 2012 n'est extrapolée aux millésimes suivants. Le statut reste fondé sur la corroboration VIN et les champs d'identité effectivement observés ; le profil OEM de production reste indisponible.
+
+
+## Conservation des octets d'identité observés (25 décembre 2026)
+
+`ProfiledUdsIdentityCapture` conserve désormais, en plus des valeurs décodées de `UdsEcuIdentity`, les octets de données exacts retournés pour chacun des six champs d'identité, indexés par `UdsIdentityField`. La capture copie les tableaux à l'entrée et retourne des copies à chaque accès, afin qu'un appelant ne puisse pas altérer les observations conservées. Cela sépare explicitement octets observés et libellés décodés. Ces octets ne sont pas encore rattachés au rapport d'audit/export FlexFuel et ne fournissent pas, à eux seuls, une preuve de transport physique ou une qualification d'écriture.
