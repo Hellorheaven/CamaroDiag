@@ -348,3 +348,10 @@ Les contrôles UI et l'action ViewModel de capture mémoire J2534 refusent maint
 ## Référence capteur LFX : compatibilité kit non démontrée
 
 La référence affichée pour le profil LFX 2012–2015 doit rester une piste documentaire et non une pièce déclarée compatible. La fiche DSX du kit Camaro LFX indique « Genuine GM Flex Fuel sensor » sans publier le numéro de pièce. Le catalogue d'applications Continental associe SE1004S à GM 13577429, mais ne répertorie pas la Camaro LFX dans les applications citées. En conséquence, CamaroDiag affiche maintenant explicitement que 13577429 / SE1004S n'est pas une compatibilité de kit vérifiée et que la référence exacte du capteur monté dans le kit DSX reste à confirmer auprès du fournisseur. Aucune recommandation d'achat ferme ni activation ECU ne découle de cette piste.
+
+
+## Verrouillage des acquisitions FlexFuel face aux opérations DoIP/OBD
+
+La disponibilité et les méthodes d'acquisition GMLAN/VAT, ainsi que le relevé PID carburant LFX 2012, excluent désormais explicitement une découverte de passerelle DoIP et une acquisition de signaux OBD déjà actives. Les prédicats de disponibilité réutilisent ces états afin que l'interface se désactive avant l'appel ; les méthodes ViewModel répètent la vérification à l'entrée pour couvrir les appels directs ou les événements UI différés. Les effacements locaux des références d'identité VIN/CALID/CVN et OSID utilisent également ces états comme garde. Cette correction ne modifie aucun transport ni service OEM et n'ajoute aucune autorisation ECU.
+
+Fichier de code : `CalibrationViewModel.kt`. Commits : `c124a50f4cacbeb118c328ac3700d67ab76a4d3a`, `4b722789db9475f76be97d17720c7912473dc7c4`. Aucun test, build, compilation, CI ou accès ECU n'a été exécuté.
