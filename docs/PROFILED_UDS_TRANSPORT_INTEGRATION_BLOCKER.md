@@ -85,3 +85,8 @@ Ce raccordement est une API de diagnostic, pas encore une fonctionnalité affich
 ## Raccordement effectif du statut dans le workspace (25 décembre 2026)
 
 Le panneau `FlexFuelObdParameterStatusPanel` est maintenant appelé depuis `Lfx2012FlexFuelCard` dans `CalibrationWorkspaceScreen.kt`, juste après le titre de la carte FlexFuel. Le message « profil OEM de production indisponible » et les champs d'identité/prérequis manquants sont ainsi visibles dans le parcours utilisateur réel du workspace, et non uniquement dans un composable isolé. Ce raccordement est informatif : aucun bouton d'acquisition, service ECU ou autorisation d'écriture n'est ajouté. Le raccordement de la capture UDS physique reste bloqué par l'absence de profil OEM de production sourcé et de provenance de capture persistée.
+
+
+## Corroboration VIN ECM dans le parcours FlexFuel (25 décembre 2026)
+
+Le panneau d'audit, le panneau de statut OBD, l'affichage du fingerprint LFX et les deux actions de mémorisation (identité et OS) exigent désormais `physicalEcmVinMode09Matched` en plus de l'égalité VIN et de `vinComparison.matches`. Ce booléen provient de `GmlanMode09Admission.physicallyAttributedEcmVin` et atteste l'attribution du VIN Mode 09 au répondant ECM physique ; une simple égalité de chaînes VIN ou une réponse provenant d'un simulateur ne suffit plus. Cette garde ne qualifie pas le calculateur pour FlexFuel et ne remplace pas le profil UDS OEM manquant.
