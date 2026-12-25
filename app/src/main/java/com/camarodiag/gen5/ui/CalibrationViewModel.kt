@@ -2435,7 +2435,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun captureJ2534Memory(fileName: String, request: J2534LiveMemoryBackup.Request) {
         if (!requirePremiumLicense()) return
-        if (functionalCampaignBlocked() || _calibrationWorkspace.value.isJ2534MemoryCapturing) {
+        val beforeCapture = _calibrationWorkspace.value
+        if (functionalCampaignBlocked() || beforeCapture.isJ2534MemoryCapturing ||
+            beforeCapture.isReading || beforeCapture.isGmlanReading || beforeCapture.isFuelSnapshotReading ||
+            beforeCapture.isUdsReading || beforeCapture.doIpReading || beforeCapture.isObdbSignalReading) {
             _calibrationWorkspace.update { it.copy(j2534MemoryCaptureMessage = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
