@@ -1087,3 +1087,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlan.kt`, `diagnostic/src/test/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlanTest.kt`.
 - Commits : `39b526b` (garde VIN), `ab026d0` (couverture source).
 - Aucun build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — cohérence du fingerprint à la frontière de transaction
+
+- Revue statique de `FlexFuelObdParameterPlan` et `FlexFuelObdParameterTransaction.Definition` : le plan rejetait les valeurs placeholders dans Hardware Part Number, Calibration ID et CVN, mais le constructeur de définition transactionnelle n'exigeait que des chaînes non vides et sans espaces périphériques.
+- Le validateur canonique est maintenant partagé entre les deux couches. Une définition de transaction rejette également `unknown`, `n/a`, `not available`, `00000000`, `FFFFFFFF` et les chaînes équivalentes composées uniquement de zéros ou de F, ainsi que les valeurs vides/non canoniques.
+- Cela aligne la validation d'une capture UDS et la validation de la définition au dernier point avant qu'une transaction puisse être envisagée. Cela ne crée aucune définition OEM, ne contourne pas l'approbation opérateur et ne rend pas les écritures disponibles.
+- Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlan.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransaction.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
