@@ -77,4 +77,7 @@
     <string name="flexfuel_identity_vat_export_chooser">Share CamaroDiag VAT evidence</string>
     <string name="flexfuel_identity_vat_copy_button">Copy VAT evidence (CSV)</string>
     <string name="flexfuel_identity_vat_copy_done">VAT evidence CSV copied to clipboard.</string>
+    <string name="flexfuel_identity_vat_save_button">Save VAT evidence as CSV</string>
+    <string name="flexfuel_identity_vat_save_done">VAT evidence CSV saved.</string>
+    <string name="flexfuel_identity_vat_save_failed">Could not save VAT evidence CSV.</string>
 </resources>
