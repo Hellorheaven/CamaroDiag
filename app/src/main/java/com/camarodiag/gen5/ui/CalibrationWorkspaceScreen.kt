@@ -2913,7 +2913,10 @@ internal fun Lfx2012FlexFuelCard(
                 if(replace)AlertDialog(onDismissRequest={replace=false},
                     title={Text(if(french)"Remplacer la référence carburant ?" else "Replace fuel reference?")},
                     text={Text(if(french)"La comparaison utilisera la dernière mesure vérifiée." else "Comparison will use the last verified survey.")},
-                    confirmButton={TextButton(onClick={replace=false;onPinFuelReference()}){
+                    confirmButton={TextButton(
+                        enabled=!busy && canPinFuelReference && freshSample?.hasReportedFuelData==true &&
+                            freshSample?.observedAtUtcMillis!=pinned && !state.isFuelSnapshotReading,
+                        onClick={replace=false;onPinFuelReference()}){
                         Text(if(french)"Remplacer" else "Replace")
                     }},dismissButton={TextButton(onClick={replace=false}){Text(if(french)"Annuler" else "Cancel")}})
                 if(pinned!=null&&onClearFuelReference!=null){
