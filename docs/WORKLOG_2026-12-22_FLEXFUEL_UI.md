@@ -1570,3 +1570,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt et présent journal.
 - Vérification statique des gardes et de leur usage uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
 - État : export mieux verrouillé contre un changement/décalage de compte ; le profil OEM E39/E39A et la qualification FlexFuel restent distincts et non terminés. Validation logicielle groupée réservée au jalon 2.1.2.
+
+
+## 2026-12-25 — alignement du bouton d'export GMLAN sur le verrou de compte
+
+- Inspection du second bouton d'export situé dans la carte GMLAN/J2534 de l'écran Calibration. Contrairement au bouton d'export situé dans le panneau d'audit LFX, celui-ci utilisait uniquement `state.canExportIdentification` et ignorait le prédicat de compte/licence `canExportEcuIdentity` pourtant fourni par le ViewModel.
+- Correction de l'état `enabled` pour exiger simultanément le prédicat de compte/licence et la disponibilité de l'observation. Le callback conserve son garde de sélection du dossier et le ViewModel revalide la session active avant de publier le rapport.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`.
+- Contrôle statique du paramètre transmis depuis `CamaroDiagApp` et des deux conditions du bouton uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- État : les deux boutons d'export visibles dans Calibration utilisent désormais le même verrou de disponibilité. L'export reste un rapport d'identification en lecture seule ; la qualification OEM E39/E39A et la validation physique restent incomplètes.
