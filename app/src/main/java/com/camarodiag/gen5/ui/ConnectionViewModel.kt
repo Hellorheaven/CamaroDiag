@@ -116,10 +116,6 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             return
         }
         val attempt = nextConnectionGeneration()
-        // A replacement J2534 connection attempt supersedes the old physical
-        // identity immediately, before the previous transport is torn down.
-        calibrationViewModel.invalidateCalibrationIdentity()
-        calibrationViewModel.invalidateGmlanIdentity()
         invalidateFuelHistoryForConnectionChange()
         val previousAttempt = connectionAttemptJob
         previousAttempt?.cancel()
@@ -204,10 +200,6 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         val nativeCleanup = nativeFunctionalCleanup
         nativeCleanup?.cancel()
         val attempt = nextConnectionGeneration()
-        // The user-requested teardown may wait for active console work;
-        // clear the previous physical identity before that asynchronous wait.
-        calibrationViewModel.invalidateCalibrationIdentity()
-        calibrationViewModel.invalidateGmlanIdentity()
         invalidateFuelHistoryForConnectionChange()
         val previousAttempt = connectionAttemptJob
         previousAttempt?.cancel()
