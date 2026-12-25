@@ -1065,7 +1065,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = current) }
     }
 
+    fun canClearFlexFuelIdentityBaseline(): Boolean {
+        val state = _calibrationWorkspace.value
+        return state.fuelIdentityBaseline != null &&
+            !state.isReading && !state.isGmlanReading &&
+            !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing
+    }
+
     fun clearFlexFuelIdentityBaseline() {
+        if (!canClearFlexFuelIdentityBaseline()) return
         _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = null) }
     }
 
@@ -1092,7 +1100,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         _calibrationWorkspace.update { it.copy(fuelOsIdentityBaseline = current) }
     }
 
+    fun canClearFlexFuelOperatingSystemBaseline(): Boolean {
+        val state = _calibrationWorkspace.value
+        return state.fuelOsIdentityBaseline != null &&
+            !state.isGmlanReading && !state.isReading &&
+            !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing
+    }
+
     fun clearFlexFuelOperatingSystemBaseline() {
+        if (!canClearFlexFuelOperatingSystemBaseline()) return
         _calibrationWorkspace.update { it.copy(fuelOsIdentityBaseline = null) }
     }
 
