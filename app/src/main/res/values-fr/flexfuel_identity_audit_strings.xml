@@ -75,4 +75,6 @@
     <string name="flexfuel_identity_cvn_list">CVN : %1$s</string>
     <string name="flexfuel_identity_vat_export_button">Partager / exporter les preuves VAT (CSV)</string>
     <string name="flexfuel_identity_vat_export_chooser">Partager les preuves VAT CamaroDiag</string>
+    <string name="flexfuel_identity_vat_copy_button">Copier les preuves VAT (CSV)</string>
+    <string name="flexfuel_identity_vat_copy_done">Preuves VAT CSV copiées dans le presse-papiers.</string>
 </resources>
