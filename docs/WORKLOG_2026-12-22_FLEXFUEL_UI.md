@@ -1405,3 +1405,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt`.
 - Commits : `535f2ee847a1fd6d8b36366f49bec8cdb409d2fb` (paramètres de la carte et relais Calibration), `ecbb55c26fcd557a4eaebd3bf2c90f3947089ddd` (premier raccordement des appels), `77b4ecad426e3cf77cb694de594c7d7c2d78c6f8` (déduplication et raccordement final des deux entrées).
 - Contrôle statique après modification : deux appels UI, chacun avec exactement un prédicat Pin et un prédicat Clear ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — garde LFX dédiée et normalisation des preuves VIN
+
+- Revue croisée du garde de lecture GMLAN, du garde d'épinglage d'identité, du panneau d'audit et de `Lfx2012FuelReadOnly.isTargetProfile`.
+- Défaut de périmètre corrigé : le prédicat de disponibilité GMLAN reposait sur la présence d'un VIN physique corroboré et d'un transport, sans imposer lui-même que le véhicule sélectionné soit une Camaro Gen5 LFX 2012–2015. Le prédicat commun exige maintenant `isLfxFlexFuelIdentityVehicle`, ce qui empêche un appel direct de la fonction dédiée FlexFuel hors de son périmètre, y compris via J2534.
+- Le prédicat d'épinglage de l'identité carburant vérifie désormais également le millésime VIN corroboré, le répondant Mode 09 standard 7E8, la normalisation VIN et l'absence d'épinglage identique. Le panneau et l'épinglage OS normalisent la comparaison VIN sans relâcher les exigences de correspondance.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`. Commits : `41e8f03a7f6778216ec987930ef404231416592f`, `e2fa9339afb69a064140a23a219854b64edd690e`, `4d8f4f9a5ee03cf4b1044654cc20b5703b5a5a55`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites inchangées : la lecture de carburant PID et l'épinglage de son fingerprint restent strictement 2012 LFX ; aucun profil OEM E39/E39A de production n'est qualifié. Les observations OSID/VAT ne constituent ni mesure d'éthanol ni autorisation d'écriture.
