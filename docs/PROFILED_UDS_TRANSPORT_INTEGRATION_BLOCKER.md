@@ -317,3 +317,8 @@ Commits code : `41e8f03a7f6778216ec987930ef404231416592f`, `e2fa9339afb69a064140
 ## Effacement local des références d'identité — garde d'acquisition
 
 Les boutons de suppression des références d'identité et OSID étaient désactivés pendant une acquisition, mais les méthodes ViewModel ne revalidaient pas elles-mêmes cette condition. Des prédicats dédiés `canClearFlexFuelIdentityBaseline()` et `canClearFlexFuelOperatingSystemBaseline()` sont désormais partagés entre l'interface et les actions. L'effacement local reste autorisé sans licence lorsque le système est au repos ; il ne réalise aucune communication ECU. Les actions refusent maintenant un effacement sans référence existante ou pendant une lecture/capture.
+
+
+## Bouton de lecture Mode 09 — cohérence avec les gardes d'acquisition
+
+Le bouton de lecture d'identification ECU dans l'écran Calibration ne reflétait pas tous les états d'acquisition déjà bloqués par `readCalibrationIdentification()`. Il pouvait rester activé pendant une acquisition UDS/DoIP, GMLAN, relevé carburant ou capture mémoire J2534. Son état est désormais aligné sur ces gardes et sur l'occupation du canal CAN ; l'action ViewModel continue de refuser toute lecture concurrente. Aucun protocole ou identifiant constructeur n'a été ajouté.
