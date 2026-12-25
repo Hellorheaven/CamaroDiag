@@ -362,3 +362,10 @@ Fichier de code : `CalibrationViewModel.kt`. Commits : `c124a50f4cacbeb118c328ac
 Le bouton partagé de lecture d'identité ECU dans l'onglet FlexFuel et l'écran Calibration dépend maintenant d'un prédicat ViewModel explicite. Celui-ci reflète la licence Premium, le blocage de campagne fonctionnelle, les acquisitions Mode 09/GMLAN/carburant/J2534/UDS/DoIP et la disponibilité d'un canal OBD ou d'un pont J2534. Les deux points d'entrée UI transmettent le prédicat correspondant au composant ; une lecture ne peut plus être présentée comme disponible lorsque le ViewModel la refuserait immédiatement pour absence de licence, campagne bloquée, acquisition concurrente ou transport absent.
 
 Cette disponibilité ne constitue ni une identification ECU qualifiée ni une autorisation d'écriture. La lecture peut rester informative ou simulée selon la route ; le fingerprint FlexFuel n'est publié que par le chemin physique corroboré existant. Aucun DID/profil OEM n'a été ajouté. Commits : `4cfce8aa9b986445091a1e22c1fd4a92b35a92e5`, `a86e57241803cadf21517c5c28591d85b2f75eab`, `734a397e849e67fe8a8f90133ddb46e0ce1c5e54`. Aucun test, build, compilation, CI ou communication ECU exécuté.
+
+
+## Actions de référence carburant et sérialisation des acquisitions
+
+Les prédicats ViewModel des actions locales de référence carburant LFX 2012 (épinglage/remplacement et effacement) refusent désormais toute opération pendant les acquisitions Mode 09, GMLAN, capture mémoire J2534, UDS, DoIP, découverte DoIP, signaux OBD ou relevé carburant. Cela aligne les appels ViewModel sur l'état global qui désactive déjà les boutons dans l'interface. Ces actions ne déclenchent aucune écriture ECU ; la correction concerne uniquement la cohérence des opérations locales de référence.
+
+Commit : `acd2917e595275870417459a43cfdf74f4539014`. Aucun test/build/compilation/CI exécuté.
