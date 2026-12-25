@@ -572,7 +572,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val profile = currentSimulationProfile
         fun current() = isCurrentAccountGeneration(account) &&
             currentSimulationProfile == profile && !obdManager.isSimulationActive &&
-            generation == fuelSnapshotGeneration &&
+            !obdManager.isDemoMode && generation == fuelSnapshotGeneration &&
             connection == connectionAttemptGeneration &&
             _vehicle.value == vehicle && hasPremiumLicense()
         // Retain only the prior verified sample from this context for a
@@ -760,7 +760,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
         fun current() = isCurrentAccountGeneration(account) &&
             currentSimulationProfile == profile && !obdManager.isSimulationActive &&
-            connectionAttemptGeneration == connection &&
+            !obdManager.isDemoMode && connectionAttemptGeneration == connection &&
             fuelSnapshotGeneration == generation &&
             _vehicle.value == vehicle && hasPremiumLicense() &&
             Lfx2012FuelHistoryExportPolicy.canPublish(
