@@ -83,18 +83,31 @@ object Lfx2012FuelReadOnly {
             require(verifiedVin == null || verifiedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
             require(verifiedResponder == null || verifiedResponder in setOf("7E8", "18DAF110"))
             require(verifiedBytes.isEmpty() || verifiedVin != null)
-            require(verifiedBytes.all { (pid, value) -> pid in PIDS && pid in supportedPids &&
-                !responses[pid].isNullOrBlank() && value in 0..255 })
+            require(verifiedBytes.all { (pid, value) ->
+                pid in PIDS && pid in supportedPids && value in 0..255 &&
+                    responses[pid]?.let { raw ->
+                        CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)?.singleOrNull() == value
+                    } == true
+            }) { "A verified fuel byte must be the exact value decoded from its retained raw response." }
             require(fuelTypeRequested || (fuelTypeResponse == null && verifiedFuelTypeByte == null))
             require(fuelTypeResponse == null || FUEL_TYPE in supportedPids)
             require(verifiedFuelTypeByte == null || (verifiedVin != null && fuelTypeRequested &&
-                !fuelTypeResponse.isNullOrBlank() && verifiedFuelTypeByte in 0..255))
+                verifiedFuelTypeByte in 0..255 &&
+                fuelTypeResponse?.let { raw ->
+                    CamaroUdsProtocol.parseLfxFuelPidBytes(raw, FUEL_TYPE)?.singleOrNull() == verifiedFuelTypeByte
+                } == true)) {
+                "A verified fuel-type byte must match its retained raw response."
+            }
             require(if(contextRequested) contextResponses.keys==LfxFuelOperatingContext.PIDS.toSet()
                 else contextResponses.isEmpty()&&verifiedContextBytes.isEmpty())
             require(contextResponses.all{(pid,reply)->pid in supportedPids||reply==null})
             require(verifiedContextBytes.isEmpty()||verifiedVin!=null)
-            require(verifiedContextBytes.all{(pid,data)->pid in supportedPids&&
-                !contextResponses[pid].isNullOrBlank()&&LfxFuelOperatingContext.valid(pid,data)})
+            require(verifiedContextBytes.all{(pid,data)->
+                pid in supportedPids && LfxFuelOperatingContext.valid(pid,data) &&
+                    contextResponses[pid]?.let { raw ->
+                        LfxFuelOperatingContext.parsePinnedReply(pid, raw) == data
+                    } == true
+            }) { "Verified operating-context bytes must match their retained raw responses." }
         }
     }
 
