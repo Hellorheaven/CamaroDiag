@@ -1207,3 +1207,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier code modifié : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits code : `dcd430fe74686fa622410038e61a3b1126b33b71`, `a33eb0209a5385acc9970ec16b429f72597ea790`. Documentation : `4636d9f67acc736b7e1c44961cec85f9a2a04a3d`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Profil E39/E39A de production non résolu ; prochaine revue : raccordement de l'identité 2012–2015 et vérification des actions exposées FlexFuel sans élargir le périmètre d'acquisition 2012 documenté.
+
+
+## 2026-12-25 — rejet des réponses vides et des contradictions de support
+
+- Revue statique supplémentaire de `Lfx2012FuelReadOnly.Snapshot`, `Lfx2012FuelHistoryWindow`, `Lfx2012FuelHistoryCsv`, `Lfx2012FuelSessionHistory` et `Lfx2012FuelEvidence`.
+- Les réponses brutes vides sont maintenant refusées ; une réponse conservée ne peut pas correspondre à un PID marqué non supporté (PID carburant, type carburant ou contexte moteur). Une réponse parseable mais non qualifiée reste une observation brute seulement si son PID n'est pas déclaré non supporté. Les valeurs qualifiées restent soumises à l'égalité avec le parseur partagé.
+- Code : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits : `dcd430fe74686fa622410038e61a3b1126b33b71`, `a33eb0209a5385acc9970ec16b429f72597ea790`. Document de blocage : `e86864f044e66f191da9edb31fc909e4121df150`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Points non résolus : absence de profil OEM E39/E39A de production ; fingerprint complet (VIN, OSID, Hardware Part Number, Calibration ID, CVN) non exposé par une même capture UDS physique qualifiée. Le périmètre de lecture PID reste explicitement distinct de l'identification E39/E39A 2012–2015.
