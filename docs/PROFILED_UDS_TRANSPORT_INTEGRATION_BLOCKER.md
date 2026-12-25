@@ -196,3 +196,12 @@ Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelR
 Le modèle `Snapshot` interdit maintenant trois incohérences supplémentaires : les chaînes vides ne sont pas des réponses brutes conservables ; une réponse carburant ne peut pas exister pour un PID déclaré non supporté ; la même règle vaut pour le PID type carburant et les PID de contexte moteur. Une réponse brute parseable mais non qualifiée reste une observation brute possible si le PID n'est pas marqué `UNSUPPORTED`, sans devenir une mesure. Les champs qualifiés restent comparés aux octets du parseur correspondant. Cela complète les contrôles d'identité VIN/répondant et d'association entre réponse et observation.
 
 Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits : `dcd430fe74686fa622410038e61a3b1126b33b71`, `a33eb0209a5385acc9970ec16b429f72597ea790`.
+
+
+## Extension de l'audit d'identité FlexFuel LFX 2012–2015 (25 décembre 2026)
+
+Le panneau d'audit d'identité de l'onglet FlexFuel est maintenant affiché pour les Camaro LFX des années 2012 à 2015. L'année du véhicule est transmise au panneau de statut OBD ; l'évaluation ne retombe donc pas implicitement sur 2012 pour les VIN 2013–2015. L'inventaire expérimental HPT/BIN reste strictement limité à 2012 par son propre contrôle de périmètre, et les fonctions de relevé PID carburant, d'archive BIN et de connaissance liée aux relevés restent limitées à 2012.
+
+La lecture OSID GMLAN peut maintenant produire une capture d'identité OS pour 2012–2015 LFX uniquement si le VIN Mode 09 est attribué au répondant ECM physique 0x7E8, si le VIN correspond au véhicule sélectionné, si le millésime décodé du VIN correspond à l'année du véhicule, et si la capture n'est pas issue d'une simulation. La possibilité de comparer un OSID ne qualifie ni E39/E39A, ni la compatibilité FlexFuel, ni un service d'écriture. La mise en référence OS conserve en outre les contraintes de transport physique J2534 déjà existantes.
+
+Limites non levées : aucun profil OEM E39/E39A de production qualifié pour les Camaro 2012–2015 LFX ; aucun DID/service FlexFuel ciblé validé ; le fingerprint complet VIN/OSID/Hardware Part Number/Calibration ID/CVN n'est toujours pas exposé par une même capture UDS physique qualifiée. Les fonctions VAT et relevé PID sont toujours 2012 uniquement et ne doivent pas être interprétées comme une mesure d'éthanol ni une activation.
