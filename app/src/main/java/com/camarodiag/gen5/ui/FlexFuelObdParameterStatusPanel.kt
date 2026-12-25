@@ -45,11 +45,13 @@ internal fun FlexFuelObdParameterStatusPanel(
         address.trim().removePrefix("0x").removePrefix("0X")
             .takeIf(String::isNotEmpty)?.toIntOrNull(16)
     }.toSet()
-    val osId = state.gmlanIdentity?.takeIf {
-        physicallyCorroborated && !state.gmlanIdentityFailed && it.vin == vin &&
+    val osId = state.gmlanIdentity?.takeIf { identity ->
+        val gmlanResponderId = identity.responseCanId.toIntOrNull(16)
+        physicallyCorroborated && !state.gmlanIdentityFailed && identity.vin == vin &&
             // The physical VIN admission is specifically attributed to the
             // Camaro ECM's 7E8 responder; do not accept another observed ECU.
-            it.responseCanId == 0x7E8 && it.responseCanId in observedResponderIds
+            gmlanResponderId != null && gmlanResponderId == 0x7E8 &&
+            gmlanResponderId in observedResponderIds
     }?.operatingSystemId
 
     // There is currently no verified GM targeted FlexFuel service for this
