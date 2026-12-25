@@ -1068,3 +1068,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le panneau précise toujours que le fingerprint six champs d'une session UDS profilée n'est pas disponible dans l'interface et ne qualifie ni l'ECU ni une écriture.
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Aucun profil OEM, DID ou adresse ajouté ; aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — correction du périmètre UI et liaison stricte du millésime au VIN
+
+- Relecture du workspace après les modifications concurrentes : le panneau de statut est désormais réellement appelé dans la section d'identification ECU pour les véhicules LFX 2012–2015. Le gate de la carte FlexFuel historique reste donc limité à 2012 ; aucune seconde carte de statut n'est créée dans la carte de télémétrie.
+- Correction du contrat du composable : ajout du paramètre `modelYear` (défaut 2012 pour l'appel depuis la carte 2012). La qualification n'utilise ce millésime que si le VIN ECM est physiquement corroboré, si le millésime décodé du VIN est connu et égal au véhicule sélectionné, et s'il appartient à 2012–2015. Une incohérence produit un millésime invalide et bloque la qualification.
+- La carte SAE/historique reste uniquement 2012 ; les millésimes 2013–2015 ne reçoivent pas de PID, mesure ou historique extrapolé.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commits : `70d97e95e1515b2020581af8bee56e322c208bb6`, `5e6b289082eab50f44b4b1ee633bb693577f9ac5`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
