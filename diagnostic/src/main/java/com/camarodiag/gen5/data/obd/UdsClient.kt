@@ -354,10 +354,14 @@ class UdsClient private constructor(
         return response.copyOfRange(2, response.size)
     }
 
-    suspend fun readDataByIdentifier(did: Int): ByteArray {
+    suspend fun readDataByIdentifier(did: Int): ByteArray = readDataByIdentifier(did, timeoutMs)
+
+    /** Read one allowlisted DID with the caller's bounded session deadline. */
+    internal suspend fun readDataByIdentifier(did: Int, attemptTimeoutMs: Long): ByteArray {
         require(did in 0..0xFFFF)
+        require(attemptTimeoutMs in 1..timeoutMs) { "DID read timeout exceeds the UDS client budget." }
         require(policy.readDids.isEmpty() || did in policy.readDids) { "DID is not in the read allowlist." }
-        val response = request(0x22, byteArrayOf((did shr 8).toByte(), did.toByte()))
+        val response = request(0x22, byteArrayOf((did shr 8).toByte(), did.toByte()), attemptTimeoutMs)
         require(response.size >= 3 && readU16(response, 1) == did) { "ECU returned a different DID." }
         return response.copyOfRange(3, response.size)
     }
@@ -656,8 +660,9 @@ class UdsClient private constructor(
     fun isSecurityUnlocked(): Boolean = securityUnlocked
     fun activeDiagnosticSession(): Int = activeSession
 
-    private suspend fun request(service: Int, data: ByteArray): ByteArray {
-        val response = channel.exchange(byteArrayOf(service.toByte()) + data, timeoutMs)
+    private suspend fun request(service: Int, data: ByteArray, attemptTimeoutMs: Long = timeoutMs): ByteArray {
+        require(attemptTimeoutMs in 1..timeoutMs) { "UDS request timeout exceeds the client budget." }
+        val response = channel.exchange(byteArrayOf(service.toByte()) + data, attemptTimeoutMs)
         require(response.isNotEmpty()) { "ECU returned an empty UDS response." }
         val responseService = response[0].toInt() and 0xFF
         if (responseService == 0x7F) {
