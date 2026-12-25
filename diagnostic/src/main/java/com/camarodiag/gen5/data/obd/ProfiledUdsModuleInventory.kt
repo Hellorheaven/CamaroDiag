@@ -13,6 +13,19 @@ import java.util.concurrent.CancellationException
  * NEVER marked accessible. This is not an actuator, security-access or flash API.
  * The caller remains responsible for the transport's lifecycle.
  */
+/**
+ * Raised when the physical connector/session is no longer trustworthy.
+ * Unlike an ECU identity mismatch, this aborts the whole inventory so that
+ * later modules are not queried through a replaced or unrestored session.
+ */
+class ProfiledUdsInventoryAbortedException(
+    val moduleId: String,
+    cause: Throwable
+) : IllegalStateException(
+    "Physical UDS session for module $moduleId was lost; module inventory stopped.",
+    cause
+)
+
 object ProfiledUdsModuleInventory {
     val CORE_CAMARO_MODULES: List<String> =
         listOf("ECM", "TCM", "BCM", "IPC", "EBCM", "SDM")
@@ -137,6 +150,8 @@ object ProfiledUdsModuleInventory {
                             identityCapture = session.identityCapture,
                             detail = "Exact ECU identity DIDs observed. Read-only; no flash qualification."
                         )
+                    } catch (aborted: ProfiledUdsInventoryAbortedException) {
+                        throw aborted
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {

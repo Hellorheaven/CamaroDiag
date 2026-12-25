@@ -1753,3 +1753,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : comparaison des gardes d'admission transport et des gardes `current()` de lecture/export ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Commit : `4a733df5326bd3d2bc6b936358b1a8f1db146ffe`.
 - État : invalidation de génération et de publication explicitement interdite en mode démonstration ; validation intégrée réservée au jalon 2.1.2.
+
+
+## 2026-12-25 — arrêt de l’inventaire UDS profilé après perte de session physique
+
+- Relecture statique de ProfiledUdsModuleInventory.scanWithSession, BluetoothObdManager.scanSelectedProfiledUdsModules, withSelectedProfiledUdsReadSession et de la politique ObdTransportFailurePolicy.
+- Défaut : le bloc catch (Exception) de l’inventaire classait toute erreur d’ouverture de session comme IDENTITY_UNVERIFIED. Cela masquait les pertes de transport, les échecs de restauration adaptateur et les sessions remplacées ; l’inventaire pouvait alors poursuivre avec les modules suivants alors que la session physique ne devait plus être considérée fiable.
+- Correction : ajout de ProfiledUdsInventoryAbortedException, portant le module et la cause d’origine. Le gestionnaire lève cette exception pour les pertes de transport reconnues par ObdTransportFailurePolicy et pour ObdSupersededSessionException. L’inventaire la propage et s’arrête ; les erreurs ECU ordinaires (NRC, réponse absente/malformée, identité incomplète) restent IDENTITY_UNVERIFIED tant que le transport reste exploitable.
+- La session remplacée arrête le scan sans déconnecter le nouvel adaptateur. Les timeouts de prompt isolés conservent la classification existante et ne sont pas assimilés automatiquement à une perte de connexion.
+- Fichiers modifiés : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ProfiledUdsModuleInventory.kt, communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt, docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md et ce journal.
+- Contrôle statique : lecture des contrats et des blocs de gestion d’erreur ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : la frontière entre identité ECU non vérifiée et transport physique invalidé est explicite dans le chemin d’inventaire profilé. Le chemin UI reste volontairement inactif tant qu’aucun profil OEM de production vérifiable n’existe.
+- Suite : poursuivre l’audit du cycle d’annulation/publication du relevé FlexFuel et de ses exports, sans ouvrir de nouveau périmètre ni inventer de profil E39/E39A.

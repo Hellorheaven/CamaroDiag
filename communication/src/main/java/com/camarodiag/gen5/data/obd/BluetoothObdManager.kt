@@ -2581,12 +2581,27 @@ class BluetoothObdManager(context: Context) {
             moduleIds = moduleIds,
             timeoutMs = timeoutMs
         ) { profile ->
-            withSelectedProfiledUdsReadSession(
-                vehicle = vehicle,
-                profile = profile,
-                protocolNumber = protocolNumber,
-                timeoutMs = timeoutMs
-            ) { session -> session }
+            try {
+                withSelectedProfiledUdsReadSession(
+                    vehicle = vehicle,
+                    profile = profile,
+                    protocolNumber = protocolNumber,
+                    timeoutMs = timeoutMs
+                ) { session -> session }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // A stale session must abort this inventory even though it
+                // must not disconnect the newer adapter. Actual transport or
+                // restoration failures also abort; ECU-level identity errors
+                // remain classifiable as IDENTITY_UNVERIFIED by the inventory.
+                if (error is ObdSupersededSessionException ||
+                    ObdTransportFailurePolicy.isConnectionLoss(error)
+                ) {
+                    throw ProfiledUdsInventoryAbortedException(profile.moduleId, error)
+                }
+                throw error
+            }
         }
 
     /**

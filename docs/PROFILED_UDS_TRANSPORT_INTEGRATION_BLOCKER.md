@@ -376,3 +376,15 @@ Commit : `acd2917e595275870417459a43cfdf74f4539014`. Aucun test/build/compilatio
 Le bouton d'export des identifiants ECU utilisait auparavant uniquement la présence d'une observation exportable dans l'état UI. Or l'action exige également une licence Premium et un compte authentifié ; le bouton pouvait donc être actif sans que l'action puisse produire de fichier. Le ViewModel expose maintenant `canExportEcuIdentification()`, qui reprend ces prérequis, et la carte LFX reçoit ce prédicat dans l'onglet FlexFuel et dans l'écran Calibration. L'action vérifie à nouveau l'UID au moment de l'exécution. L'export est un rapport JSON d'identification en lecture seule ; il ne constitue pas un backup mémoire ni une permission d'écriture ECU.
 
 Commits : `a412e55034d808e8fd31d93ef487f8d3483f8f24`, `0f0c8090cbab46f4fdd8dc199bfd1a7bc822bb10`, `3c300bbea1c0bca029ccc2ce37d75b654f2518d2`. Aucun test/build/compilation/CI exécuté.
+
+
+## Propagation des pertes de session dans l’inventaire UDS profilé — 25 décembre 2026
+
+Le parcours scanSelectedProfiledUdsModules distingue désormais les erreurs d’identité ECU des erreurs qui invalident le transport physique :
+
+- Une réponse absente, négative, malformée ou une identité incomplète reste classée IDENTITY_UNVERIFIED pour le module concerné, lorsque la session physique reste exploitable.
+- Une perte de transport reconnue par ObdTransportFailurePolicy, un échec de restauration adaptateur ou une session remplacée (ObdSupersededSessionException) déclenche ProfiledUdsInventoryAbortedException. L’exception porte le module concerné et la cause d’origine ; elle remonte à l’appelant au lieu d’être convertie en simple identité non vérifiée.
+- La session remplacée interrompt également l’inventaire, mais ne provoque pas la déconnexion de l’adaptateur successeur. Les timeouts de prompt isolés restent traités comme réponse ECU incomplète selon la politique de transport existante.
+- Aucun module suivant n’est interrogé après une perte de session ou un état adaptateur non restauré.
+- Aucun profil OEM, DID ou bouton d’acquisition n’est ajouté. En l’absence actuelle de profil de production, l’interface continue d’afficher l’indisponibilité sans lancer de capture physique.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
