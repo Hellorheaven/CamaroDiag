@@ -18,6 +18,12 @@ internal object FlexFuelVatCandidateCsv {
             "","",report.finalIdentityStatus.name,"",
             "boot_part_stable=" + report.bootPartStable + ";boot_part_changed=" + report.bootPartChanged + ";boot_part_matches_reference=" + report.bootPartMatchesReference,
             "permits_writing=" + report.permitsWriting + ";parameter_semantics_verified=" + report.parameterSemanticsVerified)
+        val referenceRange = GmlanFlexFuelCandidateRead.referenceSourceRange(report)
+        row("reference_bin_projection",report.vin,report.osid,report.capturedAtEpochMillis,
+            report.requestCanId,report.responseCanId,report.extendedCanId,report.protocolNumber,
+            "22 20 A3","",if(referenceRange == null) "UNAVAILABLE" else "REFERENCE_HYPOTHESIS",
+            "0x20A3",referenceRange?.let { it.first.toString() + ".." + it.last } ?: "",
+            "unit_unconfirmed;not_a_live_fuel_measurement;not_write_authorization")
         report.bootPartBefore?.let { boot ->
             row("boot_part_before",report.vin,report.osid,report.capturedAtEpochMillis,
                 report.requestCanId,report.responseCanId,report.extendedCanId,report.protocolNumber,
