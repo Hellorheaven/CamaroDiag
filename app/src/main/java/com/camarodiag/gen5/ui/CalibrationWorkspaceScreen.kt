@@ -304,6 +304,8 @@ fun CalibrationWorkspaceScreen(
     onExportLfx2012FuelHistory: () -> Unit,
     onPinFuelReference: (() -> Unit)? = null,
     onClearFuelReference: (() -> Unit)? = null,
+    canPinFuelReference: Boolean = false,
+    canClearFuelReference: Boolean = false,
     onExportFuelComparison: (() -> Unit)? = null,
     fuelModelAccountUid:String?=null,
     onExportIdentification: () -> Unit,
@@ -2892,7 +2894,7 @@ internal fun Lfx2012FlexFuelCard(
                         fontSize=11.sp,color=TextMuted)
                 }
                 var replace by remember(vehicle,pinned,freshSample?.observedAtUtcMillis){mutableStateOf(false)}
-                OutlinedButton(enabled=!busy&&freshSample?.hasReportedFuelData==true&&
+                OutlinedButton(enabled=!busy&&canPinFuelReference&&freshSample?.hasReportedFuelData==true&&
                     freshSample?.observedAtUtcMillis!=pinned,onClick={
                     if(pinned==null)onPinFuelReference()else replace=true
                 },modifier=Modifier.fillMaxWidth()){
@@ -2906,7 +2908,8 @@ internal fun Lfx2012FlexFuelCard(
                         Text(if(french)"Remplacer" else "Replace")
                     }},dismissButton={TextButton(onClick={replace=false}){Text(if(french)"Annuler" else "Cancel")}})
                 if(pinned!=null&&onClearFuelReference!=null){
-                    TextButton(onClick=onClearFuelReference,enabled=!busy&&!state.isFuelSnapshotReading){
+                    TextButton(onClick=onClearFuelReference,
+                        enabled=!busy&&canClearFuelReference&&!state.isFuelSnapshotReading){
                         Text(if(french)"Supprimer la référence" else "Clear reference")
                     }
                     if(history.pinnedEndpoints==null)Text(if(french)"Effectuez une nouvelle lecture pour comparer."
