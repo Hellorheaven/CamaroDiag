@@ -699,6 +699,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     fun canClearLfx2012FuelReference(): Boolean {
         val state = _calibrationWorkspace.value
         return hasPremiumLicense() && fuelSnapshotJob?.isCompleted != false &&
+            state.fuelReadOnlySnapshot != null && state.fuelHistorySummary != null &&
             !state.isFuelSnapshotReading && !state.isReading && !state.isGmlanReading &&
             !state.isJ2534BridgeConnecting && !state.isJ2534MemoryCapturing &&
             !state.isUdsReading && !state.doIpReading &&
@@ -713,15 +714,16 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val connection = connectionAttemptGeneration
         val generation = fuelSnapshotGeneration
         val profile = currentSimulationProfile
-        val previousSummary = snapshot.fuelHistorySummary
+        val previousSummary = snapshot.fuelHistorySummary ?: return
+        val sample = snapshot.fuelReadOnlySnapshot ?: return
         fun contextCurrent() = account == accountSessionGeneration &&
             connection == connectionAttemptGeneration && generation == fuelSnapshotGeneration &&
             vehicle == _vehicle.value && profile == currentSimulationProfile && hasPremiumLicense()
         if (!contextCurrent()) return
-        val report = fuelHistory.clearReference()
+        val report = fuelHistory.clearReference(previousSummary.session, sample.observedAtUtcMillis) ?: return
         _calibrationWorkspace.update { latest ->
-            if (contextCurrent() && latest.fuelHistorySummary == previousSummary &&
-                !latest.isReading && !latest.isGmlanReading && !latest.isFuelSnapshotReading && !latest.isJ2534BridgeConnecting &&
+            if (contextCurrent() && latest.fuelReadOnlySnapshot == sample &&
+                latest.fuelHistorySummary == previousSummary && !latest.isReading && !latest.isGmlanReading && !latest.isFuelSnapshotReading && !latest.isJ2534BridgeConnecting &&
                 !latest.isJ2534MemoryCapturing && !latest.isUdsReading &&
                 !latest.doIpReading && !latest.doIpGatewayReading && !latest.isObdbSignalReading)
                 latest.copy(fuelHistorySummary = report)
