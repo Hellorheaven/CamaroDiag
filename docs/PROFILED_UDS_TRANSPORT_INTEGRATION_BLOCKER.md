@@ -343,3 +343,8 @@ Commits UI : `4e9361e97da88464f5ae0485c060c8865e29540f`, `fa46ef1843928c7431b1c4
 ## Admission symétrique des lectures mémoire J2534 et UDS/DoIP
 
 Les contrôles UI et l'action ViewModel de capture mémoire J2534 refusent maintenant le démarrage lorsqu'une lecture d'identité Mode 09, GMLAN, carburant, UDS, DoIP ou signal OBD-B est active. Les champs et actions UDS DID/DTC et DoIP de l'écran Calibration sont également désactivés pendant les acquisitions d'identité/carburant/GMLAN et les captures mémoire. Ce verrou est une protection contre les transactions concurrentes ; il ne qualifie aucun accès mémoire supplémentaire et n'autorise aucune écriture ECU. Aucun test/build/compilation/CI/communication ECU exécuté.
+
+
+## Référence capteur LFX : compatibilité kit non démontrée
+
+La référence affichée pour le profil LFX 2012–2015 doit rester une piste documentaire et non une pièce déclarée compatible. La fiche DSX du kit Camaro LFX indique « Genuine GM Flex Fuel sensor » sans publier le numéro de pièce. Le catalogue d'applications Continental associe SE1004S à GM 13577429, mais ne répertorie pas la Camaro LFX dans les applications citées. En conséquence, CamaroDiag affiche maintenant explicitement que 13577429 / SE1004S n'est pas une compatibilité de kit vérifiée et que la référence exacte du capteur monté dans le kit DSX reste à confirmer auprès du fournisseur. Aucune recommandation d'achat ferme ni activation ECU ne découle de cette piste.
