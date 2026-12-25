@@ -911,6 +911,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         return hasPremiumLicense() && !functionalCampaignBlocked() &&
             !state.isReading && !state.isGmlanReading && !state.isFuelSnapshotReading &&
             !state.isJ2534MemoryCapturing && !state.isUdsReading && !state.doIpReading &&
+            !state.doIpGatewayReading && !state.isObdbSignalReading &&
             (obdManager.isObdCommandChannelAvailable || obdManager.isJ2534BridgeConnected())
     }
 
@@ -925,7 +926,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!requirePremiumLicense() || functionalCampaignBlocked() ||
             beforeRead.isReading || beforeRead.isGmlanReading ||
             beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
-            beforeRead.isUdsReading || beforeRead.doIpReading) return
+            beforeRead.isUdsReading || beforeRead.doIpReading ||
+            beforeRead.doIpGatewayReading || beforeRead.isObdbSignalReading) return
         // Start with standard physical Mode 09. The follow-up GM read is
         // admitted only after the actual VIN and ECM responder from that
         // acquisition are verified; ELM/STN and J2534 follow the same rule.
@@ -960,7 +962,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val beforeRead = _calibrationWorkspace.value
         if (functionalCampaignBlocked() || beforeRead.isReading || beforeRead.isGmlanReading ||
             beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
-            beforeRead.isUdsReading || beforeRead.doIpReading) {
+            beforeRead.isUdsReading || beforeRead.doIpReading ||
+            beforeRead.doIpGatewayReading || beforeRead.isObdbSignalReading) {
             _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
