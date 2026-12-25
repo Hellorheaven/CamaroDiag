@@ -592,7 +592,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!hasPremiumLicense() || obdManager.isSimulationActive ||
             !canReadPhysicalFuelSurvey() || fuelSnapshotJob?.isCompleted == false) return false
         val state = _calibrationWorkspace.value
-        if (state.isFuelSnapshotReading || state.fuelSnapshotError.isNotBlank()) return false
+        if (state.isFuelSnapshotReading || state.fuelSnapshotError.isNotBlank() ||
+            state.isReading || state.isGmlanReading || state.isJ2534MemoryCapturing ||
+            state.isUdsReading || state.doIpReading || state.doIpGatewayReading ||
+            state.isObdbSignalReading) return false
         val sample = state.fuelReadOnlySnapshot ?: return false
         val history = state.fuelHistorySummary ?: return false
         val selected = _vehicle.value
@@ -612,9 +615,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         _calibrationWorkspace.update { it.copy(fuelHistorySummary = pinned) }
     }
 
-    fun canClearLfx2012FuelReference(): Boolean =
-        hasPremiumLicense() && fuelSnapshotJob?.isCompleted != false &&
-            !_calibrationWorkspace.value.isFuelSnapshotReading
+    fun canClearLfx2012FuelReference(): Boolean {
+        val state = _calibrationWorkspace.value
+        return hasPremiumLicense() && fuelSnapshotJob?.isCompleted != false &&
+            !state.isFuelSnapshotReading && !state.isReading && !state.isGmlanReading &&
+            !state.isJ2534MemoryCapturing && !state.isUdsReading && !state.doIpReading &&
+            !state.doIpGatewayReading && !state.isObdbSignalReading
+    }
 
     fun clearLfx2012FuelReference() {
         if (!canClearLfx2012FuelReference()) return
