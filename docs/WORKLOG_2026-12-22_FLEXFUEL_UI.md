@@ -1002,3 +1002,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les résultats restent strictement `IDENTIFIED_READ_ONLY`, `PROFILE_REQUIRED`, `IDENTITY_UNVERIFIED` ou `NOT_EQUIPPED` ; aucune qualification de flash, autorisation d'écriture ou commande ECU mutante n'est ajoutée.
 - Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ProfiledUdsModuleInventory.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - L'interface FlexFuel reste volontairement non raccordée à cet inventaire en l'absence de profils OEM de production vérifiables. Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — rejet des identifiants ECU FlexFuel factices
+
+- Revue statique de `FlexFuelObdParameterPlan` : le helper `hasCanonicalIdentityToken` acceptait jusque-là toute chaîne non vide sans espaces périphériques. Des valeurs `unknown`, `n/a`, `00000000` ou `FFFFFFFF` pouvaient donc être considérées comme Hardware Part Number, Calibration ID ou CVN présents.
+- Le helper rejette maintenant les placeholders connus, les chaînes composées uniquement de zéros ou de F, ainsi que les valeurs vides/non canoniques. Cette règle s'applique à la qualification d'une capture UDS et à l'énumération des champs d'identité manquants.
+- Fichier de régression mis à jour avec des cas `unknown`, `n/a`, `00000000` et `FFFFFFFF`; aucune exécution.
+- Fichiers modifiés : `diagnostic/.../FlexFuelObdParameterPlan.kt`, `diagnostic/src/test/.../FlexFuelObdParameterPlanTest.kt`.
+- Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
