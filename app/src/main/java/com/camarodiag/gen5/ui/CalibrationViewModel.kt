@@ -828,8 +828,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         isGmlanReading = false, gmlanIdentity = identity,
                         fuelOsIdentityCurrent = if (
                             isLfxFlexFuelIdentityVehicle(vehicle) && physicalEcmIdentityMatched)
-                            Lfx2012IdentityComparison.captureOperatingSystem(identity,
-                                expectedVin, System.currentTimeMillis())
+                            Lfx2012IdentityComparison.captureOperatingSystem(
+                                evidence = identity,
+                                expectedVin = expectedVin,
+                                capturedAtUtcMillis = System.currentTimeMillis(),
+                                modelYear = vehicle.modelYear,
+                                engineRpo = vehicle.engine.rpo
+                            )
                         else null
                     )
                 }
