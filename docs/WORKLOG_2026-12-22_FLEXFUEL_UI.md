@@ -1372,3 +1372,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - J2534 reste un moyen de transport et n'est jamais considéré comme une preuve d'identité ECU. Aucun profil, DID ou service OEM ajouté.
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commit : `b1fd25768cf051871e6bc117139e1d054145d818`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+### Consolidation du correctif d'attribution VIN/OSID
+
+- Une modification concurrente avait introduit une seconde fois le même contrôle d'année VIN dans `FlexFuelIdentityAuditPanel`. La condition a été ramenée à une seule vérification par le commit `5bab3b5209c760f44e1716388ca6a998fa84b333` ; le comportement final conserve les deux exigences (année prise en charge et année décodée concordante).
+- Le doublon d'import de `FlexFuelObdParameterPlan` apparu lors du raccordement a été supprimé dans le commit `675f5f3bf6552321aa15542d75e34167caf03698`. L'import final est unique.
+- Aucun test, build, compilation ou CI.
