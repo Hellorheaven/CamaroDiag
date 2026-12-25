@@ -2543,7 +2543,7 @@ class BluetoothObdManager(context: Context) {
             readDids = profile.readableDids
         ) { client ->
             val session = ProfiledUdsReadSession.open(
-                payloadTransport = client.payloadTransport,
+                payloadTransport = client.readOnlyPayloadTransport,
                 vehicle = vehicle,
                 profile = profile,
                 timeoutMs = timeoutMs
