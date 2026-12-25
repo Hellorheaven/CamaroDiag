@@ -127,6 +127,9 @@ object ProfiledUdsModuleInventory {
                 } else {
                     try {
                         val session = openSession(profile)
+                        require(session.profile == profile) {
+                            "Reserved identity session does not match the exact approved module profile."
+                        }
                         Result(
                             moduleId,
                             Status.IDENTIFIED_READ_ONLY,
