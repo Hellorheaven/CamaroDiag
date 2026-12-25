@@ -1387,3 +1387,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Raccordement effectué dans `FlexFuelIdentityAuditPanel.kt`, ressources EN `values/gmlan_strings.xml` et FR `values-fr/gmlan_strings.xml`.
 - Commits : `cbf33d47184971ef337f1f59be248fbb73596ff5`, `1e6aa7b3380be0c8b2ee35e46326d10b90fc0788`, `fbb20bff286dbf296ad410f9a3664d83c5eb3750`.
 - Aucun test, build, compilation ou CI.
+
+## 2026-12-25 — disponibilité des actions de référence carburant
+
+- Revue du bouton de mise en référence carburant dans Lfx2012FlexFuelCard et des gardes de pinLfx2012FuelReference / clearLfx2012FuelReference dans CalibrationViewModel.
+- Défaut : le bouton pouvait être actif avec une mesure visible mais une licence absente, une lecture en cours/échouée, un contexte de session différent, un VIN ou répondant différent, ou une référence déjà épinglée. L'interface ne reflétait qu'une partie des prérequis du ViewModel.
+- Ajout de canPinLfx2012FuelReference() et canClearLfx2012FuelReference(), réutilisés par les actions elles-mêmes. L'état est raccordé à Lfx2012FlexFuelCard ; le bouton Retain/Replace exige maintenant le prédicat complet et le bouton Clear exige son propre prédicat. La boîte de confirmation conserve le recontrôle au clic final.
+- Fichiers : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt, app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt, app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt.
+- Commits : 01a51cd7047ff908dac550fe295bc5d107668625 (gardes ViewModel), 82f67b79152475f6bdd4fd3e92a34f53c6fbb78a (boutons carte), 89f5a4a0593b17fe1934e1b56e5aadcd3bdf3f18 (raccordement UI).
+- Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
