@@ -61,6 +61,9 @@ object Lfx2012FuelReadOnly {
             require(firstUnresolvedPid == null || firstUnresolvedPid in 1..0x100) {
                 "An unresolved Mode 01 support boundary must be within 0x01..0x100."
             }
+            require(supportedPids.all { it in 1..0xFF }) {
+                "A Mode 01 support bitmap can only advertise one-byte PIDs 0x01..0xFF."
+            }
             require(responses.keys == PIDS.toSet()) {
                 "A fuel survey must name every requested PID, including unsupported ones."
             }
