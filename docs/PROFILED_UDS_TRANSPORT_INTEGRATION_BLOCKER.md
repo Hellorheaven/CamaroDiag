@@ -355,3 +355,10 @@ La référence affichée pour le profil LFX 2012–2015 doit rester une piste do
 La disponibilité et les méthodes d'acquisition GMLAN/VAT, ainsi que le relevé PID carburant LFX 2012, excluent désormais explicitement une découverte de passerelle DoIP et une acquisition de signaux OBD déjà actives. Les prédicats de disponibilité réutilisent ces états afin que l'interface se désactive avant l'appel ; les méthodes ViewModel répètent la vérification à l'entrée pour couvrir les appels directs ou les événements UI différés. Les effacements locaux des références d'identité VIN/CALID/CVN et OSID utilisent également ces états comme garde. Cette correction ne modifie aucun transport ni service OEM et n'ajoute aucune autorisation ECU.
 
 Fichier de code : `CalibrationViewModel.kt`. Commits : `c124a50f4cacbeb118c328ac3700d67ab76a4d3a`, `4b722789db9475f76be97d17720c7912473dc7c4`. Aucun test, build, compilation, CI ou accès ECU n'a été exécuté.
+
+
+## Admission UI du relevé d'identité ECU
+
+Le bouton partagé de lecture d'identité ECU dans l'onglet FlexFuel et l'écran Calibration dépend maintenant d'un prédicat ViewModel explicite. Celui-ci reflète la licence Premium, le blocage de campagne fonctionnelle, les acquisitions Mode 09/GMLAN/carburant/J2534/UDS/DoIP et la disponibilité d'un canal OBD ou d'un pont J2534. Les deux points d'entrée UI transmettent le prédicat correspondant au composant ; une lecture ne peut plus être présentée comme disponible lorsque le ViewModel la refuserait immédiatement pour absence de licence, campagne bloquée, acquisition concurrente ou transport absent.
+
+Cette disponibilité ne constitue ni une identification ECU qualifiée ni une autorisation d'écriture. La lecture peut rester informative ou simulée selon la route ; le fingerprint FlexFuel n'est publié que par le chemin physique corroboré existant. Aucun DID/profil OEM n'a été ajouté. Commits : `4cfce8aa9b986445091a1e22c1fd4a92b35a92e5`, `a86e57241803cadf21517c5c28591d85b2f75eab`, `734a397e849e67fe8a8f90133ddb46e0ce1c5e54`. Aucun test, build, compilation, CI ou communication ECU exécuté.
