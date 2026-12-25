@@ -497,7 +497,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
         val beforeRead = _calibrationWorkspace.value
         if (functionalCampaignBlocked() || beforeRead.isReading || beforeRead.isGmlanReading ||
-            beforeRead.isJ2534MemoryCapturing || beforeRead.isFuelSnapshotReading) {
+            beforeRead.isJ2534MemoryCapturing || beforeRead.isFuelSnapshotReading ||
+            beforeRead.isUdsReading || beforeRead.doIpReading) {
             _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
@@ -756,6 +757,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro() ||
             functionalCampaignBlocked() || beforeRead.isGmlanReading || beforeRead.isReading ||
             beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
+            beforeRead.isUdsReading || beforeRead.doIpReading ||
             !canReadFlexFuelVatCandidates()) return
         val account=accountSessionGeneration
         val connection=connectionAttemptGeneration
@@ -804,7 +806,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             !canReadGmlanIdentification()) return
         val beforeRead = _calibrationWorkspace.value
         if (functionalCampaignBlocked() || beforeRead.isGmlanReading || beforeRead.isReading ||
-            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing) {
+            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
+            beforeRead.isUdsReading || beforeRead.doIpReading) {
             _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
@@ -893,7 +896,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val beforeRead = _calibrationWorkspace.value
         if (!requirePremiumLicense() || functionalCampaignBlocked() ||
             beforeRead.isReading || beforeRead.isGmlanReading ||
-            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing) return
+            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
+            beforeRead.isUdsReading || beforeRead.doIpReading) return
         // Start with standard physical Mode 09. The follow-up GM read is
         // admitted only after the actual VIN and ECM responder from that
         // acquisition are verified; ELM/STN and J2534 follow the same rule.
@@ -927,7 +931,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!requirePremiumLicense()) return
         val beforeRead = _calibrationWorkspace.value
         if (functionalCampaignBlocked() || beforeRead.isReading || beforeRead.isGmlanReading ||
-            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing) {
+            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
+            beforeRead.isUdsReading || beforeRead.doIpReading) {
             _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
