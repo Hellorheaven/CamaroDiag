@@ -1027,3 +1027,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Relecture statique complémentaire après raccordement UI : suppression d'un paramètre `modelYear` inutilisé qui avait été ajouté à la signature de `FlexFuelObdParameterStatusPanel` sans être fourni par son appelant. La signature existante à deux paramètres est restaurée ; l'année corroborée reste calculée depuis `state.vinModelYear` dans le panneau. Le garde `physicalEcmVinMode09Matched` est présent dans les deux panneaux d'identité au moment de cette relecture et reste obligatoire.
 - Commits de ce lot : `a10fc24` (plage 2012–2015), `4bcb0b4` et `a2ed81c` (couverture source mise à jour), `129865b` (année VIN corroborée dans le statut), `b333e81` (documentation de portée), `6d15dc8` (journal), `ec847e5` (rejet des placeholders), `cec00e1` (cas de régression ajoutés), `d910cd5` (journal), `a8452b2` (signature UI rétablie).
+
+
+## 2026-12-25 — durcissement de la corroboration VIN ECM FlexFuel
+
+- Constat statique : plusieurs surfaces FlexFuel utilisaient `ecuIdentityFromSimulation == false`, l'égalité du VIN Mode 09 et `vinComparison.matches`, sans exiger le marqueur distinct `physicalEcmVinMode09Matched` pourtant déjà calculé par `GmlanMode09Admission.physicallyAttributedEcmVin`.
+- Ajout de cette preuve d'attribution ECM physique au panneau d'audit, au panneau de statut des paramètres, à l'affichage du fingerprint LFX et aux deux actions de mémorisation du fingerprint et de l'identité OS. Une égalité VIN seule n'est plus suffisante pour présenter/mémoriser ces observations comme corroborées.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- La portée reste celle déjà qualifiée par le code : parcours d'audit LFX 2012. Aucun élargissement non vérifié aux années 2013–2015. Le profil UDS OEM de production et le raccordement UI correspondant restent bloqués par l'absence de source documentaire constructeur vérifiable.
+- Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
