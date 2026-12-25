@@ -24,7 +24,9 @@ object Lfx2012FuelHistoryCsv {
         // is exporting; never mix validated rows with later mutations.
         val frozen = samples.map { sample ->
             sample.copy(snapshot = sample.snapshot.copy(
-                readings = sample.snapshot.readings.toList(), operatingContext = sample.snapshot.operatingContext.toList()
+                readings = sample.snapshot.readings.toList(), operatingContext = sample.snapshot.operatingContext.toList(),
+                rawResponses = sample.snapshot.rawResponses.toMap(),
+                rawContextResponses = sample.snapshot.rawContextResponses.toMap()
             ))
         }
         // Validates VIN/session/source, strict chronology and size before
@@ -76,7 +78,8 @@ object Lfx2012FuelHistoryCsv {
     fun exportDetailed(samples:List<Lfx2012FuelSessionHistory.Sample>,output:Writer) {
         require(samples.size in 1..MAX_ROWS)
         val frozen=samples.map{s->s.copy(snapshot=s.snapshot.copy(
-            readings=s.snapshot.readings.toList(),operatingContext=s.snapshot.operatingContext.toList()))}
+            readings=s.snapshot.readings.toList(),operatingContext=s.snapshot.operatingContext.toList(),
+            rawResponses=s.snapshot.rawResponses.toMap(),rawContextResponses=s.snapshot.rawContextResponses.toMap()))}
         require(frozen.all { it.physicallyVerified }) { "Fuel export requires verified physical identity." }
         Lfx2012FuelSessionHistory.summarize(frozen)
         output.write("schema,vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,value,unit,raw_hex,raw_response,fuel_system_1,fuel_system_2\n")
