@@ -536,7 +536,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
         val beforeRead = _calibrationWorkspace.value
         if (functionalCampaignBlocked() || beforeRead.isReading || beforeRead.isGmlanReading ||
-            beforeRead.isJ2534MemoryCapturing || beforeRead.isFuelSnapshotReading ||
+            beforeRead.isJ2534BridgeConnecting || beforeRead.isJ2534MemoryCapturing ||
+            beforeRead.isFuelSnapshotReading ||
             beforeRead.isUdsReading || beforeRead.doIpReading ||
             beforeRead.doIpGatewayReading || beforeRead.isObdbSignalReading) {
             _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.can_sniffer_busy)) }
@@ -632,7 +633,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             !canReadPhysicalFuelSurvey() || fuelSnapshotJob?.isCompleted == false) return false
         val state = _calibrationWorkspace.value
         if (state.isFuelSnapshotReading || state.fuelSnapshotError.isNotBlank() ||
-            state.isReading || state.isGmlanReading || state.isJ2534MemoryCapturing ||
+            state.isReading || state.isGmlanReading || state.isJ2534BridgeConnecting ||
+            state.isJ2534MemoryCapturing ||
             state.isUdsReading || state.doIpReading || state.doIpGatewayReading ||
             state.isObdbSignalReading) return false
         val sample = state.fuelReadOnlySnapshot ?: return false
@@ -658,7 +660,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val state = _calibrationWorkspace.value
         return hasPremiumLicense() && fuelSnapshotJob?.isCompleted != false &&
             !state.isFuelSnapshotReading && !state.isReading && !state.isGmlanReading &&
-            !state.isJ2534MemoryCapturing && !state.isUdsReading && !state.doIpReading &&
+            !state.isJ2534BridgeConnecting && !state.isJ2534MemoryCapturing &&
+            !state.isUdsReading && !state.doIpReading &&
             !state.doIpGatewayReading && !state.isObdbSignalReading
     }
 

@@ -1677,3 +1677,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Complément de cohérence UI : le panneau FlexFuel exige aussi que le VIN observé passe la même admission Camaro spécifique que le ViewModel et que le responder Mode 09 7E8 soit présent. Cela évite d'afficher la lecture GMLAN comme disponible si le ViewModel la refuserait faute d'attribution physique ECM.
+
+
+
+- Extension du même verrou au relevé carburant LFX 2012 : le démarrage du relevé, l'action de mémorisation de référence et la suppression de référence refusent désormais une transition J2534 en cours. Le verrou `fuelBusy` du tab FlexFuel inclut également cette transition ainsi que DoIP passerelle et OBDb ; les deux cartes du tab affichent donc le même état d'occupation.

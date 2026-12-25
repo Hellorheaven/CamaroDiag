@@ -1125,7 +1125,9 @@ fun CamaroDiagApp(
                         mileageExploreBusy || liveCanMonitorState.isCapturing || liveCanMonitorState.isSendingRequest ||
                         liveCanMonitorState.isDoIpActive || calibrationWorkspace.isUdsReading || calibrationWorkspace.doIpReading ||
                         calibrationWorkspace.isReading || calibrationWorkspace.isGmlanReading ||
-                        calibrationWorkspace.isFuelSnapshotReading || calibrationWorkspace.isJ2534MemoryCapturing
+                        calibrationWorkspace.isFuelSnapshotReading || calibrationWorkspace.isJ2534BridgeConnecting ||
+                        calibrationWorkspace.isJ2534MemoryCapturing || calibrationWorkspace.doIpGatewayReading ||
+                        calibrationWorkspace.isObdbSignalReading
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item {
                             SectionTitle(stringResource(R.string.tab_flexfuel))
