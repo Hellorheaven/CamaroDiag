@@ -72,6 +72,10 @@ class FlexFuelObdParameterPlanTest {
         assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
             capture, selectedVehicle(vin = "1G1FA1RXXR0123457"), physicalSessionConfirmed = true
         ))
+        assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
+            profiledCapture(vin = "INVALID"), selectedVehicle(vin = "INVALID"),
+            physicalSessionConfirmed = true
+        ))
         assertNotNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
             capture, selectedVehicle(year = 2013), physicalSessionConfirmed = true
         ))
