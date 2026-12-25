@@ -51,7 +51,10 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     val selected = selectedVin.trim().uppercase(java.util.Locale.ROOT)
     val current = state.fuelIdentityCurrent?.takeIf { it.vin == selected }
     val baseline = state.fuelIdentityBaseline?.takeIf { it.vin == selected }
+    // A generic VIN equality is insufficient: this flag is set only when
+    // Mode 09 VIN attribution was physically tied to the ECM responder.
     val physicalMatch = !state.ecuIdentityFromSimulation &&
+        state.physicalEcmVinMode09Matched &&
         state.ecuVinResponse == selected && state.vinComparison?.matches == true
     val acquisitionBusy = busy || state.isReading || state.isGmlanReading ||
         state.isFuelSnapshotReading || state.isJ2534MemoryCapturing
