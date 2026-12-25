@@ -703,6 +703,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     fun canReadFlexFuelVatCandidates(): Boolean {
+        // Keep the UI capability predicate aligned with the action's license gate.
+        if (!hasPremiumLicense()) return false
         val state = _calibrationWorkspace.value
         val identity = state.gmlanIdentity
         return FlexFuelVatCandidateReadPolicy.allows(
@@ -1012,19 +1014,24 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
     }
 
-    fun pinFlexFuelIdentityBaseline() {
-        if (!requirePremiumLicense()) return
+    fun canPinFlexFuelIdentityBaseline(): Boolean {
         val selected = _vehicle.value
         val state = _calibrationWorkspace.value
-        val current = state.fuelIdentityCurrent ?: return
-        if (state.isReading || state.isGmlanReading || state.isFuelSnapshotReading ||
-            state.isJ2534MemoryCapturing || state.ecuIdentityFromSimulation ||
-            obdManager.isSimulationActive || obdManager.isDemoMode ||
-            !obdManager.isPhysicalFuelSurveyAvailable() || !hasMatchingPhysicalCamaro() ||
-            !state.physicalEcmVinMode09Matched ||
-            state.vinComparison?.matches != true || state.ecuVinResponse != current.vin ||
-            !Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear, selected.engine.rpo, selected.vin) ||
-            current.vin != selected.vin.trim().uppercase(java.util.Locale.ROOT)) return
+        val current = state.fuelIdentityCurrent ?: return false
+        return hasPremiumLicense() &&
+            !state.isReading && !state.isGmlanReading && !state.isFuelSnapshotReading &&
+            !state.isJ2534MemoryCapturing && !state.ecuIdentityFromSimulation &&
+            !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+            obdManager.isPhysicalFuelSurveyAvailable() && hasMatchingPhysicalCamaro() &&
+            state.physicalEcmVinMode09Matched && state.vinComparison?.matches == true &&
+            state.ecuVinResponse == current.vin &&
+            Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear, selected.engine.rpo, selected.vin) &&
+            current.vin == selected.vin.trim().uppercase(java.util.Locale.ROOT)
+    }
+
+    fun pinFlexFuelIdentityBaseline() {
+        if (!requirePremiumLicense() || !canPinFlexFuelIdentityBaseline()) return
+        val current = _calibrationWorkspace.value.fuelIdentityCurrent ?: return
         _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = current) }
     }
 
