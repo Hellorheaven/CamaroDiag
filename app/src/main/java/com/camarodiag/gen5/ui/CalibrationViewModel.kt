@@ -899,6 +899,18 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
     }
 
+    private fun canStartCalibrationIdentityRead(): Boolean {
+        val state = _calibrationWorkspace.value
+        return hasPremiumLicense() && !functionalCampaignBlocked() &&
+            !state.isReading && !state.isGmlanReading && !state.isFuelSnapshotReading &&
+            !state.isJ2534MemoryCapturing && !state.isUdsReading && !state.doIpReading &&
+            (obdManager.isObdCommandChannelAvailable || obdManager.isJ2534BridgeConnected())
+    }
+
+    fun canReadCalibrationIdentification(): Boolean = canStartCalibrationIdentityRead()
+
+    fun canReadFlexFuelIdentification(): Boolean = canStartCalibrationIdentityRead()
+
     fun readFlexFuelIdentification() {
         val selected = _vehicle.value
         val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
