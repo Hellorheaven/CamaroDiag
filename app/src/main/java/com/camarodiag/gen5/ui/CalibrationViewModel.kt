@@ -2704,21 +2704,24 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
      * backup and never grants any permission to write calibrations.
      */
 
-    fun canExportEcuIdentification(): Boolean =
-        hasPremiumLicense() && !authenticatedAccountUid.isNullOrBlank() &&
+    fun canExportEcuIdentification(): Boolean {
+        val owner = authenticatedAccountUid ?: return false
+        return hasPremiumLicense() &&
+            canResumeExport(accountSessionGeneration, owner) &&
             _calibrationWorkspace.value.canExportIdentification
+    }
 
     fun exportEcuIdentification(fileName: String) {
         if (!requirePremiumLicense() || authenticatedAccountUid.isNullOrBlank()) return
         val accountUid = authenticatedAccountUid ?: return
+        val accountGeneration = accountSessionGeneration
+        if (!canResumeExport(accountGeneration, accountUid)) return
         val profile = _vehicle.value
         val observation = _calibrationWorkspace.value
-        val accountGeneration = accountSessionGeneration
         val connectionGeneration = connectionAttemptGeneration
         val mode09Generation = calibrationIdentityGeneration
         val gmGeneration = gmlanIdentityGeneration
-        fun current() = authenticatedAccountUid == accountUid &&
-            isCurrentAccountGeneration(accountGeneration) &&
+        fun current() = canResumeExport(accountGeneration, accountUid) &&
             connectionGeneration == connectionAttemptGeneration &&
             mode09Generation == calibrationIdentityGeneration &&
             gmGeneration == gmlanIdentityGeneration &&
