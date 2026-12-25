@@ -249,3 +249,8 @@ Fichiers : `Lfx2012IdentityComparison.kt`, `CalibrationViewModel.kt`. Aucun test
 ## Précision sur la portée du répondant GMLAN (25 décembre 2026)
 
 La fonction générique `Lfx2012IdentityComparison.captureOperatingSystem` conserve l'acceptation des deux adresses primaires documentées dans son modèle d'observation (`7E8` et `18DAF110`) : elle sert aussi à comparer des captures génériques de répondants différents et doit préserver cette possibilité. En revanche, le flux d'épinglage FlexFuel LFX 2012–2015 exige une attribution stricte au même répondant ECM standard `7E8` que le VIN Mode 09 corroboré. Le ViewModel applique donc ce filtre avant de créer `fuelOsIdentityCurrent`, et `canPinFlexFuelOperatingSystemBaseline` le revérifie avant d'activer l'action. Le panneau ne peut ainsi pas épingler une observation étendue `18DAF110` comme si elle provenait du répondant standard `7E8`.
+
+
+## Admission stricte des captures UDS destinées à FlexFuel (25 décembre 2026)
+
+`FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture` transforme une capture `ProfiledUdsIdentityCapture` en évidence FlexFuel, mais le contrôle local n'exigeait pas que la capture provienne du canal ECM standard utilisé par le flux Mode 09 corroboré. Le contrôle exige maintenant le module ECM Gen5, LFX 2012–2015, VIN Camaro valide avec millésime décodé égal au véhicule, référence documentaire canonique, et endpoint standard exact `0x7E0 → 0x7E8` (pas d'identifiant étendu). Le profil doit couvrir le millésime sélectionné et les six champs d'identité doivent toujours être présents et canoniques. Cette fonction demeure un convertisseur de preuve ; elle ne crée pas de profil OEM, ne lance pas de lecture et n'autorise aucune écriture.
