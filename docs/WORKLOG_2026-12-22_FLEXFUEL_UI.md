@@ -1184,3 +1184,8 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits code : `87ed004c7bd460e6d2f05fcb01a84b115b48a6c2`, `9a1177acc850142139b388f41e88f35a2fe358b6`, `89343802ffaa03567f578bb440356996349a2a99`, `80b8902d48a5eab576fe84f862c974fd8132f4c9`, `615ef43a10688985a5190a61901f19f051b2bb00`, `466f95856d8d9cfa43dba9a878269eb58e60d636`. Documentation : `28396d4283fc62f7db4f777010364a85c609b606`.
 - Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Limite restante : la provenance brute est disponible pour le chemin physique `inspectVerified`. Les anciens snapshots ou snapshots hors de ce chemin ne peuvent pas récupérer une réponse source absente.
+
+
+- Précision statique après raccordement : une réponse brute parseable mais non admise dans `verifiedBytes` doit rester une observation brute et ne doit pas faire échouer le snapshot ni être promue en mesure. Les invariants comparent désormais le parseur à l'octet uniquement si un octet qualifié existe ; même règle pour le type carburant et le contexte moteur.
+- L'action UI `exportLfx2012FuelHistory` utilise désormais systématiquement `exportDetailed` ; le schéma documenté est `lfx-fuel-v3`. Les copies d'historique et d'export détachent aussi les cartes de réponses brutes.
+- Correctifs complémentaires : `90c2c203422b6c21fd8a753e44d6d788a99f18d1` (séparation observation brute/mesure qualifiée), `6e72d3f75eda285b233a0a417b140e203dd6fa42` (contrat CSV détaillé). Documentation : `743bf187c0487f4d51896a8e223b22f118504a87`.
