@@ -836,3 +836,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout d'une action Android de partage natif du CSV (ACTION_SEND, type `text/csv`) en complément de la copie presse-papiers. L'utilisateur peut transmettre le rapport vers une application locale de son choix sans que CamaroDiag l'envoie lui-même.
 - Libellés anglais/français externalisés dans les ressources dédiées.
 - Aucun test, build ou CI lancé. Aucun accès Firebase, aucune écriture ECU et aucune autorisation de programmation ajoutée.
+
+
+## 2026-12-25 — finition du parcours d'export VAT
+
+- Le partage Android natif et la copie presse-papiers disposent maintenant de libellés FR/EN dédiés ; la copie affiche un retour utilisateur local.
+- Le CSV expose explicitement la projection documentaire issue du BIN de référence pour 20A3 uniquement lorsque les conditions strictes de `referenceSourceRange` sont satisfaites. La ligne est marquée `REFERENCE_HYPOTHESIS`, ou `UNAVAILABLE`, et précise que l'unité reste inconnue, qu'il ne s'agit pas d'une mesure carburant en direct et que cela n'autorise aucune écriture.
+- Les requêtes sont normalisées sans séparateurs dans les champs hexadécimaux. Les données restent locales jusqu'à une action explicite de copie ou de partage Android par l'utilisateur.
+- Aucun test, build ou CI lancé conformément à la consigne pré-2.1.2.
