@@ -2,6 +2,7 @@ package com.camarodiag.gen5.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -98,6 +99,19 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (LocalConfiguration.current.locales[0].language == "fr")
                             "Copier les preuves VAT (CSV)" else "Copy VAT evidence (CSV)")
+                    }
+                    OutlinedButton(onClick = {
+                        val csv = FlexFuelVatCandidateCsv.encode(report)
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/csv"
+                            putExtra(Intent.EXTRA_SUBJECT,
+                                "CamaroDiag FlexFuel VAT · ${report.vin} · OSID ${report.osid}")
+                            putExtra(Intent.EXTRA_TEXT, csv)
+                        }
+                        context.startActivity(Intent.createChooser(share,
+                            context.getString(R.string.flexfuel_identity_vat_export_chooser)))
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.flexfuel_identity_vat_export_button))
                     }
                     Text(stringResource(R.string.flexfuel_identity_vat_observed,
                         java.text.DateFormat.getDateTimeInstance().format(java.util.Date(report.capturedAtEpochMillis))),
