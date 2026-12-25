@@ -1495,3 +1495,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ressources modifiées : `app/src/main/res/values/flexfuel_sensor_strings.xml` et `app/src/main/res/values-fr/flexfuel_sensor_strings.xml`. Commits : `9bc697e60d9667ed710fe6f67f526e62a64bbc19`, `df08adef005e482f8ee81b5e9b4ef801f05f7983`.
 - Sources documentaires : fiche fournisseur DSX (kit Camaro LFX) et catalogue officiel Continental « OE Flex Fuel Sensors Application Coverage » (SE1004S / 13577429, applications publiées). Ces sources ne permettent pas d'attribuer le 13577429 au kit DSX ni de certifier son montage sur le LFX.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — exclusion des acquisitions DoIP/OBD concurrentes dans les gardes FlexFuel
+
+- Revue croisée des entrées ViewModel de relevé PID carburant 2012, lecture d'identité GMLAN et lecture de candidats VAT. Les états `doIpGatewayReading` et `isObdbSignalReading` étaient bloqués par l'interface globale mais absents de plusieurs gardes ViewModel ; un appel direct ou un événement différé pouvait donc démarrer une acquisition FlexFuel pendant ces opérations.
+- Les prédicats de disponibilité GMLAN/VAT et les méthodes d'acquisition GMLAN/VAT refusent maintenant également ces deux états. Le relevé physique carburant 2012 applique les mêmes gardes. Les prédicats d'effacement des références d'identité VIN/CALID/CVN et OSID refusent aussi l'effacement pendant UDS, DoIP, découverte de passerelle DoIP ou acquisition de signaux OBD.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commits : `c124a50f4cacbeb118c328ac3700d67ab76a4d3a` (effacement) et `4b722789db9475f76be97d17720c7912473dc7c4` (admission des acquisitions).
+- Lecture statique des états et raccordements uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Les lectures restent bornées aux politiques et transports déjà définis ; aucun DID, service, profil ou comportement OEM n'a été ajouté.
