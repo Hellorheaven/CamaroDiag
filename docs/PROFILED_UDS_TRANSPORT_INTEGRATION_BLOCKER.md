@@ -102,3 +102,8 @@ Le workspace expose maintenant une section FlexFuel pour les véhicules Gen5 LFX
 ## Conservation des octets d'identité observés (25 décembre 2026)
 
 `ProfiledUdsIdentityCapture` conserve désormais, en plus des valeurs décodées de `UdsEcuIdentity`, les octets de données exacts retournés pour chacun des six champs d'identité, indexés par `UdsIdentityField`. La capture copie les tableaux à l'entrée et retourne des copies à chaque accès, afin qu'un appelant ne puisse pas altérer les observations conservées. Cela sépare explicitement octets observés et libellés décodés. Ces octets ne sont pas encore rattachés au rapport d'audit/export FlexFuel et ne fournissent pas, à eux seuls, une preuve de transport physique ou une qualification d'écriture.
+
+
+## Raccordement du statut multi-années (25 décembre 2026)
+
+Le workspace expose maintenant une carte FlexFuel pour les Camaro Gen5 LFX 2012–2015. La carte 2012 conserve ses contrôles de relevé SAE historiques ; les années 2013–2015 n'affichent que le statut de qualification, sans extrapoler les PID ou les observations propres au parcours 2012. Le nom E39/E39A affiché comme famille observée provient désormais du champ ECU Mode 09 seulement lorsque le VIN est attribué au répondant ECM physique (garde `physicalEcmVinMode09Matched`). Il reste une observation candidate, pas une preuve d'identité suffisante. L'OSID n'est affiché que si son répondant correspond également au répondant de la capture d'identité LFX existante ; en l'absence de cette liaison pour 2013–2015, il reste volontairement absent.
