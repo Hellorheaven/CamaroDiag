@@ -1047,3 +1047,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Commit UI : `3d952fe3459b0b787a2351a1073fd126c88542bc`.
 - Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+- Document de blocage synchronisé avec cette dernière garde : le contrat multi-module précise désormais le binding strict de chaque capture à son profil approuvé, sans élargir le périmètre à l'UI tant qu'aucune définition OEM n'est disponible.
