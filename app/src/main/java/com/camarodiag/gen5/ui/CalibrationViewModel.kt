@@ -545,10 +545,16 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     /** The export controls must mirror the same license and immutable-window policy as the action. */
     fun canExportLfx2012FuelHistory(pinnedComparison: Boolean = false): Boolean {
         if (!hasPremiumLicense()) return false
-        val reading = _calibrationWorkspace.value.isFuelSnapshotReading
+        val state = _calibrationWorkspace.value
         fun selectedSamples() = if (pinnedComparison) fuelHistory.copyPinnedPair() else fuelHistory.copySamples()
         val captured = selectedSamples()
-        return Lfx2012FuelHistoryExportPolicy.canPublish(captured, selectedSamples(), reading)
+        if (!Lfx2012FuelHistoryExportPolicy.canPublish(
+                captured, selectedSamples(), state.isFuelSnapshotReading
+            )) return false
+        val expectedVin = _vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
+        val expectedSession = "account-$accountSessionGeneration-connection-$connectionAttemptGeneration"
+        return expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
+            captured.all { it.identity.vin == expectedVin && it.identity.sessionId == expectedSession }
     }
 
     fun readLfx2012FuelSnapshot() {
