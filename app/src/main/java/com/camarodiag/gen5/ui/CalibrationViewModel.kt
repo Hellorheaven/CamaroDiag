@@ -668,10 +668,29 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun pinLfx2012FuelReference() {
         if (!canPinLfx2012FuelReference()) return
-        val sample = _calibrationWorkspace.value.fuelReadOnlySnapshot ?: return
-        val history = _calibrationWorkspace.value.fuelHistorySummary ?: return
+        val snapshot = _calibrationWorkspace.value
+        val sample = snapshot.fuelReadOnlySnapshot ?: return
+        val history = snapshot.fuelHistorySummary ?: return
+        val vehicle = _vehicle.value
+        val account = accountSessionGeneration
+        val connection = connectionAttemptGeneration
+        val generation = fuelSnapshotGeneration
+        fun contextCurrent() = account == accountSessionGeneration &&
+            connection == connectionAttemptGeneration && generation == fuelSnapshotGeneration &&
+            vehicle == _vehicle.value && hasPremiumLicense() && !obdManager.isSimulationActive
+        if (!contextCurrent()) return
         val pinned = fuelHistory.pinLatest(history.session, sample.observedAtUtcMillis) ?: return
-        _calibrationWorkspace.update { it.copy(fuelHistorySummary = pinned) }
+        // A transport/account/vehicle invalidation may clear the history while
+        // this action is being dispatched. Never republish its old summary.
+        _calibrationWorkspace.update { latest ->
+            if (contextCurrent() && latest.fuelReadOnlySnapshot == sample &&
+                latest.fuelHistorySummary == history && !latest.isFuelSnapshotReading &&
+                !latest.isJ2534BridgeConnecting && !latest.isJ2534MemoryCapturing &&
+                !latest.isUdsReading && !latest.doIpReading &&
+                !latest.doIpGatewayReading && !latest.isObdbSignalReading)
+                latest.copy(fuelHistorySummary = pinned)
+            else latest
+        }
     }
 
     fun canClearLfx2012FuelReference(): Boolean {
@@ -685,8 +704,25 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun clearLfx2012FuelReference() {
         if (!canClearLfx2012FuelReference()) return
+        val snapshot = _calibrationWorkspace.value
+        val vehicle = _vehicle.value
+        val account = accountSessionGeneration
+        val connection = connectionAttemptGeneration
+        val generation = fuelSnapshotGeneration
+        val previousSummary = snapshot.fuelHistorySummary
+        fun contextCurrent() = account == accountSessionGeneration &&
+            connection == connectionAttemptGeneration && generation == fuelSnapshotGeneration &&
+            vehicle == _vehicle.value && hasPremiumLicense()
+        if (!contextCurrent()) return
         val report = fuelHistory.clearReference()
-        _calibrationWorkspace.update { it.copy(fuelHistorySummary = report) }
+        _calibrationWorkspace.update { latest ->
+            if (contextCurrent() && latest.fuelHistorySummary == previousSummary &&
+                !latest.isFuelSnapshotReading && !latest.isJ2534BridgeConnecting &&
+                !latest.isJ2534MemoryCapturing && !latest.isUdsReading &&
+                !latest.doIpReading && !latest.doIpGatewayReading && !latest.isObdbSignalReading)
+                latest.copy(fuelHistorySummary = report)
+            else latest
+        }
     }
 
     fun stopLfx2012FuelSnapshot() {
