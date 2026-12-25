@@ -72,8 +72,11 @@ class FlexFuelObdParameterPlanTest {
         assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
             capture, selectedVehicle(vin = "1G1FA1RXXR0123457"), physicalSessionConfirmed = true
         ))
-        assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
+        assertNotNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
             capture, selectedVehicle(year = 2013), physicalSessionConfirmed = true
+        ))
+        assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
+            capture, selectedVehicle(year = 2016), physicalSessionConfirmed = true
         ))
         assertNull(FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(
             capture, selectedVehicle(engine = CamaroEngine.LLT), physicalSessionConfirmed = true
@@ -246,8 +249,10 @@ class FlexFuelObdParameterPlanTest {
             listOf(FlexFuelObdParameterPlan.IdentityField.OPERATING_SYSTEM_ID),
             FlexFuelObdParameterPlan.missingIdentityFields(complete.copy(operatingSystemId = " 12648907 "))
         )
+        assertEquals(FlexFuelObdParameterPlan.Status.MISSING_SERVICE_DEFINITION,
+            FlexFuelObdParameterPlan.assess(complete.copy(modelYear = 2015)))
         assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
-            FlexFuelObdParameterPlan.assess(complete.copy(modelYear = 2013)))
+            FlexFuelObdParameterPlan.assess(complete.copy(modelYear = 2016)))
         assertEquals(FlexFuelObdParameterPlan.Status.MISSING_ECU_IDENTITY,
             FlexFuelObdParameterPlan.assess(complete.copy(engineRpo = "LLT")))
     }
