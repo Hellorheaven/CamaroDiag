@@ -24,17 +24,16 @@ Les deux contrats ne sont pas interchangeables. Adapter artificiellement un tran
 
 En conséquence, les captures `ProfiledUdsIdentityCapture` ne sont pas encore raccordées à la session Android FlexFuel. Leurs valeurs ne doivent pas être présentées comme une capture physique obtenue par l’interface.
 
-## Éléments manquants
+## Éléments encore manquants
 
-1. Un client de lecture profilée acceptant le contrat `UdsPayloadTransport` en plus du transport CAN brut.
-2. Une surcharge de `ProfiledUdsReadSession.open` qui valide l’identité au travers de ce client sans dupliquer ou affaiblir les contrôles de profil, de VIN, d’OSID et de champs obligatoires.
-3. Un point d’intégration dans le callback de session réservé par `BluetoothObdManager`, conservant le même mutex, le même epoch et la restauration STN/J2534/ELM.
-4. Une provenance explicite indiquant le fournisseur de transport, le caractère physique de la connexion et les identifiants de réponse réellement attribués. La simple présence de métadonnées de CAN ID ne prouve pas à elle seule l’identité physique du calculateur.
-5. Un profil de lecture de production documenté pour l’ECM concerné. Aucun DID OEM manquant ne doit être inventé pour satisfaire le contrat.
+1. Un profil de lecture ECM de production documenté pour Camaro 2012–2015 3.6 LFX, avec les six DID d'identité, leur encodage, les adresses physiques, les identifiants matériels/OS/calibration/CVN et une référence documentaire traçable. Aucun de ces éléments ne sera déduit d'un OSID seul ou inventé.
+2. Un appel depuis le parcours UI FlexFuel qui ne propose la capture que lorsqu'un profil de production admissible est effectivement chargé. Aucun bouton d'identification ne doit annoncer une capacité inexistante.
+3. Une provenance explicite et persistée pour chaque capture : type de connecteur, preuve de session physique, endpoint attribué et epoch/session. Les seuls CAN IDs et le VIN du véhicule sélectionné ne suffisent pas à certifier l'origine physique.
+4. Le raccordement des observations brutes de chaque réponse au rapport d'audit FlexFuel, avec distinction entre capture d'identité, données mesurées, hypothèses et qualification. La capture d'identité seule ne doit pas produire de statut d'activation.
 
 ## Solution technique envisageable
 
-Ajouter dans le module `diagnostic` un client UDS en lecture seule sur `UdsPayloadTransport`, puis factoriser la validation d’identité de `ProfiledUdsReadSession` afin que les deux clients (CAN brut et PDU complet) produisent exactement le même `UdsEcuIdentity` et le même `ProfiledUdsIdentityCapture`. Le callback Android devra appeler cette surcharge à l’intérieur de la session physique déjà réservée, sans créer de transport parallèle. Les capacités de lecture devront rester limitées à la liste blanche du profil.
+Le client de lecture profilée et la surcharge sur `UdsClient` sont désormais présents. Le gestionnaire Android appelle l'ouverture profilée dans `withSelectedUdsReadSession`, après un précontrôle véhicule/profil/protocole et avant toute requête d'identité ; la correspondance des métadonnées physiques du client est vérifiée dans `ProfiledUdsReadSession.open`. La prochaine implémentation dépend d'un profil OEM de production vérifiable : une fois cette preuve disponible, raccorder ce profil au parcours UI FlexFuel, puis conserver les observations brutes et leur provenance dans le rapport. La liste blanche des DIDs est transmise à la session UDS réservée et vérifiée à chaque lecture.
 
 Le chemin STN doit utiliser `observeRead` pour les observations qui exigent la conservation des réponses brutes et ne doit pas convertir une réponse NRC 0x78 en identité complète. Toute interruption, perte d’epoch ou restauration adaptateur échouée doit invalider la capture.
 
