@@ -1216,3 +1216,16 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Code : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits : `dcd430fe74686fa622410038e61a3b1126b33b71`, `a33eb0209a5385acc9970ec16b429f72597ea790`. Document de blocage : `e86864f044e66f191da9edb31fc909e4121df150`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Points non résolus : absence de profil OEM E39/E39A de production ; fingerprint complet (VIN, OSID, Hardware Part Number, Calibration ID, CVN) non exposé par une même capture UDS physique qualifiée. Le périmètre de lecture PID reste explicitement distinct de l'identification E39/E39A 2012–2015.
+
+
+## 2026-12-25 — extension de l'audit d'identité FlexFuel LFX 2012–2015
+
+- Relecture du journal et du document de blocage, vérification de la branche chore/unified-ci, de son HEAD initial 863773d45f7e94164c28cc1e5da9a35808a4ff23 et de la PR #139 ouverte en brouillon.
+- Audit statique des raccordements CamaroDiagApp.kt → FlexFuelIdentityAuditPanel.kt → FlexFuelObdParameterStatusPanel.kt, de l'inventaire documentaire E39FlexFuelCandidateInventoryPanel, et des méthodes readGmlanIdentification / pinFlexFuelOperatingSystemBaseline dans CalibrationViewModel.kt.
+- Correction du périmètre UI : le panneau d'audit d'identité est affiché pour les Camaro 2012–2015 LFX ; l'année réelle est transmise au statut OBD et l'inventaire BIN/HPT reste automatiquement absent hors de son unique périmètre 2012.
+- Les relevés carburant, l'archive BIN et le panneau de connaissance restent 2012 uniquement. Le bouton de lecture VAT n'est pas exposé hors de 2012. Le message global « véhicule non qualifié » n'est plus affiché pour le cas 2013–2015 LFX où seul l'audit d'identité est proposé.
+- readGmlanIdentification ne crée une capture OS FlexFuel que si le VIN Mode 09 est corroboré sur le répondant physique ECM 0x7E8, correspond au véhicule sélectionné et décode l'année attendue ; le véhicule doit être LFX 2012–2015 et hors simulation. La mise en référence OS accepte désormais ces années tout en conservant la contrainte de pont J2534 et les autres gardes physiques.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt, CamaroDiagApp.kt, CalibrationViewModel.kt, docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md.
+- Commits code : ea644bf070704464f3178e071229d3f9d624524b, b7919130071bf3a17a881bb00bff5d99ecb33b8d, 19195278460da637aac5efe75f21903edccadfac, ddea6a9dd9996947a4a58c24512fc6fc5a34b7a8, 61f20447bfdd9757bba65cfc3fa102dee65f4448.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites restantes : profil OEM E39/E39A de production absent ; fingerprint complet VIN/OSID/Hardware Part Number/Calibration ID/CVN toujours non exposé par une même capture UDS physique qualifiée ; lecture VAT et relevé PID toujours limités à 2012.
