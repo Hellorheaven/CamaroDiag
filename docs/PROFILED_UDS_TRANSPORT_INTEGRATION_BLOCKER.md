@@ -322,3 +322,10 @@ Les boutons de suppression des références d'identité et OSID étaient désact
 ## Bouton de lecture Mode 09 — cohérence avec les gardes d'acquisition
 
 Le bouton de lecture d'identification ECU dans l'écran Calibration ne reflétait pas tous les états d'acquisition déjà bloqués par `readCalibrationIdentification()`. Il pouvait rester activé pendant une acquisition UDS/DoIP, GMLAN, relevé carburant ou capture mémoire J2534. Son état est désormais aligné sur ces gardes et sur l'occupation du canal CAN ; l'action ViewModel continue de refuser toute lecture concurrente. Aucun protocole ou identifiant constructeur n'a été ajouté.
+
+
+## Sérialisation des acquisitions carburant avec les sessions UDS et DoIP
+
+Les lectures FlexFuel et carburant 2012 partagent les interfaces physiques et les sessions de diagnostic. Les gardes de démarrage du relevé carburant, de l'identification Mode 09, de la lecture GMLAN et de l'inventaire VAT refusent maintenant de démarrer lorsqu'une autre acquisition concernée est déjà active : identité Mode 09, GMLAN/VAT, relevé carburant, capture mémoire J2534, lecture UDS ou session DoIP. Les entrées UI dédiées (onglet FlexFuel, carte LFX de Calibration et panneau d'audit) reflètent également ces états pour éviter de présenter une action comme disponible pendant une session concurrente.
+
+Cette correction ne crée aucun profil constructeur, DID ou autorisation d'écriture. Elle traite uniquement la contention des acquisitions. Aucun test, build, compilation, CI ou communication ECU exécuté.
