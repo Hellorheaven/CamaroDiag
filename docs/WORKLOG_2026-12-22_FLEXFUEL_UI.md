@@ -1775,3 +1775,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt et ce journal.
 - Contrôle statique : comparaison des prérequis UI et des gardes d’action ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : les boutons de référence ne peuvent plus être proposés dans un contexte où l’action correspondante est refusée par le ViewModel ; la suppression de référence ne modifie plus l’historique épinglé en mode démonstration/simulation.
+
+
+### Complément statique — couverture des transports UDS génériques
+
+- La première correction protégeait le parcours Android réservé via BluetoothObdManager. Relecture des deux autres entrées publiques de ProfiledUdsModuleInventory (`scan` Raw CAN et `scanPayloads`) : elles partageaient le même catch générique et pouvaient encore convertir une IOException de transport en IDENTITY_UNVERIFIED.
+- Correction complémentaire : classification locale de la chaîne de causes. Une IOException sans SocketTimeoutException interrompt l’inventaire ; un timeout de socket/prompt, isolé ou enveloppé, reste une identité non vérifiée plutôt qu’une perte de connexion présumée. La classe d’abandon commune conserve le module et la cause d’origine.
+- Fichiers modifiés : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ProfiledUdsModuleInventory.kt, docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md et ce journal.
+- Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.

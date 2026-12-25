@@ -388,3 +388,8 @@ Le parcours scanSelectedProfiledUdsModules distingue désormais les erreurs d’
 - Aucun module suivant n’est interrogé après une perte de session ou un état adaptateur non restauré.
 - Aucun profil OEM, DID ou bouton d’acquisition n’est ajouté. En l’absence actuelle de profil de production, l’interface continue d’afficher l’indisponibilité sans lancer de capture physique.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+### Extension aux transports CAN brut et payload UDS
+
+La même règle d’arrêt s’applique désormais aux entrées génériques ProfiledUdsModuleInventory.scan et scanPayloads : une IOException dans la chaîne de causes interrompt l’inventaire avec ProfiledUdsInventoryAbortedException. Une SocketTimeoutException isolée ou enveloppée reste une réponse incomplète (IDENTITY_UNVERIFIED), conformément à la distinction entre timeout de réponse et perte physique du transport. Les erreurs d’identité ECU non liées à une perte I/O restent locales au module. Aucun transport n’est ouvert pour les modules sans profil compatible.

@@ -2,6 +2,10 @@ package com.camarodiag.gen5.data.obd
 
 import com.camarodiag.gen5.domain.model.VehicleProfile
 import com.camarodiag.gen5.domain.model.TransmissionType
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.Locale
 import java.util.concurrent.CancellationException
 
@@ -93,6 +97,25 @@ object ProfiledUdsModuleInventory {
         ProfiledUdsReadSession.open(payloadTransport, vehicle, profile, timeoutMs)
     }
 
+    /**
+     * Generic raw-CAN and payload providers do not share the Android
+     * connector failure policy. Preserve the same boundary here: a real I/O
+     * failure aborts the inventory, while an isolated socket/prompt timeout
+     * remains an incomplete ECU response and does not imply link loss.
+     */
+    private fun isTransportFailure(error: Throwable): Boolean {
+        val visited = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+        var current: Throwable? = error
+        var hasIoFailure = false
+        var hasSocketTimeout = false
+        while (current != null && visited.add(current)) {
+            if (current is IOException) hasIoFailure = true
+            if (current is SocketTimeoutException) hasSocketTimeout = true
+            current = current.cause
+        }
+        return hasIoFailure && !hasSocketTimeout
+    }
+
     private suspend fun scanWithSession(
         vehicle: VehicleProfile,
         profiles: List<DocumentedUdsReadProfile>,
@@ -154,7 +177,10 @@ object ProfiledUdsModuleInventory {
                         throw aborted
                     } catch (error: CancellationException) {
                         throw error
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        if (isTransportFailure(error)) {
+                            throw ProfiledUdsInventoryAbortedException(moduleId, error)
+                        }
                         Result(
                             moduleId, Status.IDENTITY_UNVERIFIED,
                             detail = "No complete matching ECU identity could be verified."
