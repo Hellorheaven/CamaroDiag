@@ -1524,3 +1524,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits : `4cfce8aa9b986445091a1e22c1fd4a92b35a92e5`, `a86e57241803cadf21517c5c28591d85b2f75eab`, `734a397e849e67fe8a8f90133ddb46e0ce1c5e54`.
 - Contrôle statique des deux appels et du paramètre transmis uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Limites restantes : le prédicat indique seulement si une lecture d'identité peut démarrer ; il ne qualifie pas E39/E39A et n'autorise aucune écriture. Profil OEM de production et capture UDS complète toujours manquants.
+
+
+### Références carburant — cohérence des actions locales avec les acquisitions
+
+- Extension du même audit aux actions Retain/Replace/Clear de la référence carburant LFX 2012. Les prédicats ViewModel Pin et Clear vérifient maintenant aussi les acquisitions Mode 09, GMLAN, capture mémoire J2534, UDS, DoIP, découverte DoIP et signaux OBD, en plus du relevé carburant. L'interface FlexFuel les désactivait déjà via `fuelBusy`; les actions ViewModel sont désormais cohérentes pour les appels directs et événements différés.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commit : `acd2917e595275870417459a43cfdf74f4539014`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
