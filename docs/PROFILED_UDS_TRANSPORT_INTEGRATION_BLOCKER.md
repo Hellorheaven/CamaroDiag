@@ -254,3 +254,12 @@ La fonction générique `Lfx2012IdentityComparison.captureOperatingSystem` conse
 ## Admission stricte des captures UDS destinées à FlexFuel (25 décembre 2026)
 
 `FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture` transforme une capture `ProfiledUdsIdentityCapture` en évidence FlexFuel, mais le contrôle local n'exigeait pas que la capture provienne du canal ECM standard utilisé par le flux Mode 09 corroboré. Le contrôle exige maintenant le module ECM Gen5, LFX 2012–2015, VIN Camaro valide avec millésime décodé égal au véhicule, référence documentaire canonique, et endpoint standard exact `0x7E0 → 0x7E8` (pas d'identifiant étendu). Le profil doit couvrir le millésime sélectionné et les six champs d'identité doivent toujours être présents et canoniques. Cette fonction demeure un convertisseur de preuve ; elle ne crée pas de profil OEM, ne lance pas de lecture et n'autorise aucune écriture.
+
+## Cohérence des disponibilités des actions de référence FlexFuel (25 décembre 2026)
+
+La revue des actions UI a identifié deux cas où l'interface pouvait annoncer une action disponible alors que le ViewModel la refusait silencieusement : mise en référence de l'identité LFX 2012 sans licence Premium / disponibilité du relevé physique / profil cible exact, et lecture des candidats VAT sans licence Premium. Le ViewModel expose maintenant canPinFlexFuelIdentityBaseline() avec les mêmes prérequis que l'action, puis l'action réutilise ce prédicat. Le panneau reçoit ce résultat par identityBaselinePinAvailable et désactive le bouton lorsque la garde n'est pas satisfaite. canReadFlexFuelVatCandidates() tient désormais compte de la licence Premium, prérequis déjà imposé par la méthode de lecture.
+
+Cette correction ne modifie aucun DID, service UDS, profil OEM, donnée d'identité ni protocole d'acquisition. La lecture VAT reste une collecte d'observations candidates 2012 uniquement ; elle ne constitue ni une mesure d'éthanol ni une activation. Aucun profil de production E39/E39A n'est ajouté et aucune écriture ECU n'est rendue disponible.
+
+Fichiers : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt, app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt ; raccordement UI existant dans FlexFuelIdentityAuditPanel.kt.
+Commits : bd5b54a740c26eb0c61aecc959312d79380d734c, f0cd4bcf328ccc1360c50d8e94990a90462b75e2. Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
