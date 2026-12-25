@@ -228,3 +228,10 @@ Fichiers : `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`, `CamaroDi
 La qualification de corroboration physique du panneau OBD exige maintenant que le millésime décodé du VIN Mode 09 soit égal au millésime du véhicule sélectionné et appartienne à la plage LFX prise en charge (2012–2015). Un VIN qui correspond textuellement mais dont le millésime décodé est absent ou incohérent ne suffit donc plus à marquer la corroboration VIN comme acquise dans le plan FlexFuel ; l'OSID et le nom ECU candidat sont également écartés de cette preuve UI.
 
 Fichier : `FlexFuelObdParameterStatusPanel.kt`. Commit : `f3de2e119abd6104fb1d0999fde9c53891c03a71`. Aucun test, build ou compilation exécuté.
+
+
+## Format d'adressage du répondant ECM (25 décembre 2026)
+
+Les deux panneaux FlexFuel vérifient maintenant également que l'identifiant GMLAN du répondant est au format standard 11 bits (trois chiffres hexadécimaux) avant de le comparer à 0x7E8. La comparaison numérique seule aurait aussi accepté une représentation 29 bits telle que `000007E8`, alors que la voie LFX admise ici est le canal standard 7E0→7E8. La correspondance avec les répondants Mode 09 de la session courante reste obligatoire.
+
+Fichiers : `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelIdentityAuditPanel.kt`. Commits : `4f42d65c93e51db55b01c06905febbf0bf53089c`, `ff77073527769f732c68d57f04dbca5163eff440`. Aucun test/build/compilation exécuté.
