@@ -1529,7 +1529,7 @@ fun CalibrationWorkspaceScreen(
                                         color = CamaroAmber, fontSize = 11.sp)
                                     OutlinedButton(
                                         onClick = onExportIdentification,
-                                        enabled = state.canExportIdentification,
+                                        enabled = canExportEcuIdentity && state.canExportIdentification,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(stringResource(R.string.flexfuel_lfx2012_export_fingerprint))
