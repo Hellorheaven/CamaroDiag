@@ -1151,8 +1151,18 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     fun clearFlexFuelIdentityBaseline() {
+        val snapshot = _calibrationWorkspace.value
+        val baseline = snapshot.fuelIdentityBaseline ?: return
         if (!canClearFlexFuelIdentityBaseline()) return
-        _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = null) }
+        _calibrationWorkspace.update { latest ->
+            val idle = !latest.isReading && !latest.isGmlanReading &&
+                !latest.isFuelSnapshotReading && !latest.isJ2534MemoryCapturing &&
+                !latest.isUdsReading && !latest.doIpReading &&
+                !latest.doIpGatewayReading && !latest.isObdbSignalReading
+            if (idle && latest.fuelIdentityBaseline == baseline)
+                latest.copy(fuelIdentityBaseline = null)
+            else latest
+        }
     }
 
     fun canPinFlexFuelOperatingSystemBaseline(): Boolean {
@@ -1223,8 +1233,18 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     fun clearFlexFuelOperatingSystemBaseline() {
+        val snapshot = _calibrationWorkspace.value
+        val baseline = snapshot.fuelOsIdentityBaseline ?: return
         if (!canClearFlexFuelOperatingSystemBaseline()) return
-        _calibrationWorkspace.update { it.copy(fuelOsIdentityBaseline = null) }
+        _calibrationWorkspace.update { latest ->
+            val idle = !latest.isGmlanReading && !latest.isReading &&
+                !latest.isFuelSnapshotReading && !latest.isJ2534MemoryCapturing &&
+                !latest.isUdsReading && !latest.doIpReading &&
+                !latest.doIpGatewayReading && !latest.isObdbSignalReading
+            if (idle && latest.fuelOsIdentityBaseline == baseline)
+                latest.copy(fuelOsIdentityBaseline = null)
+            else latest
+        }
     }
 
     private val _calibrationWorkspace get() = mutableWorkspace

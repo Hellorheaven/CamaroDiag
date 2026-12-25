@@ -1619,3 +1619,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, présent journal.
 - Contrôle statique : comparaison des conditions d'admission initiales et des conditions revalidées dans les deux mises à jour atomiques. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : la mémorisation VIN/CALID/CVN et OSID refuse les observations périmées au moment de publier la référence. Qualification OEM E39/E39A, profils d'activation et validation physique restent incomplets.
+
+
+
+## 2026-12-25 — suppression conditionnelle des références d'identité FlexFuel
+
+- Extension de la protection atomique aux actions « Supprimer la référence » VIN/CALID/CVN et OSID. Le contrôle initial de disponibilité ne suffisait pas à empêcher un événement différé de supprimer une référence qui aurait été remplacée entre-temps.
+- Les deux actions capturent maintenant la référence visée puis ne l'effacent dans le StateFlow que si cette même référence est encore présente et si aucune acquisition d'identité, carburant, mémoire J2534, UDS, DoIP, découverte DoIP ou OBDb n'est active.
+- Le comportement UI reste inchangé ; les suppressions locales ne touchent ni les archives BIN ni les observations brutes. Aucun droit d'écriture ECU n'est impliqué.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, présent journal.
+- Contrôle statique : les deux actions Pin atomiques et les deux actions Clear conditionnelles utilisent maintenant une vérification au moment de la mutation. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : cycle Retenir/Remplacer/Supprimer des deux références protégé contre les actions différées et les acquisitions concurrentes ; la validation physique et la qualification OEM E39/E39A restent à effectuer.
