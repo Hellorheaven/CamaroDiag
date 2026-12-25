@@ -281,3 +281,8 @@ La revue de `FlexFuelIdentityAuditPanel` a trouvé que son garde local `physical
 Le panneau exige maintenant également `vinModelYear == modelYear` et un millésime compris dans `FlexFuelObdParameterPlan.supportedModelYears` avant de considérer le VIN comme preuve physique admissible pour ses actions et ses rapprochements. La garde de lecture VAT reste complétée par sa propre politique ViewModel ; ce correctif aligne le point d'entrée UI et l'attribution documentaire, sans remplacer cette politique.
 
 Aucun DID, service, profil OEM, donnée de mesure ou autorisation d'écriture n'est ajouté. Aucune lecture ECU n'a été exécutée. Lecture statique uniquement ; aucun test, build, compilation, CI ou accès Firebase.
+
+
+## Admission concurrente des acquisitions FlexFuel (25 décembre 2026)
+
+Les actions ViewModel `readGmlanIdentification()` et `readFlexFuelVatCandidates()` contrôlaient la campagne fonctionnelle et l'absence d'une autre lecture GMLAN, mais ne répétaient pas toutes les gardes d'acquisition présentes dans l'interface. Un appel direct ou un événement UI devenu obsolète pouvait donc tenter de démarrer une lecture GMLAN/VAT pendant une lecture d'identité Mode 09, un relevé carburant ou une capture mémoire J2534. Les deux actions vérifient maintenant ces états avant de réserver `isGmlanReading` et de démarrer le transport. Cela complète la garde d'interface sans changer les protocoles, les données lues ou les autorisations ECU. Aucun test/build/compilation exécuté.
