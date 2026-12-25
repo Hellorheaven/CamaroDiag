@@ -827,3 +827,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout dans l'audit d'identité d'une action de copie CSV, directement sur le rapport associé au VIN sélectionné. Aucun envoi réseau, aucune persistance distante et aucun changement de permission ECU.
 - Le rapport historique reste exportable même après déconnexion ; le bouton est présenté avec le rapport conservé, pas uniquement pendant une session physique active.
 - Aucun test exécuté conformément à la consigne : aucun test avant le jalon 2.1.2 sans demande expresse. Aucun accès Firebase et aucune écriture ECU.
+
+
+## 2026-12-25 — extension du lot VAT : export partageable et qualification explicite
+
+- Le rapport CSV inclut maintenant une ligne de synthèse de qualification : statut d'identité finale, stabilité/changement du Boot Part, comparaison documentaire à la référence, et indicateurs explicites `permits_writing=false` / `parameter_semantics_verified=false`.
+- Les lignes mémoire conservent séparément la largeur de lecture et la valeur brute ; aucune unité ou signification fonctionnelle n'est ajoutée.
+- Ajout d'une action Android de partage natif du CSV (ACTION_SEND, type `text/csv`) en complément de la copie presse-papiers. L'utilisateur peut transmettre le rapport vers une application locale de son choix sans que CamaroDiag l'envoie lui-même.
+- Libellés anglais/français externalisés dans les ressources dédiées.
+- Aucun test, build ou CI lancé. Aucun accès Firebase, aucune écriture ECU et aucune autorisation de programmation ajoutée.
