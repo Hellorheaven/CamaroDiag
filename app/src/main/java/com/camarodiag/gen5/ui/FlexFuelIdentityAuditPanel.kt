@@ -56,6 +56,16 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     val physicalMatch = !state.ecuIdentityFromSimulation &&
         state.physicalEcmVinMode09Matched &&
         state.ecuVinResponse == selected && state.vinComparison?.matches == true
+    // Documentary BIN/HPT filtering must use the OSID attributed to the same
+    // physical ECM responder as Mode 09, never merely a VIN-matching GMLAN reply.
+    val observedMode09Responders = state.respondingEcuAddresses.mapNotNull { address ->
+        address.trim().removePrefix("0x").removePrefix("0X")
+            .takeIf(String::isNotEmpty)?.toIntOrNull(16)
+    }.toSet()
+    val attributedEcmOsId = state.gmlanIdentity?.takeIf {
+        physicalMatch && !state.gmlanIdentityFailed && it.vin == selected &&
+            it.responseCanId == 0x7E8 && it.responseCanId in observedMode09Responders
+    }?.operatingSystemId
     val acquisitionBusy = busy || state.isReading || state.isGmlanReading ||
         state.isFuelSnapshotReading || state.isJ2534MemoryCapturing
     val canPin = physicalMatch && !acquisitionBusy
@@ -71,9 +81,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             E39FlexFuelCandidateInventoryPanel(
                 modelYear = 2012,
                 engineRpo = "LFX",
-                observedOsId = state.gmlanIdentity
-                    ?.takeIf { physicalMatch && !state.gmlanIdentityFailed && it.vin == selected }
-                    ?.operatingSystemId,
+                observedOsId = attributedEcmOsId,
                 french = LocalConfiguration.current.locales[0].language == "fr"
             )
             HorizontalDivider()
