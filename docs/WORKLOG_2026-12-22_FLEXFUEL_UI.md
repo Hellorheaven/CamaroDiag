@@ -1299,3 +1299,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits de ce lot : bd5b54a740c26eb0c61aecc959312d79380d734c (prédicats et gardes ViewModel), f0cd4bcf328ccc1360c50d8e94990a90462b75e2 (raccordement Compose).
 - Lecture statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite : poursuivre la comparaison systématique des états enabled des actions FlexFuel avec leurs gardes ViewModel, puis examiner le raccordement de capture profilée sans inventer de profil OEM E39/E39A.
+
+
+### Admission des captures UDS pour le futur raccordement FlexFuel
+
+- Revue de `FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture` et de `ProfiledUdsIdentityCapture` : le convertisseur d'identité ne vérifiait pas lui-même l'endpoint physique alors que le statut FlexFuel repose sur le VIN Mode 09 du répondant ECM standard `7E8`.
+- Correction : rejet des captures hors endpoint standard exact `0x7E0 → 0x7E8`, des CAN étendus, d'un VIN non Camaro ou dont le millésime décodé diffère du véhicule, d'un RPO non LFX (après normalisation) et d'une référence documentaire placeholder. Les six champs de fingerprint restent exigés dans la même capture profilée.
+- Fichier modifié : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlan.kt`.
+- Commits : `4f1951ca8e50f9b7b986e459265d8a780d585598`, `cae5e3709769d7721c316dd4b21e9ec3841deb17`.
+- Limite : aucun profil de production E39/E39A n'est encore fourni, donc le convertisseur ne peut pas être raccordé à une lecture physique réelle sans fabriquer des définitions OEM.
