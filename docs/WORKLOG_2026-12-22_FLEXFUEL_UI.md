@@ -1539,3 +1539,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout de `canExportEcuIdentification()` dans le ViewModel, qui exige Premium, UID de compte non vide et observation exportable. L'action revalide maintenant également l'UID non vide. Le prédicat est raccordé à la carte LFX partagée dans l'onglet FlexFuel et l'écran Calibration ; l'export reste un rapport d'identification en lecture seule, jamais un backup mémoire ni une autorisation d'écriture.
 - Fichiers modifiés : `CalibrationViewModel.kt`, `CalibrationWorkspaceScreen.kt`, `CamaroDiagApp.kt`. Commits : `a412e55034d808e8fd31d93ef487f8d3483f8f24`, `0f0c8090cbab46f4fdd8dc199bfd1a7bc822bb10`, `3c300bbea1c0bca029ccc2ce37d75b654f2518d2`.
 - Vérification statique du prédicat et des deux raccordements UI uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — correction de la description du banc synthétique de premier essai
+
+- Relecture croisée de `FirstWriteBench.kt`, du raccordement `FunctionalTestsScreen.kt` → `CamaroDiagApp.kt` et des ressources EN/FR.
+- Le bouton de la page **Tests fonctionnels** exécute `FirstWriteLoopbackBench` sur un `OwnerObdSimulator` local via `127.0.0.1` et un socket TCP de boucle locale ; il ne se connecte ni à un émulateur firmware externe, ni à un adaptateur, ni à un véhicule.
+- Les ressources EN/FR indiquaient à tort un DID `F1A0`, une valeur `5AA5` et l'absence de serveur TCP. Le scénario réellement codé utilise le DID fictif temporaire `F200`, écrit l'octet RAM `01`, relit puis restaure `00`, via le serveur TCP local.
+- Correction des descriptions et avertissements EN/FR pour correspondre au transport local, au DID et aux valeurs réellement utilisés, tout en distinguant explicitement l'absence de serveur TCP externe et de toute communication physique.
+- Aucun code de transport ECU, profil OEM, service ou comportement d'écriture physique modifié. Aucun test, build, CI, communication ECU ou essai physique exécuté.
+- Le banc reste une répétition logicielle synthétique ; l'intégration à un émulateur firmware externe demeure distincte et non réalisée faute de protocole/interface externe documenté.

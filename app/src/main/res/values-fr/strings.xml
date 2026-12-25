@@ -2059,9 +2059,9 @@
     <string name="dtc_short_unavailable">Description indisponible</string>
     <string name="flexfuel_obd_parameters_first_write_safety">Bloqué : les preuves de sécurité du premier essai sont incomplètes. Elles doivent établir l’absence d’actionnement parasite ou d’effet persistant ainsi qu’une relecture indépendante.</string>
     <string name="functional_first_write_bench_title">Essai UDS — banc ECU synthétique en mémoire</string>
-    <string name="functional_first_write_bench_hint">Exécute le scénario contrôlé sur le calculateur synthétique en mémoire : lecture du DID privé F1A0, écriture de 5AA5 en RAM volatile, relecture indépendante, restauration de 0000 et vérification. Aucun serveur TCP, adaptateur J2534, véhicule ou firmware OEM : test purement logiciel.</string>
+    <string name="functional_first_write_bench_hint">Exécute le scénario contrôlé sur le calculateur synthétique intégré, via un serveur TCP local en boucle isolée : lecture du DID temporaire privé F200 (valeur initiale 00), écriture de la valeur RAM volatile 01, relecture indépendante, restauration de 00 et vérification. Aucun serveur TCP externe, adaptateur J2534, véhicule ou firmware OEM n'est utilisé.</string>
     <string name="functional_first_write_bench_button">Tester écriture RAM / relecture / restauration</string>
-    <string name="functional_first_write_bench_description">Cette action modifie uniquement un scratchpad RAM synthétique en mémoire. F1A0 est un DID de laboratoire privé, pas un identifiant GM ni un paramètre de calibration. Le test ne porte pas sur un émulateur externe chargé du firmware cible ou sur un véhicule ; il ne prouve aucune écriture ECU OEM.</string>
+    <string name="functional_first_write_bench_description">Cette action modifie uniquement une zone RAM synthétique en mémoire. F200 est un DID de laboratoire privé, propre à chaque instance, pas un identifiant GM ni un paramètre de calibration. Le serveur TCP local en boucle fait partie du banc synthétique de l'application ; aucun émulateur firmware externe, adaptateur J2534 ou véhicule n'est contacté. Ce test ne prouve aucune écriture ECU OEM.</string>
     <string name="functional_first_write_bench_error">Échec du banc local : %1$s</string>
     <string name="functional_first_write_bench_result_title">Résultat du banc synthétique de premier essai</string>
 </resources>
