@@ -1513,3 +1513,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/UdsClient.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt`.
 - Commits : `63c2e26005b2bc8c03a8c583639bfec6918eb84f`, `75e4143305780888c6d2895c11b40dd03e1a44ac`.
 - Relecture statique uniquement ; aucun test, build, compilation, CI ou communication ECU.
+
+
+## 2026-12-25 — disponibilité réelle du bouton de lecture d'identité ECU
+
+- Audit du bouton `Lire les identifiants ECU` dans `Lfx2012FlexFuelCard`, partagé entre l'onglet FlexFuel et l'écran Calibration. Le bouton reposait sur la connexion et les indicateurs busy, mais ne reflétait pas le contrôle Premium et le blocage de campagne de `readCalibrationIdentification` / `readFlexFuelIdentification`. Il pouvait donc être visuellement actif alors que l'action ViewModel retournait immédiatement.
+- Ajout dans `CalibrationViewModel` d'un prédicat commun `canStartCalibrationIdentityRead()`, exposé via `canReadCalibrationIdentification()` et `canReadFlexFuelIdentification()`. Il vérifie licence Premium, campagne non bloquée, absence de lecture Mode 09/GMLAN/carburant/J2534/UDS/DoIP et disponibilité d'un canal OBD ou d'un pont J2534.
+- Raccordement du prédicat correspondant aux deux entrées UI : onglet FlexFuel dédié et écran Calibration. Le composant partagé désactive désormais le bouton tant que le prédicat ViewModel n'autorise pas réellement l'action ; il conserve en plus ses vérifications de connexion et d'état local.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `CalibrationWorkspaceScreen.kt`, `CamaroDiagApp.kt`.
+- Commits : `4cfce8aa9b986445091a1e22c1fd4a92b35a92e5`, `a86e57241803cadf21517c5c28591d85b2f75eab`, `734a397e849e67fe8a8f90133ddb46e0ce1c5e54`.
+- Contrôle statique des deux appels et du paramètre transmis uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites restantes : le prédicat indique seulement si une lecture d'identité peut démarrer ; il ne qualifie pas E39/E39A et n'autorise aucune écriture. Profil OEM de production et capture UDS complète toujours manquants.
