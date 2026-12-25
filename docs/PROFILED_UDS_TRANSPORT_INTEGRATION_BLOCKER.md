@@ -189,3 +189,10 @@ Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelR
 Le contrat de `Lfx2012FuelReadOnly.Snapshot` a été resserré sur les réponses de transport persistées : une chaîne vide ne peut pas être conservée comme observation brute ; une réponse carburant, type carburant ou contexte moteur ne peut pas être associée à un PID marqué `UNSUPPORTED`. Les réponses parseables mais non qualifiées restent admissibles comme texte brut uniquement lorsque le PID n'est pas déclaré non supporté ; elles ne deviennent pas des mesures. Pour les valeurs qualifiées, l'égalité avec le parseur partagé reste obligatoire.
 
 Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits : `dcd430fe74686fa622410038e61a3b1126b33b71` et `a33eb0209a5385acc9970ec16b429f72597ea790`. Aucun test/build/compilation/CI n'a été exécuté.
+
+
+## Cohérence finale des observations brutes et du support PID (25 décembre 2026)
+
+Le modèle `Snapshot` interdit maintenant trois incohérences supplémentaires : les chaînes vides ne sont pas des réponses brutes conservables ; une réponse carburant ne peut pas exister pour un PID déclaré non supporté ; la même règle vaut pour le PID type carburant et les PID de contexte moteur. Une réponse brute parseable mais non qualifiée reste une observation brute possible si le PID n'est pas marqué `UNSUPPORTED`, sans devenir une mesure. Les champs qualifiés restent comparés aux octets du parseur correspondant. Cela complète les contrôles d'identité VIN/répondant et d'association entre réponse et observation.
+
+Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits : `dcd430fe74686fa622410038e61a3b1126b33b71`, `a33eb0209a5385acc9970ec16b429f72597ea790`.
