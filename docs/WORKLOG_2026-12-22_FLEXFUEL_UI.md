@@ -1011,3 +1011,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier de régression mis à jour avec des cas `unknown`, `n/a`, `00000000` et `FFFFFFFF`; aucune exécution.
 - Fichiers modifiés : `diagnostic/.../FlexFuelObdParameterPlan.kt`, `diagnostic/src/test/.../FlexFuelObdParameterPlanTest.kt`.
 - Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+- Durcissement complémentaire : chaque session fournie au chemin `scanSessions` doit maintenant exposer un `session.profile` strictement égal au profil approuvé et figé pour le module. Une callback qui renverrait une capture d'un autre profil/VIN/endpoint ne peut pas être classée comme identification réussie ; elle devient `IDENTITY_UNVERIFIED`.
