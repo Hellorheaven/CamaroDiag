@@ -338,3 +338,8 @@ Les boutons de pin/clear OSID et fingerprint VIN/CALID/CVN du panneau d'audit ti
 Le dialogue de remplacement de référence carburant désactive également sa confirmation si le contexte n'autorise plus l'épinglage, si la mesure n'est plus rapportée, si elle correspond déjà à la référence ou si une lecture carburant est en cours. Cela évite une confirmation visuellement disponible qui aboutirait à un retour silencieux du ViewModel.
 
 Commits UI : `4e9361e97da88464f5ae0485c060c8865e29540f`, `fa46ef1843928c7431b1c4f3381941c6451e3741`. Aucun test, build, compilation, CI, communication ECU ou écriture ECU exécuté.
+
+
+## Admission symétrique des lectures mémoire J2534 et UDS/DoIP
+
+Les contrôles UI et l'action ViewModel de capture mémoire J2534 refusent maintenant le démarrage lorsqu'une lecture d'identité Mode 09, GMLAN, carburant, UDS, DoIP ou signal OBD-B est active. Les champs et actions UDS DID/DTC et DoIP de l'écran Calibration sont également désactivés pendant les acquisitions d'identité/carburant/GMLAN et les captures mémoire. Ce verrou est une protection contre les transactions concurrentes ; il ne qualifie aucun accès mémoire supplémentaire et n'autorise aucune écriture ECU. Aucun test/build/compilation/CI/communication ECU exécuté.
