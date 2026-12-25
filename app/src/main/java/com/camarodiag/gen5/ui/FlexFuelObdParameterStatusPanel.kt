@@ -30,6 +30,7 @@ internal fun FlexFuelObdParameterStatusPanel(
 ) {
     val vin = selectedVin.trim().uppercase(Locale.ROOT)
     val physicallyCorroborated = !state.ecuIdentityFromSimulation &&
+        state.physicalEcmVinMode09Matched &&
         state.ecuVinResponse == vin && state.vinComparison?.matches == true
     val current = state.fuelIdentityCurrent?.takeIf { it.vin == vin }
     val observedFamily = current?.ecuName?.trim()?.uppercase(Locale.ROOT)
