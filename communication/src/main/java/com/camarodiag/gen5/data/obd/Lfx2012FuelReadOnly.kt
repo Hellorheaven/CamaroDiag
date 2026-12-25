@@ -64,6 +64,15 @@ object Lfx2012FuelReadOnly {
             require(supportedPids.all { it in 1..0xFF }) {
                 "A Mode 01 support bitmap can only advertise one-byte PIDs 0x01..0xFF."
             }
+            // J2534 discovery records a numeric first-unresolved PID boundary.
+            // Unlike ELM attribution-incomplete state (which may use sentinel 1
+            // while retaining other responders' pages), every J2534-advertised
+            // PID must come strictly before that unresolved page.
+            if (source == Source.J2534 && firstUnresolvedPid != null) {
+                require(supportedPids.all { it < firstUnresolvedPid }) {
+                    "A J2534 fuel survey cannot advertise PIDs at or beyond its unresolved support boundary."
+                }
+            }
             require(responses.keys == PIDS.toSet()) {
                 "A fuel survey must name every requested PID, including unsupported ones."
             }
