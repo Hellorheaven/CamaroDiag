@@ -1282,3 +1282,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits code : `962dd762a6de28da57fe90e0f5620c29b329ad00`, `c4dbe9f43197e2248f2215557c59bb091b936da8`, `d4f2bdb5f274bd488a3757dac924a2c73df59d6f`, `032445c12199c88173497b724667d4bd12772bd4`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Limites restantes : pas de profil OEM de production E39/E39A, donc pas de capture UDS complète VIN/OSID/Hardware Part Number/Calibration ID/CVN par un profil documentaire réel. La capture OSID indépendante ne qualifie ni famille ECU, ni compatibilité FlexFuel, ni service d'écriture.
+
+
+### Précision statique — maintien des captures GMLAN génériques
+
+- Revue du test source existant `Lfx2012IdentityComparisonTest.kt` (lecture uniquement, aucun lancement) : le comparateur générique doit continuer à accepter une capture `18DAF110` afin de démontrer que deux répondants différents sont incomparables. Le filtre `7E8` a donc été déplacé vers le flux ViewModel FlexFuel LFX 2012–2015, où la preuve Mode 09 exige déjà `7E8` ; le garde est aussi répété dans `canPinFlexFuelOperatingSystemBaseline`.
+- `captureOperatingSystem` conserve les deux formats primaires pour les usages génériques. La qualification spécifique FlexFuel n'enregistre et n'épingle que l'observation `7E8` correspondante.
+- Commits complémentaires : `3b8bce8042158b7bf9e01d00b4411f0964892c83`, `a921812d48f84c136764fb87502293ce2adc3228`.
