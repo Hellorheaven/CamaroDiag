@@ -625,7 +625,7 @@ class ProfiledUdsReadSession private constructor(
                 client.physicalCanIdExtended == approved.extendedCanId) {
                 "Reserved UDS client does not expose the exact physical endpoint required by this profile."
             }
-            val readClient = UdsReadOnlyClient(client, timeoutMs)
+            val readClient = UdsReadOnlyClient(client, minOf(timeoutMs, client.maxRequestTimeoutMs))
             return createSession(approved, readClient, vehicle)
         }
 
