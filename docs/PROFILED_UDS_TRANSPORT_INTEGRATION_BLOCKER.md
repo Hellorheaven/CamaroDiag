@@ -8,7 +8,7 @@ Branche : `chore/unified-ci` — PR #139
 
 Le blocage de contrat de transport est levé au niveau de l’API : `UdsReadOnlyClient` accepte maintenant un `UdsPayloadTransport` en plus du transport CAN brut, et `ProfiledUdsReadSession.open` possède une surcharge qui accepte le `UdsClient` de la session réservée et exige la correspondance exacte de ses métadonnées physiques avec le profil. `BluetoothObdManager.withSelectedProfiledUdsReadSession` appelle cette surcharge à l’intérieur de `withSelectedUdsReadSession` ; il réutilise donc le mutex, l’epoch, la restauration STN et les routes J2534/ELM existantes. La capture reste une identification en lecture seule et ne qualifie ni une écriture ni une activation FlexFuel.
 
-Le gestionnaire effectue maintenant le précontrôle du profil et de la cohérence protocole/format CAN avant de réserver ou négocier un transport. Le blocage restant concerne l’absence de profil OEM de production sourcé et l’absence d’appel depuis un parcours UI FlexFuel avec un profil réellement documenté. Aucun profil ou DID n’a été ajouté.
+Le gestionnaire effectue maintenant le précontrôle du profil et de la cohérence protocole/format CAN avant de réserver ou négocier un transport. Le blocage restant concerne l’absence de profil OEM de production sourcé et l’absence d’appel depuis un parcours UI FlexFuel avec un profil réellement documenté. Aucun profil ou DID n’a été ajouté. Le panneau `FlexFuelObdParameterStatusPanel` affiche désormais explicitement ce blocage en anglais et en français, au lieu de laisser l'utilisateur déduire l'absence de profil à partir de la seule liste de prérequis.
 
 ## Comportement initial constaté
 
