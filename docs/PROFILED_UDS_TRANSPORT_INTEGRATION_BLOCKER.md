@@ -272,3 +272,12 @@ La revue de l'interface a identifié et corrigé une divergence entre l'état ac
 Les lectures GMLAN et VAT ont des gardes d'admission distincts de l'épinglage. Les prédicats de disponibilité prennent maintenant en compte la licence Premium ; la disponibilité VAT tient aussi compte du blocage de campagne fonctionnelle. Le raccordement du panneau à ces prédicats est effectué dans `CamaroDiagApp`.
 
 Cette correction concerne l'honnêteté de l'interface et l'admission des lectures. Elle ne lève aucun blocage de qualification OEM : aucun profil E39/E39A de production, DID FlexFuel ou service d'écriture n'est établi ici. Aucun test, build, compilation, CI, communication ECU ou écriture ECU n'a été exécuté.
+
+
+## Concordance du millésime VIN dans les actions de l'audit FlexFuel (25 décembre 2026)
+
+La revue de `FlexFuelIdentityAuditPanel` a trouvé que son garde local `physicalMatch` vérifiait l'attribution physique du VIN Mode 09 et son égalité textuelle avec le véhicule sélectionné, mais ne contrôlait pas le millésime décodé du VIN. Le panneau pouvait donc activer les actions de lecture d'identité GMLAN (et afficher comme attribuées des observations OSID) alors que le statut de qualification OBD, plus strict, rejetait cette même identité faute de millésime concordant.
+
+Le panneau exige maintenant également `vinModelYear == modelYear` et un millésime compris dans `FlexFuelObdParameterPlan.supportedModelYears` avant de considérer le VIN comme preuve physique admissible pour ses actions et ses rapprochements. La garde de lecture VAT reste complétée par sa propre politique ViewModel ; ce correctif aligne le point d'entrée UI et l'attribution documentaire, sans remplacer cette politique.
+
+Aucun DID, service, profil OEM, donnée de mesure ou autorisation d'écriture n'est ajouté. Aucune lecture ECU n'a été exécutée. Lecture statique uniquement ; aucun test, build, compilation, CI ou accès Firebase.
