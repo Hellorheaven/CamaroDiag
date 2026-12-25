@@ -329,3 +329,12 @@ Le bouton de lecture d'identification ECU dans l'écran Calibration ne reflétai
 Les lectures FlexFuel et carburant 2012 partagent les interfaces physiques et les sessions de diagnostic. Les gardes de démarrage du relevé carburant, de l'identification Mode 09, de la lecture GMLAN et de l'inventaire VAT refusent maintenant de démarrer lorsqu'une autre acquisition concernée est déjà active : identité Mode 09, GMLAN/VAT, relevé carburant, capture mémoire J2534, lecture UDS ou session DoIP. Les entrées UI dédiées (onglet FlexFuel, carte LFX de Calibration et panneau d'audit) reflètent également ces états pour éviter de présenter une action comme disponible pendant une session concurrente.
 
 Cette correction ne crée aucun profil constructeur, DID ou autorisation d'écriture. Elle traite uniquement la contention des acquisitions. Aucun test, build, compilation, CI ou communication ECU exécuté.
+
+
+## Cohérence des commandes locales d'identité avec les opérations diagnostiques actives
+
+Les boutons de pin/clear OSID et fingerprint VIN/CALID/CVN du panneau d'audit tiennent maintenant compte du verrou global `busy` transmis par l'écran, en plus des prédicats locaux ViewModel. Le verrou couvre les campagnes fonctionnelles et acquisitions diagnostiques globales, y compris les activités qui ne sont pas représentées par les seuls indicateurs de lecture FlexFuel. Les méthodes ViewModel continuent à revalider leurs prérequis locaux ; l'effacement demeure une opération locale et ne génère aucun trafic ECU.
+
+Le dialogue de remplacement de référence carburant désactive également sa confirmation si le contexte n'autorise plus l'épinglage, si la mesure n'est plus rapportée, si elle correspond déjà à la référence ou si une lecture carburant est en cours. Cela évite une confirmation visuellement disponible qui aboutirait à un retour silencieux du ViewModel.
+
+Commits UI : `4e9361e97da88464f5ae0485c060c8865e29540f`, `fa46ef1843928c7431b1c4f3381941c6451e3741`. Aucun test, build, compilation, CI, communication ECU ou écriture ECU exécuté.
