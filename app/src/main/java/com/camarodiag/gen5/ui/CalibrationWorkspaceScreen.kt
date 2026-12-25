@@ -1354,7 +1354,10 @@ fun CalibrationWorkspaceScreen(
                     // )
                     Button(
                         onClick = onReadIdentification,
-                        enabled = (isConnected || state.isJ2534BridgeConnected) && !state.isReading,
+                        enabled = (isConnected || state.isJ2534BridgeConnected) &&
+                            !consoleBusy && !state.isUdsReading && !state.doIpReading &&
+                            !state.isReading && !state.isGmlanReading &&
+                            !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (state.isReading) CircularProgressIndicator()
