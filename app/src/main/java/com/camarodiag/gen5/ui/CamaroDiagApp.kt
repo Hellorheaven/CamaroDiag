@@ -1161,9 +1161,10 @@ fun CamaroDiagApp(
                         } else item {
                             Text(stringResource(R.string.flexfuel_vehicle_not_qualified), color = TextMuted)
                         }
-                        if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
+                        if (vehicle.modelYear in 2012..2015 && vehicle.engine.rpo == "LFX") {
                             item {
                                 FlexFuelIdentityAuditPanel(calibrationWorkspace, selectedVin = vehicle.vin,
+                                    modelYear = vehicle.modelYear,
                                     busy = fuelBusy,
                                     gmlanPhysicalRouteAvailable = viewModel.canReadGmlanIdentification(),
                                     onReadGmlan = viewModel::readGmlanIdentification,
@@ -1171,8 +1172,8 @@ fun CamaroDiagApp(
                                     onClear = viewModel::clearFlexFuelIdentityBaseline,
                                     onPinOs = viewModel::pinFlexFuelOperatingSystemBaseline,
                                     onClearOs = viewModel::clearFlexFuelOperatingSystemBaseline,
-                                    vatReadAvailable = viewModel.canReadFlexFuelVatCandidates(),
-                                    onReadVatCandidates = viewModel::readFlexFuelVatCandidates)
+                                    vatReadAvailable = vehicle.modelYear == 2012 && viewModel.canReadFlexFuelVatCandidates(),
+                                    onReadVatCandidates = if (vehicle.modelYear == 2012) viewModel::readFlexFuelVatCandidates else null)
                             }
                             item { FlexFuelArchivePanel(viewModel, viewModel.flexFuelArchiveContext(), ::withExportFolder,
                                 corpus=privateKnowledge?.corpus,
