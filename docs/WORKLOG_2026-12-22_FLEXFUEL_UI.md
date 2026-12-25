@@ -1229,3 +1229,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits code : ea644bf070704464f3178e071229d3f9d624524b, b7919130071bf3a17a881bb00bff5d99ecb33b8d, 19195278460da637aac5efe75f21903edccadfac, ddea6a9dd9996947a4a58c24512fc6fc5a34b7a8, 61f20447bfdd9757bba65cfc3fa102dee65f4448, 5165f4d8b475badbdd297f41ed533a7f0134cff5 (import explicite de la politique d'années supportées).
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Limites restantes : profil OEM E39/E39A de production absent ; fingerprint complet VIN/OSID/Hardware Part Number/Calibration ID/CVN toujours non exposé par une même capture UDS physique qualifiée ; lecture VAT et relevé PID toujours limités à 2012.
+
+
+## 2026-12-25 — durcissement de l'identité FlexFuel et correction de l'attribution CAN
+
+- Relecture du journal et du blocage UDS ; vérification de `chore/unified-ci`, de la PR #139 et du HEAD `013d66c5317bfa2257cd9b52e4db5d70fd947956` avant les changements.
+- Revue de `ProfiledUdsModuleInventory`, `ReadOnlyUdsDiagnostics`, `ProfiledUdsReadSession`, `ProfiledUdsIdentityCapture`, `FlexFuelObdParameterPlan`, `GmlanIdentityEvidence`, `FlexFuelObdParameterStatusPanel`, `FlexFuelIdentityAuditPanel`, `E39FlexFuelCandidateInventory` et des ressources FR/EN.
+- Correction de qualification : le nom ECU Mode 09 `E39`/`E39A` reste une étiquette candidate visible, mais n'alimente plus `Evidence.ecuFamily`. La famille matérielle reste manquante jusqu'à une capture UDS profilée complète ; aucun rapprochement du nom ECU ne peut réduire artificiellement la liste des preuves manquantes.
+- Correction de deux comparaisons de type : `GmlanIdentityEvidence.responseCanId` est une chaîne hexadécimale ; les deux panneaux convertissent désormais explicitement l'identifiant en entier avant de vérifier `0x7E8` et son appartenance aux répondants Mode 09 observés.
+- Fichiers modifiés : `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelIdentityAuditPanel.kt`, `PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`, `WORKLOG_2026-12-22_FLEXFUEL_UI.md`.
+- Commits code : `d9215750758384d87fe4756d29c09f13b16c1476` (nom ECU candidat distinct de la famille), `9e58605daf7820c64505856a7a4a2ef3b7781b5b` (normalisation CAN dans le panneau OBD), `569f313064b18984ac5cddfc56104731ced2cb35` (normalisation CAN dans le panneau d'audit).
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite : continuer la revue de la chaîne de capture profilée vers l'interface ; aucun profil OEM E39/E39A de production n'est actuellement qualifié, donc ne pas créer de lecture active sans profil documenté.
