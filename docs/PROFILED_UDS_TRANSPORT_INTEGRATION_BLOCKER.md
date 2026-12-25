@@ -122,3 +122,8 @@ Le validateur `FlexFuelObdParameterPlan.hasCanonicalIdentityToken` est partagé 
 ## Politique unique des jetons d'identité et références de preuve (25 décembre 2026)
 
 `DocumentedUdsReadProfile` réutilise maintenant la validation canonique partagée de `FlexFuelObdParameterPlan` pour les quatre jetons d'identité, au lieu de maintenir une seconde liste de placeholders. La référence documentaire du profil et celle d'une définition de transaction sont également refusées si elles sont vides ou portent un placeholder connu (`unknown`, `TBD`, `not available`, valeur entièrement nulle ou `FF`, etc.). Les références synthétiques des fixtures restent clairement synthétiques ; aucune ne devient un profil de production. Aucun profil ECM LFX OEM n'a été ajouté.
+
+
+## Attribution OSID indépendante de l'historique LFX 2012 (25 décembre 2026)
+
+Correction de l'affichage du statut FlexFuel : le panneau ne conditionne plus l'OSID GMLAN à `fuelIdentityCurrent`, capture propre au parcours historique LFX 2012. Il exige désormais que le VIN GMLAN corresponde au VIN sélectionné et physiquement corroboré, que la lecture ne soit pas en échec et que le `responseCanId` GMLAN soit présent dans la liste des répondants effectivement observés lors de l'identification Mode 09 courante. Cela permet d'afficher l'OSID attribué au même répondant sur les millésimes 2013–2015 sans emprunter une capture 2012, ni relâcher la liaison au répondant. L'OSID reste une observation d'identité, jamais une preuve suffisante de compatibilité ou une autorisation d'écriture.
