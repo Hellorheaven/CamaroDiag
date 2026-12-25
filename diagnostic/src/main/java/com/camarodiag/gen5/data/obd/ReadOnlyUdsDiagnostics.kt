@@ -359,7 +359,7 @@ class UdsReadOnlyClient private constructor(
     private val delegatedClient: UdsClient?
 ) {
     constructor(channel: UdsPayloadTransport, timeoutMs: Long = 3000L) : this(channel, timeoutMs, null)
-    constructor(client: UdsClient) : this(null, 3000L, client)
+    constructor(client: UdsClient, timeoutMs: Long = 3000L) : this(null, timeoutMs, client)
     constructor(
         transport: RawCanFrameTransport,
         requestCanId: Int,
@@ -375,7 +375,7 @@ class UdsReadOnlyClient private constructor(
     suspend fun readDataByIdentifier(did: Int): ByteArray {
         require(did in 0..0xFFFF) { "DID must be a 16-bit value." }
         val request = byteArrayOf(0x22, (did shr 8).toByte(), did.toByte())
-        delegatedClient?.let { return it.readDataByIdentifier(did) }
+        delegatedClient?.let { return it.readDataByIdentifier(did, timeoutMs) }
         val response = requireNotNull(channel).exchange(request, timeoutMs)
         verifyPositiveResponse(response, 0x22)
         require(response.size >= 3) { "UDS ReadDataByIdentifier response is incomplete." }
@@ -625,7 +625,7 @@ class ProfiledUdsReadSession private constructor(
                 client.physicalCanIdExtended == approved.extendedCanId) {
                 "Reserved UDS client does not expose the exact physical endpoint required by this profile."
             }
-            val readClient = UdsReadOnlyClient(client)
+            val readClient = UdsReadOnlyClient(client, timeoutMs)
             return createSession(approved, readClient, vehicle)
         }
 
