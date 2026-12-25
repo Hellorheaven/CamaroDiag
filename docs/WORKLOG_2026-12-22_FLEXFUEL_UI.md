@@ -1023,3 +1023,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Commit UI : `e7689d7a43cb4c669d6de6f604c2aceebfbb5331`.
 - Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+- Relecture statique complémentaire après raccordement UI : suppression d'un paramètre `modelYear` inutilisé qui avait été ajouté à la signature de `FlexFuelObdParameterStatusPanel` sans être fourni par son appelant. La signature existante à deux paramètres est restaurée ; l'année corroborée reste calculée depuis `state.vinModelYear` dans le panneau. Le garde `physicalEcmVinMode09Matched` est présent dans les deux panneaux d'identité au moment de cette relecture et reste obligatoire.
+- Commits de ce lot : `a10fc24` (plage 2012–2015), `4bcb0b4` et `a2ed81c` (couverture source mise à jour), `129865b` (année VIN corroborée dans le statut), `b333e81` (documentation de portée), `6d15dc8` (journal), `ec847e5` (rejet des placeholders), `cec00e1` (cas de régression ajoutés), `d910cd5` (journal), `a8452b2` (signature UI rétablie).
