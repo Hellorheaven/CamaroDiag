@@ -8,7 +8,7 @@ Branche : `chore/unified-ci` — PR #139
 
 Le blocage de contrat de transport est levé au niveau de l’API : `UdsReadOnlyClient` accepte maintenant un `UdsPayloadTransport` en plus du transport CAN brut, et `ProfiledUdsReadSession.open` possède une surcharge qui accepte le `UdsClient` de la session réservée et exige la correspondance exacte de ses métadonnées physiques avec le profil. `BluetoothObdManager.withSelectedProfiledUdsReadSession` appelle cette surcharge à l’intérieur de `withSelectedUdsReadSession` ; il réutilise donc le mutex, l’epoch, la restauration STN et les routes J2534/ELM existantes. La capture reste une identification en lecture seule et ne qualifie ni une écriture ni une activation FlexFuel.
 
-Le blocage restant n’est plus l’incompatibilité d’API : il concerne l’absence de profil OEM de production sourcé et l’absence d’appel depuis un parcours UI FlexFuel avec un profil réellement documenté. Aucun profil ou DID n’a été ajouté.
+Le gestionnaire effectue maintenant le précontrôle du profil et de la cohérence protocole/format CAN avant de réserver ou négocier un transport. Le blocage restant concerne l’absence de profil OEM de production sourcé et l’absence d’appel depuis un parcours UI FlexFuel avec un profil réellement documenté. Aucun profil ou DID n’a été ajouté.
 
 ## Comportement initial constaté
 
@@ -57,3 +57,8 @@ Aucune décision utilisateur n’est requise pour le simple ajout du client de l
 - `diagnostic/.../UdsClient.kt` : le module communication transmet le `UdsClient` sans exposer son transport sous-jacent.
 - `communication/.../BluetoothObdManager.kt` : ajoute `withSelectedProfiledUdsReadSession`, qui appelle l’ouverture profilée dans `withSelectedUdsReadSession`; aucun transport parallèle ni seconde réservation n’est créé.
 - Le raccordement n’est pas encore appelé par l’interface FlexFuel : aucun profil de production documenté n’est présent pour justifier une sélection réelle. Cette étape reste volontairement bloquée jusqu’à disposer des preuves OEM nécessaires.
+
+
+## Précontrôle avant réservation (25 décembre 2026)
+
+`BluetoothObdManager.withSelectedProfiledUdsReadSession` refuse désormais avant toute admission de connecteur : un timeout hors de 1 à 30000 ms, un protocole non pris en charge, un format CAN étendu qui ne correspond pas au protocole choisi, ou un profil dont les contraintes véhicule/VIN/identité/allowlist/référence documentaire sont invalides. Cela évite de négocier/configurer un adaptateur pour un profil qui sera de toute façon rejeté par `ProfiledUdsReadSession.open`. La vérification physique de l'endpoint exact reste effectuée dans `open` après création du client réservé et avant toute requête d'identité.
