@@ -1681,3 +1681,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Extension du même verrou au relevé carburant LFX 2012 : le démarrage du relevé, l'action de mémorisation de référence et la suppression de référence refusent désormais une transition J2534 en cours. Le verrou `fuelBusy` du tab FlexFuel inclut également cette transition ainsi que DoIP passerelle et OBDb ; les deux cartes du tab affichent donc le même état d'occupation.
+
+
+
+## 2026-12-25 — réévaluation du raccordement UDS profilé FlexFuel
+
+- Relecture du point d'intégration de `ProfiledUdsReadSession` dans `BluetoothObdManager`. Le chemin `withSelectedProfiledUdsReadSession()` réutilise le `UdsClient` déjà réservé par `withSelectedUdsReadSession()` et `scanSelectedProfiledUdsModules()` le raccorde à `ProfiledUdsModuleInventory.scanSessions()`. Le blocage de transport RawCanFrameTransport décrit dans le relevé historique n'est donc plus actuel.
+- Le raccordement UI/ ViewModel reste incomplet, mais ne doit pas être activé sans profil OEM de production E39/E39A 2012 LFX contenant les six DID d'identité exacts et leurs sources documentaires. Aucun profil de test ni DID saisi manuellement ne doit être promu.
+- Mise à jour de `docs/FLEXFUEL_FIRST_PHYSICAL_WRITE_BLOCKER.md` pour distinguer le blocage de transport résolu du blocage OEM toujours actif.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.

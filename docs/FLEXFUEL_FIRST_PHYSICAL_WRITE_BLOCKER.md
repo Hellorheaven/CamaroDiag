@@ -107,3 +107,17 @@ La lecture statique du chemin Android confirme une seconde contrainte concrète 
 - Même après résolution de ce raccordement, aucun profil OEM E39/E39A 2012 LFX n'est disponible : les six DID d'identité exacts et leur référence documentaire restent absents. Le code ne doit donc pas exposer une capture profilée en production ni fabriquer un profil depuis les DID saisis manuellement.
 
 **État :** blocage d'intégration documenté, sans nouvelle fonction exposée. La prochaine implémentation admissible est un chemin de session profilée qui réutilise le client déjà réservé, mais son activation dans l'interface reste conditionnée à l'obtention d'un profil OEM exact et traçable. Aucun test, build, compilation, CI ou échange ECU effectué.
+
+
+
+## Réévaluation du raccordement Android UDS profilé — 25/12/2026
+
+La lecture de la branche actuelle montre que le blocage de transport décrit ci-dessus a depuis été résolu dans le code ; le statut historique du 25/12 doit être nuancé :
+
+- `BluetoothObdManager.withSelectedProfiledUdsReadSession()` réutilise `withSelectedUdsReadSession()` et remet le `UdsClient` déjà réservé à `ProfiledUdsReadSession.open(client = ...)`. Le couple CAN physique et le format d'identifiants sont vérifiés contre le profil avant la capture. Aucun second adaptateur, second verrou ni pile ISO-TP n'est créé.
+- `BluetoothObdManager.scanSelectedProfiledUdsModules()` raccorde l'inventaire au même chemin par `ProfiledUdsModuleInventory.scanSessions()`, avec une session bornée par module.
+- Le blocage « RawCanFrameTransport incompatible avec le UdsClient réservé » est donc **résolu dans la couche communication**. La couche UI/présentation n'est pas encore raccordée à un résultat de scan produit par le ViewModel.
+- Le blocage restant est externe et déterminant : aucun profil OEM de production E39/E39A 2012 LFX, avec les six DID d'identité exacts et leurs références documentaires traçables, n'est enregistré. Les définitions de test et les profils de transport disponibles ne constituent pas ces profils OEM.
+- En conséquence, ne pas appeler le scan avec des DID inventés, ne pas transformer un DID saisi manuellement en définition OEM et ne pas définir `physicalSessionConfirmed = true` sur la seule absence de simulation. Le panneau conserve Hardware Part Number, CALID et CVN comme absents tant qu'une capture unique, physique et attribuée au même endpoint ne les fournit pas.
+- Prochaine étape admissible : obtenir les définitions OEM vérifiables ; ensuite, raccorder une collection de profils de production au ViewModel, invalider le résultat sur changement de compte/VIN/connexion/profil, puis publier le même objet de capture immuable dans l'UI et l'export.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
