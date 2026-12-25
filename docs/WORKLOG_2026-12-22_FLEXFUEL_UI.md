@@ -881,3 +881,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`.
 - Aucun test, build, compilation, CI, accès Firebase ou échange ECU effectué.
 - Suite : poursuivre le raccordement des captures d'identité UDS profilées à l'interface uniquement lorsqu'un profil de production documenté et une provenance de transport physique vérifiable sont disponibles ; ne pas fabriquer de profil/DID pour débloquer artificiellement l'écran.
+
+## 2026-12-25 — conservation du CSV pendant le sélecteur de destination Android
+
+- Correction d'un défaut de cycle de vie dans l'export VAT : le contenu CSV en attente était mémorisé avec une clé liée au VIN sélectionné. Si l'utilisateur changeait de véhicule pendant que le sélecteur Android était ouvert, Compose réinitialisait cette valeur et le retour du sélecteur pouvait ne rien enregistrer.
+- La capture CSV reste maintenant mémorisée indépendamment du VIN courant jusqu'au retour du sélecteur. Le contenu demeure celui figé au clic sur « Enregistrer » ; un changement de sélection ne peut ni le remplacer par un autre rapport ni l'effacer avant l'écriture.
+- Aucun changement de lecture ECU, de qualification, de permission, de protocole ou de stockage distant. Aucun test, build, compilation ou CI lancé.

@@ -32,7 +32,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     onPinOs: () -> Unit, onClearOs: () -> Unit,
     vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null) {
     val context = LocalContext.current
-    var pendingVatCsv by remember(selectedVin) { mutableStateOf<String?>(null) }
+    // Keep the immutable export snapshot while the document picker is open, even if the selected VIN changes.
+    var pendingVatCsv by remember { mutableStateOf<String?>(null) }
     val saveVatCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         val csv = pendingVatCsv
         pendingVatCsv = null
