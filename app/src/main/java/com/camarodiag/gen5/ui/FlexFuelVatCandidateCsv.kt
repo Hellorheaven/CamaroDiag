@@ -1,0 +1,46 @@
+package com.camarodiag.gen5.ui
+
+import com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead
+import java.util.Locale
+
+/** Lossless, spreadsheet-safe export of the bounded read-only VAT observation. */
+internal object FlexFuelVatCandidateCsv {
+    fun encode(report: GmlanFlexFuelCandidateRead.Report): String = buildString {
+        appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
+        row("report", report.vin, report.osid, report.capturedAtEpochMillis,
+            report.requestCanId?.let { "0x%X".format(Locale.ROOT,it) },
+            report.responseCanId?.let { "0x%X".format(Locale.ROOT,it) },
+            report.extendedCanId, report.protocolNumber, "", "",
+            report.finalIdentityStatus.name, "", "",
+            if (report.stoppedOnUnresolvedResponse) "stopped_on_unresolved_response" else "")
+        report.bootPartBefore?.let { boot ->
+            row("boot_part_before",report.vin,report.osid,report.capturedAtEpochMillis,
+                report.requestCanId,report.responseCanId,report.extendedCanId,report.protocolNumber,
+                boot.requestHex,boot.responseHex,boot.status.name,"0x1AC0",boot.partNumber,boot.negativeCode)
+        }
+        report.observations.forEach { item ->
+            row("did",report.vin,report.osid,report.capturedAtEpochMillis,
+                report.requestCanId,report.responseCanId,report.extendedCanId,report.protocolNumber,
+                item.requestHex,item.responseHex,item.status.name,
+                "0x%04X".format(Locale.ROOT,item.did),item.bytesHex,item.negativeCode)
+        }
+        report.memoryObservations.forEach { item ->
+            row("memory",report.vin,report.osid,report.capturedAtEpochMillis,
+                report.requestCanId,report.responseCanId,report.extendedCanId,report.protocolNumber,
+                item.requestHex,item.responseHex,item.status.name,
+                "0x%X".format(Locale.ROOT,item.field.address),item.unsignedRaw,item.negativeCode)
+        }
+        report.bootPartAfter?.let { boot ->
+            row("boot_part_after",report.vin,report.osid,report.capturedAtEpochMillis,
+                report.requestCanId,report.responseCanId,report.extendedCanId,report.protocolNumber,
+                boot.requestHex,boot.responseHex,boot.status.name,"0x1AC0",boot.partNumber,boot.negativeCode)
+        }
+    }
+
+    private fun StringBuilder.row(vararg values: Any?) {
+        appendLine(values.joinToString(",") { value ->
+            val text = value?.toString().orEmpty()
+            "\"" + text.replace("\"", "\"\"").replace("\r", " ").replace("\n", " ") + "\""
+        })
+    }
+}
