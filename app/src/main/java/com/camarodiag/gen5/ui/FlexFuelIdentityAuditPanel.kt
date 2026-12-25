@@ -137,8 +137,13 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                 "CamaroDiag FlexFuel VAT · ${report.vin} · OSID ${report.osid}")
                             putExtra(Intent.EXTRA_TEXT, csv)
                         }
-                        context.startActivity(Intent.createChooser(share,
-                            context.getString(R.string.flexfuel_identity_vat_export_chooser)))
+                        val shared = runCatching {
+                            context.startActivity(Intent.createChooser(share,
+                                context.getString(R.string.flexfuel_identity_vat_export_chooser)))
+                        }.isSuccess
+                        if (!shared) Toast.makeText(context,
+                            context.getString(R.string.flexfuel_identity_vat_share_failed),
+                            Toast.LENGTH_LONG).show()
                     }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.flexfuel_identity_vat_export_button))
                     }
