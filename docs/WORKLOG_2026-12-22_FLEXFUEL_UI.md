@@ -1189,3 +1189,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Précision statique après raccordement : une réponse brute parseable mais non admise dans `verifiedBytes` doit rester une observation brute et ne doit pas faire échouer le snapshot ni être promue en mesure. Les invariants comparent désormais le parseur à l'octet uniquement si un octet qualifié existe ; même règle pour le type carburant et le contexte moteur.
 - L'action UI `exportLfx2012FuelHistory` utilise désormais systématiquement `exportDetailed` ; le schéma documenté est `lfx-fuel-v3`. Les copies d'historique et d'export détachent aussi les cartes de réponses brutes.
 - Correctifs complémentaires : `90c2c203422b6c21fd8a753e44d6d788a99f18d1` (séparation observation brute/mesure qualifiée), `6e72d3f75eda285b233a0a417b140e203dd6fa42` (contrat CSV détaillé). Documentation : `743bf187c0487f4d51896a8e223b22f118504a87`.
+
+
+## 2026-12-25 — rattachement des réponses brutes à l'identité physique
+
+- Revue statique du chemin `BluetoothObdManager.readPhysicalFuelSurvey` → `Lfx2012FuelReadOnly.inspectVerified` → `Snapshot` → fenêtre/export. Le chemin de production fournit le VIN et le répondant vérifiés avant acquisition et les transporte jusqu'au snapshot.
+- Le constructeur `Snapshot` refuse désormais les réponses brutes carburant/type/contexte lorsqu'aucune identité physique vérifiée n'est présente. Il refuse aussi les réponses type carburant sans observation de type associée et les réponses contexte sans ligne de contexte correspondante. Les contrôles parseur/réponse pour les octets qualifiés restent inchangés.
+- Fichier code : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits : `c90311437e9e3255a5472b809881bb10a2fbd0e6`, `addb2ed13147c9a51a74bca32d8c465e8c1337c7`. Documentation : `72a466ecf7b4b508dd2154def3fa4998635103fe`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite : poursuivre la revue statique des frontières d'acquisition et d'export FlexFuel ; profil de production E39/E39A toujours bloqué faute de source OEM qualifiée.
