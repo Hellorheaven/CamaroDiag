@@ -296,3 +296,10 @@ Le chemin J2534 de `canReadGmlanIdentification()` considérait auparavant le pon
 ## Présentation explicite d'une observation OSID GMLAN non attribuée
 
 Le panneau d'audit affichait un OSID GMLAN avec un libellé générique dès que le VIN de l'observation correspondait, même si le répondant CAN n'était pas celui de l'ECM physique corroboré par Mode 09. L'OSID brut reste consultable avec son identifiant de répondant, mais l'interface indique désormais explicitement qu'il n'est pas rattaché à l'ECM physique. Le libellé d'OSID corroboré et la couleur d'accent ne sont utilisés que lorsque l'observation répond aux conditions d'attribution au même ECM `7E8`.
+
+
+## Raccordement des actions de référence carburant aux deux écrans (25 décembre 2026)
+
+Le panneau LFX 2012 est partagé par l'onglet FlexFuel dédié et l'écran Calibration. Les prédicats ViewModel `canPinLfx2012FuelReference()` et `canClearLfx2012FuelReference()` sont maintenant transmis par les deux chemins jusqu'à `Lfx2012FlexFuelCard`, via les paramètres de `CalibrationWorkspaceScreen` pour le second chemin. L'interface reflète ainsi les prérequis de licence, de profil, de VIN/répondant, de mesure courante et de session pour les deux entrées ; les actions réexécutent leur propre garde au clic. Cette correction d'interface ne change pas la qualification des mesures et n'autorise aucune écriture ECU.
+
+Fichiers : `CalibrationWorkspaceScreen.kt`, `CamaroDiagApp.kt`. Commits : `535f2ee847a1fd6d8b36366f49bec8cdb409d2fb`, `ecbb55c26fcd557a4eaebd3bf2c90f3947089ddd`, `77b4ecad426e3cf77cb694de594c7d7c2d78c6f8`. Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU ou écriture ECU.
