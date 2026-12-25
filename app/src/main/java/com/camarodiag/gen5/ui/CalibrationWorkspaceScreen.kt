@@ -2787,6 +2787,11 @@ internal fun Lfx2012FlexFuelCard(
             Text(stringResource(R.string.flexfuel_lfx2012_title),
                 color = CamaroAmber, fontWeight = FontWeight.Bold)
 
+            // Keep the targeted OEM-parameter qualification state in the
+            // actual FlexFuel workspace. Informational only: no ECU write is
+            // exposed and the SAE survey is never treated as proof.
+            FlexFuelObdParameterStatusPanel(state, selectedVin = vehicle.vin)
+
             // Independent SAE fuel survey, never an ECU flash/
             // FlexFuel activation command. Values are only from
             // the physical ELM/STN or J2534 channel selected.
