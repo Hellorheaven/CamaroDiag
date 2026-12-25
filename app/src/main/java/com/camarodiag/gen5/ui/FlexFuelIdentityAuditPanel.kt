@@ -30,6 +30,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     modelYear: Int = 2012, busy: Boolean, gmlanPhysicalRouteAvailable: Boolean, onReadGmlan: () -> Unit,
     onPin: () -> Unit, onClear: () -> Unit,
     onPinOs: () -> Unit, onClearOs: () -> Unit,
+    osBaselinePinAvailable: Boolean = false,
     vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null) {
     val context = LocalContext.current
     // Keep the immutable export snapshot while the document picker is open, even if the selected VIN changes.
@@ -276,7 +277,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 }
                 osCurrent?.let {
                     OperatingSystemDetails(stringResource(R.string.flexfuel_identity_latest), it)
-                    OutlinedButton(onClick = onPinOs, enabled = canPin && gmlanPhysicalRouteAvailable && it != osBaseline,
+                    OutlinedButton(onClick = onPinOs, enabled = canPin && gmlanPhysicalRouteAvailable && osBaselinePinAvailable && it != osBaseline,
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.flexfuel_identity_pin)) }
                 }
                 if (osBaseline != null && osCurrent != null && osBaseline != osCurrent) {
