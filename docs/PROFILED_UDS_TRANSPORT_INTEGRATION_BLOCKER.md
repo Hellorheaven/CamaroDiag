@@ -1,0 +1,45 @@
+# Blocage d’intégration — sessions UDS profilées sur transport Android
+
+Date : 2026-12-25  
+Périmètre : CamaroDiag 2.1.2 — FlexFuel / identification E39-E39A  
+Branche : `chore/unified-ci` — PR #139
+
+## Comportement actuel
+
+- `ProfiledUdsReadSession.open` dans `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt` accepte exclusivement un `RawCanFrameTransport`.
+- Cette session construit un `UdsReadOnlyClient` qui gère lui-même ISO-TP sur des trames CAN brutes.
+- Le parcours Android existant expose les sessions physiques via `BluetoothObdManager.withStnUdsSession` / `withSelectedUdsReadSession` et remet un `UdsClient` fondé sur `UdsPayloadTransport`.
+- Pour STN/OBDLink, `StnUdsPayloadTransport` délègue segmentation et réassemblage ISO-TP au firmware STN via STPX. Il ne fournit volontairement pas de trames CAN brutes.
+- La réservation Android protège déjà la session par mutex, epoch de connexion, contrôle de présence physique et restauration de la configuration adaptateur à la sortie.
+
+## Problème précis
+
+Les deux contrats ne sont pas interchangeables. Adapter artificiellement un transport de PDU UDS en `RawCanFrameTransport` ferait croire à l’inventaire profilé qu’il possède les trames ISO-TP alors que le STN ne les expose pas. Ouvrir un deuxième transport depuis l’inventaire contournerait la réservation Android et risquerait une interférence avec la télémétrie, une connexion remplacée ou la restauration de l’adaptateur.
+
+En conséquence, les captures `ProfiledUdsIdentityCapture` ne sont pas encore raccordées à la session Android FlexFuel. Leurs valeurs ne doivent pas être présentées comme une capture physique obtenue par l’interface.
+
+## Éléments manquants
+
+1. Un client de lecture profilée acceptant le contrat `UdsPayloadTransport` en plus du transport CAN brut.
+2. Une surcharge de `ProfiledUdsReadSession.open` qui valide l’identité au travers de ce client sans dupliquer ou affaiblir les contrôles de profil, de VIN, d’OSID et de champs obligatoires.
+3. Un point d’intégration dans le callback de session réservé par `BluetoothObdManager`, conservant le même mutex, le même epoch et la restauration STN/J2534/ELM.
+4. Une provenance explicite indiquant le fournisseur de transport, le caractère physique de la connexion et les identifiants de réponse réellement attribués. La simple présence de métadonnées de CAN ID ne prouve pas à elle seule l’identité physique du calculateur.
+5. Un profil de lecture de production documenté pour l’ECM concerné. Aucun DID OEM manquant ne doit être inventé pour satisfaire le contrat.
+
+## Solution technique envisageable
+
+Ajouter dans le module `diagnostic` un client UDS en lecture seule sur `UdsPayloadTransport`, puis factoriser la validation d’identité de `ProfiledUdsReadSession` afin que les deux clients (CAN brut et PDU complet) produisent exactement le même `UdsEcuIdentity` et le même `ProfiledUdsIdentityCapture`. Le callback Android devra appeler cette surcharge à l’intérieur de la session physique déjà réservée, sans créer de transport parallèle. Les capacités de lecture devront rester limitées à la liste blanche du profil.
+
+Le chemin STN doit utiliser `observeRead` pour les observations qui exigent la conservation des réponses brutes et ne doit pas convertir une réponse NRC 0x78 en identité complète. Toute interruption, perte d’epoch ou restauration adaptateur échouée doit invalider la capture.
+
+## Décision / autorisation
+
+Aucune décision utilisateur n’est requise pour le simple ajout du client de lecture profilée si le contrat reste strictement en lecture seule et réutilise la session Android réservée. En revanche, tout nouveau profil OEM, DID d’identité ou mécanisme de transport parallèle est exclu sans source constructeur vérifiable et sans décision technique explicite.
+
+## État de sécurité
+
+- Aucun DID ni profil OEM ajouté par ce document.
+- Aucune lecture ECU déclenchée.
+- Aucune écriture, programmation, restauration ou activation FlexFuel autorisée.
+- Aucun test, build, compilation ou CI exécuté.
+- Firebase non touché.
