@@ -128,7 +128,7 @@ object Lfx2012IdentityComparison {
             com.camarodiag.gen5.domain.model.VehicleVinMatcher.modelYearFromVin(normalizedVin) == modelYear
         return if (capturedAtUtcMillis > 0L && validVehicleIdentity &&
             evidence.vin == normalizedVin &&
-            evidence.responseCanId in setOf("7E8", "18DAF110") && !evidence.flashQualified)
+            evidence.responseCanId == "7E8" && !evidence.flashQualified)
             OperatingSystemCapture(evidence, capturedAtUtcMillis) else null
     }
 
