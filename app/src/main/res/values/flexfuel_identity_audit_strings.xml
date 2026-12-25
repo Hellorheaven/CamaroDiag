@@ -73,4 +73,6 @@
     <string name="flexfuel_identity_ecu_name">ECU: %1$s</string>
     <string name="flexfuel_identity_calid_list">CALID: %1$s</string>
     <string name="flexfuel_identity_cvn_list">CVN: %1$s</string>
+    <string name="flexfuel_identity_vat_export_button">Share / export VAT evidence (CSV)</string>
+    <string name="flexfuel_identity_vat_export_chooser">Share CamaroDiag VAT evidence</string>
 </resources>
