@@ -1318,3 +1318,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `FlexFuelIdentityAuditPanel.kt`, `CalibrationViewModel.kt`, `CamaroDiagApp.kt`. Commits de ce lot identifiés : `6c13877a72090764e0b9a5264c09278557d6c603` (panneau), `422f9a2bc1522feeff6bf26f1e0a9048203ebf8b` (prédicats ViewModel) ; le raccordement Compose est présent sur la branche.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Limites inchangées : aucune définition OEM de production E39/E39A qualifiée ; pas de fingerprint complet provenant d'une même capture UDS physique profilée. Les lectures VAT restent des observations brutes de candidats, jamais une mesure d'éthanol ni une activation.
+
+
+## 2026-12-25 — admission exclusive des acquisitions d'identité et VAT
+
+- Revue statique des gardes ViewModel de `readGmlanIdentification()` et `readFlexFuelVatCandidates()`, en regard de l'état d'acquisition exposé par le panneau d'audit.
+- Défaut corrigé : les deux actions refusaient déjà une autre lecture GMLAN et la campagne fonctionnelle, mais pouvaient être appelées directement pendant une lecture Mode 09, un relevé carburant ou une capture mémoire J2534 en cours. L'interface désactivait ces boutons, mais le ViewModel ne répétait pas tous ces prérequis. Les deux actions vérifient maintenant également `isReading`, `isFuelSnapshotReading` et `isJ2534MemoryCapturing` avant de réserver l'état GMLAN et de lancer le transport.
+- Aucun DID, service, protocole, périmètre d'année ou ordre ECU ajouté. La lecture VAT reste strictement read-only et son admission existante inchangée.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commit : `cf2af6d757e61c530454d6c51369b4c1bf0d5d7b`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite : poursuivre la revue statique des actions exposées du panneau FlexFuel et de leurs gardes ViewModel ; profil OEM E39/E39A de production et capture UDS complète restent non résolus.
