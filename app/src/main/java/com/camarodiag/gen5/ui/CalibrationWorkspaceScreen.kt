@@ -295,6 +295,7 @@ fun CalibrationWorkspaceScreen(
     ecmType: String,
     isConnected: Boolean,
     canReadIdentification: Boolean,
+    canExportEcuIdentity: Boolean,
     fuelSurveyAvailable: Boolean,
     canReadEnhancedUds: Boolean,
     availableUdsReadProfiles: (String, String) -> Set<Int>,
@@ -1272,7 +1273,7 @@ fun CalibrationWorkspaceScreen(
         }
         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
             item(key = "lfx") {
-                Lfx2012FlexFuelCard(state, vehicle, isConnected, canReadIdentification, onReadIdentification,
+                Lfx2012FlexFuelCard(state, vehicle, isConnected, canReadIdentification, canExportEcuIdentity, onReadIdentification,
                     onExportIdentification, onReadLfx2012FuelSnapshot, onStopLfx2012FuelSnapshot,
                     onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading ||
                         state.isReading || state.isGmlanReading || state.isFuelSnapshotReading ||
@@ -2761,6 +2762,7 @@ internal fun Lfx2012FlexFuelCard(
     vehicle: VehicleProfile,
     isConnected: Boolean,
     canReadIdentification: Boolean = false,
+    canExportEcuIdentity: Boolean = false,
     onReadIdentification: () -> Unit,
     onExportIdentification: () -> Unit,
     onReadLfx2012FuelSnapshot: () -> Unit,
@@ -3187,7 +3189,7 @@ internal fun Lfx2012FlexFuelCard(
             }
             OutlinedButton(
                 onClick = onExportIdentification,
-                enabled = state.canExportIdentification,
+                enabled = canExportEcuIdentity && state.canExportIdentification,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.flexfuel_lfx2012_export_fingerprint))
