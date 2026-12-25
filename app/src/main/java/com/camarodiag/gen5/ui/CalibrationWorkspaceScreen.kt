@@ -1275,6 +1275,7 @@ fun CalibrationWorkspaceScreen(
                     onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading,
                     fuelSurveyAvailable = fuelSurveyAvailable,
                     onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference,
+                    canPinFuelReference=canPinFuelReference,canClearFuelReference=canClearFuelReference,
                     onExportFuelComparison=onExportFuelComparison,fuelModelAccountUid=fuelModelAccountUid)
             }
         }
@@ -2754,6 +2755,8 @@ internal fun Lfx2012FlexFuelCard(
     fuelSurveyAvailable: Boolean,
     onPinFuelReference: (() -> Unit)? = null,
     onClearFuelReference: (() -> Unit)? = null,
+    canPinFuelReference: Boolean = false,
+    canClearFuelReference: Boolean = false,
     onExportFuelComparison: (() -> Unit)? = null,
     fuelModelAccountUid:String?=null
 ) {
