@@ -286,3 +286,8 @@ Aucun DID, service, profil OEM, donnée de mesure ou autorisation d'écriture n'
 ## Admission concurrente des acquisitions FlexFuel (25 décembre 2026)
 
 Les actions ViewModel `readGmlanIdentification()` et `readFlexFuelVatCandidates()` contrôlaient la campagne fonctionnelle et l'absence d'une autre lecture GMLAN, mais ne répétaient pas toutes les gardes d'acquisition présentes dans l'interface. Un appel direct ou un événement UI devenu obsolète pouvait donc tenter de démarrer une lecture GMLAN/VAT pendant une lecture d'identité Mode 09, un relevé carburant ou une capture mémoire J2534. Les deux actions vérifient maintenant ces états avant de réserver `isGmlanReading` et de démarrer le transport. Cela complète la garde d'interface sans changer les protocoles, les données lues ou les autorisations ECU. Aucun test/build/compilation exécuté.
+
+
+## Attribution physique requise avant la lecture GMLAN via J2534 (25 décembre 2026)
+
+Le chemin J2534 de `canReadGmlanIdentification()` considérait auparavant le pont connecté comme suffisant pour déclarer la lecture disponible. L'interface appliquait aussi un garde VIN Mode 09, mais l'action ViewModel pouvait être appelée sans cette corroboration. Le prédicat est maintenant commun aux routes J2534 et UDS profilée : VIN Mode 09 physique identique au véhicule, comparaison VIN positive, millésime VIN concordant et répondant standard ECM 7E8 présent dans la session. L'action réévalue le prédicat avant le transport. Le pont J2534 reste un transport, jamais une preuve d'identité. Aucun profil OEM, DID ou service nouveau n'est supposé. Aucun test/build/compilation exécuté.
