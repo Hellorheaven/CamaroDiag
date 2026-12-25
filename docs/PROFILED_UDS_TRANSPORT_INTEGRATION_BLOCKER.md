@@ -175,3 +175,10 @@ Cette provenance n'ajoute aucune qualification OEM et ne transforme pas les rép
 ### Précision sur les observations brutes non qualifiées
 
 La conservation d'une réponse brute ne signifie pas que son octet est qualifié. Les invariants du snapshot imposent l'égalité uniquement lorsqu'un octet décodé est effectivement marqué comme mesure ; une réponse parseable mais non admise dans les champs vérifiés reste conservée dans `raw_response` sans promotion. Les réponses invalides restent également visibles comme texte brut. L'export détaillé est maintenant systématique depuis l'action UI d'export d'historique ; le schéma est `lfx-fuel-v3`.
+
+
+## Cohérence d'identité des réponses brutes persistées (25 décembre 2026)
+
+Les réponses OBD brutes conservées dans un `Snapshot` sont désormais explicitement liées à l'identité physique vérifiée du même relevé. Le constructeur refuse une carte de réponses carburant, une réponse de type carburant ou des réponses de contexte moteur si le snapshot ne porte pas le VIN et le répondant physique vérifiés. Il refuse également une réponse de type carburant sans observation de type correspondante et une réponse de contexte sans ligne de contexte correspondante. Ces contrôles empêchent de rattacher à un snapshot des octets de transport orphelins ou provenant d'une acquisition non identifiée. Ils ne qualifient pas à eux seuls les réponses : les octets promus en mesures restent soumis aux contrôles de correspondance parseur/réponse brute.
+
+Fichier : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits code : `c90311437e9e3255a5472b809881bb10a2fbd0e6`, `addb2ed13147c9a51a74bca32d8c465e8c1337c7`. Lecture statique uniquement ; aucun test, build, compilation, CI ou communication ECU.
