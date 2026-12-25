@@ -1198,3 +1198,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier code : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits : `c90311437e9e3255a5472b809881bb10a2fbd0e6`, `addb2ed13147c9a51a74bca32d8c465e8c1337c7`. Documentation : `72a466ecf7b4b508dd2154def3fa4998635103fe`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite : poursuivre la revue statique des frontières d'acquisition et d'export FlexFuel ; profil de production E39/E39A toujours bloqué faute de source OEM qualifiée.
+
+
+## 2026-12-25 — cohérence support PID / réponses brutes persistées
+
+- Revue statique de `Lfx2012FuelReadOnly.Snapshot`, de la fenêtre d'historique, du CSV détaillé et de `Lfx2012FuelSessionHistory`.
+- Correction : rejet des réponses brutes vides dans les champs carburant, type carburant et contexte moteur. Une réponse brute ne peut plus être attachée à un PID déclaré `UNSUPPORTED`. Les réponses brutes parseables mais non qualifiées restent possibles uniquement pour un PID qui n'est pas déclaré non supporté ; aucune promotion en mesure n'est effectuée. Les valeurs qualifiées restent comparées au parseur partagé.
+- Fichier code modifié : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits code : `dcd430fe74686fa622410038e61a3b1126b33b71`, `a33eb0209a5385acc9970ec16b429f72597ea790`. Documentation : `4636d9f67acc736b7e1c44961cec85f9a2a04a3d`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Profil E39/E39A de production non résolu ; prochaine revue : raccordement de l'identité 2012–2015 et vérification des actions exposées FlexFuel sans élargir le périmètre d'acquisition 2012 documenté.
