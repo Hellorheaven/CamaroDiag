@@ -85,6 +85,7 @@ import com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly
 import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
 import com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory
 import com.camarodiag.gen5.data.obd.Lfx2012ProgrammingAudit
+import com.camarodiag.gen5.data.obd.FlexFuelObdParameterPlan
 import com.camarodiag.gen5.data.obd.EcuBenchExpertPlan
 import com.camarodiag.gen5.data.obd.CamaroDiagConnectorWiringGuide
 import com.camarodiag.gen5.data.obd.EcuBackupManifest
@@ -1328,6 +1329,19 @@ fun CalibrationWorkspaceScreen(
                         androidx.compose.material3.Icon(Icons.Default.Memory, contentDescription = null, tint = CamaroAmber)
                         Text(stringResource(R.string.cal_ecu_identification),
                             color = TextPrimary, fontWeight = FontWeight.Bold)
+                    }
+                    if (vehicle.engine.rpo.equals("LFX", ignoreCase = true) &&
+                        vehicle.modelYear in FlexFuelObdParameterPlan.supportedModelYears
+                    ) {
+                        // Identity qualification covers 2012-2015; the live
+                        // fuel-PID survey below remains separately restricted
+                        // to its documented 2012 implementation.
+                        FlexFuelObdParameterStatusPanel(
+                            state = state,
+                            selectedVin = vehicle.vin,
+                            modelYear = vehicle.modelYear
+                        )
+                        HorizontalDivider(color = TextMuted.copy(alpha = .25f))
                     }
                     // Text(
                         // stringResource(R.string.cal_obd_mode09_explanation),
