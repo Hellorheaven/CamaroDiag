@@ -960,3 +960,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La vérification des métadonnées physiques du client réservé reste dans `ProfiledUdsReadSession.open`, avant la première lecture d'identité. Le callback conserve la même session réservée et son allowlist.
 - Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Aucun profil ECM LFX de production n'a été ajouté ; aucune UI n'appelle encore ce parcours tant qu'une source OEM exploitable n'est pas disponible. Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+- Nettoyage du document de blocage : retrait des anciens prérequis désormais réalisés (client PDU, ouverture sur client réservé, validation d'identité commune). Les éléments restants sont explicitement limités au profil ECM OEM de production, à son appel conditionnel depuis l'UI FlexFuel, à la provenance physique persistée et au rattachement des observations brutes au rapport. Aucun élément non réalisé n'est marqué terminé.
