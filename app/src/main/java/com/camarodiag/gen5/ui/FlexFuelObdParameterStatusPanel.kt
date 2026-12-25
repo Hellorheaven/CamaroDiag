@@ -25,7 +25,8 @@ import java.util.Locale
 @Composable
 internal fun FlexFuelObdParameterStatusPanel(
     state: CalibrationWorkspaceState,
-    selectedVin: String
+    selectedVin: String,
+    modelYear: Int = 2012
 ) {
     val vin = selectedVin.trim().uppercase(Locale.ROOT)
     val physicallyCorroborated = !state.ecuIdentityFromSimulation &&
@@ -47,9 +48,11 @@ internal fun FlexFuelObdParameterStatusPanel(
     // The model year is taken only from the ECU VIN already corroborated
     // against the selected vehicle VIN. Never silently treat an unknown or
     // unsupported VIN year as the 2012 reference vehicle.
-    val corroboratedModelYear = state.vinModelYear
-        ?.takeIf { physicallyCorroborated && it in FlexFuelObdParameterPlan.supportedModelYears }
-        ?: 0
+    val corroboratedModelYear = modelYear.takeIf {
+        physicallyCorroborated &&
+            modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
+            state.vinModelYear == modelYear
+    } ?: 0
     val evidence = FlexFuelObdParameterPlan.Evidence(
         modelYear = corroboratedModelYear,
         engineRpo = "LFX",
