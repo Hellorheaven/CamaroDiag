@@ -10,14 +10,6 @@ import java.util.Locale
 import java.util.concurrent.CancellationException
 
 /**
- * Read-only module inventory with no guessed GM addresses or service DIDs.
- *
- * Each ECU must have exactly one VIN- and calibration-bound profile before its
- * transport is even opened. Missing, conflicting or unresponsive modules are
- * NEVER marked accessible. This is not an actuator, security-access or flash API.
- * The caller remains responsible for the transport's lifecycle.
- */
-/**
  * Raised when the physical connector/session is no longer trustworthy.
  * Unlike an ECU identity mismatch, this aborts the whole inventory so that
  * later modules are not queried through a replaced or unrestored session.
@@ -30,6 +22,14 @@ class ProfiledUdsInventoryAbortedException(
     cause
 )
 
+/**
+ * Read-only module inventory with no guessed GM addresses or service DIDs.
+ *
+ * Each ECU must have exactly one VIN- and calibration-bound profile before its
+ * transport is even opened. Missing, conflicting or unresponsive modules are
+ * NEVER marked accessible. This is not an actuator, security-access or flash API.
+ * The caller remains responsible for the transport's lifecycle.
+ */
 object ProfiledUdsModuleInventory {
     val CORE_CAMARO_MODULES: List<String> =
         listOf("ECM", "TCM", "BCM", "IPC", "EBCM", "SDM")
