@@ -1433,3 +1433,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le bouton exige maintenant une connexion physique/J2534 et l'absence de `consoleBusy`, UDS, DoIP, Mode 09, GMLAN, relevé carburant et capture mémoire J2534. Les gardes du ViewModel restent la seconde ligne de défense.
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`. Commit : `c1668ad887585bcf30c25804e502a8c8a9e5249f`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+### Conservation du rapport VAT pendant le sélecteur d'export
+
+- Revue du chemin d'export CSV VAT dans `FlexFuelIdentityAuditPanel` : le rapport est correctement figé avant ouverture du sélecteur SAF, mais son instantané était conservé avec `remember` uniquement. Une recréation de l'activité pendant que le sélecteur système est ouvert pouvait donc perdre le CSV en attente alors que le résultat du sélecteur revenait ensuite.
+- Correction : `pendingVatCsv` utilise maintenant `rememberSaveable`, afin de restaurer l'instantané texte lors d'une recréation d'activité et de permettre au callback du sélecteur de terminer l'écriture du rapport initial, même si le véhicule ou l'écran a changé entre-temps.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`. Commit : `25fd261206659f6f4ca3fa229be66198da41a2d0`.
+- Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limite : si l'utilisateur annule le sélecteur, aucun fichier n'est créé et l'instantané est libéré au retour du callback ; aucun contenu VAT n'est envoyé automatiquement.
