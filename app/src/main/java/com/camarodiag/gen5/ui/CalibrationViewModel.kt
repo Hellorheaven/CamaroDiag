@@ -1023,20 +1023,25 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = null) }
     }
 
-    fun pinFlexFuelOperatingSystemBaseline() {
-        if (!requirePremiumLicense()) return
+    fun canPinFlexFuelOperatingSystemBaseline(): Boolean {
         val selected = _vehicle.value
         val state = _calibrationWorkspace.value
-        val current = state.fuelOsIdentityCurrent ?: return
-        if (state.isGmlanReading || state.isReading || state.isFuelSnapshotReading ||
-            state.isJ2534MemoryCapturing || state.ecuIdentityFromSimulation ||
-            obdManager.isSimulationActive || obdManager.isDemoMode ||
-            !obdManager.isJ2534BridgeConnected() || !hasMatchingPhysicalCamaro() ||
-            !state.physicalEcmVinMode09Matched ||
-            state.vinComparison?.matches != true || state.ecuVinResponse != current.identity.vin ||
-            !isLfxFlexFuelIdentityVehicle(selected) ||
-            state.vinModelYear != selected.modelYear ||
-            current.identity.vin != selected.vin.trim().uppercase(java.util.Locale.ROOT)) return
+        val current = state.fuelOsIdentityCurrent ?: return false
+        return hasPremiumLicense() &&
+            !state.isGmlanReading && !state.isReading && !state.isFuelSnapshotReading &&
+            !state.isJ2534MemoryCapturing && !state.ecuIdentityFromSimulation &&
+            !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+            obdManager.isJ2534BridgeConnected() && hasMatchingPhysicalCamaro() &&
+            state.physicalEcmVinMode09Matched && state.vinComparison?.matches == true &&
+            state.ecuVinResponse == current.identity.vin &&
+            isLfxFlexFuelIdentityVehicle(selected) &&
+            state.vinModelYear == selected.modelYear &&
+            current.identity.vin == selected.vin.trim().uppercase(java.util.Locale.ROOT)
+    }
+
+    fun pinFlexFuelOperatingSystemBaseline() {
+        if (!requirePremiumLicense() || !canPinFlexFuelOperatingSystemBaseline()) return
+        val current = _calibrationWorkspace.value.fuelOsIdentityCurrent ?: return
         _calibrationWorkspace.update { it.copy(fuelOsIdentityBaseline = current) }
     }
 
