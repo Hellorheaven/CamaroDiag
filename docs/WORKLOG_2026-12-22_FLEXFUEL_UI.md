@@ -924,3 +924,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les guides LFX 2012 EN/FR indiquaient que compilation et essais physiques étaient « en attente sur la PR », ce qui pouvait laisser entendre une validation intermédiaire à effectuer.
 - Les deux versions précisent maintenant que compilation, contrôles automatisés et validation physique sont regroupés au jalon de release 2.1.2, conformément au mode de développement demandé. Les limites fonctionnelles et l'absence de preuve d'activation FlexFuel restent inchangées.
 - Aucun test, build, compilation, CI ou échange ECU lancé.
+
+
+## 2026-12-25 — blocage formalisé du raccordement UDS profilé Android
+
+- Relecture des contrats réellement présents dans `diagnostic/ReadOnlyUdsDiagnostics.kt`, `diagnostic/ProfiledUdsModuleInventory.kt` et `communication/BluetoothObdManager.kt`.
+- Confirmation : `ProfiledUdsReadSession.open` consomme des trames CAN brutes via `RawCanFrameTransport`, tandis que la session Android réservée remet un `UdsClient` sur `UdsPayloadTransport`. Le STN réalise ISO-TP dans son firmware via STPX et n’expose pas les trames brutes.
+- Création de `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md` : comportement actuel, incompatibilité précise, éléments manquants, risques d’un transport parallèle et solution proposée par client UDS profilé sur PDU complet, appelé à l’intérieur de la session Android réservée.
+- Le document maintient les gardes mutex/epoch/restauration, l’attribution physique, l’usage de `observeRead` pour les observations et l’exigence d’un profil OEM sourcé. Aucun DID ou profil OEM inventé.
+- Commit : `516b04c1b3a43328a7d18b95e84b13704e0b572e`.
+- Aucun test, build, compilation, CI, échange ECU, accès Firebase ou écriture ECU.
+- Suite concrète : implémenter le client UDS en lecture seule sur `UdsPayloadTransport` et factoriser la validation d’identité sans ouvrir de transport parallèle, puis raccorder le callback à la session Android réservée.
