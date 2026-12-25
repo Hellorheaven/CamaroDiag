@@ -73,3 +73,10 @@ Les trois entrées `ProfiledUdsReadSession.open` (client UDS Android déjà rés
 Le moteur de qualification documentaire `FlexFuelObdParameterPlan` couvre maintenant les années modèle Gen5 LFX 2012 à 2015. Une capture UDS n'est admissible que si l'année du véhicule sélectionné appartient elle-même à l'intervalle `capture.modelYears`; elle n'est plus artificiellement rejetée au motif qu'elle ne vaut pas 2012. Le panneau de statut utilise l'année décodée du VIN ECU uniquement lorsque ce VIN est physiquement corroboré avec le VIN sélectionné et que l'année est dans la plage prise en charge. Une année absente, non corroborée ou hors plage ne retombe pas silencieusement sur 2012 : l'identité reste non qualifiée.
 
 Cette extension de périmètre ne crée aucun profil OEM 2013–2015, ne généralise pas les observations expérimentales de BIN 2012, et ne transforme pas les données E39/E39A en procédure de programmation. Les documents et associations HPT/BIN spécifiques au millésime 2012 restent explicitement des éléments de recherche 2012.
+
+
+## Inventaire multi-module raccordé au gestionnaire physique (25 décembre 2026)
+
+Le diagnostic dispose maintenant d'un parcours d'inventaire séquentiel sur les sessions UDS physiques déjà réservées : `BluetoothObdManager.scanSelectedProfiledUdsModules` délègue à `ProfiledUdsModuleInventory.scanSessions`, qui n'appelle le gestionnaire que pour un module disposant d'un unique profil compatible. Chaque module admis passe par `withSelectedProfiledUdsReadSession` et récupère sa propre fermeture/restauration de session, son verrou et son contrôle d'epoch. Les modules sans profil ou avec profils ambigus restent `PROFILE_REQUIRED` sans ouverture de connecteur. Le parcours ne réalise que l'identification read-only et n'autorise jamais la programmation.
+
+Ce raccordement est une API de diagnostic, pas encore une fonctionnalité affichée dans l'interface : aucun profil ECM/TCM/BCM/etc. de production correctement sourcé n'est actuellement disponible pour Camaro 2012–2015 LFX. Il ne faut donc pas exposer un bouton d'inventaire tant que le jeu de profils n'est pas alimenté par des définitions OEM vérifiables.
