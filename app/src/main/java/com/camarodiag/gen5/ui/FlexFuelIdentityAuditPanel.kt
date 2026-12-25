@@ -25,6 +25,7 @@ import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
 import com.camarodiag.gen5.data.obd.Lfx2012CalibrationReferenceMatch
 import com.camarodiag.gen5.knowledge.E39FlexFuelCandidateInventoryPanel
+import com.camarodiag.gen5.domain.model.VehicleVinMatcher
 import com.camarodiag.gen5.ui.theme.*
 
 @Composable
@@ -61,9 +62,15 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     // Mode 09 VIN attribution was physically tied to the ECM responder.
     val physicalMatch = !state.ecuIdentityFromSimulation &&
         state.physicalEcmVinMode09Matched &&
-        state.ecuVinResponse.trim().equals(selected, ignoreCase = true) && state.vinComparison?.matches == true &&
+        state.ecuVinResponse.trim().equals(selected, ignoreCase = true) &&
+        state.vinComparison?.matches == true &&
         modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
-        state.vinModelYear == modelYear
+        state.vinModelYear == modelYear &&
+        VehicleVinMatcher.admitsCamaroSpecificRead(selected, state.ecuVinResponse) &&
+        state.respondingEcuAddresses.any { address ->
+            address.trim().removePrefix("0x").removePrefix("0X")
+                .equals("7E8", ignoreCase = true)
+        }
     // Documentary BIN/HPT filtering must use the OSID attributed to the same
     // physical ECM responder as Mode 09, never merely a VIN-matching GMLAN reply.
     val observedMode09Responders = state.respondingEcuAddresses.mapNotNull { address ->

@@ -1673,3 +1673,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction UI : le panneau FlexFuel tient désormais compte de la connexion J2534, de la lecture DoIP passerelle et de l'acquisition OBDb avant d'activer les commandes de lecture.
 - Aucun protocole, DID, paramètre OEM, profil de programmation ou droit d'écriture n'a été ajouté. Aucune lecture ECU réelle, écriture, test, build, compilation, CI ou accès Firebase n'a été exécuté.
 - État : admission des acquisitions et disponibilité visuelle mieux alignées sur l'état réel du transport ; validation intégrée réservée au jalon 2.1.2. Qualification OEM E39/E39A et validation physique restent en attente.
+
+
+
+- Complément de cohérence UI : le panneau FlexFuel exige aussi que le VIN observé passe la même admission Camaro spécifique que le ViewModel et que le responder Mode 09 7E8 soit présent. Cela évite d'afficher la lecture GMLAN comme disponible si le ViewModel la refuserait faute d'attribution physique ECM.
