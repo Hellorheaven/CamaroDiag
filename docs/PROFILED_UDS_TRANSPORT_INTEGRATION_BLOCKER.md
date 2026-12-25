@@ -66,3 +66,10 @@ Aucune décision utilisateur n’est requise pour le simple ajout du client de l
 ## Unification de la capture d'identité (25 décembre 2026)
 
 Les trois entrées `ProfiledUdsReadSession.open` (client UDS Android déjà réservé, transport PDU et transport CAN brut) déléguaient auparavant à trois blocs copiés de décodage et de comparaison des six champs d'identité. Ces blocs sont maintenant centralisés dans `createSession(approved, client, vehicle)`. Chaque transport conserve son contrôle d'admission et son endpoint ; la capture, le décodage ASCII/HEX, la comparaison stricte VIN/famille/HW/OS/calibration/CVN et la création du fingerprint utilisent une implémentation commune. Cela réduit le risque qu'une surcharge valide une identité différemment des autres. Cette modification est une factorisation de code, pas une preuve de profil OEM ni un raccordement UI.
+
+
+## Portée FlexFuel 2012–2015 (25 décembre 2026)
+
+Le moteur de qualification documentaire `FlexFuelObdParameterPlan` couvre maintenant les années modèle Gen5 LFX 2012 à 2015. Une capture UDS n'est admissible que si l'année du véhicule sélectionné appartient elle-même à l'intervalle `capture.modelYears`; elle n'est plus artificiellement rejetée au motif qu'elle ne vaut pas 2012. Le panneau de statut utilise l'année décodée du VIN ECU uniquement lorsque ce VIN est physiquement corroboré avec le VIN sélectionné et que l'année est dans la plage prise en charge. Une année absente, non corroborée ou hors plage ne retombe pas silencieusement sur 2012 : l'identité reste non qualifiée.
+
+Cette extension de périmètre ne crée aucun profil OEM 2013–2015, ne généralise pas les observations expérimentales de BIN 2012, et ne transforme pas les données E39/E39A en procédure de programmation. Les documents et associations HPT/BIN spécifiques au millésime 2012 restent explicitement des éléments de recherche 2012.
