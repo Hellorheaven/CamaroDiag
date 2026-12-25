@@ -1630,3 +1630,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, présent journal.
 - Contrôle statique : les deux actions Pin atomiques et les deux actions Clear conditionnelles utilisent maintenant une vérification au moment de la mutation. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : cycle Retenir/Remplacer/Supprimer des deux références protégé contre les actions différées et les acquisitions concurrentes ; la validation physique et la qualification OEM E39/E39A restent à effectuer.
+
+
+## 2026-12-25 — correction des gardes internes des acquisitions GMLAN et VAT
+
+- Relecture des prédicats d'admission et des fonctions `readGmlanIdentification()` / `readFlexFuelVatCandidates()`.
+- Défaut bloquant : après avoir positionné `isGmlanReading=true`, les deux opérations rappelaient leur prédicat public, lequel refuse par conception toute lecture déjà en cours. Les gardes internes annulaient donc leur propre acquisition avant ou pendant l'échange.
+- Séparation explicite entre admission UI (`allowOwnRead=false`) et continuation de l'opération propriétaire (`allowOwnRead=true`). La continuation exige que l'état occupé soit bien actif pour cette opération, tout en conservant les exclusions de toutes les autres acquisitions, la licence, le contexte véhicule, l'identité Mode 09, l'absence de simulation et les capacités transport.
+- Les appels UI et les contrôles avant démarrage restent inchangés ; seuls les contrôles internes après réservation utilisent le prédicat de continuation. Aucun DID, service, profil OEM, ordre ECU ou comportement de qualification n'est modifié.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt` et présent journal.
+- Vérification statique des chemins d'admission/continuation uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- État : défaut logiciel des gardes internes corrigé dans le code source ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et l'activation réelle restent non établies.
