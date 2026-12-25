@@ -677,6 +677,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
     }
 
+    private fun isLfxFlexFuelIdentityVehicle(vehicle: VehicleProfile): Boolean =
+        vehicle.modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
+            vehicle.engine.rpo == "LFX" && VehicleVinMatcher.isCamaroCandidate(vehicle.vin)
+
     fun canReadGmlanIdentification(): Boolean {
         if (!hasMatchingPhysicalCamaro() || obdManager.isDemoMode ||
             obdManager.isSimulationActive) return false
@@ -808,12 +812,23 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     check(VehicleVinMatcher.admitsCamaroSpecificRead(vehicle.vin, identity.vin)) {
                         "GMLAN identity differs from selected physical Camaro."
                     }
+                    val identityState = _calibrationWorkspace.value
+                    val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+                    val physicalEcmIdentityMatched = !identityState.ecuIdentityFromSimulation &&
+                        identityState.physicalEcmVinMode09Matched &&
+                        identityState.ecuVinResponse.trim().uppercase(java.util.Locale.ROOT) == expectedVin &&
+                        identityState.vinComparison?.matches == true &&
+                        identityState.vinModelYear == vehicle.modelYear &&
+                        identityState.respondingEcuAddresses.any { address ->
+                            address.trim().removePrefix("0x").removePrefix("0X")
+                                .equals("7E8", ignoreCase = true)
+                        }
                     _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                         isGmlanReading = false, gmlanIdentity = identity,
-                        fuelOsIdentityCurrent = if (Lfx2012FuelReadOnly.isTargetProfile(
-                            vehicle.modelYear, vehicle.engine.rpo, vehicle.vin))
+                        fuelOsIdentityCurrent = if (
+                            isLfxFlexFuelIdentityVehicle(vehicle) && physicalEcmIdentityMatched)
                             Lfx2012IdentityComparison.captureOperatingSystem(identity,
-                                vehicle.vin.trim().uppercase(java.util.Locale.ROOT), System.currentTimeMillis())
+                                expectedVin, System.currentTimeMillis())
                         else null
                     )
                 }
@@ -1018,8 +1033,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             !obdManager.isJ2534BridgeConnected() || !hasMatchingPhysicalCamaro() ||
             !state.physicalEcmVinMode09Matched ||
             state.vinComparison?.matches != true || state.ecuVinResponse != current.identity.vin ||
-            !Lfx2012FuelReadOnly.isTargetProfile(
-                selected.modelYear, selected.engine.rpo, selected.vin) ||
+            !isLfxFlexFuelIdentityVehicle(selected) ||
+            state.vinModelYear != selected.modelYear ||
             current.identity.vin != selected.vin.trim().uppercase(java.util.Locale.ROOT)) return
         _calibrationWorkspace.update { it.copy(fuelOsIdentityBaseline = current) }
     }
