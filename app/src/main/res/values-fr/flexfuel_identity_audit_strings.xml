@@ -82,4 +82,7 @@
     <string name="flexfuel_identity_vat_save_failed">Impossible d’enregistrer le CSV des preuves VAT.</string>
     <string name="flexfuel_identity_vat_copy_failed">Accès au presse-papiers impossible ; les preuves VAT n’ont pas été copiées.</string>
     <string name="flexfuel_identity_vat_share_failed">Aucune application compatible n’a pu ouvrir le partage ; le CSV n’a pas été partagé.</string>
+    <string name="flexfuel_identity_vat_raw_section">Identité ECU capturée et observations brutes</string>
+    <string name="flexfuel_identity_vat_documentary_section">Rapprochement documentaire du BIN (pas une mesure en direct)</string>
+    <string name="flexfuel_identity_vat_ecu_replies_section">Réponses brutes du calculateur</string>
 </resources>
