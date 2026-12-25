@@ -868,3 +868,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`.
 - Aucune lecture ECU, écriture ECU, modification Firebase, compilation, build, test ou CI n’a été effectuée.
 - Prochaine étape : poursuivre l’intégration FlexFuel 2.1.2 en séparant plus explicitement dans l’interface les observations brutes, les rapprochements documentaires et les critères encore non qualifiés ; ne pas présenter une hypothèse VAT comme un paramètre activable.
+
+
+- Complément export : l’ouverture de la feuille de partage Android est maintenant protégée ; si aucune activité de partage ne peut être ouverte, l’utilisateur reçoit un retour explicite au lieu d’une fermeture inattendue. La documentation du CSV décrit désormais précisément un export cité/perte zéro, sans prétendre neutraliser les formules de tableur.
+- Fichiers complémentaires : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`.
