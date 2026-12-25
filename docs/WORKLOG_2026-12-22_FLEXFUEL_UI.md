@@ -1346,3 +1346,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La revue du HEAD courant confirme un durcissement complémentaire de `readFlexFuelVatCandidates` et `readGmlanIdentification` : chaque action capture l'état avant lecture et refuse le démarrage lorsqu'une lecture GMLAN, une lecture Mode 09, un relevé carburant ou une capture mémoire J2534 est déjà en cours. Cela évite de lancer deux acquisitions concurrentes sur le même contexte de diagnostic.
 - Commit observé sur la branche : `cf2af6d757e61c530454d6c51369b4c1bf0d5d7b` (`fix(flexfuel): serialize identity and VAT acquisitions`). Revue statique du diff uniquement ; aucun test ou build.
 - Ce verrou complète les prédicats UI et ViewModel consignés ci-dessus. Il ne constitue pas un profil OEM UDS et ne modifie pas les limites d'identification E39/E39A.
+
+
+## 2026-12-25 — preuve Mode 09 obligatoire avant lecture GMLAN sur J2534
+
+- Revue de la différence entre le transport J2534 et l'attribution physique du calculateur dans `canReadGmlanIdentification()` / `readGmlanIdentification()`.
+- Défaut corrigé : la branche J2534 retournait « disponible » avant de vérifier le VIN Mode 09, le millésime décodé et le répondant ECM. L'interface imposait séparément la corroboration VIN, mais l'action ViewModel pouvait être appelée sans cette preuve. Le prédicat commun exige désormais, pour J2534 comme pour la route UDS profilée, un VIN Mode 09 physique égal au véhicule, une comparaison VIN concordante, le millésime VIN cohérent et le répondant standard 7E8 observé. L'action revalide ce prédicat avant toute lecture.
+- J2534 reste un moyen de transport et n'est jamais considéré comme une preuve d'identité ECU. Aucun profil, DID ou service OEM ajouté.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commit : `b1fd25768cf051871e6bc117139e1d054145d818`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
