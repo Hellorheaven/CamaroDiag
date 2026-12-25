@@ -170,3 +170,8 @@ Le relevé validé par `inspectVerified` conserve désormais les réponses OBD t
 La fenêtre d'historique détache également les cartes de réponses brutes lors de l'admission et de la copie. L'export CSV détaillé passe au schéma `lfx-fuel-v3` et ajoute la colonne `raw_response`, distincte de `raw_hex` (octet décodé). Le ViewModel utilise maintenant cet export détaillé pour tous les exports d'historique : le bouton existant ne perd donc plus la trame textuelle brute lorsque le contexte moteur ou une comparaison épinglée est absent.
 
 Cette provenance n'ajoute aucune qualification OEM et ne transforme pas les réponses non attribuées en mesures. Les relevés créés par l'ancien chemin générique `inspect` n'ont pas de réponse brute source associée ; les colonnes restent alors vides, sans reconstruction artificielle.
+
+
+### Précision sur les observations brutes non qualifiées
+
+La conservation d'une réponse brute ne signifie pas que son octet est qualifié. Les invariants du snapshot imposent l'égalité uniquement lorsqu'un octet décodé est effectivement marqué comme mesure ; une réponse parseable mais non admise dans les champs vérifiés reste conservée dans `raw_response` sans promotion. Les réponses invalides restent également visibles comme texte brut. L'export détaillé est maintenant systématique depuis l'action UI d'export d'historique ; le schéma est `lfx-fuel-v3`.
