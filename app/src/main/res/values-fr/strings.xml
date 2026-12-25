@@ -2045,6 +2045,7 @@
     <string name="flexfuel_obd_parameters_backup">Bloqué : la sauvegarde de la valeur initiale et la récupération ne sont pas qualifiées.</string>
     <string name="flexfuel_obd_parameters_review">Prérequis documentés pour expertise ; aucune autorisation d’écrire dans l’ECU.</string>
     <string name="flexfuel_obd_parameters_disabled">Écriture FlexFuel désactivée. Les offsets BIN et noms de logiciels de réglage ne sont pas des commandes OBD.</string>
+    <string name="flexfuel_obd_parameters_profile_unavailable">Aucun profil d’identité OEM de production vérifié n’est encore disponible pour ce calculateur. Son identification profilée et l’activation restent donc indisponibles.</string>
     <string name="owner_simulator_lab_admission">Admission simulée autorisée</string>
     <string name="owner_simulator_lab_admission_note">Fixture ECM fictive en lecture seule (221236). Ne permet aucune commande physique ni écriture.</string>
     <string name="owner_simulator_lab_admission_failed">Changement d’admission du simulateur refusé.</string>
