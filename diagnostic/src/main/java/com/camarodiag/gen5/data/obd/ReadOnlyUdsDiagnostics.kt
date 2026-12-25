@@ -354,13 +354,20 @@ class UdsNegativeResponseException(
  * security-access, actuator, memory-write or download API.
  */
 class UdsReadOnlyClient(
-    transport: RawCanFrameTransport,
-    requestCanId: Int,
-    responseCanId: Int,
-    extendedCanId: Boolean = false,
+    private val channel: UdsPayloadTransport,
     private val timeoutMs: Long = 3000L
 ) {
-    private val channel = IsoTpChannel(transport, requestCanId, responseCanId, extendedCanId)
+    constructor(
+        transport: RawCanFrameTransport,
+        requestCanId: Int,
+        responseCanId: Int,
+        extendedCanId: Boolean = false,
+        timeoutMs: Long = 3000L
+    ) : this(IsoTpUdsPayloadTransport(transport, requestCanId, responseCanId, extendedCanId), timeoutMs)
+
+    init {
+        require(timeoutMs in 1..30_000L) { "UDS timeout must be between 1 and 30000 ms." }
+    }
 
     suspend fun readDataByIdentifier(did: Int): ByteArray {
         require(did in 0..0xFFFF) { "DID must be a 16-bit value." }
@@ -590,6 +597,59 @@ class ProfiledUdsReadSession private constructor(
         readDtcReport(statusMask).records.map { it.toDiagnosticDtc(profile.moduleId) }
 
     companion object {
+        suspend fun open(
+            payloadTransport: UdsPayloadTransport,
+            vehicle: VehicleProfile,
+            profile: DocumentedUdsReadProfile,
+            timeoutMs: Long = 3000L
+        ): ProfiledUdsReadSession {
+            require(timeoutMs in 1..30_000L) {
+                "UDS ECU identification timeout must be between 1 and 30000 ms."
+            }
+            val approved = profile.copy(
+                readableDids = profile.readableDids.toSet(),
+                identityDids = profile.identityDids.toList()
+            )
+            val issuesBeforeReading = approved.compatibilityDefinitionIssues(vehicle)
+            require(issuesBeforeReading.isEmpty()) {
+                "UDS read profile rejected: " + issuesBeforeReading.joinToString("; ")
+            }
+            require(payloadTransport.physicalRequestCanId == approved.requestCanId &&
+                payloadTransport.physicalResponseCanId == approved.responseCanId &&
+                payloadTransport.physicalCanIdExtended == approved.extendedCanId) {
+                "UDS payload transport does not expose the exact physical endpoint required by this profile."
+            }
+            val client = UdsReadOnlyClient(payloadTransport, timeoutMs)
+            val rawIdentity = approved.identityDids.associate { definition ->
+                definition.field to client.readDataByIdentifier(definition.did)
+            }
+            val identity = UdsEcuIdentity(
+                controllerFamily = rawIdentity[UdsIdentityField.CONTROLLER_FAMILY]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CONTROLLER_FAMILY)
+                }.orEmpty(),
+                hardwarePartNumber = rawIdentity[UdsIdentityField.HARDWARE_PART_NUMBER]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.HARDWARE_PART_NUMBER)
+                },
+                operatingSystemId = rawIdentity[UdsIdentityField.OPERATING_SYSTEM_ID]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.OPERATING_SYSTEM_ID)
+                },
+                calibrationId = rawIdentity[UdsIdentityField.CALIBRATION_ID]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CALIBRATION_ID)
+                },
+                calibrationVerificationNumber = rawIdentity[UdsIdentityField.CALIBRATION_VERIFICATION_NUMBER]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CALIBRATION_VERIFICATION_NUMBER)
+                },
+                vin = rawIdentity[UdsIdentityField.VIN]?.let {
+                    decodeIdentity(it, approved.identityDids, UdsIdentityField.VIN)
+                }
+            )
+            val issues = approved.compatibilityIssues(vehicle, identity)
+            require(issues.isEmpty()) {
+                "UDS module identity rejected: " + issues.joinToString("; ")
+            }
+            return ProfiledUdsReadSession(approved, identity, client)
+        }
+
         suspend fun open(
             transport: RawCanFrameTransport,
             vehicle: VehicleProfile,
