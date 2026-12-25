@@ -303,3 +303,12 @@ Le panneau d'audit affichait un OSID GMLAN avec un libellé générique dès que
 Le panneau LFX 2012 est partagé par l'onglet FlexFuel dédié et l'écran Calibration. Les prédicats ViewModel `canPinLfx2012FuelReference()` et `canClearLfx2012FuelReference()` sont maintenant transmis par les deux chemins jusqu'à `Lfx2012FlexFuelCard`, via les paramètres de `CalibrationWorkspaceScreen` pour le second chemin. L'interface reflète ainsi les prérequis de licence, de profil, de VIN/répondant, de mesure courante et de session pour les deux entrées ; les actions réexécutent leur propre garde au clic. Cette correction d'interface ne change pas la qualification des mesures et n'autorise aucune écriture ECU.
 
 Fichiers : `CalibrationWorkspaceScreen.kt`, `CamaroDiagApp.kt`. Commits : `535f2ee847a1fd6d8b36366f49bec8cdb409d2fb`, `ecbb55c26fcd557a4eaebd3bf2c90f3947089ddd`, `77b4ecad426e3cf77cb694de594c7d7c2d78c6f8`. Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU ou écriture ECU.
+
+
+## Périmètre du point d'entrée GMLAN et épinglage d'identité
+
+Le point d'entrée `canReadGmlanIdentification()` est propre au flux d'audit FlexFuel. Son garde vérifie désormais explicitement que le véhicule est une Camaro Gen5 LFX 2012–2015, avec VIN Camaro valide et millésime décodé concordant, en plus de la corroboration physique Mode 09 ECM 7E8 et du transport disponible. La présence d'un pont J2534 ne suffit donc jamais à elle seule et ne permet plus d'appeler ce flux pour un autre véhicule.
+
+Le garde d'épinglage du fingerprint carburant 2012 reprend le millésime de l'observation Mode 09, le répondant 7E8 et la normalisation des VIN. Les comparaisons VIN du panneau et de l'épinglage OS sont insensibles à la casse, sans accepter un VIN différent. Ces changements ne qualifient pas un profil OEM E39/E39A et ne débloquent aucun service d'écriture. La lecture VAT demeure un inventaire de candidats en lecture seule.
+
+Commits code : `41e8f03a7f6778216ec987930ef404231416592f`, `e2fa9339afb69a064140a23a219854b64edd690e`, `4d8f4f9a5ee03cf4b1044654cc20b5703b5a5a55`. Aucun test, build, compilation, CI ou communication ECU exécuté.
