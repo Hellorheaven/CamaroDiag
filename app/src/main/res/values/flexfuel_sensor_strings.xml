@@ -6,7 +6,7 @@
     <string name="flexfuel_sensor_kit_scope">Vehicle-specific kit (supplier-stated fitment)</string>
     <string name="flexfuel_sensor_view_kit">View kit and check fitment</string>
     <string name="flexfuel_sensor_candidate_part">Standalone sensor candidate: GM %1$s / %2$s</string>
-    <string name="flexfuel_sensor_cross_reference_limit">Documented part cross-reference; fitment on this Camaro and exact kit sensor not confirmed.</string>
+    <string name="flexfuel_sensor_cross_reference_limit">Continental lists SE1004S / GM 13577429 for other applications, not 2012–2015 Camaro LFX. DSX confirms a genuine GM sensor but does not publish its part number; this is not a verified kit fitment.</string>
     <string name="flexfuel_sensor_manufacturer_catalogue">Manufacturer catalogue</string>
     <string name="flexfuel_sensor_part_unconfirmed">Standalone sensor part number must be confirmed with the supplier.</string>
     <string name="flexfuel_sensor_link_failed">Unable to open the link. Check your browser.</string>
