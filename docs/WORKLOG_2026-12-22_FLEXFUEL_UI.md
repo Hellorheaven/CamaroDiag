@@ -1711,3 +1711,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Vérification statique uniquement : relecture des sept gardes ajoutées dans les quatre actions. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : le verrou de transition J2534 est maintenant cohérent entre disponibilité UI et mutation atomique pour les références FlexFuel VIN/CALID/CVN et OSID. La qualification OEM E39/E39A et la validation physique restent incomplètes.
 - Commit code : `611bbfe380574dee4c6f008389b93b8b30561474`. La branche a ensuite avancé de deux commits supplémentaires ; les gardes sont toujours présentes dans le fichier à la tête actuelle.
+
+
+## 2026-12-25 — publication protégée des références carburant LFX
+
+- Audit du cycle Retenir/Supprimer de la référence de relevé carburant LFX 2012, après centralisation de l'invalidation de session.
+- Défaut corrigé : les actions appelaient `fuelHistory.pinLatest()` ou `clearReference()`, puis publiaient le résumé dans le StateFlow sans revérifier le contexte. Un événement différé pouvait donc republier un résumé d'une session après un changement de connexion, de véhicule ou de compte ayant déjà vidé l'historique.
+- Les deux actions capturent maintenant l'échantillon/résumé, le véhicule et les générations compte/connexion/acquisition. La publication StateFlow est conditionnée à la persistance du même contexte et des mêmes observations, ainsi qu'à l'absence d'acquisition ou de transition transport. Une invalidation intervenue entre l'action et sa publication empêche donc l'affichage du résultat ancien.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique : relecture des gardes de contexte avant mutation et avant publication pour les deux actions. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : publication des références LFX protégée contre les événements différés après invalidation ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent incomplètes.
