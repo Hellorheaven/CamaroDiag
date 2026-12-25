@@ -198,10 +198,16 @@ object Lfx2012FuelReadOnly {
                 val decoded = CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)?.singleOrNull()
                 readings.first { it.pid == pid }.raw?.let { it == decoded } ?: true
             }) { "A qualified fuel byte must match its retained raw reply; unqualified replies remain raw evidence only." }
+            require(rawFuelTypeResponse == null || fuelType != null) {
+                "A retained fuel-type reply must belong to a requested fuel-type observation."
+            }
             require(rawFuelTypeResponse == null || fuelType?.raw?.let { qualified ->
                 CamaroUdsProtocol.parseLfxFuelPidBytes(rawFuelTypeResponse, FUEL_TYPE)?.singleOrNull() == qualified
             } != false)
             require(rawContextResponses.keys.all { pid -> LfxFuelOperatingContext.width(pid) != null })
+            require(rawContextResponses.keys.all { pid -> operatingContext.any { it.pid == pid } }) {
+                "A retained context reply must belong to a context observation in the same snapshot."
+            }
             require(rawContextResponses.all { (pid, raw) ->
                 val decoded = LfxFuelOperatingContext.parsePinnedReply(pid, raw)
                     ?.fold(0) { acc, byte -> (acc shl 8) or byte }
