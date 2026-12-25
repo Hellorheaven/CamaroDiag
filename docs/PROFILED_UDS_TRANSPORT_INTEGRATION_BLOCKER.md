@@ -145,3 +145,5 @@ Le JSON d'identification ECU pouvait inclure `primaryMode09Evidence` sur la seul
 ## Validation de la borne d'inventaire Mode 01 pour le relevé LFX (25 décembre 2026)
 
 Le relevé LFX stocke `firstUnresolvedPid` comme la première valeur PID dont la page de support n'est pas résolue, et non comme un membre de la liste des cinq PID carburant demandés. La borne est désormais contrainte à `0x01..0x100` : `0x100` représente la borne exclusive après la dernière page PID sur un octet. Cela conserve les frontières intermédiaires telles que `0x41` ou `0x61` tout en rejetant une sentinelle négative ou hors plage qui pourrait fausser l'état `UNSUPPORTED` / `NO_VALID_RESPONSE`. Les pages déjà observées restent utilisables ; aucune absence n'est déduite d'une page non résolue.
+
+La même frontière d'entrée rejette désormais également toute valeur de `supportedPids` hors de `0x01..0xFF`. Les pages Mode 01 ne peuvent annoncer que des PID sur un octet non nuls ; une valeur hors domaine indique une observation de support invalide et ne doit pas être conservée dans un relevé physique.
