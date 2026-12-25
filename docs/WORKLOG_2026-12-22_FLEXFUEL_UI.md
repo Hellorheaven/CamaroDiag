@@ -1608,3 +1608,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Contrôle statique : comparaison des gardes Pin/Clear et vérification des deux prédicats raccordés. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : les actions de mémorisation et de suppression des deux références d'identité partagent désormais les exclusions UDS/DoIP/OBDb. La qualification OEM E39/E39A et la validation physique restent incomplètes.
+
+
+
+## 2026-12-25 — publication atomique des références d'identité FlexFuel
+
+- Revue du chemin d'action « Retenir » après l'alignement des prédicats Pin/Clear : la validation du prédicat et la publication de la référence étaient deux opérations distinctes. Une nouvelle observation ou un changement de contexte pouvait s'intercaler entre la lecture de l'identité et la mise à jour de la référence.
+- Correction de `pinFlexFuelIdentityBaseline()` et `pinFlexFuelOperatingSystemBaseline()` : capture préalable du véhicule, de la génération de compte et de la génération de connexion ; la mise à jour atomique du StateFlow revalide ensuite l'identité observée, la référence précédente, l'état d'inactivité, l'attribution physique VIN/ECM 7E8, l'absence de simulation, la licence et le contexte courant.
+- Une observation remplacée, une acquisition concurrente ou un changement de véhicule/compte/connexion empêche maintenant la mémorisation de la référence. Les références restent locales et comparatives ; elles ne qualifient ni le firmware ni une autorisation d'écriture.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, présent journal.
+- Contrôle statique : comparaison des conditions d'admission initiales et des conditions revalidées dans les deux mises à jour atomiques. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : la mémorisation VIN/CALID/CVN et OSID refuse les observations périmées au moment de publier la référence. Qualification OEM E39/E39A, profils d'activation et validation physique restent incomplets.

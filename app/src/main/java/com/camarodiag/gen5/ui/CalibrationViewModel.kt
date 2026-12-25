@@ -1104,9 +1104,41 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     fun pinFlexFuelIdentityBaseline() {
-        if (!requirePremiumLicense() || !canPinFlexFuelIdentityBaseline()) return
-        val current = _calibrationWorkspace.value.fuelIdentityCurrent ?: return
-        _calibrationWorkspace.update { it.copy(fuelIdentityBaseline = current) }
+        if (!requirePremiumLicense()) return
+        val selected = _vehicle.value
+        val accountGeneration = accountSessionGeneration
+        val connectionGeneration = connectionAttemptGeneration
+        val snapshot = _calibrationWorkspace.value
+        val captured = snapshot.fuelIdentityCurrent ?: return
+        if (!canPinFlexFuelIdentityBaseline()) return
+        val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
+        _calibrationWorkspace.update { latest ->
+            val sameContext = _vehicle.value == selected &&
+                accountSessionGeneration == accountGeneration &&
+                connectionAttemptGeneration == connectionGeneration &&
+                hasPremiumLicense()
+            val idle = !latest.isReading && !latest.isGmlanReading &&
+                !latest.isFuelSnapshotReading && !latest.isJ2534MemoryCapturing &&
+                !latest.isUdsReading && !latest.doIpReading &&
+                !latest.doIpGatewayReading && !latest.isObdbSignalReading
+            val samePhysicalIdentity = latest.fuelIdentityCurrent == captured &&
+                latest.fuelIdentityBaseline == snapshot.fuelIdentityBaseline &&
+                !latest.ecuIdentityFromSimulation &&
+                !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+                obdManager.isPhysicalFuelSurveyAvailable() && hasMatchingPhysicalCamaro() &&
+                latest.physicalEcmVinMode09Matched && latest.vinComparison?.matches == true &&
+                latest.vinModelYear == selected.modelYear &&
+                latest.ecuVinResponse.trim().uppercase(java.util.Locale.ROOT) == captured.vin &&
+                latest.respondingEcuAddresses.any { address ->
+                    address.trim().removePrefix("0x").removePrefix("0X")
+                        .equals("7E8", ignoreCase = true)
+                } && Lfx2012FuelReadOnly.isTargetProfile(
+                    selected.modelYear, selected.engine.rpo, expectedVin
+                ) && captured.vin == expectedVin
+            if (sameContext && idle && samePhysicalIdentity)
+                latest.copy(fuelIdentityBaseline = captured)
+            else latest
+        }
     }
 
     fun canClearFlexFuelIdentityBaseline(): Boolean {
@@ -1143,9 +1175,42 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     fun pinFlexFuelOperatingSystemBaseline() {
-        if (!requirePremiumLicense() || !canPinFlexFuelOperatingSystemBaseline()) return
-        val current = _calibrationWorkspace.value.fuelOsIdentityCurrent ?: return
-        _calibrationWorkspace.update { it.copy(fuelOsIdentityBaseline = current) }
+        if (!requirePremiumLicense()) return
+        val selected = _vehicle.value
+        val accountGeneration = accountSessionGeneration
+        val connectionGeneration = connectionAttemptGeneration
+        val snapshot = _calibrationWorkspace.value
+        val captured = snapshot.fuelOsIdentityCurrent ?: return
+        if (!canPinFlexFuelOperatingSystemBaseline()) return
+        val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
+        _calibrationWorkspace.update { latest ->
+            val sameContext = _vehicle.value == selected &&
+                accountSessionGeneration == accountGeneration &&
+                connectionAttemptGeneration == connectionGeneration &&
+                hasPremiumLicense()
+            val idle = !latest.isGmlanReading && !latest.isReading &&
+                !latest.isFuelSnapshotReading && !latest.isJ2534MemoryCapturing &&
+                !latest.isUdsReading && !latest.doIpReading &&
+                !latest.doIpGatewayReading && !latest.isObdbSignalReading
+            val samePhysicalIdentity = latest.fuelOsIdentityCurrent == captured &&
+                latest.fuelOsIdentityBaseline == snapshot.fuelOsIdentityBaseline &&
+                latest.gmlanIdentity == snapshot.gmlanIdentity &&
+                !latest.ecuIdentityFromSimulation &&
+                !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+                obdManager.isJ2534BridgeConnected() && hasMatchingPhysicalCamaro() &&
+                latest.physicalEcmVinMode09Matched && latest.vinComparison?.matches == true &&
+                latest.ecuVinResponse.trim().equals(captured.identity.vin, ignoreCase = true) &&
+                latest.vinModelYear == selected.modelYear &&
+                latest.respondingEcuAddresses.any { address ->
+                    address.trim().removePrefix("0x").removePrefix("0X")
+                        .equals("7E8", ignoreCase = true)
+                } && captured.identity.responseCanId == "7E8" &&
+                isLfxFlexFuelIdentityVehicle(selected) &&
+                captured.identity.vin == expectedVin
+            if (sameContext && idle && samePhysicalIdentity)
+                latest.copy(fuelOsIdentityBaseline = captured)
+            else latest
+        }
     }
 
     fun canClearFlexFuelOperatingSystemBaseline(): Boolean {
