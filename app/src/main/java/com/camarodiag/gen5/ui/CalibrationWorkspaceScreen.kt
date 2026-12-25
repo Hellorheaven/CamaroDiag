@@ -1272,7 +1272,9 @@ fun CalibrationWorkspaceScreen(
             item(key = "lfx") {
                 Lfx2012FlexFuelCard(state, vehicle, isConnected, onReadIdentification,
                     onExportIdentification, onReadLfx2012FuelSnapshot, onStopLfx2012FuelSnapshot,
-                    onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading,
+                    onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading ||
+                        state.isReading || state.isGmlanReading || state.isFuelSnapshotReading ||
+                        state.isJ2534MemoryCapturing,
                     fuelSurveyAvailable = fuelSurveyAvailable,
                     onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference,
                     canPinFuelReference=canPinFuelReference,canClearFuelReference=canClearFuelReference,
@@ -1490,7 +1492,7 @@ fun CalibrationWorkspaceScreen(
                                 OutlinedButton(
                                     onClick = onReadGmlanIdentification,
                                     enabled = !state.isGmlanReading && !state.isJ2534MemoryCapturing &&
-                                        !state.isReading && !state.isUdsReading,
+                                        !state.isReading && !state.isFuelSnapshotReading && !state.isUdsReading,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     if (state.isGmlanReading) CircularProgressIndicator()
