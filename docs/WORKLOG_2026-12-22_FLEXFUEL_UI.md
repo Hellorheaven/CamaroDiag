@@ -1721,3 +1721,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Contrôle statique : relecture des gardes de contexte avant mutation et avant publication pour les deux actions. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : publication des références LFX protégée contre les événements différés après invalidation ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent incomplètes.
+
+
+## 2026-12-25 — revalidation complète des gardes de référence carburant
+
+- Complément à la correction de publication protégée : les mutations différées de référence LFX revalident maintenant aussi les acquisitions Mode 09 et GMLAN dans leur état courant, et la référence carburant est liée au profil d'accès de la session capturée.
+- Défaut corrigé : les prédicats initiaux bloquaient Mode 09/GMLAN, mais les gardes atomiques des callbacks ne répétaient pas ces deux exclusions. Le contrôle de contexte de la référence à mémoriser ne vérifiait pas non plus un changement de profil d'accès sans changement de compte/connexion.
+- Les actions Retenir et Supprimer vérifient maintenant le même ensemble d'états occupés au moment de publier, et le profil d'accès reste identique entre capture et publication. L'admission de la lecture physique et les données de l'historique ne sont pas modifiées.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique : comparaison des gardes initiales et des gardes de mutation, relecture des deux actions et des champs de génération capturés. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : cycle Retenir/Supprimer LFX cohérent avec les acquisitions concurrentes et le profil de session ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent incomplètes.
