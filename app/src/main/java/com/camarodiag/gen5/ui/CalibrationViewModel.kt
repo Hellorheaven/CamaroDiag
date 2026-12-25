@@ -830,7 +830,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                         isGmlanReading = false, gmlanIdentity = identity,
                         fuelOsIdentityCurrent = if (
-                            isLfxFlexFuelIdentityVehicle(vehicle) && physicalEcmIdentityMatched)
+                            isLfxFlexFuelIdentityVehicle(vehicle) && physicalEcmIdentityMatched &&
+                            identity.responseCanId == "7E8")
                             Lfx2012IdentityComparison.captureOperatingSystem(
                                 evidence = identity,
                                 expectedVin = expectedVin,
