@@ -1765,3 +1765,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : lecture des contrats et des blocs de gestion d’erreur ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : la frontière entre identité ECU non vérifiée et transport physique invalidé est explicite dans le chemin d’inventaire profilé. Le chemin UI reste volontairement inactif tant qu’aucun profil OEM de production vérifiable n’existe.
 - Suite : poursuivre l’audit du cycle d’annulation/publication du relevé FlexFuel et de ses exports, sans ouvrir de nouveau périmètre ni inventer de profil E39/E39A.
+
+
+## 2026-12-25 — alignement des actions de référence carburant sur le mode physique
+
+- Relecture croisée de canPinLfx2012FuelReference, pinLfx2012FuelReference, canClearLfx2012FuelReference et clearLfx2012FuelReference.
+- Défaut : le prédicat UI de mise en référence refusait le mode simulation mais pas explicitement le mode démonstration, alors que l’action réelle le refusait déjà. Le bouton pouvait donc être affiché actif puis ne rien faire. La suppression de référence, elle, ne revalidait ni simulation ni démonstration au niveau du prédicat et de la garde de publication.
+- Correction : alignement du prédicat de pin sur les gardes de l’action (simulation et démonstration interdites) ; le prédicat et le contexte d’exécution/publication de clear exigent désormais également un contexte physique hors simulation/démonstration.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt et ce journal.
+- Contrôle statique : comparaison des prérequis UI et des gardes d’action ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : les boutons de référence ne peuvent plus être proposés dans un contexte où l’action correspondante est refusée par le ViewModel ; la suppression de référence ne modifie plus l’historique épinglé en mode démonstration/simulation.

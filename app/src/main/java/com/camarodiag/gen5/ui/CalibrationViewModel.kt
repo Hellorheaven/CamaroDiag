@@ -647,7 +647,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     fun canPinLfx2012FuelReference(): Boolean {
-        if (!hasPremiumLicense() || obdManager.isSimulationActive ||
+        if (!hasPremiumLicense() || obdManager.isSimulationActive || obdManager.isDemoMode ||
             !canReadPhysicalFuelSurvey() || fuelSnapshotJob?.isCompleted == false) return false
         val state = _calibrationWorkspace.value
         if (state.isFuelSnapshotReading || state.fuelSnapshotError.isNotBlank() ||
@@ -698,7 +698,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun canClearLfx2012FuelReference(): Boolean {
         val state = _calibrationWorkspace.value
-        return hasPremiumLicense() && fuelSnapshotJob?.isCompleted != false &&
+        return hasPremiumLicense() && !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+            fuelSnapshotJob?.isCompleted != false &&
             state.fuelReadOnlySnapshot != null && state.fuelHistorySummary != null &&
             !state.isFuelSnapshotReading && !state.isReading && !state.isGmlanReading &&
             !state.isJ2534BridgeConnecting && !state.isJ2534MemoryCapturing &&
@@ -718,7 +719,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val sample = snapshot.fuelReadOnlySnapshot ?: return
         fun contextCurrent() = account == accountSessionGeneration &&
             connection == connectionAttemptGeneration && generation == fuelSnapshotGeneration &&
-            vehicle == _vehicle.value && profile == currentSimulationProfile && hasPremiumLicense()
+            vehicle == _vehicle.value && profile == currentSimulationProfile && hasPremiumLicense() &&
+            !obdManager.isSimulationActive && !obdManager.isDemoMode
         if (!contextCurrent()) return
         val report = fuelHistory.clearReference(previousSummary.session, sample.observedAtUtcMillis) ?: return
         _calibrationWorkspace.update { latest ->
