@@ -495,7 +495,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_profile_required)) }
             return
         }
-        if (functionalCampaignBlocked() || _calibrationWorkspace.value.isReading) {
+        val beforeRead = _calibrationWorkspace.value
+        if (functionalCampaignBlocked() || beforeRead.isReading || beforeRead.isGmlanReading ||
+            beforeRead.isJ2534MemoryCapturing || beforeRead.isFuelSnapshotReading) {
             _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
@@ -888,8 +890,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     fun readFlexFuelIdentification() {
         val selected = _vehicle.value
         val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
+        val beforeRead = _calibrationWorkspace.value
         if (!requirePremiumLicense() || functionalCampaignBlocked() ||
-            _calibrationWorkspace.value.isReading || _calibrationWorkspace.value.isGmlanReading) return
+            beforeRead.isReading || beforeRead.isGmlanReading ||
+            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing) return
         // Start with standard physical Mode 09. The follow-up GM read is
         // admitted only after the actual VIN and ECM responder from that
         // acquisition are verified; ELM/STN and J2534 follow the same rule.
@@ -921,7 +925,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun readCalibrationIdentification() {
         if (!requirePremiumLicense()) return
-        if (functionalCampaignBlocked() || _calibrationWorkspace.value.isReading) {
+        val beforeRead = _calibrationWorkspace.value
+        if (functionalCampaignBlocked() || beforeRead.isReading || beforeRead.isGmlanReading ||
+            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing) {
             _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
             return
         }
