@@ -1731,3 +1731,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
 - Contrôle statique : comparaison des gardes initiales et des gardes de mutation, relecture des deux actions et des champs de génération capturés. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : cycle Retenir/Supprimer LFX cohérent avec les acquisitions concurrentes et le profil de session ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent incomplètes.
+
+
+## 2026-12-25 — suppression de référence liée à l'observation affichée
+
+- Audit du parcours de suppression de la référence carburant LFX après protection des publications différées.
+- Défaut corrigé : `clearLfx2012FuelReference()` vérifiait le contexte avant mutation, mais appelait ensuite `clearReference()` sans identité attendue. Une action UI différée pouvait donc effacer une référence nouvellement créée après remplacement du dernier échantillon, malgré l'invalidation de la session d'origine.
+- `Lfx2012FuelHistoryWindow` expose maintenant une variante synchronisée de `clearReference` qui exige l'identité de session et l'horodatage exacts de l'observation encore en tête. Le ViewModel ne l'appelle qu'avec le résumé et le snapshot actuellement affichés ; il revalide aussi leur présence et leur égalité avant publication. Le prédicat UI désactive l'action si aucun couple observation/résumé n'existe.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelHistoryWindow.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique : lecture des signatures et du chemin UI→ViewModel→historique synchronisé ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : la suppression ne peut plus effacer une référence appartenant à une observation plus récente que celle qui a activé l'action. Validation intégrée toujours réservée au jalon 2.1.2.
+- Commits : `865eb97d75fa4dfe239df91662942fdfde5c46b6` (historique), `dfdf1fa6d0e38f94c9dd57272176a24c2b4d5f0c` (ViewModel).
