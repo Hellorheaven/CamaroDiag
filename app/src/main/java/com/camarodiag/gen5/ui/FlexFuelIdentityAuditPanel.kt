@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.R
 import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
 import com.camarodiag.gen5.data.obd.Lfx2012CalibrationReferenceMatch
-import com.camarodiag.gen5.data.obd.FlexFuelObdParameterPlan
 import com.camarodiag.gen5.knowledge.E39FlexFuelCandidateInventoryPanel
 import com.camarodiag.gen5.ui.theme.*
 
