@@ -1597,3 +1597,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le bouton exige maintenant le prédicat ViewModel `canReadIdentification` en plus des conditions locales de connexion/console, et bloque explicitement la découverte DoIP et la lecture de signaux OBDb.
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`.
 - Contrôle statique du paramètre transmis depuis `CamaroDiagApp`, du prédicat partagé et du bouton uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+
+
+
+## 2026-12-25 — alignement des actions de mémorisation des références d'identité
+
+- Revue croisée des actions locales de mémorisation des références VIN/CALID/CVN et OSID avec leurs actions de suppression et les acquisitions actives.
+- Défaut corrigé : les prédicats `canPinFlexFuelIdentityBaseline()` et `canPinFlexFuelOperatingSystemBaseline()` ne bloquaient pas les lectures UDS, DoIP, découverte de passerelle DoIP et signaux OBDb. Les actions de suppression appliquaient déjà ces exclusions ; un appel direct ou un événement différé pouvait donc mémoriser une référence pendant une acquisition concurrente.
+- Les deux prédicats de mémorisation exigent maintenant l'absence des mêmes états occupés. Les méthodes d'action continuent de revalider leur prédicat immédiatement avant la mise à jour locale.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique : comparaison des gardes Pin/Clear et vérification des deux prédicats raccordés. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : les actions de mémorisation et de suppression des deux références d'identité partagent désormais les exclusions UDS/DoIP/OBDb. La qualification OEM E39/E39A et la validation physique restent incomplètes.

@@ -1086,7 +1086,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val current = state.fuelIdentityCurrent ?: return false
         return hasPremiumLicense() &&
             !state.isReading && !state.isGmlanReading && !state.isFuelSnapshotReading &&
-            !state.isJ2534MemoryCapturing && !state.ecuIdentityFromSimulation &&
+            !state.isJ2534MemoryCapturing && !state.isUdsReading && !state.doIpReading &&
+            !state.doIpGatewayReading && !state.isObdbSignalReading &&
+            !state.ecuIdentityFromSimulation &&
             !obdManager.isSimulationActive && !obdManager.isDemoMode &&
             obdManager.isPhysicalFuelSurveyAvailable() && hasMatchingPhysicalCamaro() &&
             state.physicalEcmVinMode09Matched && state.vinComparison?.matches == true &&
@@ -1127,7 +1129,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val current = state.fuelOsIdentityCurrent ?: return false
         return hasPremiumLicense() &&
             !state.isGmlanReading && !state.isReading && !state.isFuelSnapshotReading &&
-            !state.isJ2534MemoryCapturing && !state.ecuIdentityFromSimulation &&
+            !state.isJ2534MemoryCapturing && !state.isUdsReading && !state.doIpReading &&
+            !state.doIpGatewayReading && !state.isObdbSignalReading &&
+            !state.ecuIdentityFromSimulation &&
             !obdManager.isSimulationActive && !obdManager.isDemoMode &&
             obdManager.isJ2534BridgeConnected() && hasMatchingPhysicalCamaro() &&
             state.physicalEcmVinMode09Matched && state.vinComparison?.matches == true &&
