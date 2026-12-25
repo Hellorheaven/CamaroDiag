@@ -1495,7 +1495,8 @@ fun CalibrationWorkspaceScreen(
                                 OutlinedButton(
                                     onClick = onReadGmlanIdentification,
                                     enabled = !state.isGmlanReading && !state.isJ2534MemoryCapturing &&
-                                        !state.isReading && !state.isFuelSnapshotReading && !state.isUdsReading,
+                                        !state.isReading && !state.isFuelSnapshotReading &&
+                                        !state.isUdsReading && !state.doIpReading,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     if (state.isGmlanReading) CircularProgressIndicator()
