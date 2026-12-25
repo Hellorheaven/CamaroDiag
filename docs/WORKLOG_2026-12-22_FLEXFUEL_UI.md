@@ -1700,3 +1700,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt` et présent journal.
 - Contrôle statique : vérification des deux appelants de `clearFuelAcquisition()`, de l'ordre génération/annulation/purge/publication et de l'absence de réinitialisation concurrente du même relevé dans le délégataire. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : l'invalidation du relevé carburant LFX est désormais autonome dans son ViewModel ; la validation intégrée reste réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent en attente.
+
+
+## 2026-12-25 — verrouillage des références d'identité pendant la connexion J2534
+
+- Relecture des quatre actions de référence FlexFuel (retenir/supprimer VIN-CALID-CVN et OSID) et de leurs mutations atomiques dans `CalibrationViewModel`.
+- Défaut corrigé : les prédicats publics de suppression des références, le prédicat de mémorisation OSID et plusieurs revalidations au moment de la mutation ne tenaient pas compte de `isJ2534BridgeConnecting`. Une action différée pouvait donc modifier une référence pendant la négociation d'un nouveau transport, même si les gardes d'autres acquisitions étaient déjà actives.
+- Ajout du même verrou de transition J2534 aux prédicats et aux contrôles atomiques des quatre actions. La mémorisation/suppression ne peut plus être publiée tant que la connexion J2534 est en cours ; les références déjà épinglées restent comparatives et locales.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Vérification statique uniquement : relecture des sept gardes ajoutées dans les quatre actions. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : le verrou de transition J2534 est maintenant cohérent entre disponibilité UI et mutation atomique pour les références FlexFuel VIN/CALID/CVN et OSID. La qualification OEM E39/E39A et la validation physique restent incomplètes.
+- Commit code : `611bbfe380574dee4c6f008389b93b8b30561474`. La branche a ensuite avancé de deux commits supplémentaires ; les gardes sont toujours présentes dans le fichier à la tête actuelle.
