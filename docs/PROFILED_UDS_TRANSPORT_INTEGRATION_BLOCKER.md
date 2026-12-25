@@ -152,3 +152,12 @@ La même frontière d'entrée rejette désormais également toute valeur de `sup
 ## Cohérence entre inventaire Mode 01 J2534 et borne non résolue (25 décembre 2026)
 
 Le modèle `Lfx2012FuelReadOnly.Survey` valide désormais une propriété spécifique à la source J2534 : lorsqu'une page de support Mode 01 est non résolue, aucun PID annoncé ne peut être égal ou supérieur au premier PID de cette page. La découverte J2534 conserve les pages précédentes et convertit la base de page non résolue en borne inclusive du premier PID (`firstUnresolvedPid`). Cette règle n'est volontairement pas appliquée au chemin ELM : son marqueur `1` peut signaler une attribution multi-répondants incomplète tout en conservant des bitmaps d'autres répondants, et ne constitue donc pas une borne numérique comparable. Aucun PID au-delà d'une page J2534 non vérifiée ne peut ainsi être porté dans un `Survey` comme supporté.
+
+
+## Liaison des octets vérifiés aux réponses brutes du relevé FlexFuel (25 décembre 2026)
+
+Le constructeur de `Lfx2012FuelReadOnly.Survey` acceptait auparavant un octet décodé dans `verifiedBytes` dès lors que la réponse brute correspondante était non vide. Le contrat ne prouvait donc pas, à sa frontière, que l'octet présenté comme vérifié était bien celui contenu dans la réponse conservée. Le même écart existait pour le byte du type de carburant et pour les tableaux d'octets du contexte moteur.
+
+Le constructeur exige maintenant que chaque valeur de `verifiedBytes` soit exactement celle extraite de la réponse brute par le parseur partagé `CamaroUdsProtocol.parseLfxFuelPidBytes`. Le byte de type de carburant est lié de la même façon à sa réponse, et chaque champ de contexte est comparé au résultat de `LfxFuelOperatingContext.parsePinnedReply`. Une valeur décodée issue d'une autre réponse ou d'une autre tentative ne peut plus être associée à un texte brut simplement non vide.
+
+Cette vérification ne qualifie pas le transport ni l'ECU à elle seule : la corroboration VIN/répondant et les gardes de session du gestionnaire physique restent nécessaires. Aucun DID, profil OEM, seuil ou paramètre FlexFuel n'est ajouté.
