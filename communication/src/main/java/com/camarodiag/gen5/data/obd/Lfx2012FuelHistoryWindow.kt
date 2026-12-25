@@ -24,7 +24,8 @@ class Lfx2012FuelHistoryWindow {
         // Detach nested readings before admission; callers may reuse their
         // mutable acquisition buffer. Snapshot.copy also revalidates PID order.
         val sample = Lfx2012FuelSessionHistory.Sample(identity, snapshot.copy(
-            readings = snapshot.readings.toList(), operatingContext = snapshot.operatingContext.toList()
+            readings = snapshot.readings.toList(), operatingContext = snapshot.operatingContext.toList(),
+            rawResponses = snapshot.rawResponses.toMap(), rawContextResponses = snapshot.rawContextResponses.toMap()
         ))
         if (samples.isNotEmpty() &&
             (samples.last().identity != identity ||
@@ -42,7 +43,9 @@ class Lfx2012FuelHistoryWindow {
 
     private fun detached(sample:Lfx2012FuelSessionHistory.Sample)=sample.copy(
         snapshot=sample.snapshot.copy(readings=sample.snapshot.readings.toList(),
-            operatingContext=sample.snapshot.operatingContext.toList()))
+            operatingContext=sample.snapshot.operatingContext.toList(),
+            rawResponses=sample.snapshot.rawResponses.toMap(),
+            rawContextResponses=sample.snapshot.rawContextResponses.toMap()))
 
     @Synchronized
     fun copySamples(): List<Lfx2012FuelSessionHistory.Sample> = samples.map(::detached)
