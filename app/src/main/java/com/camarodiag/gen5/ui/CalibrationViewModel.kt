@@ -1017,6 +1017,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             state.isJ2534MemoryCapturing || state.ecuIdentityFromSimulation ||
             obdManager.isSimulationActive || obdManager.isDemoMode ||
             !obdManager.isJ2534BridgeConnected() || !hasMatchingPhysicalCamaro() ||
+            !state.physicalEcmVinMode09Matched ||
             state.vinComparison?.matches != true || state.ecuVinResponse != current.identity.vin ||
             !Lfx2012FuelReadOnly.isTargetProfile(
                 selected.modelYear, selected.engine.rpo, selected.vin) ||
