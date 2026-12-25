@@ -1742,3 +1742,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : lecture des signatures et du chemin UI→ViewModel→historique synchronisé ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : la suppression ne peut plus effacer une référence appartenant à une observation plus récente que celle qui a activé l'action. Validation intégrée toujours réservée au jalon 2.1.2.
 - Commits : `865eb97d75fa4dfe239df91662942fdfde5c46b6` (historique), `dfdf1fa6d0e38f94c9dd57272176a24c2b4d5f0c` (ViewModel).
+
+
+## 2026-12-25 — exclusion du mode démonstration pendant toute la transaction carburant
+
+- Relecture du parcours complet `readLfx2012FuelSnapshot()` : l'admission initiale déléguait correctement à `isPhysicalFuelSurveyAvailable()`, qui refuse simulation et démonstration, et le transport réévaluait ses conditions physiques pendant les échanges.
+- Défaut de défense en profondeur : le prédicat de génération `current()` du ViewModel ne revalidait pas explicitement `isDemoMode` après le démarrage de l'acquisition ; le même oubli existait dans la garde de publication d'export. Le gestionnaire de transport refuse déjà les opérations de démonstration, mais l'état applicatif doit aussi invalider les callbacks et exports différés si ce contexte change.
+- Correction : `!obdManager.isDemoMode` est désormais requis dans les gardes de génération de lecture et d'export. Les résultats d'une acquisition ou d'un export ne peuvent donc pas être publiés si le mode démonstration devient actif entre l'admission et la publication.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique : comparaison des gardes d'admission transport et des gardes `current()` de lecture/export ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit : `4a733df5326bd3d2bc6b936358b1a8f1db146ffe`.
+- État : invalidation de génération et de publication explicitement interdite en mode démonstration ; validation intégrée réservée au jalon 2.1.2.
