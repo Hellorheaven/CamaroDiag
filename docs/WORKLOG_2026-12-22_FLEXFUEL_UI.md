@@ -1105,3 +1105,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransaction.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Commits : `b836386`, `0837c58`, `fe132df`.
 - Lecture statique uniquement ; aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — attribution OSID GMLAN au répondant Mode 09 pour 2013–2015
+
+- Revue statique du ViewModel : `readGmlanIdentification` ouvre le chemin physique uniquement après corroboration VIN et présence du répondant ECM dans Mode 09 ; la lecture GMLAN conserve son VIN et son `responseCanId`.
+- Défaut identifié dans `FlexFuelObdParameterStatusPanel` : l'OSID était aussi conditionné à `fuelIdentityCurrent`, capture historique alimentée uniquement par le parcours LFX 2012. Cela masquait à tort l'OSID GMLAN pour les véhicules 2013–2015 même lorsque le répondant était vérifié.
+- Correction : comparaison directe du `responseCanId` GMLAN avec les identifiants CAN des répondants Mode 09 courants, en plus des gardes VIN physique, absence de simulation et absence d'échec GMLAN. Aucun fallback par millésime ou OSID seul.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `116a9783a189d8761e23dd295da981b9c29f77d9`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
