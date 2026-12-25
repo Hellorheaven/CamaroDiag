@@ -116,6 +116,10 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             return
         }
         val attempt = nextConnectionGeneration()
+        // Invalidate physical identity as soon as the user requests disconnect;
+        // teardown may wait for active console work before closing the adapter.
+        calibrationViewModel.invalidateCalibrationIdentity()
+        calibrationViewModel.invalidateGmlanIdentity()
         invalidateFuelHistoryForConnectionChange()
         val previousAttempt = connectionAttemptJob
         previousAttempt?.cancel()
