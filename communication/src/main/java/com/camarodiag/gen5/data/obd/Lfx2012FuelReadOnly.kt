@@ -213,11 +213,15 @@ object Lfx2012FuelReadOnly {
             }
             require(rawResponses.keys.all { it in PIDS } && rawResponses.keys.all { it in readings.map(Reading::pid) })
             require(rawResponses.all { (pid, raw) ->
-                val decoded = CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)?.singleOrNull()
-                readings.first { it.pid == pid }.raw?.let { it == decoded } ?: true
-            }) { "A qualified fuel byte must match its retained raw reply; unqualified replies remain raw evidence only." }
+                val reading = readings.first { it.pid == pid }
+                reading.availability != Availability.UNSUPPORTED &&
+                    (reading.raw?.let { it == CamaroUdsProtocol.parseLfxFuelPidBytes(raw, pid)?.singleOrNull() } ?: true)
+            }) { "A raw fuel reply cannot belong to an unsupported PID, and any qualified byte must match that reply." }
             require(rawFuelTypeResponse == null || fuelType != null) {
                 "A retained fuel-type reply must belong to a requested fuel-type observation."
+            }
+            require(rawFuelTypeResponse == null || fuelType?.availability != Availability.UNSUPPORTED) {
+                "A raw fuel-type reply cannot belong to an unsupported PID."
             }
             require(rawFuelTypeResponse == null || fuelType?.raw?.let { qualified ->
                 CamaroUdsProtocol.parseLfxFuelPidBytes(rawFuelTypeResponse, FUEL_TYPE)?.singleOrNull() == qualified
@@ -227,10 +231,13 @@ object Lfx2012FuelReadOnly {
                 "A retained context reply must belong to a context observation in the same snapshot."
             }
             require(rawContextResponses.all { (pid, raw) ->
-                val decoded = LfxFuelOperatingContext.parsePinnedReply(pid, raw)
-                    ?.fold(0) { acc, byte -> (acc shl 8) or byte }
-                operatingContext.firstOrNull { it.pid == pid }?.raw?.let { it == decoded } ?: true
-            }) { "A qualified context value must match its retained raw reply; unqualified replies remain raw evidence only." }
+                val reading = operatingContext.firstOrNull { it.pid == pid }
+                reading != null && reading.availability != Availability.UNSUPPORTED &&
+                    (reading.raw?.let { qualified ->
+                        LfxFuelOperatingContext.parsePinnedReply(pid, raw)
+                            ?.fold(0) { acc, byte -> (acc shl 8) or byte } == qualified
+                    } ?: true)
+            }) { "A raw context reply cannot belong to an unsupported PID, and any qualified value must match that reply." }
             require(readings.map { it.pid } == PIDS) {
                 "Missing or reordered physical fuel readings."
             }
