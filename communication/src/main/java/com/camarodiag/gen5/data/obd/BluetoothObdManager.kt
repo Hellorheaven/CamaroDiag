@@ -2533,8 +2533,18 @@ class BluetoothObdManager(context: Context) {
         timeoutMs: Long = 5000L,
         block: suspend (ProfiledUdsReadSession) -> T
     ): T {
-        require(profile.requestCanId != profile.responseCanId)
+        require(timeoutMs in 1..30_000L) {
+            "Profiled UDS session timeout must be between 1 and 30000 ms."
+        }
         require(protocolNumber in setOf(33, 34, 35, 36, 63, 64))
+        val protocolUsesExtendedIds = protocolNumber in setOf(34, 36, 64)
+        require(profile.extendedCanId == protocolUsesExtendedIds) {
+            "The documented profile CAN identifier format does not match the selected connector protocol."
+        }
+        val profileIssues = profile.compatibilityDefinitionIssues(vehicle)
+        require(profileIssues.isEmpty()) {
+            "UDS read profile rejected before connector admission: " + profileIssues.joinToString("; ")
+        }
         return withSelectedUdsReadSession(
             requestCanId = profile.requestCanId,
             responseCanId = profile.responseCanId,
