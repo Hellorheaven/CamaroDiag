@@ -1269,3 +1269,16 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelIdentityAuditPanel.kt`, document de blocage et journal.
 - Commits code : `4f42d65c93e51db55b01c06905febbf0bf53089c`, `ff77073527769f732c68d57f04dbca5163eff440`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — séparation du périmètre OSID 2012–2015 et des relevés PID 2012
+
+- Relecture du journal et du blocage UDS ; vérification du HEAD initial `dab3d630c897ce912c3afe24d38c368628ce19d1`, de la branche `chore/unified-ci` et de la PR #139 (ouverte, brouillon, base `main`).
+- Analyse statique de `Lfx2012IdentityComparison.captureOperatingSystem`, `Lfx2012FuelReadOnly.isTargetProfile`, `CalibrationViewModel.readGmlanIdentification`, `isLfxFlexFuelIdentityVehicle`, `canReadGmlanIdentification`, `GmlanIdentityEvidence` et des panneaux d'audit.
+- Défaut corrigé : la capture OSID utilisait encore le prédicat `isTargetProfile(2012, ...)`, strictement réservé aux relevés PID carburant 2012. Les Camaro LFX 2013–2015 ne pouvaient donc jamais obtenir de capture OSID épinglable malgré le chemin GMLAN étendu.
+- Nouvelle admission OSID indépendante : génération Gen5, années 2012–2015, RPO LFX, VIN Camaro valide et décodé au même millésime, VIN de l'observation GMLAN identique, répondant standard ECM `7E8`, observation read-only non flash-qualified. Les relevés PID carburant restent limités à 2012.
+- Le ViewModel transmet maintenant le millésime et le RPO sélectionnés à la capture OSID ; son prédicat de véhicule FlexFuel vérifie également la génération et le millésime VIN.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012IdentityComparison.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, ce document et le journal.
+- Commits code : `962dd762a6de28da57fe90e0f5620c29b329ad00`, `c4dbe9f43197e2248f2215557c59bb091b936da8`, `d4f2bdb5f274bd488a3757dac924a2c73df59d6f`, `032445c12199c88173497b724667d4bd12772bd4`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites restantes : pas de profil OEM de production E39/E39A, donc pas de capture UDS complète VIN/OSID/Hardware Part Number/Calibration ID/CVN par un profil documentaire réel. La capture OSID indépendante ne qualifie ni famille ECU, ni compatibilité FlexFuel, ni service d'écriture.
