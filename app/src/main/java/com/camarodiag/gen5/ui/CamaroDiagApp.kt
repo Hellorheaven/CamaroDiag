@@ -1148,6 +1148,8 @@ fun CamaroDiagApp(
                                 canReadIdentification = viewModel.canReadFlexFuelIdentification(),
                                 canExportEcuIdentity = viewModel.canExportEcuIdentification(),
                                 fuelSurveyAvailable = viewModel.canReadPhysicalFuelSurvey(),
+                                canExportFuelHistory = viewModel.canExportLfx2012FuelHistory(),
+                                canExportFuelComparison = viewModel.canExportLfx2012FuelHistory(pinnedComparison = true),
                                 canPinFuelReference = viewModel.canPinLfx2012FuelReference(),
                                 canClearFuelReference = viewModel.canClearLfx2012FuelReference(),
                                 busy = fuelBusy,
@@ -1248,6 +1250,8 @@ fun CamaroDiagApp(
                     vehicleLabel = "${vehicle.modelYear} Camaro ${vehicle.engine.rpo} • ${localizedGenerationName(vehicle.generation)}",
                     ecmType = vehicle.engine.ecmType,
                     fuelSurveyAvailable = viewModel.canReadPhysicalFuelSurvey(),
+                    canExportFuelHistory = viewModel.canExportLfx2012FuelHistory(),
+                    canExportFuelComparison = viewModel.canExportLfx2012FuelHistory(pinnedComparison = true),
                     isConnected = !adapter.deviceName.contains("Demo", ignoreCase = true) &&
                         !adapter.deviceName.contains("Simulated", ignoreCase = true) &&
                         adapter.tier != AdapterTier.DISCONNECTED,

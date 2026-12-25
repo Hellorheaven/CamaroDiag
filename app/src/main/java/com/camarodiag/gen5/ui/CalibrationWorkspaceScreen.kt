@@ -297,6 +297,8 @@ fun CalibrationWorkspaceScreen(
     canReadIdentification: Boolean,
     canExportEcuIdentity: Boolean,
     fuelSurveyAvailable: Boolean,
+    canExportFuelHistory: Boolean,
+    canExportFuelComparison: Boolean,
     canReadEnhancedUds: Boolean,
     availableUdsReadProfiles: (String, String) -> Set<Int>,
     onReadIdentification: () -> Unit,
@@ -1279,6 +1281,8 @@ fun CalibrationWorkspaceScreen(
                         state.isReading || state.isGmlanReading || state.isFuelSnapshotReading ||
                         state.isJ2534MemoryCapturing,
                     fuelSurveyAvailable = fuelSurveyAvailable,
+                    canExportFuelHistory = canExportFuelHistory,
+                    canExportFuelComparison = canExportFuelComparison,
                     onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference,
                     canPinFuelReference=canPinFuelReference,canClearFuelReference=canClearFuelReference,
                     onExportFuelComparison=onExportFuelComparison,fuelModelAccountUid=fuelModelAccountUid)
@@ -2772,6 +2776,8 @@ internal fun Lfx2012FlexFuelCard(
     onExportLfx2012FuelHistory: () -> Unit,
     busy: Boolean = false,
     fuelSurveyAvailable: Boolean,
+    canExportFuelHistory: Boolean,
+    canExportFuelComparison: Boolean,
     onPinFuelReference: (() -> Unit)? = null,
     onClearFuelReference: (() -> Unit)? = null,
     canPinFuelReference: Boolean = false,
@@ -2835,7 +2841,7 @@ internal fun Lfx2012FlexFuelCard(
                 color = TextMuted, fontSize = 12.sp)
             OutlinedButton(
                 onClick = onReadLfx2012FuelSnapshot,
-                enabled = profileMatches && fuelSurveyAvailable && !busy &&
+                enabled = canReadIdentification && profileMatches && fuelSurveyAvailable && !busy &&
                     !state.isFuelSnapshotReading && !state.isReading
             ) {
                 Text(stringResource(R.string.flexfuel_lfx2012_read_fuel))
@@ -2941,7 +2947,7 @@ internal fun Lfx2012FlexFuelCard(
                         else "Run a new survey to compare.",fontSize=12.sp,color=TextMuted)
                     if(onExportFuelComparison!=null)OutlinedButton(
                         onClick=onExportFuelComparison,
-                        enabled=!busy&&history.pinnedEndpoints?.afterAtUtcMillis?.let{freshSample?.observedAtUtcMillis==it}==true,
+                        enabled=canExportFuelComparison&&!busy&&history.pinnedEndpoints?.afterAtUtcMillis?.let{freshSample?.observedAtUtcMillis==it}==true,
                         modifier=Modifier.fillMaxWidth()){
                         Text(if(french)"Exporter la comparaison avant/après" else "Export before/after comparison")
                     }
@@ -2963,7 +2969,7 @@ internal fun Lfx2012FlexFuelCard(
             if (history != null && history.count > 0) {
                 OutlinedButton(
                     onClick = onExportLfx2012FuelHistory,
-                    enabled = !state.isFuelSnapshotReading
+                    enabled = canExportFuelHistory && !state.isFuelSnapshotReading
                 ) {
                     Text(stringResource(
                         R.string.flexfuel_lfx2012_export_history,

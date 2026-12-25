@@ -541,6 +541,16 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     internal fun deleteFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry) = runFlexFuelArchive(token) { scope, guard -> flexFuelArchiveStore.delete(scope, entry, guard); null }
     fun canReadPhysicalFuelSurvey(): Boolean = obdManager.isPhysicalFuelSurveyAvailable()
+
+    /** The export controls must mirror the same license and immutable-window policy as the action. */
+    fun canExportLfx2012FuelHistory(pinnedComparison: Boolean = false): Boolean {
+        if (!hasPremiumLicense()) return false
+        val reading = _calibrationWorkspace.value.isFuelSnapshotReading
+        fun selectedSamples() = if (pinnedComparison) fuelHistory.copyPinnedPair() else fuelHistory.copySamples()
+        val captured = selectedSamples()
+        return Lfx2012FuelHistoryExportPolicy.canPublish(captured, selectedSamples(), reading)
+    }
+
     fun readLfx2012FuelSnapshot() {
         if (!requirePremiumLicense()) {
             _calibrationWorkspace.update { it.copy(fuelSnapshotError = _connectionMessage.value.orEmpty()) }

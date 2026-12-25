@@ -1783,3 +1783,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction complémentaire : classification locale de la chaîne de causes. Une IOException sans SocketTimeoutException interrompt l’inventaire ; un timeout de socket/prompt, isolé ou enveloppé, reste une identité non vérifiée plutôt qu’une perte de connexion présumée. La classe d’abandon commune conserve le module et la cause d’origine.
 - Fichiers modifiés : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ProfiledUdsModuleInventory.kt, docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md et ce journal.
 - Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — alignement des actions de relevé et d’export FlexFuel avec leurs droits UI
+
+- Relecture des deux points d’entrée de Lfx2012FlexFuelCard (onglet FlexFuel et espace Calibration) et des gardes réelles de CalibrationViewModel.
+- Défauts : le bouton de relevé SAE Mode 01 ne tenait pas compte du prédicat d’accès Premium déjà utilisé pour la lecture d’identité ; il pouvait donc être actif alors que readLfx2012FuelSnapshot refusait l’action. Les boutons d’export historique et comparaison étaient activés sur le seul état d’occupation, alors que exportLfx2012FuelHistory exige une licence Premium et une fenêtre d’observations exportable.
+- Correction : la lecture UI exige maintenant canReadIdentification (prédicat d’accès Premium et disponibilité du canal), en plus de la disponibilité spécifique du relevé physique. Ajout de canExportLfx2012FuelHistory(pinnedComparison) dans le ViewModel : il applique la même politique READY/READING/EMPTY/UNVERIFIED/CHANGED que l’action, sur une copie de la fenêtre sélectionnée, sans exiger une connexion physique pour exporter un historique local déjà acquis. Les deux états exportables (historique et paire épinglée) sont raccordés dans l’onglet FlexFuel et l’espace Calibration.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt, app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt, app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt et ce journal.
+- Contrôle statique : vérification des deux appels du composant, de la signature de l’écran, des prédicats UI et de la politique appelée par l’action. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : les trois actions ne sont plus proposées actives lorsque le ViewModel les refuserait pour absence de droits ou absence de données exportables. La lecture reste strictement physique ; l’export reste local et peut fonctionner hors connexion si la fenêtre reste valide.
