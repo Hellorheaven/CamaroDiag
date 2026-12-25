@@ -532,7 +532,9 @@ data class DocumentedUdsReadProfile(
         if (identityDids.map { it.did }.distinct().size != identityDids.size) {
             add("Identity DID definitions must not repeat a DID.")
         }
-        if (evidenceReference.isBlank()) add("A traceable service-information reference is required.")
+        if (!FlexFuelObdParameterPlan.hasCanonicalIdentityToken(evidenceReference)) {
+            add("A traceable, non-placeholder service-information reference is required.")
+        }
     }
 
     fun compatibilityIssues(vehicle: VehicleProfile, identity: UdsEcuIdentity): List<String> = buildList {
