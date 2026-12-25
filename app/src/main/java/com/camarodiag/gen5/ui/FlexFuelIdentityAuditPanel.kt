@@ -110,13 +110,16 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         fontSize=11.sp,color=TextMuted)
                     OutlinedButton(onClick = {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
-                        clipboard?.setPrimaryClip(ClipData.newPlainText(
-                            "CamaroDiag FlexFuel VAT evidence",
-                            FlexFuelVatCandidateCsv.encode(report)
-                        ))
-                        Toast.makeText(context,
-                            context.getString(R.string.flexfuel_identity_vat_copy_done),
-                            Toast.LENGTH_SHORT).show()
+                        val copied = runCatching {
+                            requireNotNull(clipboard).setPrimaryClip(ClipData.newPlainText(
+                                "CamaroDiag FlexFuel VAT evidence",
+                                FlexFuelVatCandidateCsv.encode(report)
+                            ))
+                        }.isSuccess
+                        Toast.makeText(context, context.getString(
+                            if (copied) R.string.flexfuel_identity_vat_copy_done
+                            else R.string.flexfuel_identity_vat_copy_failed
+                        ), Toast.LENGTH_SHORT).show()
                     }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.flexfuel_identity_vat_copy_button))
                     }
