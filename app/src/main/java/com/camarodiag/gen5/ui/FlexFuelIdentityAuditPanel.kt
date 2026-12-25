@@ -66,6 +66,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     val attributedEcmOsId = state.gmlanIdentity?.takeIf { identity ->
         val gmlanResponderId = identity.responseCanId.toIntOrNull(16)
         physicalMatch && !state.gmlanIdentityFailed && identity.vin == selected &&
+            identity.responseCanId.length == 3 &&
             gmlanResponderId != null && gmlanResponderId == 0x7E8 &&
             gmlanResponderId in observedMode09Responders
     }?.operatingSystemId
