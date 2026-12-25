@@ -221,3 +221,10 @@ Fichiers concernés : `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelIdentityAud
 Le bouton de mise en référence OS était affiché activable dès qu'une lecture GMLAN était disponible, alors que le ViewModel refusait l'action hors du pont J2534 physique. Cela créait une action apparemment disponible mais sans effet sur les autres routes. Le ViewModel expose maintenant un prédicat unique `canPinFlexFuelOperatingSystemBaseline()` qui reprend les gardes exactes de l'action (licence, session physique non simulée, VIN/répondant ECM corroborés, millésime LFX 2012–2015, OS courant et pont J2534). L'action de mise en référence réutilise ce prédicat et l'interface désactive explicitement le bouton lorsque la condition n'est pas satisfaite. Le contrôle de suppression du baseline reste indépendant et local.
 
 Fichiers : `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`, `CamaroDiagApp.kt`. Aucun test, build ou compilation exécuté.
+
+
+## Concordance explicite du millésime VIN dans l'évidence FlexFuel UI (25 décembre 2026)
+
+La qualification de corroboration physique du panneau OBD exige maintenant que le millésime décodé du VIN Mode 09 soit égal au millésime du véhicule sélectionné et appartienne à la plage LFX prise en charge (2012–2015). Un VIN qui correspond textuellement mais dont le millésime décodé est absent ou incohérent ne suffit donc plus à marquer la corroboration VIN comme acquise dans le plan FlexFuel ; l'OSID et le nom ECU candidat sont également écartés de cette preuve UI.
+
+Fichier : `FlexFuelObdParameterStatusPanel.kt`. Commit : `f3de2e119abd6104fb1d0999fde9c53891c03a71`. Aucun test, build ou compilation exécuté.
