@@ -27,7 +27,7 @@ import com.camarodiag.gen5.ui.theme.*
 
 @Composable
 internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, selectedVin: String,
-    busy: Boolean, gmlanPhysicalRouteAvailable: Boolean, onReadGmlan: () -> Unit,
+    modelYear: Int = 2012, busy: Boolean, gmlanPhysicalRouteAvailable: Boolean, onReadGmlan: () -> Unit,
     onPin: () -> Unit, onClear: () -> Unit,
     onPinOs: () -> Unit, onClearOs: () -> Unit,
     vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null) {
@@ -73,13 +73,13 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.flexfuel_identity_audit_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.flexfuel_identity_audit_notice), color = TextMuted, fontSize = 12.sp)
-            FlexFuelObdParameterStatusPanel(state, selectedVin)
+            FlexFuelObdParameterStatusPanel(state, selectedVin, modelYear)
             // Always show the user's 2012 Camaro LFX HPT/BIN experiments,
             // even when the optional private/signed knowledge corpus is absent.
             // A GMLAN OS label is documentary matching evidence only; it is
             // never used to authorize an ECU write.
             E39FlexFuelCandidateInventoryPanel(
-                modelYear = 2012,
+                modelYear = modelYear,
                 engineRpo = "LFX",
                 observedOsId = attributedEcmOsId,
                 french = LocalConfiguration.current.locales[0].language == "fr"
@@ -289,6 +289,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 }
                 HorizontalDivider()
             }
+            if (modelYear == 2012) {
             // This transcription is local to the panel and vehicle; it is not
             // persisted, shared with Knowledge, or treated as a verified physical read.
             val manualServiceNumber = remember(selectedVin) { mutableStateOf("") }
@@ -403,6 +404,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     Text(stringResource(R.string.flexfuel_identity_delta_notice), color = TextMuted, fontSize = 11.sp)
             } else if (baseline != null) {
                 Text(stringResource(R.string.flexfuel_identity_wait_for_read), color = TextMuted)
+            }
             }
         }
     }
