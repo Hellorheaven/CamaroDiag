@@ -94,7 +94,9 @@ object FlexFuelObdParameterTransaction {
             require(readDid in 0..0xFFFF)
             require(writeDid in (if (service == WriteService.GMLAN_ONE_BYTE) 0..0xFF else 0..0xFFFF))
             require(byteCount in 1..64 && values.size in 1..256 && values.all { it.size == byteCount })
-            require(evidenceReference.isNotBlank())
+            require(FlexFuelObdParameterPlan.hasCanonicalIdentityToken(evidenceReference)) {
+                "A traceable, non-placeholder evidence reference is required."
+            }
         }
 
         internal fun permits(value: ByteArray): Boolean =
