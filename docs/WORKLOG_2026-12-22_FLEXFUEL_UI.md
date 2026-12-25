@@ -1161,3 +1161,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier code : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Fichier documentaire : `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Commit code : `69ada16c40a80a51115dfb672ca3b5049a9fc471`. Commit documentation : `e9c51fb1e830778aae65840dde6576128f9053a6`.
 - Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — cohérence des octets vérifiés avec les réponses brutes FlexFuel
+
+- Revue statique de `Lfx2012FuelReadOnly.Survey` et du raccordement physique `BluetoothObdManager.readPhysicalFuelSurvey` : les octets décodés étaient conservés séparément des réponses brutes. Le constructeur exigeait une réponse non vide, mais ne comparait pas la valeur vérifiée à cette réponse exacte.
+- Correction du contrat : chaque valeur de `verifiedBytes` doit maintenant être égale au résultat du parseur partagé sur sa réponse brute et son PID. Le byte de type de carburant est également lié à sa réponse brute ; chaque valeur du contexte moteur est comparée au parseur dédié du PID correspondant.
+- Cette garde empêche de mélanger un octet issu d'une autre tentative ou réponse avec le texte brut conservé dans le même relevé. Les gardes VIN/répondant, epoch et session physique restent indépendantes et nécessaires.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `536d995b9b4082c95f0b42e136118b18a8d7ea18`. Commit documentation : `47842b4acaff909f00ad37479e3907b203c97b6a`.
+- Lecture statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite immédiate : revoir la persistance/export du relevé afin de conserver cette association réponse brute / valeur décodée et sa provenance sans promouvoir les observations non attribuées.
