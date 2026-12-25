@@ -625,34 +625,7 @@ class ProfiledUdsReadSession private constructor(
                 "Reserved UDS client does not expose the exact physical endpoint required by this profile."
             }
             val readClient = UdsReadOnlyClient(client)
-            val rawIdentity = approved.identityDids.associate { definition ->
-                definition.field to readClient.readDataByIdentifier(definition.did)
-            }
-            val identity = UdsEcuIdentity(
-                controllerFamily = rawIdentity[UdsIdentityField.CONTROLLER_FAMILY]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CONTROLLER_FAMILY)
-                }.orEmpty(),
-                hardwarePartNumber = rawIdentity[UdsIdentityField.HARDWARE_PART_NUMBER]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.HARDWARE_PART_NUMBER)
-                },
-                operatingSystemId = rawIdentity[UdsIdentityField.OPERATING_SYSTEM_ID]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.OPERATING_SYSTEM_ID)
-                },
-                calibrationId = rawIdentity[UdsIdentityField.CALIBRATION_ID]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CALIBRATION_ID)
-                },
-                calibrationVerificationNumber = rawIdentity[UdsIdentityField.CALIBRATION_VERIFICATION_NUMBER]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CALIBRATION_VERIFICATION_NUMBER)
-                },
-                vin = rawIdentity[UdsIdentityField.VIN]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.VIN)
-                }
-            )
-            val issues = approved.compatibilityIssues(vehicle, identity)
-            require(issues.isEmpty()) {
-                "UDS module identity rejected: " + issues.joinToString("; ")
-            }
-            return ProfiledUdsReadSession(approved, identity, readClient)
+            return createSession(approved, readClient, vehicle)
         }
 
         suspend fun open(
@@ -678,34 +651,7 @@ class ProfiledUdsReadSession private constructor(
                 "UDS payload transport does not expose the exact physical endpoint required by this profile."
             }
             val client = UdsReadOnlyClient(payloadTransport, timeoutMs)
-            val rawIdentity = approved.identityDids.associate { definition ->
-                definition.field to client.readDataByIdentifier(definition.did)
-            }
-            val identity = UdsEcuIdentity(
-                controllerFamily = rawIdentity[UdsIdentityField.CONTROLLER_FAMILY]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CONTROLLER_FAMILY)
-                }.orEmpty(),
-                hardwarePartNumber = rawIdentity[UdsIdentityField.HARDWARE_PART_NUMBER]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.HARDWARE_PART_NUMBER)
-                },
-                operatingSystemId = rawIdentity[UdsIdentityField.OPERATING_SYSTEM_ID]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.OPERATING_SYSTEM_ID)
-                },
-                calibrationId = rawIdentity[UdsIdentityField.CALIBRATION_ID]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CALIBRATION_ID)
-                },
-                calibrationVerificationNumber = rawIdentity[UdsIdentityField.CALIBRATION_VERIFICATION_NUMBER]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.CALIBRATION_VERIFICATION_NUMBER)
-                },
-                vin = rawIdentity[UdsIdentityField.VIN]?.let {
-                    decodeIdentity(it, approved.identityDids, UdsIdentityField.VIN)
-                }
-            )
-            val issues = approved.compatibilityIssues(vehicle, identity)
-            require(issues.isEmpty()) {
-                "UDS module identity rejected: " + issues.joinToString("; ")
-            }
-            return ProfiledUdsReadSession(approved, identity, client)
+            return createSession(approved, client, vehicle)
         }
 
         suspend fun open(
@@ -734,6 +680,19 @@ class ProfiledUdsReadSession private constructor(
                 extendedCanId = approved.extendedCanId,
                 timeoutMs = timeoutMs
             )
+            return createSession(approved, client, vehicle)
+        }
+
+        /**
+         * Shared identity-capture path for raw CAN, payload transports and an
+         * already-reserved connector UdsClient. Keeping decoding and profile
+         * comparison in one place prevents transport overloads drifting apart.
+         */
+        private suspend fun createSession(
+            approved: DocumentedUdsReadProfile,
+            client: UdsReadOnlyClient,
+            vehicle: VehicleProfile
+        ): ProfiledUdsReadSession {
             val rawIdentity = approved.identityDids.associate { definition ->
                 definition.field to client.readDataByIdentifier(definition.did)
             }
