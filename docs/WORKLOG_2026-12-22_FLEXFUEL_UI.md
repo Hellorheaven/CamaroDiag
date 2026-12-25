@@ -1328,3 +1328,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commit : `cf2af6d757e61c530454d6c51369b4c1bf0d5d7b`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite : poursuivre la revue statique des actions exposées du panneau FlexFuel et de leurs gardes ViewModel ; profil OEM E39/E39A de production et capture UDS complète restent non résolus.
+
+
+## 2026-12-25 — millésime VIN requis avant les actions de l'audit FlexFuel
+
+- Revue croisée de `FlexFuelIdentityAuditPanel.physicalMatch`, `FlexFuelObdParameterStatusPanel.physicallyCorroborated` et des prédicats ViewModel GMLAN/VAT.
+- Défaut : le panneau d'audit permettait de lancer la lecture GMLAN et de rattacher l'OSID au VIN Mode 09 sans vérifier que le millésime VIN décodé correspondait à l'année sélectionnée ; le panneau de statut OBD appliquait déjà cette condition.
+- Correction : `physicalMatch` exige maintenant un millésime décodé égal à `modelYear` et inclus dans `FlexFuelObdParameterPlan.supportedModelYears`. Les actions de lecture et les rapprochements documentaires du panneau ne démarrent plus avec une identité VIN d'année inconnue ou incohérente.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `de72683913bf78a5ab292cc656531c7917b83284` ; commit documentaire : `16e8f68cfe1f37d08fb8b5e6377bac2ad1863088`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite : poursuivre l'audit des gardes d'actions et de la provenance de l'identité, puis mettre à jour le journal après chaque lot fonctionnel.
