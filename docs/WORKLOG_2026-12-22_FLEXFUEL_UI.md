@@ -971,3 +971,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout d'un état visible, non interactif et non trompeur, en anglais et en français : le profil de production n'est pas disponible, donc l'identification UDS profilée et l'activation restent indisponibles. L'état d'identité observée et les motifs de non-qualification existants restent affichés séparément.
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `app/src/main/res/values/strings.xml`, `app/src/main/res/values-fr/strings.xml`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Aucun profil, DID, service, adresse ou procédure OEM ajouté. Aucun bouton d'acquisition supplémentaire ni aucune autorisation d'écriture. Aucun test, build, compilation, CI, échange ECU ou accès Firebase.
+
+
+## 2026-12-25 — capture d'identité UDS unifiée entre transports
+
+- Les trois surcharges `ProfiledUdsReadSession.open` du client Android réservé, du transport PDU et du transport CAN brut avaient chacune leur propre bloc de lecture/décodage/comparaison des six champs d'identité.
+- Factorisation dans `createSession(approved, client, vehicle)` : lecture selon l'allowlist, décodage selon les définitions du profil, comparaison stricte au véhicule/profil, puis construction de la session et de son fingerprint sont désormais communes.
+- Les contrôles spécifiques de chaque transport restent dans leur surcharge : timeout, compatibilité du profil, métadonnées physiques exactes et construction du client de lecture. Le chemin Android continue à passer par le `UdsClient` réservé et son allowlist figée.
+- Fichier modifié : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt` ; document de blocage mis à jour.
+- Relecture statique des trois points d'entrée et du gestionnaire : aucune API d'écriture ajoutée, aucun transport parallèle, aucune nouvelle hypothèse OEM.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
