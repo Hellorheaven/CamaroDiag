@@ -107,8 +107,12 @@ object FlexFuelObdParameterPlan {
         val identity = capture.identity
         val family = identity.controllerFamily
         val osId = identity.operatingSystemId
+        val vinPattern = Regex("[A-HJ-NPR-Z0-9]{17}")
         val selectedVin = vehicle.vin.trim().uppercase(Locale.ROOT)
-        if (family !in setOf("E39", "E39A") ||
+        if (!selectedVin.matches(vinPattern) ||
+            identity.vin?.matches(vinPattern) != true ||
+            !capture.verifiedVin.trim().uppercase(Locale.ROOT).matches(vinPattern) ||
+            family !in setOf("E39", "E39A") ||
             family != capture.controllerFamily ||
             family != capture.controllerFamily.uppercase(Locale.ROOT) ||
             osId?.matches(Regex("[0-9]{8}")) != true ||
