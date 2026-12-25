@@ -1123,7 +1123,9 @@ fun CamaroDiagApp(
                 DiagTab.FLEXFUEL -> key(accountUid, connectionGeneration, vehicle) {
                     val fuelBusy = diagnosticAdmissionBlocked || isBusy || isObdScanning || functionalTests.running || mileageAuditBusy ||
                         mileageExploreBusy || liveCanMonitorState.isCapturing || liveCanMonitorState.isSendingRequest ||
-                        liveCanMonitorState.isDoIpActive || calibrationWorkspace.isUdsReading || calibrationWorkspace.doIpReading
+                        liveCanMonitorState.isDoIpActive || calibrationWorkspace.isUdsReading || calibrationWorkspace.doIpReading ||
+                        calibrationWorkspace.isReading || calibrationWorkspace.isGmlanReading ||
+                        calibrationWorkspace.isFuelSnapshotReading || calibrationWorkspace.isJ2534MemoryCapturing
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item {
                             SectionTitle(stringResource(R.string.tab_flexfuel))
