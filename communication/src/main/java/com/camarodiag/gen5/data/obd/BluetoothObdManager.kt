@@ -2563,6 +2563,33 @@ class BluetoothObdManager(context: Context) {
     }
 
     /**
+     * Sequential, read-only module inventory using the same reserved connector
+     * session path as single-module identity capture. Modules without exactly
+     * one compatible documented profile are reported without opening the
+     * adapter; each admitted module gets its own bounded session and cleanup.
+     */
+    suspend fun scanSelectedProfiledUdsModules(
+        vehicle: VehicleProfile,
+        profiles: List<DocumentedUdsReadProfile>,
+        protocolNumber: Int,
+        timeoutMs: Long = 5000L,
+        moduleIds: List<String> = ProfiledUdsModuleInventory.CORE_CAMARO_MODULES
+    ): List<ProfiledUdsModuleInventory.Result> =
+        ProfiledUdsModuleInventory.scanSessions(
+            vehicle = vehicle,
+            profiles = profiles,
+            moduleIds = moduleIds,
+            timeoutMs = timeoutMs
+        ) { profile ->
+            withSelectedProfiledUdsReadSession(
+                vehicle = vehicle,
+                profile = profile,
+                protocolNumber = protocolNumber,
+                timeoutMs = timeoutMs
+            ) { session -> session }
+        }
+
+    /**
      * Native GM identity read for an explicitly selected physical ECU path.
      * Android ELM/STN and the CamaroDiag-owned J2534 bridge keep their existing
      * session mutex, adapter restoration and epoch checks. GDS2 is not invoked.
