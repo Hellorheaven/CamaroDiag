@@ -1559,3 +1559,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`, présent journal.
 - Vérification statique des déclarations et références uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
 - À confirmer lors de la validation groupée 2.1.2 : compilation/intégration et exécution réelle du bouton. La session ne revendique pas cette validation.
+
+
+## 2026-12-25 — verrou de session du compte pour l'export d'identité ECU
+
+- Revue du parcours d'export JSON depuis les deux écrans LFX, du prédicat ViewModel jusqu'à la publication du fichier.
+- Défaut corrigé : le bouton et l'action d'export vérifiaient la présence d'un UID local et le niveau Premium, mais ne confirmaient pas que cet UID correspondait encore à la session Firebase Auth actuellement ouverte. En cas de désynchronisation temporaire entre l'état de compte propagé à l'application et la session Auth active, l'export pouvait rester présenté comme disponible ou poursuivre son travail avec un contexte de compte périmé.
+- Le prédicat canExportEcuIdentification() et le garde current() de l'export exigent maintenant canResumeExport(accountGeneration, owner), qui vérifie simultanément la génération de session et l'UID du compte Auth actif. Le contrôle est répété avant la construction/publication du rapport via le garde existant beforePublish.
+- Le périmètre reste un export local d'identifiants en lecture seule. Aucun appel réseau, changement de configuration Firebase, lecture ECU, écriture ECU ou modification de licence n'est ajouté.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt et présent journal.
+- Vérification statique des gardes et de leur usage uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- État : export mieux verrouillé contre un changement/décalage de compte ; le profil OEM E39/E39A et la qualification FlexFuel restent distincts et non terminés. Validation logicielle groupée réservée au jalon 2.1.2.
