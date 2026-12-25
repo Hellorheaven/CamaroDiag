@@ -1148,3 +1148,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
 - Commit code : `6e3fff5f80efe3bcfcc0d44e3b2c911906d2482a`. Commit documentation : `a15c10fd290ff5ea453f342ee82a7110b3272ba9`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+- Durcissement complémentaire du même contrat `Survey` : `supportedPids` doit contenir exclusivement des PID Mode 01 valides `0x01..0xFF`. Les bitmaps standard construisent ces valeurs par page ; les valeurs nulles, négatives ou supérieures à un octet sont rejetées à l'entrée au lieu d'être silencieusement conservées dans l'inventaire.
+- Commit code complémentaire : `b3b6f9c528248b8074ca24fa33f96c209e2be40a`. Commit documentation : `21d65c0cca8e65ea9143e4cab7441553e814bb08`.
