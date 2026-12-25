@@ -1663,3 +1663,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés dans le lot final : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt` et présent journal. Les fichiers `MainViewModel.kt` et `ConnectionViewModel.kt` ne conservent aucune invalidation redondante.
 - Contrôle statique : lecture du point central et de ses appels sur les transitions de connexion/déconnexion, puis inspection des gardes de publication Mode 09 et GMLAN/VAT. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
 - État : nettoyage des preuves d'identité rattaché à la génération de transport et renforcé dans l'invalidation Mode 09 ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent en attente.
+
+
+
+## 2026-12-25 — alignement des gardes FlexFuel avec les transitions J2534
+
+- Défaut : les prédicats FlexFuel Mode 09, GMLAN et VAT ainsi que les gardes des actions de lecture ne tenaient pas compte de `isJ2534BridgeConnecting`. Une lecture pouvait donc être présentée comme disponible pendant la négociation d'un nouveau transport J2534. Le panneau local omettait aussi les états DoIP passerelle et OBDb dans son calcul visuel `acquisitionBusy`, alors que le ViewModel les refusait.
+- Correction : ajout de l'état de connexion J2534 aux prédicats d'admission partagés et aux gardes d'action Mode 09, GMLAN et VAT. Le même état bloque la mémorisation d'une référence FlexFuel pendant la transition.
+- Correction UI : le panneau FlexFuel tient désormais compte de la connexion J2534, de la lecture DoIP passerelle et de l'acquisition OBDb avant d'activer les commandes de lecture.
+- Aucun protocole, DID, paramètre OEM, profil de programmation ou droit d'écriture n'a été ajouté. Aucune lecture ECU réelle, écriture, test, build, compilation, CI ou accès Firebase n'a été exécuté.
+- État : admission des acquisitions et disponibilité visuelle mieux alignées sur l'état réel du transport ; validation intégrée réservée au jalon 2.1.2. Qualification OEM E39/E39A et validation physique restent en attente.

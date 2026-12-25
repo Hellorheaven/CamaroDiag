@@ -757,7 +757,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         // evidence for every route before allowing the follow-up GMLAN read.
         val workspace = _calibrationWorkspace.value
         if (workspace.isReading || workspace.isGmlanReading != allowOwnRead || workspace.isFuelSnapshotReading ||
-            workspace.isJ2534MemoryCapturing || workspace.isUdsReading || workspace.doIpReading ||
+            workspace.isJ2534BridgeConnecting || workspace.isJ2534MemoryCapturing || workspace.isUdsReading || workspace.doIpReading ||
             workspace.doIpGatewayReading || workspace.isObdbSignalReading) return false
         val vehicle = _vehicle.value
         val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
@@ -784,7 +784,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!hasPremiumLicense() || functionalCampaignBlocked()) return false
         val state = _calibrationWorkspace.value
         if (state.isReading || state.isGmlanReading != allowOwnRead || state.isFuelSnapshotReading ||
-            state.isJ2534MemoryCapturing || state.isUdsReading || state.doIpReading ||
+            state.isJ2534BridgeConnecting || state.isJ2534MemoryCapturing || state.isUdsReading || state.doIpReading ||
             state.doIpGatewayReading || state.isObdbSignalReading) return false
         val identity = state.gmlanIdentity
         return FlexFuelVatCandidateReadPolicy.allows(
@@ -814,7 +814,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val beforeRead = _calibrationWorkspace.value
         if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro() ||
             functionalCampaignBlocked() || beforeRead.isGmlanReading || beforeRead.isReading ||
-            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
+            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534BridgeConnecting ||
+            beforeRead.isJ2534MemoryCapturing ||
             beforeRead.isUdsReading || beforeRead.doIpReading ||
             beforeRead.doIpGatewayReading || beforeRead.isObdbSignalReading ||
             !canReadFlexFuelVatCandidates()) return
@@ -865,7 +866,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             !canReadGmlanIdentification()) return
         val beforeRead = _calibrationWorkspace.value
         if (functionalCampaignBlocked() || beforeRead.isGmlanReading || beforeRead.isReading ||
-            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
+            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534BridgeConnecting ||
+            beforeRead.isJ2534MemoryCapturing ||
             beforeRead.isUdsReading || beforeRead.doIpReading ||
             beforeRead.doIpGatewayReading || beforeRead.isObdbSignalReading) {
             _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
@@ -954,7 +956,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val state = _calibrationWorkspace.value
         return hasPremiumLicense() && !functionalCampaignBlocked() &&
             !state.isReading && !state.isGmlanReading && !state.isFuelSnapshotReading &&
-            !state.isJ2534MemoryCapturing && !state.isUdsReading && !state.doIpReading &&
+            !state.isJ2534BridgeConnecting && !state.isJ2534MemoryCapturing &&
+            !state.isUdsReading && !state.doIpReading &&
             !state.doIpGatewayReading && !state.isObdbSignalReading &&
             (obdManager.isObdCommandChannelAvailable || obdManager.isJ2534BridgeConnected())
     }
@@ -969,7 +972,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val beforeRead = _calibrationWorkspace.value
         if (!requirePremiumLicense() || functionalCampaignBlocked() ||
             beforeRead.isReading || beforeRead.isGmlanReading ||
-            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
+            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534BridgeConnecting ||
+            beforeRead.isJ2534MemoryCapturing ||
             beforeRead.isUdsReading || beforeRead.doIpReading ||
             beforeRead.doIpGatewayReading || beforeRead.isObdbSignalReading) return
         // Start with standard physical Mode 09. The follow-up GM read is
@@ -1005,7 +1009,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!requirePremiumLicense()) return
         val beforeRead = _calibrationWorkspace.value
         if (functionalCampaignBlocked() || beforeRead.isReading || beforeRead.isGmlanReading ||
-            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534MemoryCapturing ||
+            beforeRead.isFuelSnapshotReading || beforeRead.isJ2534BridgeConnecting ||
+            beforeRead.isJ2534MemoryCapturing ||
             beforeRead.isUdsReading || beforeRead.doIpReading ||
             beforeRead.doIpGatewayReading || beforeRead.isObdbSignalReading) {
             _calibrationWorkspace.update { it.copy(message = localizedContext.getString(R.string.can_sniffer_busy)) }
@@ -1130,7 +1135,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val current = state.fuelIdentityCurrent ?: return false
         return hasPremiumLicense() &&
             !state.isReading && !state.isGmlanReading && !state.isFuelSnapshotReading &&
-            !state.isJ2534MemoryCapturing && !state.isUdsReading && !state.doIpReading &&
+            !state.isJ2534BridgeConnecting && !state.isJ2534MemoryCapturing &&
+            !state.isUdsReading && !state.doIpReading &&
             !state.doIpGatewayReading && !state.isObdbSignalReading &&
             !state.ecuIdentityFromSimulation &&
             !obdManager.isSimulationActive && !obdManager.isDemoMode &&

@@ -78,8 +78,9 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             gmlanResponderId in observedMode09Responders
     }?.operatingSystemId
     val acquisitionBusy = busy || state.isReading || state.isGmlanReading ||
-        state.isFuelSnapshotReading || state.isJ2534MemoryCapturing ||
-        state.isUdsReading || state.doIpReading
+        state.isFuelSnapshotReading || state.isJ2534BridgeConnecting ||
+        state.isJ2534MemoryCapturing || state.isUdsReading ||
+        state.doIpReading || state.doIpGatewayReading || state.isObdbSignalReading
     val canStartPhysicalRead = physicalMatch && !acquisitionBusy
     Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
