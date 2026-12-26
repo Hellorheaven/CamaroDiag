@@ -3143,3 +3143,16 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Preuves historiques FlexFuel (BIN OSID 12648907, observations comparatives, couples HPT/offsets et IDs GDS2/VAT) inchangées ; aucune sémantique ou autorisation d'écriture ajoutée.
 - Contrôle statique seulement : branches d'exception, acquisition mutex, epoch, finally ELM/STN et retrait J2534 relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Suite concrète : audit des erreurs non-annulation et des états UI pour les autres opérations UDS ELM/STN qui peuvent provoquer un retrait du canal, sans modifier les protocoles.
+
+
+## 2026-12-26 — retrait ELM/STN sur réponse UDS ResponsePending non résolue
+
+- Audit des erreurs non-annulation dans UdsClient, ElmUdsPayloadTransport, StnUdsPayloadTransport, les wrappers ELM/STN du BluetoothObdManager et la politique de perte de transport.
+- Défaut établi : ELM transformait un NRC 0x78 en IllegalStateException ; STN pouvait dépasser cinq réponses pending ou échouer pendant STMA 1. Ces erreurs ordinaires passaient ensuite dans le finally de restauration ELM/STN alors que la réponse finale ECU pouvait encore arriver sur le flux.
+- Ajout de ObdUdsResponsePendingException, sous-type de ObdTransportDisconnectedException : le signal est reconnu par ObdTransportFailurePolicy comme perte explicite de transport. Les wrappers retirent uniquement l'epoch capturé avant leur finally ; la restauration NonCancellable est donc sautée pour ce flux désynchronisé.
+- ELM émet ce signal pour le NRC 0x78 corrélé au SID demandé. STN l'émet au dépassement de sa borne pending, en cas d'échec de STMA/parse pendant l'attente, ou si la réponse reçue ne correspond plus au service attendu. Une CancellationException reste propagée séparément et n'est pas reclassée en perte pending.
+- Revue J2534 associée : le pont Windows attend déjà une réponse finale sous son budget global ; un dépassement avec réponses pending produit une IOException, classée terminale par BridgeServer.RequiresSessionTermination, qui termine la session TLS/J2534. Aucun changement de ce chemin dans ce lot.
+- Fichiers modifiés : communication/src/main/java/com/camarodiag/gen5/data/obd/ObdTransportConnectionState.kt, ElmUdsPayloadTransport.kt, StnUdsPayloadTransport.kt, BluetoothObdManager.kt.
+- Commits : 20fc1b2b14df86093c89ae324a17789a6c3241dc, 8f7dba9f996bb2ef9ffd97ed77246aaa22e1f1bc, 48c2ace69a42df28d0572987e6be2ad308f7dc94, 1571e1a21c95f002b278db73a48c655f6241f546, 702511e33e5b0063cea40d4b900dcea07a5c7d5a.
+- Contrôle statique seulement : héritage de l'exception, classification comme perte de transport, branches pending ELM/STN, retrait d'epoch avant restauration, et drapeau sessionTerminated du pont J2534 relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release.
+- Suite concrète : poursuivre l'audit des réponses UDS malformées/non corrélées reçues après transmission ELM/STN, pour distinguer les refus ECU terminaux des flux dont la synchronisation n'est plus démontrable.
