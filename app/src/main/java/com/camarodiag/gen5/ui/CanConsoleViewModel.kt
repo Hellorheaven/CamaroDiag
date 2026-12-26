@@ -403,7 +403,7 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                 else -> R.string.can_auto_profile_failed
             })
             _liveCanMonitorState.update { it.copy(autoCanProfileFailed = true, autoCanProfileLocked = false,
-                autoCanProfileConfirmed = false,
+                autoCanProfileConfirmed = false, capturePhase = CanCapturePhase.PREPARING, isCapturing = false,
                 passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
                 message = message) }
             appendCanConsoleSystemEvent(message, succeeded = false)
@@ -583,7 +583,7 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                         publishCaptureDiagnostic(message, false)
                         _liveCanMonitorState.update { live ->
                             if (!ownsCapture(live)) live else live.copy(
-                                isCapturing = false, autoCanProfileFailed = true,
+                                isCapturing = false, capturePhase = CanCapturePhase.PREPARING, autoCanProfileFailed = true,
                                 autoCanProfileLocked = detection.exhaustiveFailure && !refused && !disconnected,
                                 autoCanProfileConfirmed = false, captureArchiveRequired = false,
                                 passiveMonitorCommandRejected = refused,
@@ -711,7 +711,7 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                     recordConsoleEvents(trailingEvents+completeEvent,journalToken)
                     _liveCanMonitorState.update { live ->
                         if(!ownsCapture(live))live else live.copy(
-                            isCapturing = false,rawText = raw,report = report,
+                            isCapturing = false, capturePhase = CanCapturePhase.PREPARING, rawText = raw,report = report,
                             autoCanProfileConfirmed = autoConfirmed,
                             autoCanProfileFailed = automatic && !autoConfirmed,
                             receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
@@ -732,7 +732,7 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                     publishCaptureDiagnostic(message, true)
                     _liveCanMonitorState.update { live ->
                         if (!ownsCapture(live)) live else live.copy(
-                            isCapturing = false, autoCanProfileFailed = false,
+                            isCapturing = false, capturePhase = CanCapturePhase.PREPARING, autoCanProfileFailed = false,
                             autoCanProfileConfirmed = false, captureArchiveRequired = false,
                             message = message
                         )
@@ -771,7 +771,7 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                         recordConsoleEvents(trailingEvents + stoppedEvent,journalToken)
                         _liveCanMonitorState.update { live ->
                             if(!ownsCapture(live))live else live.copy(
-                                isCapturing = false,rawText = raw,report = report,
+                                isCapturing = false, capturePhase = CanCapturePhase.PREPARING, rawText = raw,report = report,
                                 receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
                                 autoCanProfileFailed = automatic && (autoTimedOut.get() || archiveFailed),
                                 autoCanProfileConfirmed = automatic && !archiveFailed && !autoTimedOut.get() && !unparsedDlc.get() &&
@@ -807,7 +807,7 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                     recordConsoleEvents(trailingEvents + failureEvent,journalToken)
                     _liveCanMonitorState.update { live ->
                         if(!ownsCapture(live))live else live.copy(
-                            isCapturing = false,rawText = raw,
+                            isCapturing = false, capturePhase = CanCapturePhase.PREPARING, rawText = raw,
                             receivedFrameCount = live.receivedFrameCount + trailingEvents.count { it.direction == "RX" },
                             autoCanProfileFailed = automatic, autoCanProfileConfirmed = false,
                             message = failureMessage,rawArchiveFailed = true,
@@ -868,7 +868,9 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
             observedCanIds = emptySet(),
             rawArchiveFailed = false,
             passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
-            captureArchiveRequired = false
+            captureArchiveRequired = false,
+            capturePhase = CanCapturePhase.PREPARING,
+            message = null
         )
     }
 
@@ -913,7 +915,7 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                 recordConsoleEvents(listOf(event),journalToken)
                 _liveCanMonitorState.update{live->
                     if(canMonitorJob!==activeJob||live.consoleContextGeneration!=stoppedGeneration||!live.isCapturing)live
-                    else live.copy(isCapturing=false,
+                    else live.copy(isCapturing=false, capturePhase=CanCapturePhase.PREPARING,
                         rawArchiveFailed=CanConsoleExportPolicy.archiveFailedAfterStop(live.rawArchiveFailed,writerCompleted=false),
                         message=failureMessage,consoleHistory=(live.consoleHistory+event).takeLast(300))
                 }

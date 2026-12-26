@@ -2404,3 +2404,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Statut : garde de sécurité raccordée au point d'envoi réel ; aucune transmission CAN/ECU effectuée. Vérification statique uniquement. Aucun test, build, compilation, CI ou accès Firebase.
 - Commit : `733bfb25e6ab19fdaca268b6e91fc44f2b548e58` (garde TX au point d'envoi).
 - Suite concrète : audit des actions de console et des états finaux exportables après annulation/perte de transport, puis clôture du raccordement CAN avant de revenir aux autres modules 2.1.2.
+
+
+## 2026-12-26 — remise à l'état prêt après terminaison de capture CAN
+
+- Défaut : le callback de restauration plaçait la console en phase `RESTORING`, mais les chemins de succès, arrêt utilisateur, échec de transport, échec de détection automatique et arrêt d'un job annulé avant son démarrage ne remettaient pas systématiquement la phase à l'état initial. La capture pouvait donc être inactive tout en conservant une phase de restauration obsolète. L'action Effacer conservait également le dernier message terminal après suppression des preuves.
+- Correction : chaque chemin terminal de capture remet maintenant `capturePhase` à `PREPARING` lorsque `isCapturing=false`. L'action Effacer remet aussi la phase à l'état prêt et efface le message associé aux preuves supprimées. Les résultats d'autodétection, l'état du profil et les indicateurs d'échec restent conservés lorsqu'ils sont encore pertinents ; aucune preuve n'est promue ou effacée implicitement hors de l'action Effacer.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CanConsoleViewModel.kt`.
+- Contrôle : relecture statique des chemins de fin normaux, annulation pendant découverte automatique, annulation pendant capture, exception transport/écriture et fallback de job annulé avant exécution. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : cohérence de phase terminale et du message après Effacer — correction du ViewModel raccordé aux callbacks UI existants ; validation d'exécution réservée au jalon 2.1.2. Console CAN globale toujours non clôturée.
+- Suite concrète : poursuivre la clôture du parcours CAN, puis reprendre les raccordements logiciels FlexFuel #52 sans prétendre qualifier les profils OEM E39/E39A.
