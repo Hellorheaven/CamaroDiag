@@ -2316,6 +2316,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `FlexFuelVatCandidateCsv.kt` et présent journal.
 - Contrôle statique : les trois exports de rapport appellent le même encodeur ; l'export sans rapport garde son statut d'échec propre. La provenance `LATEST_ATTEMPT/HISTORICAL` reste distincte du statut de tentative. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : qualification de statut CSV — corrigée dans l'encodeur partagé et donc raccordée aux actions copier/enregistrer/partager.
+- Commits du lot : `5c09b91e97b35cd2d95fb2fcc833435ceea1ac2d` (première qualification), `f0b38b867f83b9b1c6a912adc1a10141599962cd` (séparation stricte provenance/statut), `502de07fa92b91ced24c9aaa366eb3dc2eeb89f2` (journal aligné sur la sémantique finale).
 
 
 - Précision de cohérence du statut : la provenance du rapport et le statut de la dernière tentative sont deux dimensions indépendantes. Le statut de tentative reste donc calculé à partir de `isReading/readFailed` même lorsque le rapport exporté est historique ; `COMPLETED` n'est émis que lorsque le rapport exporté appartient à la dernière tentative et que celle-ci n'a pas échoué. Le libellé `NOT_CURRENT_ATTEMPT` a été écarté pour ne pas masquer l'échec éventuel de la dernière tentative lors de l'export d'un rapport historique.
