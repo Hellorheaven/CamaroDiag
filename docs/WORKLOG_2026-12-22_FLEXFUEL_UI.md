@@ -3117,3 +3117,16 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : les clés de cycle de vie de l'analyse locale ne dépendent plus de remoteActive ; les appels communautaires du panneau restent séparés et inchangés. Aucun test, build, compilation, CI, Firebase, accès/écriture ECU, fusion ou release.
 - Les preuves FlexFuel historiques (OSID 12648907, observations BIN, sept couples HPT/offsets et identifiants GDS2/VAT) ne sont pas modifiées ni requalifiées.
 - Suite concrète : poursuivre l'audit des transitions de contexte et de la publication des reçus d'archive/récupération ; les rapports restent des comparaisons hors véhicule et ne constituent pas une sauvegarde ECU ni une autorisation de restauration.
+
+
+## 2026-12-26 — annulation VAT avant admission du transport
+
+- Revue statique des chemins withElmUdsReadSession, withStnUdsSessionAtEpoch, withJ2534BridgeUdsSessionAtEpoch et readSelectedFlexFuelVatCandidates, ainsi que des transitions UI dans CalibrationViewModel, ConnectionViewModel et MainViewModel.
+- Défaut établi : le budget VAT de 90 s englobait l'attente de commandSessionMutex ; son expiration appelait systématiquement disconnectIfCurrent(epoch), pouvant fermer le transport alors qu'une autre opération en détenait encore la réservation et qu'aucune commande VAT n'avait été admise.
+- Correction : readSelectedFlexFuelVatCandidates suit maintenant l'entrée effective dans la session réservée (sessionEntered). Un timeout en file d'attente n'invalide plus le transport du propriétaire courant. Une fois la session admise, les chemins d'annulation/timeout conservent le retrait conservateur lorsque des PDU tardifs peuvent contaminer la commande suivante.
+- Défaut UI associé : l'annulation utilisateur appelait systématiquement markAdapterDisconnectedAfterFlexFuelVatTransportRetirement, même si l'annulation avait eu lieu avant l'admission et que le transport était resté connecté. Le ViewModel ne synchronise désormais l'UI en état déconnecté que si aucun canal ELM/STN ni J2534 n'est encore actif.
+- Les chemins de restauration ELM/STN restent exécutés en NonCancellable lorsque l'époque est toujours active. Si l'acquisition retire volontairement l'époque pour isoler une réponse tardive, la restauration ne peut plus être tentée sur ce transport fermé. J2534 retire son socket uniquement après admission et annulation de l'échange réservé. Une annulation pendant l'attente du mutex ne passe pas dans le bloc de session J2534.
+- Fichiers modifiés : communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt, app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt.
+- Commits : 13d0f2a5b31bbca64ff337e0fb81a14b2611da9d, 048cd435d1a03e28a5ad1af9e86f3f0a0a6ccf99.
+- Contrôle statique seulement : branches d'admission/timeout, annulation avant et après entrée en session, conditions de publication et disponibilité réelle des transports relues. Aucun test, build, compilation ou CI lancé ; aucune communication ECU, écriture ECU, Firebase, fusion ou release.
+- Suite : poursuivre la vérification des reçus d'archive/récupération et de leur invalidation lors des changements de contexte, comme prévu dans l'entrée précédente.
