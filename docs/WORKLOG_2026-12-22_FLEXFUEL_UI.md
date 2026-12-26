@@ -2382,6 +2382,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction : ajout de `rawArchiveIncluded`, `eventJournalIncluded`, `autoProfileStatus`, `analysisFrameCount` et `analysisWindowTruncated`. La vérification avant publication compare aussi profil, statut automatique, refus passif, obligation/échec d'archive, compteur RX et taille de rapport.
 - Raccordement : mêmes distinctions sémantiques que l'export texte complet, tout en conservant le contrat du JSON récent comme export borné non complet. Aucun champ ne suggère une validation physique.
 - Fichiers modifiés : `CanConsoleViewModel.kt`, `docs/CAN_CONSOLE_EXPORT.md`, présent journal.
+- Garde affinée : la publication compare la liste complète des trames analysées, et pas seulement sa taille, afin de refuser un rapport remplacé à cardinalité identique. Commit complémentaire : `d71eec85b5055adcc6bf15ac543dff29b15d501a`.
 - Statut : métadonnées de l'export récent — implémentées et raccordées à son chemin de publication ; validation d'exécution réservée au jalon 2.1.2. Console CAN globale non clôturée.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 
