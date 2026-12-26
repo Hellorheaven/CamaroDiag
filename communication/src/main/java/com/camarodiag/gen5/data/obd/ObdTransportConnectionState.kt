@@ -25,7 +25,7 @@ internal object ObdTransportConnectionState {
 
 
 /** Signals a physical adapter disconnect to the app-level connection monitor. */
-class ObdTransportDisconnectedException(message: String, cause: Throwable? = null) :
+open class ObdTransportDisconnectedException(message: String, cause: Throwable? = null) :
     java.io.IOException(message, cause)
 
 /** A terminal UDS response-pending state whose later PDU cannot be safely correlated. */
