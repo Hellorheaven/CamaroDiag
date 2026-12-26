@@ -2910,3 +2910,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commit : `139fce762113240e55f5169c62da36afe60ec279` — `CalibrationViewModel.kt`.
 - Contrôle statique seulement : suppression, sélection persistée, recalcul de comparaison et sérialisation du reçu relus ensemble. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release.
 - Les éléments historiques BIN/OSID/HPT/VAT, les sept identifiants HP Tuners et leurs offsets candidats, les tables GDS2/VAT et les 24 lectures PowerPC restent préservés à leur niveau de preuve existant ; aucun paramètre n'est promu en DID/service d'écriture.
+
+
+## 2026-12-26 — comparaison épinglée visible après une tentative de lecture échouée
+
+- Revue du rendu LFX 2012 après acquisition échouée/annulée sans perte de la session : `CalibrationViewModel` conservait bien le dernier historique et `Lfx2012FuelHistoryWindow` conservait la paire épinglée ; l'export comparatif restait autorisé sous les mêmes gardes d'identité et de session. En revanche, `CalibrationWorkspaceScreen` masquait entièrement `EndpointComparison` dès que `freshSample` était nul ou que son horodatage ne correspondait plus à l'extrémité après.
+- Correction UI : la paire déjà acquise est désormais affichée même lorsqu'elle est historique. Une comparaison non épinglée non courante reçoit explicitement l'avertissement « relevé non courant » ; la comparaison épinglée conserve son avertissement dédié. L'analyse documentaire de comparaison reste réservée à une extrémité fraîche, pour éviter de présenter l'ancien relevé comme contexte courant.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`. Commit : `62e5a5983d6d7b1949a90214ad4ecad7e84f0196`.
+- Les règles de capture, d'identité VIN/session/répondant, de pinning, d'effacement, de calcul des deltas et d'export CSV ne sont pas modifiées. Les données historiques restent en mémoire et limitées à la session physique ; aucun archivage persistant inter-session n'est ajouté.
+- Contrôle statique seulement : chemin `freshSample` / `pinnedEndpoints` / `endpoints` et garde d'accès à `KnowledgeFuelComparisonReview` relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release.
+- Suite concrète : poursuivre l'audit des transitions de contexte (VIN, profil de véhicule, compte) et confirmer que l'invalidation retire bien les données courantes sans exposer une référence d'une autre identité ; ne pas rouvrir le cycle VAT/ELM/J2534.
