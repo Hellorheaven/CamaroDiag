@@ -239,7 +239,9 @@ object MileageAuditEngine {
     data class ExplorePlan(val vin:String,val route:Route,val dids:List<Int>,
         val displayedKm:Double,val notes:String="",val intervalMs:Long=100,
         val budgetMs:Long=120000,val timeoutMs:Long=2000,
-        val includeFaultHistory:Boolean=true,val identityOnly:Boolean=false) {
+        val includeFaultHistory:Boolean=true,val identityOnly:Boolean=false,
+        /** Stable selected-vehicle profile context; null denotes legacy captures. */
+        val vehicleContext:String?=null) {
         val valid get()=vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
             (if(identityOnly) dids.isEmpty()&&!includeFaultHistory&&displayedKm==0.0
                 else dids.size in 1..500) &&
@@ -554,6 +556,7 @@ object MileageAuditEngine {
         val eligible=mutableMapOf<Int,Baseline>()
         val prior=history.filter {
             it.plan.valid && it.plan.vin==after.plan.vin && it.plan.route==after.plan.route &&
+                it.plan.vehicleContext==after.plan.vehicleContext &&
                 it.vinRechecked==after.vinRechecked && !it.identityConflict &&
                 it.startedAtMs>=0 && it.startedAtMs<after.startedAtMs
         }.sortedByDescending { it.startedAtMs }
