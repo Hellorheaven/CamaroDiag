@@ -44,3 +44,10 @@ The existing Run All button performs one physical fuel survey when the selected 
 
 
 Diagnostic admission now distinguishes an operation's owning job from competing operations: LFX acquisition, GMLAN identification, VAT reads and Mode 09 identification no longer block themselves when rechecking context after suspension. All other diagnostic jobs remain blocking until they have actually completed.
+
+
+## Transport transitions and read cleanup
+
+Physical adapter changes, explicit disconnect, and simulator switching now invalidate FlexFuel/identity read generations first. Before closing or reusing the transport, the connection ViewModel waits for the actual completion of the LFX acquisition, Mode 09 identity, and GMLAN/VAT identity jobs. It joins the coroutine jobs themselves rather than relying on UI activity flags, allowing already-started OBD/J2534 session cleanup to finish. A superseded transition remains cancellable and rechecks its generation before proceeding.
+
+This change does not qualify any write profile. It adds no ECU exchange and does not alter the retained historical evidence.
