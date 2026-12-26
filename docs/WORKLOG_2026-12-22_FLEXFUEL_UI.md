@@ -2076,3 +2076,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Export : le picker d'enregistrement remet déjà à zéro le CSV en attente après succès ou annulation ; l'écriture de flux nul/exception est signalée comme échec et l'ouverture du picker qui échoue est également signalée. L'annulation volontaire du picker reste silencieuse, comportement attendu et non une fausse réussite.
 - État : conservation du dernier rapport pendant l'admission d'une relance — terminée et raccordée. La validation d'usage reste regroupée au jalon 2.1.2.
 - Suite concrète : poursuivre l'inspection statique du contrat d'export CSV et des transitions d'invalidation VIN/session pour s'assurer qu'aucune preuve d'un autre véhicule ou d'une ancienne connexion ne peut être présentée comme courante.
+
+
+### Audit complémentaire — export CSV et invalidation des preuves VAT
+
+- Relecture statique de `FlexFuelVatCandidateCsv.kt` : export UTF-8 avec BOM, colonnes fixes, toutes les cellules entre guillemets, guillemets internes doublés et retours de ligne neutralisés. Le rapport, l'état de qualification, les observations DID, les fenêtres mémoire et les relevés boot-part sont exportés séparément ; les champs indiquent explicitement que la projection 20A3 reste une hypothèse d'unité non confirmée et non une mesure carburant.
+- Relecture des trois actions UI : copie avec résultat de succès/échec ; sauvegarde SAF avec instantané conservé pendant l'ouverture du picker, flux nul/exception signalé et remise à zéro après retour ; partage ACTION_SEND avec échec de lancement signalé. L'annulation volontaire du picker n'est pas assimilée à un échec ni à une sauvegarde réussie, et reste silencieuse.
+- Invalidation : `invalidateGmlanIdentity()` efface le rapport et annule la lecture associée ; une nouvelle lecture d'identité GMLAN ou une nouvelle capture Mode 09 efface également le rapport VAT courant afin de ne pas réutiliser une preuve rattachée à l'ancien contexte d'identité. Le rapport conservé lors d'une simple relance VAT reste donc borné au contexte physique/identité courant.
+- Aucun défaut supplémentaire confirmé dans le chemin d'export ; aucune modification superflue effectuée dans le panneau ou l'encodeur CSV.
+- Fichiers inspectés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite concrète : examiner la cohérence de la restitution d'erreur lorsque la relance échoue avant le premier instantané, puis continuer le même parcours VAT ; ne pas élargir le périmètre.
