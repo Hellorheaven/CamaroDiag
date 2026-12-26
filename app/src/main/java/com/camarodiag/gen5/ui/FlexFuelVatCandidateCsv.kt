@@ -16,6 +16,17 @@ internal object FlexFuelVatCandidateCsv {
         // UTF-8 BOM helps spreadsheet applications preserve accents and detect UTF-8.
         append('\uFEFF')
         appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
+        row("schema", report.vin, report.osid, report.capturedAtEpochMillis,
+            canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,
+            report.protocolNumber, "", "", "READ_ONLY_EVIDENCE", "schema",
+            "camarodiag-flexfuel-vat-candidate-v1",
+            "bounded_observation_export;not_an_ethanol_measurement;not_activation_proof;no_write_authorization")
+        row("qualification_scope", report.vin, report.osid, report.capturedAtEpochMillis,
+            canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,
+            report.protocolNumber, "", "", "NOT_QUALIFIED", "safety_flags",
+            "observation_only=true;ethanol_measurement=false;flexfuel_activation_verified=false;" +
+                "parameter_semantics_verified=false;permits_writing=false",
+            "Positive responses establish only endpoint response support; no parameter meaning or ECU write route is qualified.")
         val reportProvenance = if (isLatestAttempt) "LATEST_ATTEMPT" else "HISTORICAL"
         val latestAttemptStatus = when {
             isReading -> "IN_PROGRESS"
@@ -103,6 +114,14 @@ internal object FlexFuelVatCandidateCsv {
     ): String = buildString {
         append('\uFEFF')
         appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
+        row("schema", vin, osid, "", "", responseCanId, "", "", "", "",
+            "READ_ONLY_EVIDENCE", "schema", "camarodiag-flexfuel-vat-candidate-v1",
+            "failure_export_only;no_observation_report;not_an_ethanol_measurement;not_activation_proof")
+        row("qualification_scope", vin, osid, "", "", responseCanId, "", "", "", "",
+            "NOT_QUALIFIED", "safety_flags",
+            "observation_only=true;ethanol_measurement=false;flexfuel_activation_verified=false;" +
+                "parameter_semantics_verified=false;permits_writing=false",
+            "No observation report was published; this row records failure context only.")
         row("acquisition", vin, osid, "", "", responseCanId, "", "", "", "",
             "NO_REPORT", "latest_attempt_status",
             failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION",
