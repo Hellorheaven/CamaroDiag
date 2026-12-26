@@ -2984,3 +2984,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
 - Commit : `80d771626658b6cfe399e1074e9e965e0cfa2613`.
 - Contrôle statique seulement : branche de transition profil, garde `contextCurrent` de la lecture LFX, fonction `clearFuelAcquisition` et transitions véhicule/compte relues ensemble. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release.
+
+
+## 2026-12-26 — attente du nettoyage de la lecture carburant lors d'un changement de profil
+
+- L'audit des transitions de profil a confirmé que `setLicenseLevel()` invalidait bien l'historique LFX 2012 et annulait une acquisition carburant active via `invalidateFuelHistoryForConnectionChange()`. Le job VAT était attendu avant la synchronisation de l'adaptateur, mais le job `fuelSnapshotJob` n'était pas inclus dans cette attente.
+- Défaut : une annulation pendant une requête J2534 de relevé carburant ferme le flux TLS JSON-lines afin d'éviter une réponse tardive, mais l'UI adaptateur pouvait rester affichée connectée puisque le changement de profil ne rejoignait que le job VAT. Le nettoyage ELM/STN pouvait également être encore en cours au moment de publier le nouvel état de profil.
+- Correction : capturer le job de relevé carburant actif avant invalidation, puis attendre conjointement les jobs VAT et carburant capturés. L'adaptateur n'est synchronisé à l'état déconnecté que si le profil demandé est toujours courant, si la génération de connexion n'a pas changé et si aucun canal OBD/J2534 n'est encore disponible. Un job annulé avant admission, qui laisse le canal utilisable, ne provoque pas de déconnexion artificielle.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`. Commit : `6162566cfb9963333f03c2ede5f4ac887ffc4843`.
+- Le nettoyage de l'historique/référence épinglée lors du changement de profil reste effectué par le chemin existant ; aucune mesure historique n'est réattribuée au nouveau profil.
+- Contrôle statique seulement : capture des jobs avant annulation, invalidation, attente groupée et gardes de profil/génération/capacité relues. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release.
+- Suite concrète : poursuivre la vérification des transitions de contexte VIN/profil/compte et de la conservation des données historiques, puis auditer l'export VAT de bout en bout selon le registre de clôture.
