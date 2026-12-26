@@ -988,8 +988,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             connection==connectionAttemptGeneration && generation==gmlanIdentityGeneration &&
             vehicle==_vehicle.value && hasPremiumLicense() && !functionalCampaignBlocked()
         _calibrationWorkspace.update { latest ->
-            if (current()) latest.copy(isGmlanReading=true,
-                flexFuelVatRead=null,flexFuelVatReadFailed=false) else latest
+            // Keep the last completed/partial report available until this new
+            // acquisition produces its first progress snapshot. If admission
+            // fails or the user cancels before any observation, the previous
+            // evidence remains available and is still labelled historical.
+            if (current()) latest.copy(
+                isGmlanReading=true,
+                flexFuelVatReadFailed=false
+            ) else latest
         }
         gmlanIdentityJob=calibrationScope.launch {
             try {
