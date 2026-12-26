@@ -2065,4 +2065,5 @@
     <string name="functional_first_write_bench_description">Cette action modifie uniquement une zone RAM synthétique en mémoire. F200 est un DID de laboratoire privé, propre à chaque instance, pas un identifiant GM ni un paramètre de calibration. Le serveur TCP local en boucle fait partie du banc synthétique de l'application ; aucun émulateur firmware externe, adaptateur J2534 ou véhicule n'est contacté. Ce test ne prouve aucune écriture ECU OEM.</string>
     <string name="functional_first_write_bench_error">Échec du banc local : %1$s</string>
     <string name="functional_first_write_bench_result_title">Résultat du banc synthétique de premier essai</string>
+    <string name="flexfuel_lfx2012_read_error_unknown">L’adaptateur n’a fourni aucun détail sur l’erreur. Vérifiez la connexion physique puis réessayez.</string>
 </resources>
