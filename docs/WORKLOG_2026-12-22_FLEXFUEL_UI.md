@@ -1846,3 +1846,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commit code : `a1c1d633a3e964336d32e3f33c3050c2de4497c7`.
 - État : le bouton et l'action d'export refusent maintenant un véhicule hors profil LFX 2012 même si un historique de même VIN subsiste. La validation intégrée reste réservée au jalon 2.1.2.
 - Suite concrète : relire la version finale du parcours de lecture, d'annulation et d'export à la tête de branche, puis vérifier l'état PR/HEAD sans déclencher de pipeline.
+
+
+## 2026-12-26 — garde de contexte complète pour l'export d'historique carburant LFX 2012
+
+- Relecture du parcours final readLfx2012FuelSnapshot() : l'acquisition physique exige le profil cible, un canal physique disponible, une session Premium et l'absence de campagne/acquisition concurrente. Le finally libère isFuelSnapshotReading selon la génération propriétaire, sans qu'un ancien job puisse effacer l'état d'un successeur. La publication des observations reste conditionnée au contexte valide ; aucune donnée obsolète n'est republiée après invalidation.
+- Défaut relevé dans l'export : les contrôles initiaux de VIN/profil et de session étaient présents, mais le prédicat current() réévalué pendant l'export asynchrone et juste avant publication ne revalidait pas le profil LFX cible, l'identité VIN/session de tous les échantillons ni le verrou de campagne fonctionnelle. Le bouton pouvait également rester admissible pendant une campagne bloquante.
+- Correction dans CalibrationViewModel.kt : canExportLfx2012FuelHistory() refuse désormais une campagne fonctionnelle bloquée. Le garde current() de l'action d'export vérifie à chaque étape le profil LFX 2012, le format VIN, l'identité VIN/session de chaque échantillon sélectionné et l'absence de campagne bloquante ; CamaroDiagExportStorage.write(beforePublish=...) réutilise ce garde avant publication finale.
+- Fichier modifié : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt.
+- Commit code : 7be2f2ab6c35903fc64b88b7621d1c0dfbfede0d.
+- Contrôle statique : relecture du chemin d'acquisition, du finally, du prédicat UI, de l'action asynchrone et de son beforePublish après modification. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : correction de cohérence d'export implémentée et raccordée au prédicat UI existant et au garde de publication. Cela ne clôt pas le périmètre FlexFuel 2.1.2 ; la qualification OEM E39/E39A et la validation physique restent distinctement incomplètes.
+- Suite concrète : poursuivre l'audit statique du cycle d'annulation et d'invalidation de session, puis vérifier les retours/commentaires PR et l'état exact de la tête de branche sans déclencher de pipeline.
