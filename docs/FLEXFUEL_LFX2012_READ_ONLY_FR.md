@@ -73,3 +73,12 @@ Cette correction ne valide aucun profil d'écriture. Elle n'ajoute aucun échang
 - `clearVehicleEvidence` accepte désormais `disconnectTransport=false` pour le changement de compte : l'invalidation des preuves reste immédiate, mais la fermeture physique est reportée après le nettoyage des jobs.
 - Fichier modifié : `MainViewModel.kt`. Les transitions de connexion existantes continuent d'utiliser leur attente FlexFuel avant de réutiliser le transport.
 - Contrôle statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. La validation d'exécution reste regroupée au jalon 2.1.2.
+
+
+## 2026-12-26 — changement de véhicule pendant une acquisition FlexFuel
+
+Lorsqu'un VIN ou un profil véhicule change, l'invalidation des preuves reste immédiate : les générations d'identité sont avancées, l'historique courant est vidé et les résultats de l'ancien contexte ne sont plus publiables. La fermeture du pont J2534 est maintenant différée si une acquisition LFX, une identification Mode 09 ou une lecture d'identité GMLAN/VAT détient encore une session. Le nettoyage attend la terminaison effective de ces jobs avant de fermer le pont.
+
+Un compteur de nettoyage propre aux transitions véhicule et la génération de connexion empêchent un nettoyage devenu obsolète de fermer un pont repris par une nouvelle sélection ou une nouvelle connexion. Si aucun job de lecture n'est actif, le comportement de déconnexion J2534 existant reste immédiat. Les adaptateurs OBD standard ne sont pas déconnectés par ce chemin, conformément au comportement antérieur.
+
+Contrôle statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. La validation d'exécution reste regroupée au jalon 2.1.2.

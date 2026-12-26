@@ -2483,3 +2483,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - `clearVehicleEvidence` accepte désormais `disconnectTransport=false` pour le changement de compte : l'invalidation des preuves reste immédiate, mais la fermeture physique est reportée après le nettoyage des jobs.
 - Fichier modifié : `MainViewModel.kt`. Les transitions de connexion existantes continuent d'utiliser leur attente FlexFuel avant de réutiliser le transport.
 - Contrôle statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. La validation d'exécution reste regroupée au jalon 2.1.2.
+
+
+## 2026-12-26 — changement de véhicule pendant une acquisition FlexFuel
+
+- Défaut : clearVehicleEvidence invalidait les acquisitions et fermait immédiatement le pont J2534. L'annulation coroutine étant asynchrone, une session de lecture LFX, Mode 09 ou GMLAN/VAT pouvait encore utiliser le transport au moment de sa fermeture.
+- Correction : capture des jobs de lecture avant invalidation ; lorsque l'un d'eux est encore actif, la fermeture J2534 attend leur terminaison effective. L'invalidation des preuves et de l'identité reste immédiate.
+- Protection contre les courses : une génération de nettoyage propre aux changements de contexte véhicule et la génération de connexion empêchent un nettoyage ancien de fermer un pont repris par une transition plus récente.
+- Raccordement : le chemin commun est utilisé par VehicleViewModel.updateVehicle() et updateVin(), y compris la sélection d'un véhicule sauvegardé et la synchronisation du VIN.
+- Fichiers modifiés : MainViewModel.kt, FLEXFUEL_LFX2012_READ_ONLY_FR.md, FLEXFUEL_LFX2012_READ_ONLY_EN.md, présent journal.
+- Contrôle statique : capture des jobs avant invalidation, attente avant fermeture J2534 et vérification des générations relues dans le chemin de clearVehicleEvidence. Aucun test, build, compilation, CI, communication/écriture ECU ou accès Firebase.
+- Suite concrète : poursuivre l'audit de l'identité physique avant/après acquisition et vérifier que les exports refusent tout contexte véhicule remplacé, sans supprimer les références épinglées valides dans la même session.

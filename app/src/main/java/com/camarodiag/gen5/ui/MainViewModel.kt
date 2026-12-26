@@ -198,6 +198,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     @Volatile internal var accountSessionGeneration: Long = 0L
+    // Invalidates deferred J2534 teardown when a newer vehicle-context change takes ownership.
+    @Volatile private var vehicleEvidenceCleanupGeneration: Long = 0L
     internal fun isCurrentAccountGeneration(started: Long): Boolean =
         started == accountSessionGeneration && authenticatedAccountUid != null
 
@@ -775,6 +777,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         preserveCanConsole: Boolean = false,
         disconnectTransport: Boolean = true
     ) {
+        // Capture active read jobs before invalidation: cancelling them does not
+        // synchronously release their scoped OBD/J2534 sessions.
+        val pendingVehicleReadCleanup = if (disconnectTransport) listOfNotNull(
+            fuelSnapshotJob, calibrationIdentityJob, gmlanIdentityJob
+        ).distinct() else emptyList()
+        val vehicleCleanupGeneration = if (disconnectTransport) {
+            ++vehicleEvidenceCleanupGeneration
+        } else vehicleEvidenceCleanupGeneration
+        val connectionGenerationAtInvalidation = connectionAttemptGeneration
         calibrationViewModel.invalidateFlexFuelArchive()
         resetLiveAndDtcEvidence()
         invalidateEnhancedUdsReads()
@@ -803,14 +814,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             LiveCanMonitorState(consoleContextGeneration = newCanContext)
         }
         obdManager.invalidateObdPidSupportCache()
-        if (disconnectTransport && obdManager.isJ2534BridgeConnected()) {
-            obdManager.disconnect()
-            _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                isJ2534BridgeConnecting = false,
-                isJ2534BridgeConnected = false,
-                isJ2534MemoryReadAvailable = false,
-                j2534BridgeMessage = localizedContext.getString(R.string.vm_bridge_disconnected_vehicle_changed)
-            )
+        if (disconnectTransport) {
+            fun disconnectVehicleBridge() {
+                if (!obdManager.isJ2534BridgeConnected()) return
+                obdManager.disconnect()
+                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
+                    isJ2534BridgeConnecting = false,
+                    isJ2534BridgeConnected = false,
+                    isJ2534MemoryReadAvailable = false,
+                    j2534BridgeMessage = localizedContext.getString(R.string.vm_bridge_disconnected_vehicle_changed)
+                )
+            }
+            if (pendingVehicleReadCleanup.any { it.isActive }) {
+                viewModelScope.launch {
+                    pendingVehicleReadCleanup.forEach { it.join() }
+                    // A later identity change or a replacement connection owns
+                    // the transport; stale cleanup must never close that session.
+                    if (vehicleEvidenceCleanupGeneration != vehicleCleanupGeneration ||
+                        connectionAttemptGeneration != connectionGenerationAtInvalidation
+                    ) return@launch
+                    disconnectVehicleBridge()
+                }
+            } else {
+                disconnectVehicleBridge()
+            }
         }
         _dtcs.value = emptyList()
         _livePids.value = emptyList()
