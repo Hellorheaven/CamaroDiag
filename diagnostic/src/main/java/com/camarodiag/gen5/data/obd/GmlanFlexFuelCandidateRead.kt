@@ -133,7 +133,8 @@ object GmlanFlexFuelCandidateRead {
             requestHex=requestHex,responseHex=responseHex)
     }
 
-    suspend fun acquire(client:UdsClient, expectedVin:String, requireCurrent:()->Unit):Report {
+    suspend fun acquire(client:UdsClient, expectedVin:String, requireCurrent:()->Unit,
+        onProgress:(Report)->Unit = {}):Report {
         val before=GmlanReadOnlyIdentity.readStable(client,expectedVin,requireCurrent)
         require(before.osid==REFERENCE_OS) { "This candidate read is scoped to OS 12648907." }
         fun hex(bytes:ByteArray)=bytes.joinToString("") {
@@ -152,6 +153,7 @@ object GmlanFlexFuelCandidateRead {
             bootBefore,bootAfter,requestCanId=client.physicalRequestCanId,
             responseCanId=client.physicalResponseCanId,extendedCanId=client.physicalCanIdExtended,
             finalIdentityStatus=identityStatus)
+        fun publishProgress() = onProgress(report(false,false,FinalIdentityStatus.UNCONFIRMED))
         suspend fun readBoot():BootPartObservation {
             requireCurrent()
             val reply=client.observeE39BootPartRead(before.vin,5_000)
@@ -170,6 +172,7 @@ object GmlanFlexFuelCandidateRead {
                 return report(false,true)
             }
             bootBefore=row
+            publishProgress()
             if(unresolved(row))return report(false,true)
         }
         for(did in readDids.sorted()) {
@@ -186,6 +189,7 @@ object GmlanFlexFuelCandidateRead {
             val result=try { requireCurrent();classify(did,request,reply) }
                 finally { request.fill(0);reply.fill(0) }
             observations.add(result)
+            publishProgress()
             // Do not start another exchange while a pending/invalid PDU
             // could still belong to the preceding request.
             if(result.status==Status.PENDING || result.status==Status.MALFORMED)
@@ -209,6 +213,7 @@ object GmlanFlexFuelCandidateRead {
                 classifyMemory(field,reply)
             } finally { reply.fill(0) }
             memory.add(result)
+            publishProgress()
             if(result.status==Status.PENDING || result.status==Status.MALFORMED)
                 return report(false,true)
         }
@@ -221,6 +226,7 @@ object GmlanFlexFuelCandidateRead {
                 return report(false,true)
             }
             bootAfter=row
+            publishProgress()
             if(unresolved(row))return report(false,true)
             // Terminal but inconsistent boot part: stop and retain both values.
             if(bootBefore!=bootAfter)return report(false,false)
