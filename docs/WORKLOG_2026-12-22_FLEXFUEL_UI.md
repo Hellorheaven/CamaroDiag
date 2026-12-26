@@ -2589,3 +2589,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers étudiés : `MileageViewModel.kt`, `MileageHistoryStore.kt`, `MileageHistoryCodec.kt`. Fichier modifié : `MileageViewModel.kt`, présent journal.
 - Commit code : bf36def11b7d6a39b4829bb602cd0c6d57a1585b.
 - Suite concrète : poursuivre l'inspection statique du cycle sélection/restauration/export et de l'attachement des observations historiques au même contexte, sans élargir le périmètre ni relancer de tests.
+
+
+## 2026-12-26 — cohérence du profil de simulation pendant la lecture VAT FlexFuel
+
+- Relecture du parcours `readFlexFuelVatCandidates()` (admission, garde avant/après les échanges et publication), de `canReadFlexFuelVatCandidates()` et de `FlexFuelVatCandidateReadPolicy`.
+- Défaut précis : le jeton de lecture VAT capturait le compte, la génération de connexion, le `VehicleProfile` et la licence, mais pas `currentSimulationProfile`. Le garde d'admission consultait bien les états démo/simulation courants ; toutefois un remplacement du profil de simulation sans changement du profil véhicule ni de génération de connexion n'était pas directement lié au jeton de publication.
+- Correction dans `CalibrationViewModel.kt` : capture de `currentSimulationProfile` au lancement et comparaison dans `contextCurrent()`. Les progressions partielles, rapports complets et états d'interruption ne peuvent plus être publiés après remplacement de ce profil.
+- Les résultats VAT restent des observations candidates issues de lectures, distinctes des mesures OBD Mode 01 et de toute preuve d'activation FlexFuel. Aucun DID/service/offset supplémentaire ajouté ; les preuves historiques LFX/E39/E39A, OSID 12648907, paramètres HP Tuners/offsets et identifiants GDS2/VAT restent inchangés.
+- Contrôle statique : lecture du garde, de la politique d'admission, de la publication des rapports et de l'invalidation GMLAN/VAT. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, présent journal.
+- Commit code : 63c44443b2d1f52e0a2a6270548e8d202d505e23.
+- Suite concrète : poursuivre l'audit des exports VAT et des comparaisons d'identité E39/E39A, en vérifiant que le contexte et la qualification affichés correspondent à l'instantané réellement exporté.
