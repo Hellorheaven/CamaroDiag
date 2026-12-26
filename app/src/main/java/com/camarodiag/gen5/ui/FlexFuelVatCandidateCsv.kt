@@ -17,8 +17,15 @@ internal object FlexFuelVatCandidateCsv {
         row("qualification",report.vin,report.osid,report.capturedAtEpochMillis,
             canId(report.requestCanId),canId(report.responseCanId),report.extendedCanId,report.protocolNumber,
             "","",report.finalIdentityStatus.name,"",
-            "boot_part_stable=" + report.bootPartStable + ";boot_part_changed=" + report.bootPartChanged + ";boot_part_matches_reference=" + report.bootPartMatchesReference,
-            "permits_writing=" + report.permitsWriting + ";parameter_semantics_verified=" + report.parameterSemanticsVerified)
+            "final_identity_matched=" + report.finalIdentityMatched +
+                ";stopped_on_unresolved_response=" + report.stoppedOnUnresolvedResponse +
+                ";memory_transport_available=" + report.memoryTransportAvailable +
+                ";boot_part_transport_available=" + report.bootPartTransportAvailable +
+                ";boot_part_stable=" + report.bootPartStable +
+                ";boot_part_changed=" + report.bootPartChanged +
+                ";boot_part_matches_reference=" + report.bootPartMatchesReference,
+            "parameter_semantics_verified=" + report.parameterSemanticsVerified +
+                ";permits_writing=" + report.permitsWriting)
         val referenceObservation = report.observations.singleOrNull { it.did == 0x20A3 }
         val referenceRange = GmlanFlexFuelCandidateRead.referenceSourceRange(report)
         row("reference_bin_projection",report.vin,report.osid,report.capturedAtEpochMillis,
