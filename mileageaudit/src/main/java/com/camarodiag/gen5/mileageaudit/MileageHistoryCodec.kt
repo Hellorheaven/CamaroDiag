@@ -19,7 +19,7 @@ object MileageHistoryCodec {
     const val MAX_PASSES = MAX_MILEAGE_PASSES + MAX_IDENTITY_PASSES
     const val MAX_BYTES = 32 * 1024 * 1024
     private const val MAGIC = 0x434D4849 // CMHI
-    private const val VERSION = 2
+    private const val VERSION = 3
 
     private class LimitedOutput : ByteArrayOutputStream() {
         override fun write(b: Int) {
@@ -89,7 +89,8 @@ object MileageHistoryCodec {
         require(identities.size<=MAX_IDENTITY_PASSES &&
             identities.map { it.plan.route }.distinct().size==identities.size)
         require(reports.all {
-            it.plan.valid && it.plan.vin == vin && it.startedAtMs >= 0 &&
+            it.plan.valid && it.plan.vin == vin &&
+                (it.plan.vehicleContext==null || it.plan.vehicleContext.length in 1..128) && it.startedAtMs >= 0 &&
                 it.attempts.size <= 1000 && it.context.size <= 128 &&
                 it.attempts.all { row -> row.timestampMs >= 0 && row.did in it.plan.dids } &&
                 it.context.all { row -> row.timestampMs >= 0 }
@@ -152,6 +153,7 @@ object MileageHistoryCodec {
         writeLong(p.timeoutMs)
         writeBoolean(p.includeFaultHistory)
         writeBoolean(p.identityOnly)
+        text(p.vehicleContext,128)
         writeLong(report.startedAtMs)
         writeBoolean(report.completed)
         text(report.stopReason, 256)
@@ -207,7 +209,8 @@ object MileageHistoryCodec {
         val dids = List(count(500)) { readInt() }
         val plan = MileageAuditEngine.ExplorePlan(vin, route, dids, readDouble(),
             requireNotNull(text(256)), readLong(), readLong(), readLong(), readBoolean(),
-            if(version>=2)readBoolean()else false)
+            if(version>=2)readBoolean()else false,
+            if(version>=3)text(128)else null)
         require(plan.valid)
         val started = readLong()
         val completed = readBoolean()
