@@ -130,7 +130,11 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             if (onReadVatCandidates != null) {
                 OutlinedButton(onClick = onReadVatCandidates,
                     enabled = canStartPhysicalRead && vatReadAvailable, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.flexfuel_identity_vat_read_button))
+                    if (state.isGmlanReading) {
+                        CircularProgressIndicator()
+                    } else {
+                        Text(stringResource(R.string.flexfuel_identity_vat_read_button))
+                    }
                 }
                 Text(stringResource(R.string.flexfuel_identity_vat_read_notice),
                     fontSize=11.sp,color=TextMuted)
