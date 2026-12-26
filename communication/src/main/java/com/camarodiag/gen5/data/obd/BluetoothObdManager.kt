@@ -3167,13 +3167,28 @@ class BluetoothObdManager(context: Context) {
                 disconnectIfCurrent(epoch)
                 throw cancelled
             } catch (error: Exception) {
-                // J2534BridgeTransport closes its socket when TLS/JSON framing
-                // or the bridge session is lost. Reflect that retirement in the
-                // manager epoch as well: otherwise the dead bridge remains the
-                // nominal active transport until some later UI cleanup happens.
-                // Keep a live bridge for ordinary ECU/protocol-level refusals.
-                if (!isJ2534BridgeConnected()) disconnectIfCurrent(epoch)
-                throw error
+                // J2534BridgeTransport closes its socket when TLS/JSON framing,
+                // the bridge session, or a socket read deadline fails. A plain
+                // SocketTimeoutException is intentionally not a global link-loss
+                // signal because ELM prompt timeouts can leave that adapter live;
+                // once J2534 has closed its socket, however, the UI must be told
+                // that the physical bridge is gone.
+                val failure = synchronized(adapterLifecycleLock) {
+                    when {
+                        !transportSessionEpoch.isCurrent(epoch) ->
+                            ObdSupersededSessionException(error)
+                        isJ2534BridgeConnected() -> error
+                        else -> {
+                            // Check the epoch and retire under the same lifecycle
+                            // lock so a stale read can never close a replacement.
+                            disconnect()
+                            ObdTransportDisconnectedException(
+                                "The J2534 bridge transport was retired during the UDS exchange.", error
+                            )
+                        }
+                    }
+                }
+                throw failure
             }
             transportSessionEpoch.requireCurrent(epoch)
             result
