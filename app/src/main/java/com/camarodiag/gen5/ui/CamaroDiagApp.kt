@@ -1256,6 +1256,7 @@ fun CamaroDiagApp(
                         !adapter.deviceName.contains("Simulated", ignoreCase = true) &&
                         adapter.tier != AdapterTier.DISCONNECTED,
                     canReadIdentification = viewModel.canReadCalibrationIdentification(),
+                    canReadGmlanIdentification = viewModel.canReadGmlanIdentification(),
                     canExportEcuIdentity = viewModel.canExportEcuIdentification(),
                     vehicle = vehicle,
                     onReadIdentification = { viewModel.readCalibrationIdentification() },
