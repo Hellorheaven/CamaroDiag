@@ -184,9 +184,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         } else if (previous.profile != next.profile) {
             // A preview change is a new permission context even when both
-            // profiles admit Premium reads. Stop older diagnostic work.
+            // profiles admit Premium reads. A VAT read is bound to the exact
+            // profile captured at admission, so cancel it before it can publish
+            // observations under the replacement preview.
+            val vatReadJob = if (_calibrationWorkspace.value.isFlexFuelVatReading)
+                calibrationViewModel.gmlanIdentityJob else null
+            val vatConnectionGeneration = connectionAttemptGeneration
+            if (vatReadJob != null) calibrationViewModel.invalidateGmlanIdentity()
             invalidateEnhancedUdsReads()
             _mileageReport.value=null
+            // Cancellation may retire the physical transport if the read had
+            // entered an ELM/STN/J2534 session. Reflect that only after cleanup,
+            // and never let this old preview invalidate a newer connection.
+            if (vatReadJob != null) viewModelScope.launch {
+                vatReadJob.join()
+                if (accessSnapshot == next &&
+                    connectionAttemptGeneration == vatConnectionGeneration &&
+                    !obdManager.isObdCommandChannelAvailable &&
+                    !obdManager.isJ2534BridgeConnected()) {
+                    connectionViewModel.markAdapterDisconnected(disconnectTransport = false)
+                }
+            }
         }
     }
 

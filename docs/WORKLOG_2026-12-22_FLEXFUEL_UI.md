@@ -2836,3 +2836,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Branche vérifiée avant cette entrée : `chore/unified-ci`, HEAD `f25296ebcf248c67b5ef7bfd7540326d5d247466`; seules branches présentes : `main` et `chore/unified-ci`. PR #139 ouverte, brouillon, non fusionnée. Aucun thread inline de revue ouvert ; des commentaires de conversation historiques sont présents.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, opération Firebase ou fusion exécuté.
 - Suite concrète : poursuivre l'audit des raccordements restants du périmètre 2.1.2 en commençant par les transitions de sélection/rafraîchissement/suppression de l'archive FlexFuel et la cohérence du résultat affiché/exporté ; ne pas rouvrir le parcours VAT déjà audité ni démarrer les extensions IA avancées non bloquantes.
+
+
+## 2026-12-26 — invalidation VAT lors d'un changement de profil de simulation
+
+- Le changement de profil local (`REAL`, `LICENSED`, `STANDARD`) modifie le contexte capturé par `readFlexFuelVatCandidates()`. Le garde de génération empêchait déjà la publication sous le nouveau profil, mais le chemin `setLicenseLevel()` n'annulait pas immédiatement une acquisition VAT active ; une annulation tardive pouvait retirer le transport sans synchroniser l'état adaptateur.
+- Correction : lorsque le profil change et qu'une acquisition VAT est active, capturer son job et la génération de connexion, invalider explicitement le contexte GMLAN/VAT, puis attendre la fin du job. L'adaptateur n'est marqué déconnecté que si le profil courant est toujours celui attendu, si aucune connexion plus récente n'a pris la main et si ni le canal OBD ni le pont J2534 ne sont encore disponibles.
+- Les changements de profil sans acquisition VAT ne modifient pas le transport. Un job annulé avant admission qui laisse le canal disponible ne provoque pas de déconnexion. Les observations de l'ancien profil sont effacées et ne sont jamais restaurées.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`. Contrôle statique seulement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Commit : à relever après publication. Suite : poursuivre le registre des critères FlexFuel 2.1.2 ; transitions licence/profil désormais raccordées à la fin de la réservation VAT et à l'état adaptateur réel.
