@@ -358,7 +358,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             isJ2534MemoryReadAvailable = false
         )
         clearVehicleEvidence(preserveCanConsole = preserveCanConsole, disconnectTransport = disconnectTransport)
-        if (vatWasReading || retainedVatReport != null) {
+        if (vatWasReading || retainedVatReport != null ||
+            (retainedVatReadFailed && retainedVatFailureIdentity != null)) {
             _calibrationWorkspace.update { state ->
                 state.copy(
                     flexFuelVatRead = retainedVatReport,
