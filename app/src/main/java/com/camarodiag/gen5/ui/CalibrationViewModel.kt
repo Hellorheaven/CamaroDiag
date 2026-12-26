@@ -1080,12 +1080,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         )
                     ) else latest
                 }
+                if (current()) host.markAdapterDisconnectedAfterFlexFuelVatTransportRetirement()
             } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
                 if(current()) _calibrationWorkspace.update { latest ->
                     if (current()) latest.copy(flexFuelVatReadFailed=true,
                         flexFuelVatFailureReason=FlexFuelVatFailureReason.INTERRUPTED,
                         flexFuelVatFailureDetail=localizedContext.getString(R.string.flexfuel_identity_vat_timeout_detail)) else latest
                 }
+                if (current()) host.markAdapterDisconnectedAfterFlexFuelVatTransportRetirement()
             } catch (cancelled: CancellationException) {
                 // A context invalidation advances the generation and must not
                 // publish into the replacement session. If this acquisition
@@ -1105,7 +1107,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     // from leaking into the next diagnostic command. Reflect
                     // that retirement in the adapter UI, but retain this report
                     // as historical read-only evidence across the state reset.
-                    host.markAdapterDisconnectedAfterFlexFuelVatCancellation()
+                    host.markAdapterDisconnectedAfterFlexFuelVatTransportRetirement()
                 }
                 throw cancelled
             } catch (error: Exception) {
