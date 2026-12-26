@@ -2109,3 +2109,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers inspectés : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite concrète : audit de la cohérence de l'état après reconnexion et nouvelle tentative VAT, notamment du bouton de relance et de la disponibilité de la route physique ; ne pas élargir le périmètre.
+
+
+### Audit statique complémentaire — nouvelle connexion et disponibilité de la relance
+
+- Relecture de `CalibrationViewModel.canReadFlexFuelVatCandidates()`, `ConnectionViewModel.nextConnectionGeneration()`, `markAdapterDisconnected()` et `clearVehicleEvidence()`.
+- Résultat : une sélection/reconnexion d'adaptateur incrémente la génération de connexion et invalide explicitement l'identité GMLAN, le rapport VAT, les identifiants Mode 09 et la capture physique. La route VAT n'est réadmise qu'après une nouvelle identité Mode 09 attribuée à l'ECM 7E8, une nouvelle observation GMLAN compatible et la disponibilité actuelle du profil UDS 33 ou du bridge J2534 connecté. Le bouton UI reçoit le même prédicat de capacité et reste désactivé pendant les autres acquisitions.
+- Le rapport historique conservé lors d'une relance VAT ne survit donc pas à un changement de connexion ou de véhicule ; il reste seulement disponible pendant une relance au sein du même contexte valide.
+- Aucun défaut de disponibilité/ré-admission confirmé ; aucune modification supplémentaire nécessaire.
+- Fichiers inspectés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/ConnectionViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite concrète : poursuivre l'inspection des cas de cancellation et de cycle de vie du ViewModel afin de garantir qu'une acquisition annulée ne laisse ni verrou UI actif ni rapport associé à une génération obsolète.
