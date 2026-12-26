@@ -2705,3 +2705,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Conclusion : les distinctions de qualification et les exports examinés sont déjà raccordés ; aucune modification FlexFuel supplémentaire sûre n'a été identifiée sans nouvelle preuve OEM. Le blocage écriture reste limité au fingerprint complet et à la définition de service/procédure/readback/backup/recovery. Les preuves historiques BIN/OSID/offsets/HPT/VAT sont conservées et ne sont pas promues en autorisation d'écriture.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. Fichiers étudiés uniquement pour ce complément.
 - Suite concrète : poursuivre la clôture 2.1.2 sur les raccordements logiciels indépendants de la procédure constructeur, sans ouvrir de chantier 2.1.3.
+
+## 2026-12-26 — statut d'export corrigé pour identité finale non confirmée
+
+- Revue du chemin `GmlanFlexFuelCandidateRead.acquire` : une acquisition peut se terminer sans exception et sans arrêt sur réponse non résolue, tout en retournant `finalIdentityMatched=false` (notamment lorsque le boot-part avant/après diffère). Le ViewModel conserve alors un rapport visible avec `readFailed=false` ; le CSV précédent affichait à tort `latest_attempt_status=COMPLETED`.
+- Correction de `FlexFuelVatCandidateCsv` : le statut exporté distingue désormais `COMPLETED_IDENTITY_MATCHED`, `COMPLETED_IDENTITY_UNCONFIRMED`, `STOPPED_UNRESOLVED_RESPONSE`, `IN_PROGRESS`, l'échec classifié et `NOT_CURRENT_ATTEMPT`. Le statut ne déduit plus une identité confirmée du simple retour sans exception.
+- Le statut détaillé `finalIdentityStatus` dans la ligne report et le drapeau `vin_osid_rechecked` restent conservés ; la correction complète la provenance sans modifier l'acquisition ni le transport.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`. Commit : `9ed282da812e2f8fdfb467c215ea6d3129a8d137` (`fix(flexfuel): distinguish completed unconfirmed VAT captures`).
+- Contrôle statique seulement ; aucun test, build, CI, communication ECU, écriture ou Firebase. Suite : examiner l'état du rapport lors d'une annulation explicite et d'un timeout au niveau transport, puis vérifier que le panneau et les exports gardent le même statut.
