@@ -2974,3 +2974,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ce champ n'est qu'un contexte de secours pour exporter l'échec d'une acquisition VAT sans rapport ; il ne doit pas survivre au démarrage d'une nouvelle lecture d'identité qui change le contexte de preuve. Les autres transitions de démarrage/invalidations relues effacent également ce champ ; le démarrage VAT, lui, le capture volontairement depuis l'identité GMLAN courante pour le seul export d'échec de cette tentative.
 - Contrôle statique : usages de `flexFuelVatFailureIdentity` et chemins de démarrage/erreur/invalidation dans `CalibrationViewModel.kt` relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Commit source déjà présent sur la branche : `3756b1e32adffe349edc644c51e590bb6a66c53b`. Aucun changement applicatif supplémentaire dans cette vérification.
+
+
+## 2026-12-26 — invalidation de l'historique carburant au changement de profil d'accès
+
+- Audit des transitions de contexte VIN/profil/compte : les changements de VIN et de profil véhicule appellent `clearVehicleEvidence()`, les changements de compte et la perte Premium appellent `clearFuelAcquisition()`, et les transitions de connexion invalident également la fenêtre d'historique.
+- Lacune trouvée : dans `MainViewModel.setLicenseLevel`, le changement de profil entre deux profils qui conservent Premium invalidait les lectures UDS et annulait une acquisition VAT active, mais ne supprimait pas l'historique carburant et n'annulait pas une acquisition LFX en cours. Les gardes du job empêchaient une publication sous le nouveau profil, mais l'ancien relevé restait visible et l'acquisition pouvait conserver son état occupé jusqu'au retour du transport.
+- Correction : le chemin `previous.profile != next.profile` appelle maintenant `invalidateFuelHistoryForConnectionChange()`, qui incrémente la génération, annule l'acquisition, efface le pin et remet à zéro les données/états de relevé avant de poursuivre le changement de profil.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
+- Commit : `80d771626658b6cfe399e1074e9e965e0cfa2613`.
+- Contrôle statique seulement : branche de transition profil, garde `contextCurrent` de la lecture LFX, fonction `clearFuelAcquisition` et transitions véhicule/compte relues ensemble. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release.
