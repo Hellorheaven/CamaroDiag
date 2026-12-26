@@ -110,6 +110,8 @@ enum class FlexFuelVatFailureReason { INTERRUPTED, UNRESOLVED_RESPONSE }
 data class CalibrationWorkspaceState(
     val isReading: Boolean = false,
     val isGmlanReading: Boolean = false,
+    /** Distinguishes VAT acquisition from the separate GMLAN identity probe. */
+    val isFlexFuelVatReading: Boolean = false,
     val isFuelSnapshotReading: Boolean = false,
     val fuelReadOnlySnapshot: Lfx2012FuelReadOnly.Snapshot? = null,
     val fuelHistoryCount: Int = 0,
