@@ -335,7 +335,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             }
             if (state.flexFuelVatRead?.takeIf { it.vin == selected } == null &&
                 state.flexFuelVatReadFailed && !state.isFlexFuelVatReading) {
-                state.gmlanIdentity?.takeIf { it.vin == selected }?.let { failedIdentity ->
+                (state.flexFuelVatFailureIdentity ?: state.gmlanIdentity)
+                    ?.takeIf { it.vin == selected }?.let { failedIdentity ->
                     val failedCsv = FlexFuelVatCandidateCsv.encodeAttemptWithoutReport(
                         vin = selected,
                         osid = failedIdentity.operatingSystemId,
