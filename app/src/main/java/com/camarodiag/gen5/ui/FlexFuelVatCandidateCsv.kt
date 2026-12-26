@@ -38,8 +38,10 @@ internal object FlexFuelVatCandidateCsv {
         val latestAttemptStatus = when {
             isReading -> "IN_PROGRESS"
             readFailed -> failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION"
-            isLatestAttempt -> "COMPLETED"
-            else -> "NO_RECORDED_FAILURE"
+            !isLatestAttempt -> "NOT_CURRENT_ATTEMPT"
+            report.stoppedOnUnresolvedResponse -> "STOPPED_UNRESOLVED_RESPONSE"
+            !report.finalIdentityMatched -> "COMPLETED_IDENTITY_UNCONFIRMED"
+            else -> "COMPLETED_IDENTITY_MATCHED"
         }
         row("acquisition", report.vin, report.osid, report.capturedAtEpochMillis,
             canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,
