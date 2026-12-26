@@ -544,17 +544,29 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     /** The export controls must mirror the same license and immutable-window policy as the action. */
     fun canExportLfx2012FuelHistory(pinnedComparison: Boolean = false): Boolean {
-        if (!hasPremiumLicense()) return false
+        val vehicle = _vehicle.value
+        val account = accountSessionGeneration
+        val connection = connectionAttemptGeneration
+        val generation = fuelSnapshotGeneration
+        val profile = currentSimulationProfile
+        if (!isCurrentAccountGeneration(account) || !hasPremiumLicense() ||
+            currentSimulationProfile != profile || obdManager.isSimulationActive ||
+            obdManager.isDemoMode || connectionAttemptGeneration != connection ||
+            fuelSnapshotGeneration != generation || _vehicle.value != vehicle) return false
         val state = _calibrationWorkspace.value
         fun selectedSamples() = if (pinnedComparison) fuelHistory.copyPinnedPair() else fuelHistory.copySamples()
         val captured = selectedSamples()
         if (!Lfx2012FuelHistoryExportPolicy.canPublish(
                 captured, selectedSamples(), state.isFuelSnapshotReading
             )) return false
-        val expectedVin = _vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
-        val expectedSession = "account-$accountSessionGeneration-connection-$connectionAttemptGeneration"
+        val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        val expectedSession = "account-$account-connection-$connection"
         return expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
-            captured.all { it.identity.vin == expectedVin && it.identity.sessionId == expectedSession }
+            captured.all { it.identity.vin == expectedVin && it.identity.sessionId == expectedSession } &&
+            isCurrentAccountGeneration(account) && currentSimulationProfile == profile &&
+            !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+            connectionAttemptGeneration == connection && fuelSnapshotGeneration == generation &&
+            _vehicle.value == vehicle && hasPremiumLicense()
     }
 
     fun readLfx2012FuelSnapshot() {
