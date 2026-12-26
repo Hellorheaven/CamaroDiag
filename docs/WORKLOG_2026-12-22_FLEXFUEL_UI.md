@@ -2578,3 +2578,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Résultat : sélection et comparaison existantes sont raccordées et leurs limites sont documentées ; pas de nouvelle fonctionnalité déclarée terminée. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Fichiers étudiés : `MileageViewModel.kt`, `MileageHistoryStore.kt`, `MileageHistoryCodec.kt`, `MileageAuditEngine.kt`, `CamaroDiagApp.kt`, `WORKLOG_2026-12-19_MILEAGE_COMPARISON_VIN.md`. Aucun fichier applicatif modifié dans ce complément.
 - Suite concrète dans le même jalon : reprendre FlexFuel lecture seule et vérifier que l'UI ne présente aucune observation VAT/GDS2 candidate comme une mesure réelle d'éthanol ou comme une fonction activée ; conserver séparément la décision future sur le versionnement de l'historique kilométrique.
+
+
+## 2026-12-26 — réservation de restauration kilométrique jusqu'à terminaison
+
+- Relecture de `MileageViewModel.restoreMileageExploration()`, `selectMileageHistoryCapture()` et `MileageHistoryStore.load()` ; conservation du contrat `MileageHistoryCodec` (historique local par compte/VIN, versionné, borné, CRC, observations brutes conservées et champs dérivés reconstruits).
+- Défaut : l'admission d'une restauration refusait uniquement `mileageHistoryRestoreJob?.isActive == true`. Après `cancel()`, un job peut ne plus être actif tout en poursuivant la sortie de son bloc IO/nettoyage ; une nouvelle restauration pouvait alors être admise et partager le même emplacement de job avant la fin effective de la précédente.
+- Correction : le slot reste réservé tant que `isCompleted == false`. Une annulation demandée ne libère plus prématurément l'admission ; le nettoyage doit être terminé avant qu'une nouvelle restauration puisse démarrer.
+- Portée : correction de concurrence du chargement historique ; aucune modification du format des archives, des preuves historiques ou des règles d'identité VIN. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Fichiers étudiés : `MileageViewModel.kt`, `MileageHistoryStore.kt`, `MileageHistoryCodec.kt`. Fichier modifié : `MileageViewModel.kt`, présent journal.
+- Commit code : bf36def11b7d6a39b4829bb602cd0c6d57a1585b.
+- Suite concrète : poursuivre l'inspection statique du cycle sélection/restauration/export et de l'attachement des observations historiques au même contexte, sans élargir le périmètre ni relancer de tests.
