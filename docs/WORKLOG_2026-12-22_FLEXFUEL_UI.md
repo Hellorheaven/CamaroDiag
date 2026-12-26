@@ -2613,3 +2613,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Conclusion statique : les parcours lecture seule et leurs actions UI/exports sont raccordés dans le code examiné ; aucune correction applicative sûre supplémentaire n'a été identifiée dans ces fichiers sans inventer une qualification constructeur. La fonctionnalité d'activation ciblée OBD demeure partiellement implémentée/bloquée par l'absence de procédure OEM et de fingerprint complet, sans déplacer cette tâche hors 2.1.2.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. Fichiers étudiés uniquement ; aucun code applicatif modifié dans ce complément.
 - Suite concrète : poursuivre l'audit statique des chemins de qualification et de présentation des résultats FlexFuel (en particulier distinction « observation VAT », « valeur brute mémoire », « projection documentaire » et « paramètre OEM qualifié »), puis traiter les raccordements logiciels indépendants de la procédure d'écriture constructeur.
+
+
+### Complément — invalidation VAT lors du renouvellement de l'identité Mode 09
+
+- Poursuite de la lecture statique du cycle VAT : `readFlexFuelVatCandidates()` dépend d'une identité Mode 09 physique fraîche pour son admission, puis conserve les rapports partiels pendant la lecture. Le gestionnaire peut retirer volontairement le transport après une capture bornée non résolue ; le contrôle de publication ne doit donc pas exiger que le transport soit encore connecté.
+- Défaut complémentaire : le jeton VAT ne capturait pas `calibrationIdentityGeneration`. Un renouvellement/invalidation indépendant de l'identité Mode 09 pouvait donc ne pas être reflété par le seul jeton de compte/connexion/profil.
+- Correction : capture de la génération d'identité physique à l'admission et contrôle dans `contextCurrent()`. Les progressions, rapports et erreurs VAT ne sont plus publiés si une nouvelle lecture/invalidation Mode 09 a commencé entre-temps. La correction conserve le cas de capture VAT bornée qui termine en retirant volontairement le transport.
+- Fichier applicatif : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Aucun changement des identifiants/offsets techniques historiques ; aucun test, build, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit code : fc6fe472a6d8b52a637c977881a35295eaa25825.
