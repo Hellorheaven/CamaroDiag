@@ -70,3 +70,8 @@ When the VIN or selected vehicle profile changes, evidence invalidation remains 
 A vehicle-cleanup generation and the connection generation prevent stale cleanup from closing a bridge that a newer vehicle transition or connection has taken over. When no read job is active, the existing immediate J2534 disconnect behavior is preserved. Standard OBD adapters are not disconnected by this path, matching the previous behavior.
 
 Static inspection only. No tests, builds, compilation, CI, ECU communication, ECU writes, or Firebase access. Runtime validation remains grouped at milestone 2.1.2.
+
+
+### Transport cleanup during account and link transitions
+
+Account changes and communication loss reserve the transport until diagnostic jobs that may own a session have completed: FlexFuel acquisition, Mode 09/GMLAN identification, J2534 memory capture, UDS read, OBD scan, mileage audit, history restore, functional campaign, and CAN capture/request (including detached jobs). Jobs are captured before invalidation/cancellation; deferred disconnect waits for their actual completion. A connection generation prevents cleanup from an older session from closing a replacement link. Local catalogue and FlexFuel archive operations are excluded because they do not hold a transport session.

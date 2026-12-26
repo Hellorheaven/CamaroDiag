@@ -233,8 +233,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Capture the jobs before invalidation: cancellation is asynchronous,
         // and the old transport stays reserved until each scoped session exits.
         val pendingTransportCleanup = listOfNotNull(
-            fuelSnapshotJob, calibrationIdentityJob, gmlanIdentityJob,
-            connectionAttemptJob, bluetoothDiscoveryJob
+            connectionAttemptJob, bluetoothDiscoveryJob, functionalTestJob,
+            nativeFunctionalCleanup, fullObdScanJob, mileageAuditJob,
+            mileageHistoryRestoreJob, enhancedUdsJob, calibrationIdentityJob,
+            gmlanIdentityJob, fuelSnapshotJob, memoryCaptureJob,
+            canMonitorJob, canRequestJob, detachedCanMonitorJob, detachedCanRequestJob
         ).distinct()
         authenticatedAccountUid = accountUid
         accessSnapshot = AccountAccessSnapshot()
@@ -414,7 +417,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Keep the failed transport reserved until diagnostic jobs leave their
         // scoped OBD/J2534 sessions and complete their cleanup paths.
         val pendingTransportCleanup = listOfNotNull(
-            fuelSnapshotJob, calibrationIdentityJob, gmlanIdentityJob, connectionAttemptJob
+            connectionAttemptJob, bluetoothDiscoveryJob, functionalTestJob,
+            nativeFunctionalCleanup, fullObdScanJob, mileageAuditJob,
+            mileageHistoryRestoreJob, enhancedUdsJob, calibrationIdentityJob,
+            gmlanIdentityJob, fuelSnapshotJob, memoryCaptureJob,
+            canMonitorJob, canRequestJob, detachedCanMonitorJob, detachedCanRequestJob
         ).distinct()
         val lossGeneration = nextConnectionGeneration()
         invalidateFuelHistoryForConnectionChange()
@@ -780,8 +787,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Capture active read jobs before invalidation: cancelling them does not
         // synchronously release their scoped OBD/J2534 sessions.
         val pendingVehicleReadCleanup = if (disconnectTransport) listOfNotNull(
-            fuelSnapshotJob, calibrationIdentityJob, gmlanIdentityJob,
-            memoryCaptureJob, enhancedUdsJob, fullObdScanJob
+            connectionAttemptJob, bluetoothDiscoveryJob, functionalTestJob,
+            nativeFunctionalCleanup, fullObdScanJob, mileageAuditJob,
+            mileageHistoryRestoreJob, enhancedUdsJob, calibrationIdentityJob,
+            gmlanIdentityJob, fuelSnapshotJob, memoryCaptureJob,
+            canMonitorJob, canRequestJob, detachedCanMonitorJob, detachedCanRequestJob
         ).distinct() else emptyList()
         val vehicleCleanupGeneration = if (disconnectTransport) {
             ++vehicleEvidenceCleanupGeneration

@@ -82,3 +82,8 @@ Lorsqu'un VIN ou un profil véhicule change, l'invalidation des preuves reste im
 Un compteur de nettoyage propre aux transitions véhicule et la génération de connexion empêchent un nettoyage devenu obsolète de fermer un pont repris par une nouvelle sélection ou une nouvelle connexion. Si aucun job de lecture n'est actif, le comportement de déconnexion J2534 existant reste immédiat. Les adaptateurs OBD standard ne sont pas déconnectés par ce chemin, conformément au comportement antérieur.
 
 Contrôle statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. La validation d'exécution reste regroupée au jalon 2.1.2.
+
+
+### Nettoyage du transport lors des transitions de compte et de liaison
+
+Le changement de compte et la perte de communication réservent le transport jusqu'à la fin des jobs diagnostiques susceptibles de détenir une session : acquisition FlexFuel, identification Mode 09/GMLAN, capture mémoire J2534, lecture UDS, scan OBD, audit kilométrique, restauration d'historique, campagne fonctionnelle et capture/requête CAN (y compris jobs détachés). Les jobs sont capturés avant invalidation/annulation ; la déconnexion différée attend leur fin réelle. Une génération de connexion empêche le nettoyage d'une ancienne session de fermer une nouvelle liaison. Les traitements locaux de catalogue et d'archives FlexFuel ne sont pas inclus dans cette réservation car ils ne détiennent pas de session de transport.

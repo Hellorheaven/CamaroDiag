@@ -2498,3 +2498,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Précision de course : la condition d'attente considère aussi les jobs en cours d'annulation (`!isCompleted`), et pas uniquement ceux encore `isActive`. Un job annulé mais dont le nettoyage n'est pas terminé doit continuer à réserver le transport.
 
 - Complément de portée : la réservation avant fermeture J2534 inclut aussi les jobs de capture mémoire J2534, de lecture UDS améliorée et de scan OBD, car le même nettoyage invalide/annule ces parcours dans clearVehicleEvidence(). Leur annulation ne doit pas non plus être confondue avec la fin effective de leur session transport.
+
+
+## 2026-12-26 — réservation complète du transport lors des transitions de compte et de liaison
+
+- Défaut : les chemins `onAccountSessionChanged()` et `reportConnectionLoss()` attendaient les acquisitions FlexFuel et les identifications, mais omettaient plusieurs jobs diagnostiques pouvant encore posséder une session physique. La même liste utilisée par le changement de véhicule était également incomplète pour les opérations CAN et les audits kilométriques.
+- Correction : les trois chemins capturent désormais avant invalidation/annulation la même liste de jobs susceptibles de détenir le transport : connexion/découverte, campagne fonctionnelle et nettoyage natif, scan OBD, audit et restauration kilométriques, UDS, identifications Mode 09/GMLAN, acquisition FlexFuel, capture mémoire J2534, capture/requête CAN et leurs variantes détachées.
+- La déconnexion attend la fin de chaque job capturé (`join()`), puis vérifie la génération de connexion (et la génération de compte sur changement de compte) avant de fermer le transport. Un nettoyage obsolète ne peut donc pas fermer une liaison de remplacement.
+- Les traitements locaux de catalogue et d'archives ne sont pas inclus : ils n'utilisent pas de session OBD/J2534.
+- Fichiers modifiés : `MainViewModel.kt`, documentation FlexFuel FR/EN et présent journal.
+- Contrôle statique : les trois listes de réservation ont été alignées sur les jobs de diagnostic de `onCleared()` et incluent les jobs CAN actifs/détachés. Aucun test, build, compilation, CI, communication/écriture ECU ou accès Firebase.
+- Suite concrète : poursuivre l'inspection des chemins de reconnexion et de restauration des jobs kilométriques/diagnostiques afin de confirmer que leurs propres générations rejettent tout résultat produit après invalidation du compte ou de la liaison.
