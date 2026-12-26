@@ -188,6 +188,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 flexFuelVatRead = null,
                 flexFuelVatReadFailed = false,
                 flexFuelVatFailureReason = null,
+                flexFuelVatFailureDetail = null,
                 gmlanIdentityFailed = false,
                 fuelOsIdentityCurrent = null
             )
@@ -1000,7 +1001,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             if (current()) latest.copy(
                 isGmlanReading=true,
                 flexFuelVatReadFailed=false,
-                flexFuelVatFailureReason=null
+                flexFuelVatFailureReason=null,
+                flexFuelVatFailureDetail=null
             ) else latest
         }
         gmlanIdentityJob=calibrationScope.launch {
@@ -1027,7 +1029,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 if (!current()) throw CancellationException(
                     "FlexFuel candidate report context changed before publication")
                 _calibrationWorkspace.update { latest ->
-                    if (current()) latest.copy(flexFuelVatRead=report, flexFuelVatReadFailed=false, flexFuelVatFailureReason=null) else latest
+                    if (current()) latest.copy(flexFuelVatRead=report, flexFuelVatReadFailed=false, flexFuelVatFailureReason=null, flexFuelVatFailureDetail=null) else latest
                 }
             } catch (incomplete: com.camarodiag.gen5.data.obd.FlexFuelCandidateReadIncompleteException) {
                 // The manager has already retired the unsafe transport. Keep the
@@ -1036,13 +1038,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 if(current()) _calibrationWorkspace.update { latest ->
                     if (current()) latest.copy(
                         flexFuelVatRead=incomplete.report, flexFuelVatReadFailed=true,
-                        flexFuelVatFailureReason=FlexFuelVatFailureReason.UNRESOLVED_RESPONSE
+                        flexFuelVatFailureReason=FlexFuelVatFailureReason.UNRESOLVED_RESPONSE,
+                        flexFuelVatFailureDetail=null
                     ) else latest
                 }
             } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
                 if(current()) _calibrationWorkspace.update { latest ->
                     if (current()) latest.copy(flexFuelVatReadFailed=true,
-                        flexFuelVatFailureReason=FlexFuelVatFailureReason.INTERRUPTED) else latest
+                        flexFuelVatFailureReason=FlexFuelVatFailureReason.INTERRUPTED,
+                        flexFuelVatFailureDetail=localizedContext.getString(R.string.flexfuel_identity_vat_timeout_detail)) else latest
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1051,7 +1055,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     reportConnectionLoss(error)
                     if(current()) _calibrationWorkspace.update { latest ->
                         if (current()) latest.copy(flexFuelVatReadFailed=true,
-                        flexFuelVatFailureReason=FlexFuelVatFailureReason.INTERRUPTED) else latest
+                        flexFuelVatFailureReason=FlexFuelVatFailureReason.INTERRUPTED,
+                        flexFuelVatFailureDetail=error.message?.trim()?.take(180)?.takeIf { it.isNotEmpty() }
+                            ?: localizedContext.getString(R.string.flexfuel_identity_vat_unknown_detail)) else latest
                     }
                 }
             } finally {
