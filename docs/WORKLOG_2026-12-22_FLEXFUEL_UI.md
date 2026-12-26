@@ -1803,6 +1803,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout d’une note directement sous les observations, en anglais et en français : les étiquettes Mode 09/OS ID restent candidates ; le numéro matériel, CALID et CVN exigent toujours un profil ECU physique documenté.
 - Fichiers modifiés : `FlexFuelObdParameterStatusPanel.kt`, `values/strings.xml`, `values-fr/strings.xml`, et ce journal.
 - Statut : clarification UI terminée et raccordée au panneau réellement affiché. Aucun profil OEM, DID, acquisition ou autorisation d’écriture ajouté. Aucun test, build, compilation, CI, communication ECU ou accès Firebase.
-- Commit : à renseigner dans le commit suivant.
+- Commit : `f0ba07ed2c788717a0566b2067e3053ce27268ef` (UI et ressources) ; commit de journalisation ci-dessous.
 - Commit : `40e0f3c2d4bd62ddf2012cdeb22a4b590a4003be`.
 - État : les trois actions ne sont plus proposées actives lorsque le ViewModel les refuserait pour absence de droits, de données exportables ou de correspondance avec le véhicule/session sélectionnés. La lecture reste strictement physique ; l’export reste local et en lecture seule.
