@@ -868,7 +868,8 @@ object MileageAuditEngine {
     fun explorationCsv(report:Exploration):String=explorationsCsv(listOf(report))
     fun explorationsCsv(reports:List<Exploration>):String {
         require(reports.size in 1..(MileageHistoryCodec.MAX_PASSES+1)&&
-            reports.map { it.plan.vin }.distinct().size==1)
+            reports.map { it.plan.vin }.distinct().size==1 &&
+            reports.map { it.plan.vehicleContext }.distinct().size==1)
         fun cell(value:Any?):String {
             val raw=value?.toString().orEmpty()
             val safe=if(raw.firstOrNull() in listOf('\t','\r','\n') ||
@@ -935,7 +936,8 @@ object MileageAuditEngine {
 
     fun explorationsJsonl(reports:List<Exploration>):String {
         require(reports.size in 1..(MileageHistoryCodec.MAX_PASSES+1)&&
-            reports.map { it.plan.vin }.distinct().size==1)
+            reports.map { it.plan.vin }.distinct().size==1 &&
+            reports.map { it.plan.vehicleContext }.distinct().size==1)
         return buildString {
             reports.forEachIndexed { index,report->exportRows(report,reports.take(index)).forEach { row->
                 append(exportColumns.zip(row).joinToString(",",prefix="{",postfix="}"){(key,value)->
