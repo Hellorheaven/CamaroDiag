@@ -1930,3 +1930,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique après écriture : relecture des gardes, mutations de publication, chemins d'erreur/annulation et libération par génération. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : le parcours de lecture d'identité garde la séparation entre VIN Mode 09, observation GMLAN/OSID, observations VAT et état d'activation FlexFuel. Aucune conclusion d'activation ni compatibilité E39/E39A n'est déduite.
 - Suite concrète : poursuivre l'audit des autres chemins asynchrones qui alimentent l'identité/calibration FlexFuel, puis contrôler leurs publications, annulations et libérations de verrous avant de considérer ce sous-parcours 2.1.2 stabilisé.
+
+
+### Complément de raccordement UI — action GMLAN dans l'espace Calibration
+
+- Relecture de l'unique appel à `CalibrationWorkspaceScreen`, de sa signature et du bouton GMLAN exposé dans la section J2534.
+- Défaut : ce bouton ne tenait compte que des indicateurs occupés. Il pouvait rester actif sans preuve Mode 09/ECM 7E8 ou pendant une campagne bloquante, alors que le ViewModel refusait l'action.
+- Correction : ajout du prédicat `canReadGmlanIdentification` à l'interface de `CalibrationWorkspaceScreen`, raccordé à `viewModel.canReadGmlanIdentification()` dans `CamaroDiagApp`, puis utilisé dans `enabled` du bouton. Les deux points d'entrée GMLAN exposés reflètent maintenant le même prédicat métier du ViewModel.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt`.
+- Commits : `8d0d69333639fb03ba77afa732c27de87dbdc18d` (prédicat dans l'écran), `12b3bb90c33c6fed3cfc0f0534057aa01c59e3f7` (raccordement façade UI).
+- Contrôle statique : un seul appel de l'écran trouvé ; argument raccordé ; bouton désormais conditionné par la capacité physique réellement admise. Aucun test, build, compilation ou CI lancé.
