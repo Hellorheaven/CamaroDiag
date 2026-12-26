@@ -105,11 +105,31 @@ class StnUdsPayloadTransport(
         }
         var pendingCount = 0
         while (isResponsePending(response, payload[0])) {
-            if (++pendingCount > 5) error("UDS ResponsePending limit exceeded.")
-            val monitor = sendCommand("STMA 1", maxOf(timeoutMs, 10_000L))
-            response = parseResponse(monitor, responseCanId)
-            check(isMatchingUdsService(response, payload[0])) {
-                "STN received a pending response for a different UDS request."
+            if (++pendingCount > 5) {
+                throw ObdUdsResponsePendingException("STN UDS ResponsePending limit exceeded.")
+            }
+            val monitor = try {
+                sendCommand("STMA 1", maxOf(timeoutMs, 10_000L))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                throw ObdUdsResponsePendingException(
+                    "STN could not resolve the pending UDS response.", error
+                )
+            }
+            response = try {
+                parseResponse(monitor, responseCanId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                throw ObdUdsResponsePendingException(
+                    "STN returned an invalid response while the ECU request was still pending.", error
+                )
+            }
+            if (!isMatchingUdsService(response, payload[0])) {
+                throw ObdUdsResponsePendingException(
+                    "STN received a response to a different UDS request while the original request was pending."
+                )
             }
         }
         response
