@@ -553,7 +553,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // transport loss must not erase it merely because no VAT read was
             // active at the instant of disconnection. An in-flight report keeps
             // its latest-attempt provenance and is marked interrupted.
-            if (vatWasReading || retainedVatReport != null) {
+            if (vatWasReading || retainedVatReport != null ||
+                (retainedVatReadFailed && retainedVatFailureIdentity != null)) {
                 _calibrationWorkspace.update { state ->
                     state.copy(
                         flexFuelVatRead = retainedVatReport,
