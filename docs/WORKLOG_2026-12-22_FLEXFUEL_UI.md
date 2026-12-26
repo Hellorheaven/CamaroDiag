@@ -2205,3 +2205,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Commits du lot CSV : `d801d3bf1f37bd276b21d75c670aa51d31af5eea` (encodeur), `6f2e90445fcd481f7b9ec340142176b6ed11ac42` (raccordement des trois actions), `ea9bd9cf2f115587467630025b115f91b497a04c` (journal), `9c07adb70403dcfdb574dee800e56c0a7fefb5a4` (caractère BOM UTF-8), `d4c4ed0833d6c9b3d175abf90f9a62ee5857cae6` (séparation de la provenance du rapport et de l'état de la dernière tentative).
 - Précision de format : la ligne `acquisition` sépare désormais `reportProvenance` (rapport courant ou historique) de `latestAttemptStatus` (en cours, interrompu ou sans échec enregistré). Ainsi, un timeout avant la première observation ne rattache pas à tort son détail au rapport historique conservé.
+
+
+## 2026-12-26 — cohérence des invalidations VAT lors d'une nouvelle identification
+
+- Inspection ciblée des transitions qui effacent `flexFuelVatRead` : trois chemins distincts (démarrage d'une identification GMLAN, échec de cette identification, démarrage d'une nouvelle capture d'identité Mode 09) effaçaient le rapport et le booléen d'échec mais laissaient subsister la provenance de tentative et/ou le détail d'erreur VAT précédent.
+- Défaut : état interne incohérent après remplacement de l'identité. Même si le panneau ne montrait pas le détail sans rapport associé, un ancien motif pouvait rester dans le ViewModel et contaminer une future évolution de l'affichage/export.
+- Correction dans `CalibrationViewModel.kt` : les trois chemins réinitialisent maintenant ensemble le rapport VAT, l'état d'échec, la provenance `flexFuelVatReadFromLatestAttempt`, le motif et le détail. Les invalidations de contexte existantes conservent leur nettoyage complet.
+- Contrôle statique : les trois sites d'effacement du rapport ont été relus et alignés sur le même invariant ; aucun protocole, DID, transport ou comportement d'acquisition modifié. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : nettoyage des états VAT lors des transitions d'identité — implémenté dans les trois chemins concernés. Validation d'intégration toujours réservée au jalon 2.1.2.
