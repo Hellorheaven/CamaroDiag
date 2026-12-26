@@ -1130,9 +1130,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             } catch (error: Exception) {
                 if (current()) {
                     reportConnectionLoss(error)
-                    if (current()) _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                        isGmlanReading = false, gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false, gmlanIdentityFailed = true
-                    )
+                    _calibrationWorkspace.update { latest ->
+                        if (current()) latest.copy(
+                            isGmlanReading = false, gmlanIdentity = null,
+                            flexFuelVatRead = null, flexFuelVatReadFailed = false,
+                            gmlanIdentityFailed = true
+                        ) else latest
+                    }
                 }
             } finally {
                 // A campaign transition invalidates publication, but this
@@ -1313,19 +1317,21 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 if (!current()) return@launch
                 reportConnectionLoss(error)
                 if (!current()) return@launch
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    isReading = false,
-                    fuelIdentityCurrent = null,
-                    ecuVinResponse = "", physicalEcmVinMode09Matched = false,
-                    ecuIdentityFromSimulation = false,
-                    vinComparison = null,
-                    vinModelYear = null,
-                    ecuNameResponse = "",
-                    respondingEcuAddresses = emptyList(),
-                    calibrationIdResponse = "",
-                    cvnResponse = "",
-                    message = localizedContext.getString(R.string.msg_cal_identifiers_failed)
-                )
+                _calibrationWorkspace.update { latest ->
+                    if (current()) latest.copy(
+                        isReading = false,
+                        fuelIdentityCurrent = null,
+                        ecuVinResponse = "", physicalEcmVinMode09Matched = false,
+                        ecuIdentityFromSimulation = false,
+                        vinComparison = null,
+                        vinModelYear = null,
+                        ecuNameResponse = "",
+                        respondingEcuAddresses = emptyList(),
+                        calibrationIdResponse = "",
+                        cvnResponse = "",
+                        message = localizedContext.getString(R.string.msg_cal_identifiers_failed)
+                    ) else latest
+                }
             } finally {
                 // Publication is invalidated by campaign/account/vehicle changes,
                 // but the request generation still owns this busy flag until exit.
