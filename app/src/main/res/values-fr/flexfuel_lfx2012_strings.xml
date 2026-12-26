@@ -20,7 +20,7 @@
     <string name="flexfuel_lfx2012_identity_cvn">CVN : %1$s</string>
     <string name="flexfuel_lfx2012_endpoint_fuel_type">PID 51 : %1$s → %2$s</string>
     <string name="flexfuel_lfx2012_fueltype_code_suffix"> (0x%1$02X)</string>
-    <string name="flexfuel_identity_vat_no_report_export_notice">Aucun rapport d’observations n’a été produit. Ce CSV conserve uniquement le contexte de l’acquisition échouée ; il ne contient aucune réponse du calculateur.</string>
+    <string name="flexfuel_identity_vat_no_report_export_notice">Aucun rapport d’observations n’a été produit pour la dernière tentative. Ce CSV conserve uniquement le contexte de l’échec de cette tentative ; il ne contient aucune réponse du calculateur. Tout rapport antérieur reste un relevé historique distinct.</string>
     <string name="flexfuel_archive_embedded_engine_candidate">Motorisation du VIN interne candidate : %1$s (%2$d occurrences concordantes).</string>
     <string name="flexfuel_archive_embedded_engine_conflict">Motorisation différente du véhicule sélectionné. Les références du catalogue concernent le profil sélectionné, pas nécessairement ce fichier.</string>
     <string name="flexfuel_archive_embedded_engine_notice">Indice de personnalisation uniquement : ne prouve pas la compatibilité du firmware.</string>
