@@ -2230,3 +2230,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Nettoyage des transitions d'identité : `1a290b104dfeb1b139679946a2569ee6b9f98fa4` (ViewModel), `eefca9e0a16ba908cbd0b350cc612f3b696522af` (journal).
 - Indicateur VAT dédié : `7fe6bc9a543d8c0491b8f9de8aeaa3e48bf4c6ea` (état UI), `1baa847bfc3497683c6eabcb0ac482235f9633e8` (ViewModel), `665afc27617728c0c8dd9c8ecce92308f12aaeb3` (panneau), `ef0e44aa10f3c333f8e3aaebaacdbf3a433c5072` (journal).
+
+
+## 2026-12-26 — cohérence du statut d'acquisition dans les exports VAT
+
+- Relecture des trois voies d'export du panneau (copie, SAF/enregistrement, partage) après séparation des indicateurs GMLAN/VAT.
+- Défaut de cohérence : les trois encodeurs recevaient encore `state.isGmlanReading` pour produire le statut `IN_PROGRESS`, alors que l'interface dispose maintenant de `isFlexFuelVatReading`. Les invariants actuels empêchent normalement l'export d'un ancien rapport pendant une nouvelle identification GMLAN, mais le statut exporté doit décrire explicitement l'acquisition VAT, pas le verrou de transport partagé.
+- Correction : les trois actions transmettent désormais `state.isFlexFuelVatReading` à l'encodeur. Le verrou `isGmlanReading` reste réservé à l'exclusion mutuelle et à l'état global d'identification.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
+- Contrôle statique : trois appels d'export alignés sur le nouvel état dédié ; aucune modification du schéma CSV, des observations, des règles d'identité ou du transport. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : statut d'activité exporté — aligné sur l'activité VAT réelle.
