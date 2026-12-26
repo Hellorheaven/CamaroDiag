@@ -2120,3 +2120,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers inspectés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/ConnectionViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite concrète : poursuivre l'inspection des cas de cancellation et de cycle de vie du ViewModel afin de garantir qu'une acquisition annulée ne laisse ni verrou UI actif ni rapport associé à une génération obsolète.
+
+
+### Audit statique complémentaire — annulation et cycle de vie VAT
+
+- Relecture de `CalibrationViewModel.invalidateGmlanIdentity()`, du cycle `launch/try/catch/finally` de `readFlexFuelVatCandidates()`, des références à `gmlanIdentityJob` et du nettoyage du ViewModel hôte.
+- Résultat : le changement de génération précède l'annulation ; l'invalidation remet immédiatement `isGmlanReading` à faux et efface les preuves de l'ancienne session. Le `finally` de l'ancien job ne peut pas effacer l'indicateur d'une opération successeur, car il ne publie que si sa génération est toujours propriétaire. L'annulation parent est propagée et n'est pas convertie en échec de transport. Les erreurs non liées à une perte de transport restent affichées comme tentative interrompue ; les pertes physiques passent par la politique commune de retrait de connexion.
+- Le job est également inclus dans le nettoyage global du ViewModel hôte avant la déconnexion finale.
+- Aucun défaut de verrou UI ou de publication tardive confirmé ; aucune modification supplémentaire nécessaire.
+- Fichiers inspectés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite concrète : effectuer une dernière lecture cohérente des transitions et du panneau après les nouveaux champs d'état, puis confirmer l'état de la PR et du journal.
