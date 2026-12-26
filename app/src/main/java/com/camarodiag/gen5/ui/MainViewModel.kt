@@ -409,8 +409,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _connectionLossMessage.value = null
     }
 
-    internal fun markAdapterDisconnectedAfterFlexFuelVatCancellation() {
-        connectionViewModel.markAdapterDisconnectedAfterFlexFuelVatCancellation()
+    internal fun markAdapterDisconnectedAfterFlexFuelVatTransportRetirement() {
+        connectionViewModel.markAdapterDisconnectedAfterFlexFuelVatTransportRetirement()
     }
 
     internal fun reportConnectionLoss(error: Throwable) {
