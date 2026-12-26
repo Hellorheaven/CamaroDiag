@@ -16,16 +16,17 @@ internal object FlexFuelVatCandidateCsv {
         // UTF-8 BOM helps spreadsheet applications preserve accents and detect UTF-8.
         append('\uFEFF')
         appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
-        val acquisitionStatus = when {
-            !isLatestAttempt -> "HISTORICAL"
+        val reportProvenance = if (isLatestAttempt) "LATEST_ATTEMPT" else "HISTORICAL"
+        val latestAttemptStatus = when {
             isReading -> "IN_PROGRESS"
             readFailed -> failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION"
-            else -> "LATEST_ATTEMPT_NO_RECORDED_FAILURE"
+            else -> "NO_RECORDED_FAILURE"
         }
         row("acquisition", report.vin, report.osid, report.capturedAtEpochMillis,
             canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,
-            report.protocolNumber, "", "", acquisitionStatus, "", "",
-            failureDetail?.take(180).orEmpty())
+            report.protocolNumber, "", "", reportProvenance, "latest_attempt_status",
+            latestAttemptStatus,
+            if (readFailed) failureDetail?.take(180).orEmpty() else "")
         row("report", report.vin, report.osid, report.capturedAtEpochMillis,
             canId(report.requestCanId), canId(report.responseCanId),
             report.extendedCanId, report.protocolNumber, "", "",
