@@ -328,6 +328,65 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     }
                 }
             }
+            if (state.flexFuelVatRead?.takeIf { it.vin == selected } == null &&
+                state.flexFuelVatReadFailed && !state.isFlexFuelVatReading) {
+                state.gmlanIdentity?.takeIf { it.vin == selected }?.let { failedIdentity ->
+                    val failedCsv = FlexFuelVatCandidateCsv.encodeAttemptWithoutReport(
+                        vin = selected,
+                        osid = failedIdentity.operatingSystemId,
+                        responseCanId = failedIdentity.responseCanId,
+                        failureReason = state.flexFuelVatFailureReason,
+                        failureDetail = state.flexFuelVatFailureDetail
+                    )
+                    Text(stringResource(R.string.flexfuel_identity_vat_no_report_export_notice),
+                        color = TextMuted, fontSize = 11.sp)
+                    OutlinedButton(onClick = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        val copied = runCatching {
+                            requireNotNull(clipboard).setPrimaryClip(ClipData.newPlainText(
+                                "CamaroDiag FlexFuel VAT failure", failedCsv
+                            ))
+                        }.isSuccess
+                        Toast.makeText(context, context.getString(
+                            if (copied) R.string.flexfuel_identity_vat_copy_done
+                            else R.string.flexfuel_identity_vat_copy_failed
+                        ), Toast.LENGTH_SHORT).show()
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.flexfuel_identity_vat_copy_button))
+                    }
+                    OutlinedButton(onClick = {
+                        pendingVatCsv = failedCsv
+                        val pickerOpened = runCatching {
+                            saveVatCsv.launch("CamaroDiag_FlexFuel_VAT_${selected}_${failedIdentity.operatingSystemId}_failure.csv")
+                        }.isSuccess
+                        if (!pickerOpened) {
+                            pendingVatCsv = null
+                            Toast.makeText(context,
+                                context.getString(R.string.flexfuel_identity_vat_save_failed),
+                                Toast.LENGTH_LONG).show()
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.flexfuel_identity_vat_save_button))
+                    }
+                    OutlinedButton(onClick = {
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/csv"
+                            putExtra(Intent.EXTRA_SUBJECT,
+                                "CamaroDiag FlexFuel VAT failure · $selected · OSID ${failedIdentity.operatingSystemId}")
+                            putExtra(Intent.EXTRA_TEXT, failedCsv)
+                        }
+                        val shared = runCatching {
+                            context.startActivity(Intent.createChooser(share,
+                                context.getString(R.string.flexfuel_identity_vat_export_chooser)))
+                        }.isSuccess
+                        if (!shared) Toast.makeText(context,
+                            context.getString(R.string.flexfuel_identity_vat_share_failed),
+                            Toast.LENGTH_LONG).show()
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.flexfuel_identity_vat_export_button))
+                    }
+                }
+            }
             val osBaseline = state.fuelOsIdentityBaseline?.takeIf { it.identity.vin == selected }
             val osCurrent = state.fuelOsIdentityCurrent?.takeIf { it.identity.vin == selected }
             if (osBaseline != null || osCurrent != null) {
