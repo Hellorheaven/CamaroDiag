@@ -1521,7 +1521,6 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                     // distinguishable from a complete physical archive after export.
                     // These fields describe local capture state, never ECU success.
                     appendLine("capture_status=" + when {
-                        snapshot.rawArchiveFailed -> "INCOMPLETE"
                         archive != null && snapshot.captureArchiveRequired -> "COMPLETE_RAW_CAPTURE_ARCHIVE"
                         archive != null -> "RAW_ARCHIVE_INCLUDED"
                         else -> "CONSOLE_EVENTS_ONLY"
@@ -1539,7 +1538,7 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                     appendLine("decoded_physical_rx_frames=" + snapshot.receivedFrameCount)
                     appendLine("analysis_frame_count=" + (snapshot.report?.frames?.size ?: 0))
                     appendLine("analysis_window_truncated=" +
-                        (snapshot.report?.frames?.size?.toLong()?.let { it < snapshot.receivedFrameCount } ?: false))
+                        ((snapshot.report?.frames?.size ?: 0).toLong() < snapshot.receivedFrameCount))
                     appendLine(localizedContext.getString(
                         if (journalSnapshot != null) R.string.can_console_export_events_full
                         else R.string.can_console_export_events_limited
