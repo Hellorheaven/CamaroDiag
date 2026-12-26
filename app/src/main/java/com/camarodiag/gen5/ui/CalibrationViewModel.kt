@@ -561,7 +561,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             )) return false
         val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
         val expectedSession = "account-$account-connection-$connection"
-        return expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
+        return Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin) &&
+            expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
             captured.all { it.identity.vin == expectedVin && it.identity.sessionId == expectedSession } &&
             isCurrentAccountGeneration(account) && currentSimulationProfile == profile &&
             !obdManager.isSimulationActive && !obdManager.isDemoMode &&
@@ -776,6 +777,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     fun exportLfx2012FuelHistory(fileName: String,pinnedComparison:Boolean=false) {
         if (!requirePremiumLicense()) return
         val vehicle = _vehicle.value
+        val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        if (!Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin)) {
+            _calibrationWorkspace.update {
+                it.copy(message = localizedContext.getString(R.string.flexfuel_lfx2012_profile_required))
+            }
+            return
+        }
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val generation = fuelSnapshotGeneration
@@ -809,7 +817,6 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             try {
                 if (!current()) return@launch
                 check(observed.isNotEmpty()) { "No fuel observations to export" }
-                val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
                 check(observed.all {
                     it.identity.vin == expectedVin &&
                         it.identity.sessionId == "account-$account-connection-$connection"
