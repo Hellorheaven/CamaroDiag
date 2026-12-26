@@ -2496,3 +2496,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Suite concrète : poursuivre l'audit de l'identité physique avant/après acquisition et vérifier que les exports refusent tout contexte véhicule remplacé, sans supprimer les références épinglées valides dans la même session.
 
 - Précision de course : la condition d'attente considère aussi les jobs en cours d'annulation (`!isCompleted`), et pas uniquement ceux encore `isActive`. Un job annulé mais dont le nettoyage n'est pas terminé doit continuer à réserver le transport.
+
+- Complément de portée : la réservation avant fermeture J2534 inclut aussi les jobs de capture mémoire J2534, de lecture UDS améliorée et de scan OBD, car le même nettoyage invalide/annule ces parcours dans clearVehicleEvidence(). Leur annulation ne doit pas non plus être confondue avec la fin effective de leur session transport.

@@ -780,7 +780,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Capture active read jobs before invalidation: cancelling them does not
         // synchronously release their scoped OBD/J2534 sessions.
         val pendingVehicleReadCleanup = if (disconnectTransport) listOfNotNull(
-            fuelSnapshotJob, calibrationIdentityJob, gmlanIdentityJob
+            fuelSnapshotJob, calibrationIdentityJob, gmlanIdentityJob,
+            memoryCaptureJob, enhancedUdsJob, fullObdScanJob
         ).distinct() else emptyList()
         val vehicleCleanupGeneration = if (disconnectTransport) {
             ++vehicleEvidenceCleanupGeneration

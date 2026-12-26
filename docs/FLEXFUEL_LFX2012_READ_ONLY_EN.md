@@ -65,7 +65,7 @@ This change does not qualify any write profile. It adds no ECU exchange and does
 
 ## 2026-12-26 — vehicle change during a FlexFuel acquisition
 
-When the VIN or selected vehicle profile changes, evidence invalidation remains immediate: identity generations advance, the current history is cleared, and results from the previous context can no longer be published. J2534 bridge teardown is now deferred when an LFX acquisition, Mode 09 identification, or GMLAN/VAT identity read still owns a scoped session. Cleanup waits for those jobs to finish before closing the bridge.
+When the VIN or selected vehicle profile changes, evidence invalidation remains immediate: identity generations advance, the current history is cleared, and results from the previous context can no longer be published. J2534 bridge teardown is now deferred when an LFX acquisition, Mode 09 identification, GMLAN/VAT identity read, J2534 memory capture, or UDS/OBD scan still owns a scoped session. Cleanup waits for those jobs to finish before closing the bridge.
 
 A vehicle-cleanup generation and the connection generation prevent stale cleanup from closing a bridge that a newer vehicle transition or connection has taken over. When no read job is active, the existing immediate J2534 disconnect behavior is preserved. Standard OBD adapters are not disconnected by this path, matching the previous behavior.
 
