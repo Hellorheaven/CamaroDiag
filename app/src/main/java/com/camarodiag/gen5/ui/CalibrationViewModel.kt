@@ -1426,7 +1426,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             !state.doIpGatewayReading && !state.isObdbSignalReading &&
             !state.ecuIdentityFromSimulation &&
             !obdManager.isSimulationActive && !obdManager.isDemoMode &&
-            obdManager.isJ2534BridgeConnected() && hasMatchingPhysicalCamaro() &&
+            (obdManager.isJ2534BridgeConnected() ||
+                33 in obdManager.availableUdsReadProfiles(0x7E0, 0x7E8)) &&
+            hasMatchingPhysicalCamaro() &&
             state.physicalEcmVinMode09Matched && state.vinComparison?.matches == true &&
             state.ecuVinResponse.trim().equals(current.identity.vin, ignoreCase = true) &&
             current.identity.responseCanId == "7E8" &&
@@ -1459,7 +1461,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 latest.gmlanIdentity == snapshot.gmlanIdentity &&
                 !latest.ecuIdentityFromSimulation &&
                 !obdManager.isSimulationActive && !obdManager.isDemoMode &&
-                obdManager.isJ2534BridgeConnected() && hasMatchingPhysicalCamaro() &&
+                (obdManager.isJ2534BridgeConnected() ||
+                    33 in obdManager.availableUdsReadProfiles(0x7E0, 0x7E8)) &&
+                hasMatchingPhysicalCamaro() &&
                 latest.physicalEcmVinMode09Matched && latest.vinComparison?.matches == true &&
                 latest.ecuVinResponse.trim().equals(captured.identity.vin, ignoreCase = true) &&
                 latest.vinModelYear == selected.modelYear &&
