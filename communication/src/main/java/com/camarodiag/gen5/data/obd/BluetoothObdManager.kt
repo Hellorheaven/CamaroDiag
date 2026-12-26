@@ -3091,6 +3091,15 @@ class BluetoothObdManager(context: Context) {
             // session lock. Preserve its typed partial report instead of
             // replacing it with the generic stale-epoch failure below.
             throw incomplete
+        } catch (uncorrelated: ObdUdsResponseUncorrelatedException) {
+            // Do not run ELM restoration commands over a malformed or unrelated PDU.
+            disconnectIfCurrent(epoch)
+            throw uncorrelated
+        } catch (correlation: UdsResponseCorrelationException) {
+            disconnectIfCurrent(epoch)
+            throw ObdTransportDisconnectedException(
+                "The ELM UDS response did not match the outstanding request.", correlation
+            )
         } catch (pending: ObdUdsResponsePendingException) {
             // A terminal NRC 0x78 was observed but no final PDU was correlated.
             // Retire this exact transport before finally can send restoration AT commands.
@@ -3158,6 +3167,12 @@ class BluetoothObdManager(context: Context) {
                 // A bounded E39 read can retire this bridge epoch from inside
                 // the reserved session and still return its partial evidence.
                 throw incomplete
+            } catch (correlation: UdsResponseCorrelationException) {
+                // The bridge may remain open, but this PDU cannot be reused by the next request.
+                disconnectIfCurrent(epoch)
+                throw ObdTransportDisconnectedException(
+                    "The J2534 UDS response did not match the outstanding request.", correlation
+                )
             } catch (cancelled: CancellationException) {
                 // A cancelled read may leave a response pending on the TLS
                 // JSON-lines stream. Retire this exact bridge epoch before
@@ -3477,6 +3492,15 @@ class BluetoothObdManager(context: Context) {
                 // Preserve the bounded E39 report after its deliberate
                 // disconnect; do not overwrite it with an epoch mismatch.
                 throw incomplete
+            } catch (uncorrelated: ObdUdsResponseUncorrelatedException) {
+                // Do not restore STN configuration over a malformed or unrelated PDU.
+                disconnectIfCurrent(requestedEpoch)
+                throw uncorrelated
+            } catch (correlation: UdsResponseCorrelationException) {
+                disconnectIfCurrent(requestedEpoch)
+                throw ObdTransportDisconnectedException(
+                    "The STN UDS response did not match the outstanding request.", correlation
+                )
             } catch (pending: ObdUdsResponsePendingException) {
                 // Do not restore STN configuration while a previous ECU PDU
                 // may still arrive on the adapter's monitor stream.

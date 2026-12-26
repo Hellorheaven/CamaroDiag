@@ -32,6 +32,10 @@ open class ObdTransportDisconnectedException(message: String, cause: Throwable? 
 class ObdUdsResponsePendingException(message: String, cause: Throwable? = null) :
     ObdTransportDisconnectedException(message, cause)
 
+/** A malformed or unrelated UDS PDU makes the current request stream untrustworthy. */
+class ObdUdsResponseUncorrelatedException(message: String, cause: Throwable? = null) :
+    ObdTransportDisconnectedException(message, cause)
+
 /**
  * Invalidates work started by an older transport session, including a rapid
  * disconnect/reconnect where both sessions use the same transport family.

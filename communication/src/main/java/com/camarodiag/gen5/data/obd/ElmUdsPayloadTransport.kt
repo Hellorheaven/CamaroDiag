@@ -90,8 +90,12 @@ internal class ElmUdsPayloadTransport(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!observation) throw e
-            throw DiagnosticWireRejectedException(DiagnosticWireEvidence.capture("ELM", output), e)
+            val cause = if (observation)
+                DiagnosticWireRejectedException(DiagnosticWireEvidence.capture("ELM", output), e)
+            else e
+            throw ObdUdsResponseUncorrelatedException(
+                "ELM response could not be correlated to the selected ECU and ISO-TP exchange.", cause
+            )
         }
         // A complete, physically scoped ISO-TP PDU can be invalid at the
         // application level. The mileage observer must see those exact bytes,
@@ -101,7 +105,9 @@ internal class ElmUdsPayloadTransport(
         check(response.isNotEmpty() &&
             ((response[0].toInt() and 255) == sid + 0x40 ||
              (response.size == 3 && response[0] == 0x7F.toByte() && response[1] == payload[0]))) {
-            "ELM UDS response does not match the requested service."
+            throw ObdUdsResponseUncorrelatedException(
+                "ELM UDS response does not match the requested service."
+            )
         }
         // Older ELM variants cannot reliably continue waiting after a prompt.
         // Return no invented positive response and never replay the request.

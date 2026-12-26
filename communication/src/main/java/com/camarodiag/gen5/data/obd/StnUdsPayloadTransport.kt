@@ -94,14 +94,20 @@ class StnUdsPayloadTransport(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!observation) throw e
-            throw DiagnosticWireRejectedException(DiagnosticWireEvidence.capture("STN", output), e)
+            val cause = if (observation)
+                DiagnosticWireRejectedException(DiagnosticWireEvidence.capture("STN", output), e)
+            else e
+            throw ObdUdsResponseUncorrelatedException(
+                "STN response could not be correlated to the selected ECU and ISO-TP exchange.", cause
+            )
         }
         // The bounded mileage pass must stop on unresolved pending rather
         // than start an additional unbounded STMA exchange. Preserve the PDU.
         if (observation) return@withLock response
-        check(isMatchingUdsService(response, payload[0])) {
-            "STN received a response to a different UDS service."
+        if (!isMatchingUdsService(response, payload[0])) {
+            throw ObdUdsResponseUncorrelatedException(
+                "STN received a response to a different UDS service."
+            )
         }
         var pendingCount = 0
         while (isResponsePending(response, payload[0])) {

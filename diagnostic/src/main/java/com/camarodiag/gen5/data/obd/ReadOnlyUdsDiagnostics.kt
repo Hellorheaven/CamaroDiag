@@ -340,6 +340,9 @@ internal class IsoTpChannel(
     }
 }
 
+/** A payload arrived, but it cannot be correlated to the outstanding UDS request. */
+class UdsResponseCorrelationException(message: String) : IllegalStateException(message)
+
 class UdsNegativeResponseException(
     val requestedService: Int,
     val negativeResponseCode: Int

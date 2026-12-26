@@ -348,9 +348,11 @@ class UdsClient private constructor(
             throw error
         }
         val expectedBodyLength = if (did == 0x90) 17 else 4
-        require(response.size == expectedBodyLength + 2 &&
-            (response[1].toInt() and 0xFF) == did) {
-            "GM ECU returned an incorrect identity identifier or field length."
+        if (response.size != expectedBodyLength + 2 ||
+            (response[1].toInt() and 0xFF) != did) {
+            throw UdsResponseCorrelationException(
+                "GM ECU returned an incorrect identity identifier or field length."
+            )
         }
         return response.copyOfRange(2, response.size)
     }
@@ -363,7 +365,9 @@ class UdsClient private constructor(
         require(attemptTimeoutMs in 1..timeoutMs) { "DID read timeout exceeds the UDS client budget." }
         require(policy.readDids.isEmpty() || did in policy.readDids) { "DID is not in the read allowlist." }
         val response = request(0x22, byteArrayOf((did shr 8).toByte(), did.toByte()), attemptTimeoutMs)
-        require(response.size >= 3 && readU16(response, 1) == did) { "ECU returned a different DID." }
+        if (response.size < 3 || readU16(response, 1) != did) {
+            throw UdsResponseCorrelationException("ECU returned a different or incomplete DID.")
+        }
         return response.copyOfRange(3, response.size)
     }
 
@@ -408,8 +412,8 @@ class UdsClient private constructor(
         require(subFunction in 0..0x7F)
         require(attemptTimeoutMs in 1..timeoutMs) { "DTC read timeout exceeds the UDS client budget." }
         val response = request(0x19, byteArrayOf(subFunction.toByte()) + parameters, attemptTimeoutMs)
-        require(response.size >= 2 && (response[1].toInt() and 0x7F) == subFunction) {
-            "ECU did not echo the requested DTC subfunction."
+        if (response.size < 2 || (response[1].toInt() and 0x7F) != subFunction) {
+            throw UdsResponseCorrelationException("ECU did not echo the requested DTC subfunction.")
         }
         return response.copyOfRange(2, response.size)
     }
@@ -670,17 +674,20 @@ class UdsClient private constructor(
     private suspend fun request(service: Int, data: ByteArray, attemptTimeoutMs: Long = timeoutMs): ByteArray {
         require(attemptTimeoutMs in 1..timeoutMs) { "UDS request timeout exceeds the client budget." }
         val response = channel.exchange(byteArrayOf(service.toByte()) + data, attemptTimeoutMs)
-        require(response.isNotEmpty()) { "ECU returned an empty UDS response." }
+        if (response.isEmpty()) throw UdsResponseCorrelationException("ECU returned an empty UDS response.")
         val responseService = response[0].toInt() and 0xFF
         if (responseService == 0x7F) {
-            require(response.size == 3 && (response[1].toInt() and 0xFF) == service &&
-                (response[2].toInt() and 0xFF) != 0) {
-                "Malformed or unrelated diagnostic negative response."
+            if (response.size != 3 || (response[1].toInt() and 0xFF) != service ||
+                (response[2].toInt() and 0xFF) == 0) {
+                throw UdsResponseCorrelationException("Malformed or unrelated diagnostic negative response.")
             }
+            // A correlated terminal NRC is an ECU refusal, not a link failure.
             throw UdsNegativeResponseException(service, response[2].toInt() and 0xFF)
         }
-        require(responseService == (service + 0x40)) {
-            "Unexpected UDS response service 0x" + responseService.toString(16).uppercase(Locale.ROOT)
+        if (responseService != service + 0x40) {
+            throw UdsResponseCorrelationException(
+                "Unexpected UDS response service 0x" + responseService.toString(16).uppercase(Locale.ROOT)
+            )
         }
         return response
     }
