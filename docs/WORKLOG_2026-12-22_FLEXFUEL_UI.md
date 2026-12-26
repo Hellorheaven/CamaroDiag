@@ -3286,3 +3286,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt`, présent journal.
 - Contrôle statique seulement : quatre appels d'observation, propagation de l'exception jusqu'au gestionnaire, publication du rapport incomplet et retrait de session relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Suite concrète : audit des frontières de publication entre snapshots VAT partiels, changement de compte/VIN et invalidation de session, sans élargir le périmètre au-delà de FlexFuel 2.1.2.
+
+## Références Git du lot J2534/VAT du 26 décembre
+
+- `4b053e231c34f66760071167ffb3919086edb283` — type dédié au timeout d'observation non terminal du pont et conservation du rapport partiel VAT.
+- `bfa1b53a01a1020a033ad95f29961ff8c06b6c45` — couverture du second relevé C0 après les lectures VAT/mémoire.
+- `2a05ac23eef8fe0334d329abe4debd4cb28dbf8b` — distinction du budget J2534 épuisé avant transmission et maintien du canal.
+- `9d10c0172da5082d8d7ae6ecdf0c610d35b4eac0` — conservation des snapshots VAT en cas de perte I/O pendant l'une des quatre étapes d'observation.
+- Relecture statique finale du raccordement existant : `FlexFuelIdentityAuditPanel` affiche les états `PENDING` pour les observations DID, mémoire et C0 ; `FlexFuelVatCandidateCsv` conserve request/response bruts, provenance `LATEST_ATTEMPT/HISTORICAL`, état de dernière tentative et indicateurs de qualification. Aucun changement UI/CSV supplémentaire nécessaire dans ce lot.
+- Ces commits sont sur `chore/unified-ci` / PR #139 ; aucun n'a été fusionné. Aucun test, build ou CI volontaire n'a été lancé.
