@@ -2432,3 +2432,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelHistoryCsv.kt`, son test de contrat, documentation FR/EN et présent journal.
 - Contrôle : assertion ajoutée pour les timestamps des lignes `before`, `after` et `delta`. Test non exécuté conformément à l'interdiction avant 2.1.2 ; aucun build/compilation/CI, aucune communication ou écriture ECU, aucun accès Firebase.
 - Statut : correction du contrat de sérialisation implémentée et raccordée à l'encodeur détaillé partagé ; validation automatisée réservée au jalon 2.1.2. La qualification d'activation FlexFuel E39/E39A reste bloquée par les preuves OEM et la validation physique décrites dans `FLEXFUEL_LFX2012_OBD_PARAMETER_WORKFLOW_FR.md`.
+
+- Complément de précision : les lignes `fuel_type.*_availability=NOT_CAPTURED` conservent elles aussi le timestamp de leur endpoint, même en l'absence de réponse PID 51.

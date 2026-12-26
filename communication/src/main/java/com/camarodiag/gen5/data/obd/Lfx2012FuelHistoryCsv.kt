@@ -171,11 +171,11 @@ object Lfx2012FuelHistoryCsv {
             endpointComparison.beforeFuelType?.let {
                 endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_availability",it.availability.name,atUtcMillis=endpointComparison.beforeAtUtcMillis)
                 it.raw?.let{raw->endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_raw",raw.toString(16).uppercase(Locale.ROOT),"enum_hex",endpointComparison.beforeAtUtcMillis)}
-            } ?: endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_availability","NOT_CAPTURED")
+            } ?: endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_availability","NOT_CAPTURED",atUtcMillis=endpointComparison.beforeAtUtcMillis)
             endpointComparison.afterFuelType?.let {
                 endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_availability",it.availability.name,atUtcMillis=endpointComparison.afterAtUtcMillis)
                 it.raw?.let{raw->endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_raw",raw.toString(16).uppercase(Locale.ROOT),"enum_hex",endpointComparison.afterAtUtcMillis)}
-            } ?: endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_availability","NOT_CAPTURED")
+            } ?: endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_availability","NOT_CAPTURED",atUtcMillis=endpointComparison.afterAtUtcMillis)
             endpointComparison.reportedFuelTypeChanged?.let {
                 endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.reported_raw_changed",it.toString(),"boolean")
             }
