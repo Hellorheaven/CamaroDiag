@@ -1103,7 +1103,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         flexFuelVatFailureReason=FlexFuelVatFailureReason.INTERRUPTED,
                         flexFuelVatFailureDetail=localizedContext.getString(R.string.flexfuel_identity_vat_timeout_detail)) else latest
                 }
-                if (current()) host.markAdapterDisconnectedAfterFlexFuelVatTransportRetirement()
+                // The manager's global 90-second budget also covers waiting for
+                // commandSessionMutex. A timeout before admission deliberately
+                // leaves the other operation's transport alive; only synchronize
+                // the adapter UI when this read actually retired its channel.
+                if (current() && !obdManager.isObdCommandChannelAvailable &&
+                    !obdManager.isJ2534BridgeConnected()) {
+                    host.markAdapterDisconnectedAfterFlexFuelVatTransportRetirement()
+                }
             } catch (cancelled: CancellationException) {
                 // A context invalidation advances the generation and must not
                 // publish into the replacement session. If this acquisition
