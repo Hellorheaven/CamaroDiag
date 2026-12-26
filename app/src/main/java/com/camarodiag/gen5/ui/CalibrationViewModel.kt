@@ -1252,7 +1252,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     _calibrationWorkspace.update { latest ->
                         if (current()) latest.copy(
                             isGmlanReading = false, isFlexFuelVatReading = false,
-                            gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false,
+                            gmlanIdentity = null, flexFuelVatFailureIdentity = null,
+                            flexFuelVatRead = null, flexFuelVatReadFailed = false,
                             flexFuelVatReadFromLatestAttempt = false,
                             flexFuelVatFailureReason = null, flexFuelVatFailureDetail = null,
                             gmlanIdentityFailed = true
@@ -1339,7 +1340,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
         // A fresh Mode 09 request must not reuse a previously observed OSID as
         // current evidence. Preserve the explicitly pinned comparison baseline.
-        _calibrationWorkspace.update { it.copy(isFlexFuelVatReading = false, gmlanIdentity = null, flexFuelVatRead = null,
+        _calibrationWorkspace.update { it.copy(isFlexFuelVatReading = false, gmlanIdentity = null,
+            flexFuelVatFailureIdentity = null, flexFuelVatRead = null,
             flexFuelVatReadFailed = false, flexFuelVatReadFromLatestAttempt = false,
             flexFuelVatFailureReason = null, flexFuelVatFailureDetail = null,
             gmlanIdentityFailed = false, fuelOsIdentityCurrent = null) }
