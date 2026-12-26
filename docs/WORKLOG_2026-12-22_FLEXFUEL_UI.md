@@ -1964,3 +1964,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commit code : `e99c694961a86470066bae9a0dd08ff1b8b26ce0`.
 - Les chemins de résultat, d'erreur, d'annulation et de libération des verrous restent inchangés et conservent leurs gardes par génération propriétaire.
 - Contrôle statique : relecture des trois points d'entrée et des mutations d'état modifiées. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+- Relecture statique après le commit : suppression immédiate d'un contrôle de contexte GMLAN dupliqué introduit dans le même lot (le contrôle unique requis reste présent à l'entrée de la coroutine).
+- Commit correctif : `6cb0c10a243b9e56b24101b2b245144d3f288eaa`.
