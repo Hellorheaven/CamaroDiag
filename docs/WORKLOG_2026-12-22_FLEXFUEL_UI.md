@@ -1955,3 +1955,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. Aucun changement de branche et aucune fusion.
 - État : le pin de baseline OSID est raccordé au chemin OBD physique pris en charge comme au chemin J2534, sous les mêmes preuves d'identité ; la qualification OEM E39/E39A et l'activation FlexFuel restent non démontrées.
 - Suite concrète : poursuivre l'audit des autres chemins d'identification/calibration qui peuvent publier une identité partielle ou conserver une baseline après une erreur de transport ; documenter les limites OEM qui ne peuvent pas être levées par le code seul.
+
+
+### Complément de sûreté — publication initiale des lectures d'identité
+
+- L'audit des chemins asynchrones Mode 09, GMLAN et VAT a révélé une fenêtre de concurrence au démarrage : après le premier contrôle de génération, une transition de compte/connexion/campagne pouvait invalider la tâche avant son affectation directe de l'état `isReading` / `isGmlanReading`. Une publication initiale tardive risquait alors de réintroduire un indicateur occupé ou d'effacer un résultat plus récent.
+- Correction dans `CalibrationViewModel.kt` : les publications initiales des états occupés et de l'état « aucun canal disponible » sont maintenant conditionnées par le prédicat de contexte courant dans la mutation d'état ; les tâches Mode 09, GMLAN et VAT recontrôlent également leur contexte à l'entrée de leur coroutine avant de poursuivre.
+- Commit code : `e99c694961a86470066bae9a0dd08ff1b8b26ce0`.
+- Les chemins de résultat, d'erreur, d'annulation et de libération des verrous restent inchangés et conservent leurs gardes par génération propriétaire.
+- Contrôle statique : relecture des trois points d'entrée et des mutations d'état modifiées. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
