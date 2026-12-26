@@ -101,7 +101,7 @@ object Lfx2012FuelHistoryCsv {
                     in LfxFuelOperatingContext.PIDS -> s.snapshot.rawContextResponses[pid]
                     else -> s.snapshot.rawResponses[pid]
                 }.orEmpty()
-                val fields=listOf("lfx-fuel-v3",csv(s.identity.vin),csv(s.identity.sessionId),s.identity.source.name,
+                val fields=listOf("lfx-fuel-v4",csv(s.identity.vin),csv(s.identity.sessionId),s.identity.source.name,
                     s.snapshot.observedAtUtcMillis.toString(),s.identity.responder.orEmpty(),
                     String.format(Locale.ROOT,"%02X",pid),availability.name,
                     value?.let{String.format(Locale.ROOT,"%.8f",it)}.orEmpty(),unit,
@@ -126,7 +126,7 @@ object Lfx2012FuelHistoryCsv {
         if (pinnedReferenceAtUtcMillis != null &&
             frozen.none { it.snapshot.observedAtUtcMillis == pinnedReferenceAtUtcMillis }) {
             val identity = frozen.first().identity
-            val fields = listOf("lfx-fuel-v3-reference", csv(identity.vin), csv(identity.sessionId),
+            val fields = listOf("lfx-fuel-v4-reference", csv(identity.vin), csv(identity.sessionId),
                 identity.source.name, pinnedReferenceAtUtcMillis.toString(), identity.responder.orEmpty(),
                 "", "NOT_INCLUDED_IN_ROLLING_WINDOW", "", "", "", "", "", "",
                 "PINNED_REFERENCE_NOT_INCLUDED")
