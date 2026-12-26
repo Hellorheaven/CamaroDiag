@@ -252,7 +252,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         detachCanRequest()
         _liveCanMonitorState.value = _liveCanMonitorState.value.copy(
             isCapturing = false,
-            isSendingRequest = false
+            isSendingRequest = false,
+            capturePhase = CanCapturePhase.PREPARING
         )
         _isStreamingLive.value = false
         if (_liveRecordingState.value.isRecording) stopLiveRecording()
@@ -405,6 +406,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _liveCanMonitorState.value = _liveCanMonitorState.value.copy(
             isCapturing = false,
             isSendingRequest = false,
+            capturePhase = CanCapturePhase.PREPARING,
             rawArchiveFailed = CanConsoleExportPolicy.archiveFailedAfterDisconnect(
                     _liveCanMonitorState.value.rawArchiveFailed, interruptedCapture
                 )
@@ -764,6 +766,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 autoCanProfileLocked = false,
                 isCapturing = false,
                 isSendingRequest = false,
+                capturePhase = CanCapturePhase.PREPARING,
                 rawArchiveFailed = CanConsoleExportPolicy.archiveFailedAfterDisconnect(
                     _liveCanMonitorState.value.rawArchiveFailed, interruptedCapture
                 )

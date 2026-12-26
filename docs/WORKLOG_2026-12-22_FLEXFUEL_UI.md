@@ -2414,3 +2414,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle : relecture statique des chemins de fin normaux, annulation pendant découverte automatique, annulation pendant capture, exception transport/écriture et fallback de job annulé avant exécution. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : cohérence de phase terminale et du message après Effacer — correction du ViewModel raccordé aux callbacks UI existants ; validation d'exécution réservée au jalon 2.1.2. Console CAN globale toujours non clôturée.
 - Suite concrète : poursuivre la clôture du parcours CAN, puis reprendre les raccordements logiciels FlexFuel #52 sans prétendre qualifier les profils OEM E39/E39A.
+
+
+### Complément d'audit — transitions gérées par le ViewModel parent
+
+- La relecture des appels de `discardCanMonitor()` a révélé trois autres sorties qui terminent la capture depuis `MainViewModel` : changement de compte, perte de transport et changement de véhicule avec conservation de la console. Elles forçaient `isCapturing=false` sans réinitialiser `capturePhase`.
+- Ces trois transitions remettent maintenant aussi la phase à `PREPARING`. La perte de transport conserve son indicateur d'archive interrompue ; le changement de véhicule conserve sa politique d'invalidation/conservation existante. Aucun changement de comportement transport ou de conservation des preuves.
+- Fichier supplémentaire modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
+- Contrôle statique : les trois écritures parentales de `isCapturing=false` sont maintenant alignées avec l'état terminal. Aucun test/build/CI/ECU/Firebase.
