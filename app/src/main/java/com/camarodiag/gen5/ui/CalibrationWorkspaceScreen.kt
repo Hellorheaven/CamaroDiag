@@ -127,6 +127,8 @@ data class CalibrationWorkspaceState(
     val flexFuelVatReadFailed: Boolean = false,
     /** Failure belongs to the latest attempt, never inferred from a retained older report. */
     val flexFuelVatFailureReason: FlexFuelVatFailureReason? = null,
+    /** Localized operation detail for the latest non-cancellation failure. */
+    val flexFuelVatFailureDetail: String? = null,
     val ecuVinResponse: String = "",
     /** Mode 09 VIN actually attributed to the physical ECM responder 7E8,
      * not merely an anonymous VIN or an unrelated ECU answering PID 00.
