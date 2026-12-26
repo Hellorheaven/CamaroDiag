@@ -2224,3 +2224,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `CalibrationWorkspaceScreen.kt`, `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`.
 - Contrôle statique : activation VAT limitée à `readFlexFuelVatCandidates`, libération dans son `finally`, indicateurs UI séparés ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : indication d'activité des deux actions GMLAN/VAT — corrigée côté état et interface. Validation fonctionnelle réservée au jalon 2.1.2.
+
+
+### Références GitHub — cohérence des états VAT et indicateur d'activité
+
+- Nettoyage des transitions d'identité : `1a290b104dfeb1b139679946a2569ee6b9f98fa4` (ViewModel), `eefca9e0a16ba908cbd0b350cc612f3b696522af` (journal).
+- Indicateur VAT dédié : `7fe6bc9a543d8c0491b8f9de8aeaa3e48bf4c6ea` (état UI), `1baa847bfc3497683c6eabcb0ac482235f9633e8` (ViewModel), `665afc27617728c0c8dd9c8ecce92308f12aaeb3` (panneau), `ef0e44aa10f3c333f8e3aaebaacdbf3a433c5072` (journal).
