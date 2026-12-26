@@ -665,10 +665,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         )
                 }
             } finally {
-                if (current() && _calibrationWorkspace.value.isFuelSnapshotReading) {
-                    _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                        isFuelSnapshotReading = false
-                    )
+                // Busy-state ownership is the acquisition generation, not the
+                // full capability predicate: license expiry or a mode change
+                // can invalidate publication without running session teardown.
+                // A stale job must never clear a successor acquisition's flag.
+                _calibrationWorkspace.update { latest ->
+                    if (generation == fuelSnapshotGeneration && latest.isFuelSnapshotReading)
+                        latest.copy(isFuelSnapshotReading = false)
+                    else latest
                 }
             }
         }
