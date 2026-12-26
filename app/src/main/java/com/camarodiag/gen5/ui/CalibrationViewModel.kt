@@ -1066,6 +1066,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 _calibrationWorkspace.update { latest ->
                     if (current()) latest.copy(flexFuelVatRead=report, flexFuelVatReadFailed=false, flexFuelVatReadFromLatestAttempt=true, flexFuelVatFailureReason=null, flexFuelVatFailureDetail=null) else latest
                 }
+                // A boot-part mismatch is a completed, identity-unconfirmed
+                // observation, but the manager has deliberately retired the
+                // transport. Synchronize connection state without relabelling
+                // this completed report as an interrupted acquisition.
+                if (report.bootPartChanged && current()) {
+                    host.markAdapterDisconnectedAfterFlexFuelVatCompletedTransportRetirement()
+                }
             } catch (incomplete: com.camarodiag.gen5.data.obd.FlexFuelCandidateReadIncompleteException) {
                 // The manager has already retired the unsafe transport. Keep the
                 // bounded partial TX/RX report visible; do not misreport this
