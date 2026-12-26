@@ -24,9 +24,11 @@ Chaque PID est présenté avec une valeur provenant d'une réponse valide, ou co
 
 Vous pouvez relancer **Lire l'éthanol ECU et les corrections carburant** plusieurs fois pendant la même connexion. L'atelier conserve les **512 derniers relevés au maximum** en mémoire, affiche le nombre de mesures éthanol valides ainsi que les valeurs minimale et maximale observées, et propose **Exporter les relevés carburant (CSV)**.
 
-Le fichier CSV inclut le VIN sélectionné, l'identifiant de session, la source de lecture, l'heure des relevés, les PID, leur disponibilité, leur valeur en pourcentage et l'octet brut lorsque reçu. Les réponses manquantes ou les PID non pris en charge restent explicitement identifiables ; une cellule numérique vide n'est pas un zéro.
+L'export détaillé utilise le schéma CSV **V5** et conserve le VIN, la session, la source, les horodatages, les PID, leur disponibilité, les valeurs décodées, les octets et les réponses OBD brutes lorsqu'elles existent. Les lignes `OBSERVATION` portent les données relevées ; les lignes `EVIDENCE_SUMMARY` portent séparément les compteurs, plages et écarts calculés. Elles sont marquées `DERIVED_EVIDENCE` et ne doivent pas être interprétées comme des mesures brutes. Une cellule numérique vide ne signifie jamais zéro.
 
-Un changement de véhicule ou de connexion, ou une nouvelle série de relevés non chronologiques, réinitialise l'historique courant. Seuls les relevés encore en mémoire sont exportés : ce n'est ni une sauvegarde permanente de la télémétrie, ni une acquisition automatique en continu.
+L'export de l'historique décrit les relevés de la fenêtre conservée (512 maximum). L'export de comparaison épinglée contient les deux relevés physiques de référence et le plus récent, tout en joignant la synthèse calculée sur la fenêtre glissante complète affichée dans le panneau. Le rôle de chaque relevé (`HISTORY`, `PINNED_REFERENCE`, `LATEST`) est explicite. Si la référence épinglée a été évincée de la fenêtre, l'export d'historique conserve son horodatage et indique qu'elle n'est pas incluse ; l'export de comparaison conserve séparément l'observation épinglée elle-même.
+
+Un changement de véhicule ou de connexion, ou une nouvelle série de relevés non chronologiques, réinitialise l'historique courant. Il ne s'agit ni d'une sauvegarde permanente de la télémétrie, ni d'une acquisition automatique en continu.
 
 **Validation de release** : la compilation, les contrôles automatisés et la validation sur matériel sont regroupés au jalon de release CamaroDiag 2.1.2 ; aucun test ni build intermédiaire n'est lancé pendant le développement. Ne pas interpréter les statistiques comme une preuve d'activation FlexFuel.
 

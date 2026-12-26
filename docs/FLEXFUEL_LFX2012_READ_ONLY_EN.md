@@ -24,9 +24,11 @@ Each PID is either shown with a value from a valid reply, **not advertised by th
 
 You can press **Read ECU ethanol and fuel trims** repeatedly during the same connection. The workshop keeps **up to the 512 most recent observations** in memory, displays the number of valid ethanol readings and the observed minimum/maximum, and offers an **Export fuel readings (CSV)** action.
 
-The CSV includes the selected VIN, session identifier, read source, timestamps, PIDs, availability, reported percentages and raw bytes when present. Unsupported PIDs and invalid/missing replies remain explicitly distinguishable: an empty numerical cell does not mean zero.
+The detailed export uses CSV schema **V5** and preserves the VIN, session, source, timestamps, PIDs, availability, decoded values, raw bytes and raw OBD replies when present. `OBSERVATION` rows contain reported data; `EVIDENCE_SUMMARY` rows separately contain calculated counts, ranges and differences. They are marked `DERIVED_EVIDENCE` and must not be interpreted as raw measurements. An empty numeric cell never means zero.
 
-Changing vehicles or connections, or starting a nonchronological series, resets the current history. Only observations still held in memory are exported. This is not durable telemetry recording or continuous automatic acquisition.
+The history export describes observations in the retained window (up to 512). The pinned-comparison export contains the two physical endpoint observations (the pinned reference and latest survey), while also including the aggregate evidence calculated from the complete rolling window shown in the panel. Each observation has an explicit role (`HISTORY`, `PINNED_REFERENCE`, `LATEST`). If the pinned reference has been evicted from the rolling window, the history export retains its timestamp and marks it as not included; the comparison export separately retains the pinned observation itself.
+
+Changing vehicles or connections, or starting a nonchronological series, resets the current history. This is not durable telemetry recording or continuous automatic acquisition.
 
 **Release validation**: compilation, automated checks and physical hardware validation are intentionally grouped at the CamaroDiag 2.1.2 release gate; no intermediate test/build is run during development. These statistics do not establish FlexFuel activation.
 

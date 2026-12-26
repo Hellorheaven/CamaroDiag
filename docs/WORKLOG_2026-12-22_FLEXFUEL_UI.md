@@ -2359,3 +2359,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - `a4191e30fb048611faf03bcd4a9a287457863750` : lignes d'observations et de synthèse V5 ; capture de la fenêtre complète et raccordement du ViewModel.
 - `7291c77a712be657bc26dd3fe0df46401bab7180` : alignement des indicateurs de vérification, bornes temporelles et portée de comparaison.
 - `1dd5d98c0145b8fcf02633fa0d9db35a44f5f0a0` : séparation stricte des observations courantes et des métriques dérivées.
+
+
+- Documentation utilisateur FR/EN mise à jour : schéma CSV V5, distinction OBSERVATION / EVIDENCE_SUMMARY, portée rolling-window des statistiques, export des deux endpoints épinglés et comportement lorsque la référence est évincée.
