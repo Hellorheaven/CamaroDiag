@@ -291,6 +291,30 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         }
     }
 
+    /** Retire a channel after a completed but identity-unconfirmed VAT capture.
+     * Preserve its completed result status; boot-part mismatch is not a timeout.
+     */
+    internal fun markAdapterDisconnectedAfterFlexFuelVatCompletedTransportRetirement() {
+        return with(this@ConnectionViewModel.host) {
+            val before = _calibrationWorkspace.value
+            val retainedReport = before.flexFuelVatRead
+            val retainedFailed = before.flexFuelVatReadFailed
+            val retainedLatestAttempt = before.flexFuelVatReadFromLatestAttempt
+            val retainedFailureReason = before.flexFuelVatFailureReason
+            val retainedFailureDetail = before.flexFuelVatFailureDetail
+            markAdapterDisconnected(disconnectTransport = false)
+            _calibrationWorkspace.update { state ->
+                state.copy(
+                    flexFuelVatRead = retainedReport,
+                    flexFuelVatReadFailed = retainedFailed,
+                    flexFuelVatReadFromLatestAttempt = retainedLatestAttempt,
+                    flexFuelVatFailureReason = retainedFailureReason,
+                    flexFuelVatFailureDetail = retainedFailureDetail
+                )
+            }
+        }
+    }
+
     internal fun markAdapterDisconnected(disconnectTransport: Boolean = true) {
         return with(this@ConnectionViewModel.host) {
         // Capture the active state *before* Stop can complete asynchronously.
