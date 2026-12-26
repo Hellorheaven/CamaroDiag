@@ -2214,3 +2214,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction dans `CalibrationViewModel.kt` : les trois chemins réinitialisent maintenant ensemble le rapport VAT, l'état d'échec, la provenance `flexFuelVatReadFromLatestAttempt`, le motif et le détail. Les invalidations de contexte existantes conservent leur nettoyage complet.
 - Contrôle statique : les trois sites d'effacement du rapport ont été relus et alignés sur le même invariant ; aucun protocole, DID, transport ou comportement d'acquisition modifié. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : nettoyage des états VAT lors des transitions d'identité — implémenté dans les trois chemins concernés. Validation d'intégration toujours réservée au jalon 2.1.2.
+
+
+## 2026-12-26 — indicateur d'activité propre à la lecture VAT
+
+- Défaut UI confirmé : l'identification GMLAN et la lecture VAT partageaient volontairement le verrou `isGmlanReading`, mais le bouton VAT utilisait aussi ce verrou pour afficher son spinner. Pendant une simple lecture d'identité GMLAN, les deux boutons affichaient donc simultanément une activité VAT/GMLAN, alors qu'une seule opération VAT n'était pas en cours.
+- Correction : ajout de `isFlexFuelVatReading` à l'état de l'atelier. Le ViewModel l'active uniquement au démarrage VAT et le libère dans le `finally` propriétaire de cette tentative ; invalidation, démarrage/échec d'une identification GMLAN et nouvelle capture Mode 09 le réinitialisent également. Le verrou global `isGmlanReading` reste inchangé pour préserver l'exclusion mutuelle.
+- Le bouton VAT affiche désormais son indicateur uniquement pour une acquisition VAT réelle ; le bouton d'identification continue d'utiliser le verrou GMLAN commun.
+- Fichiers modifiés : `CalibrationWorkspaceScreen.kt`, `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`.
+- Contrôle statique : activation VAT limitée à `readFlexFuelVatCandidates`, libération dans son `finally`, indicateurs UI séparés ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : indication d'activité des deux actions GMLAN/VAT — corrigée côté état et interface. Validation fonctionnelle réservée au jalon 2.1.2.
