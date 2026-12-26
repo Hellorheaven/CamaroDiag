@@ -20,6 +20,9 @@ concurrency:
 
 jobs:
   full-validation:
+    # Keep draft PRs free of automatic validation; the owner explicitly requested
+    # one grouped validation only at the 2.1.2 release checkpoint.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     name: Validation finale (Android, Windows, Linux et connecteurs)
     uses: ./.github/workflows/pr-unit-tests.yml
     with:
