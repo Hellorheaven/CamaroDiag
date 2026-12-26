@@ -393,3 +393,11 @@ Le parcours scanSelectedProfiledUdsModules distingue désormais les erreurs d’
 ### Extension aux transports CAN brut et payload UDS
 
 La même règle d’arrêt s’applique désormais aux entrées génériques ProfiledUdsModuleInventory.scan et scanPayloads : une IOException dans la chaîne de causes interrompt l’inventaire avec ProfiledUdsInventoryAbortedException. Une SocketTimeoutException isolée ou enveloppée reste une réponse incomplète (IDENTITY_UNVERIFIED), conformément à la distinction entre timeout de réponse et perte physique du transport. Les erreurs d’identité ECU non liées à une perte I/O restent locales au module. Aucun transport n’est ouvert pour les modules sans profil compatible.
+
+## Clarification UI et état du socle transactionnel (26 décembre 2026)
+
+- Le panneau `FlexFuelObdParameterStatusPanel` reste informatif : il n'appelle pas `withSelectedProfiledUdsReadSession` ni `scanSelectedProfiledUdsModules`. Le bouton d'identification ECU adjacent exécute le parcours standard Mode 09/GMLAN ; il ne constitue pas un scan UDS profilé.
+- Les libellés UI précisent désormais que le parcours UDS est prévisionnel, et non une action actuellement exécutable. Le statut du moteur de transaction précise qu'il s'agit d'un socle logiciel ; `FlexFuelObdParameterTransaction.qualifiedEditorNumbers` est vide, donc aucune définition de paramètre OEM de production n'est qualifiée et aucun paramètre ne peut être appliqué.
+- L'API d'inventaire multi-module et le transport profilé restent disponibles côté diagnostic, mais l'absence de profils de production exacts et sourcés interdit leur exposition comme scan opérationnel pour Camaro 2012–2015 LFX.
+- Les prochaines données nécessaires restent externes : profils ECM E39/E39A de production avec DID d'identité exacts, encodages et preuve documentaire traçable, puis validation de provenance physique. Aucun DID, profil, service ou comportement simulé n'est ajouté pour contourner ce blocage.
+- Aucune lecture ECU, écriture, programmation, test, build, compilation, CI ou opération Firebase n'a été exécutée.

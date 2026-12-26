@@ -1807,6 +1807,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Raccordement UI contrôlé : le panneau FlexFuel est affiché à côté de l’action standard d’identification ECU, mais celle-ci passe par Mode 09/GMLAN et ne déclenche pas l’inventaire UDS profilé. Le texte du parcours précise maintenant explicitement cette séparation et indique que le panneau est informatif, non exécutable.
 - Fichiers modifiés : `values/strings.xml`, `values-fr/strings.xml`, `values/flexfuel_evidence_strings.xml`, `values-fr/flexfuel_evidence_strings.xml`, `docs/WORKLOG_2026-12-22_FLEXFUEL_UI.md`.
 - Commits : `edc3fbe8bf08a68a8e577aade179a718fc5962f0` (libellé de statut) ; `9e3bb61536226f6f0d3a7539d69a73ca8ba4352b` (distinction du parcours UDS planifié et de l’identification Mode 09/GMLAN réellement disponible).
+- Document de blocage mis à jour : `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`, avec l'état exact du panneau informatif, l'absence d'appel UI au scan profilé et l'absence de définitions OEM qualifiées.
 - Commit : `f0ba07ed2c788717a0566b2067e3053ce27268ef` (UI et ressources) ; commit de journalisation ci-dessous.
 - Commit : `40e0f3c2d4bd62ddf2012cdeb22a4b590a4003be`.
 - État : les trois actions ne sont plus proposées actives lorsque le ViewModel les refuserait pour absence de droits, de données exportables ou de correspondance avec le véhicule/session sélectionnés. La lecture reste strictement physique ; l’export reste local et en lecture seule.
