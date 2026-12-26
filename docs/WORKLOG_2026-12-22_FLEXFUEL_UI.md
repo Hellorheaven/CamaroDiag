@@ -1834,3 +1834,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : relecture du bloc `try/catch/finally` et de `clearFuelAcquisition()` ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Commit code : `d6f07b5b7ad07ed4a1c36ef94b49d59c19459819`.
 - Suite concrète : poursuivre l'inspection de l'export CSV et du raccordement des retours d'erreur, sans changer le schéma ni lancer de validation.
+
+## 2026-12-26 — export lié au profil LFX 2012 sélectionné
+
+- Relecture statique de `canExportLfx2012FuelHistory()`, `exportLfx2012FuelHistory()`, `Lfx2012FuelHistoryExportPolicy` et `Lfx2012FuelHistoryCsv.exportDetailed()`, ainsi que de la publication via `CamaroDiagExportStorage.write()`.
+- Défaut : l'export contrôlait le VIN et la génération de session, mais ne réexigeait pas explicitement que le véhicule sélectionné soit encore le profil cible LFX 2012. Une action différée ou un appel direct pouvait donc exporter l'historique conservé si le véhicule gardait le même VIN mais que son année/moteur avait été modifié.
+- Correction : le prédicat UI et l'action d'export exigent désormais `Lfx2012FuelReadOnly.isTargetProfile(modelYear, engine.rpo, VIN)`. L'action directe retourne un message localisé de profil requis ; le contrôle est effectué avant la création du fichier.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôles de cohérence relus : fenêtre d'historique bornée et synchronisée, paire épinglée distincte de la fenêtre glissante, politique `READY/READING/EMPTY/UNVERIFIED/CHANGED/INVALID`, CSV détaillé avec réponses brutes, écriture temporaire, relecture binaire et contrôle `beforePublish` avant renommage final. Aucun schéma CSV ni octet ECU modifié.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit code : `a1c1d633a3e964336d32e3f33c3050c2de4497c7`.
+- État : le bouton et l'action d'export refusent maintenant un véhicule hors profil LFX 2012 même si un historique de même VIN subsiste. La validation intégrée reste réservée au jalon 2.1.2.
+- Suite concrète : relire la version finale du parcours de lecture, d'annulation et d'export à la tête de branche, puis vérifier l'état PR/HEAD sans déclencher de pipeline.
