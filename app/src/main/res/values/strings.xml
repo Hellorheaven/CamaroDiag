@@ -2031,7 +2031,7 @@
     <string name="gm_dps_review_xsd">XSD revision: %1$s</string>
     <string name="gm_dps_review_explain">Explain in local documentary AI</string>
     <string name="flexfuel_obd_parameters_title">Targeted FlexFuel parameters through OBD</string>
-    <string name="flexfuel_obd_parameters_route">Intended workflow: identify physical E39/E39A and OS, read the OEM parameter without a consent prompt, preserve its original value, apply only a verified targeted operation, then read back. Diagnostic reads require no consent; a risk notice and explicit confirmation are required before any write. No full firmware reflash.</string>
+    <string name="flexfuel_obd_parameters_route">Planned workflow only — this panel does not start a profiled UDS scan or an OEM parameter operation. The adjacent ECU identification action performs the separate Mode 09/GMLAN identification path. Any future write requires an independently verified OEM definition, backup, readback and explicit consent; no full firmware reflash.</string>
     <string name="flexfuel_obd_parameters_observed_identity">Observed read-only evidence: ECU family candidate %1$s · corroborated OS ID %2$s · selected VIN match %3$s.</string>
     <string name="flexfuel_obd_parameters_candidate_note">The Mode 09 family label and GMLAN OS ID are candidate observations only. Neither proves E39/E39A hardware, calibration identity, or FlexFuel support. Hardware part number, CALID and CVN still require a documented physical ECU profile.</string>
     <string name="flexfuel_obd_vin_match_verified">verified</string>
