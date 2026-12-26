@@ -491,8 +491,17 @@ internal class MileageViewModel(application: Application, private val host: Main
             .distinctBy { it.startedAtMs to it.plan.route }.sortedBy { it.startedAtMs }
         val owner=authenticatedAccountUid?:return
         val generation=accountSessionGeneration
+        // Bind this export to the complete UI context captured with the
+        // selected report. A same-VIN profile/connection replacement must
+        // not let an in-flight export publish under a different context.
+        val selectedVehicle=_vehicle.value
+        val connection=connectionAttemptGeneration
+        val profile=currentSimulationProfile
+        val normalizedVin=selectedVehicle.vin.trim().uppercase(java.util.Locale.ROOT)
         fun current()=canResumeExport(generation,owner)&&hasPremiumLicense()&&
-            _mileageExploration.value===report&&_vehicle.value.vin.trim().uppercase()==report.plan.vin
+            selectedVehicle==_vehicle.value&&connection==connectionAttemptGeneration&&
+            profile==currentSimulationProfile&&!_mileageExploreBusy.value&&!_mileageAuditBusy.value&&
+            _mileageExploration.value===report&&normalizedVin==report.plan.vin
         viewModelScope.launch(Dispatchers.IO){
             try{
                 check(current())
