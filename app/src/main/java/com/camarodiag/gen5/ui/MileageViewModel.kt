@@ -392,7 +392,9 @@ internal class MileageViewModel(application: Application, private val host: Main
     fun restoreMileageExploration() {
         return with(host) {
         if(!hasPremiumLicense() || _mileageExploreBusy.value ||
-            mileageHistoryRestoreJob?.isActive==true)return
+            // Cancellation is not completion: keep the restore slot reserved
+            // until its IO read and coroutine cleanup have actually finished.
+            mileageHistoryRestoreJob?.isCompleted==false)return
         val owner=authenticatedAccountUid?:return
         val generation=accountSessionGeneration
         val selectedVehicle=_vehicle.value
