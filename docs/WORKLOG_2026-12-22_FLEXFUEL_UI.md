@@ -2813,3 +2813,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`. Commit : `20345b8ceed52e597cd1b4b63b50eca5aea20e93` (`fix(j2534): retire manager epoch after bridge loss`).
 - Contrôle statique : bloc de session relu après écriture ; vérification que le catch d'annulation reste prioritaire, que l'erreur générique ne retire le canal que si le pont est effectivement tombé, et que `disconnectIfCurrent` protège l'époque. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Suite : reprendre le registre des critères FlexFuel 2.1.2 pour identifier le prochain raccordement logiciel non terminé ; ne pas relancer l'audit VAT/ELM/J2534 déjà couvert.
+
+
+## 2026-12-26 — état adaptateur après invalidation de licence pendant VAT
+
+- Le chemin `setLicenseLevel()` invalide bien les observations FlexFuel et annule `gmlanIdentityJob` à la perte du droit Premium. La revue des transports a établi qu'une annulation après admission dans une session ELM/STN/J2534 retire l'époque physique pour éviter qu'une réponse tardive ne contamine la commande suivante. Le chemin de licence effaçait les observations, mais ne synchronisait pas l'état adaptateur après ce retrait.
+- Correction dans `MainViewModel` : capturer le job VAT actif et la génération de connexion avant invalidation ; attendre la fin du job annulé ; si le même snapshot de licence et la même génération de connexion sont toujours courants et qu'aucun canal OBD/J2534 n'est encore disponible, appeler la déconnexion logique existante sans refermer le transport.
+- Une annulation avant admission qui laisse le canal disponible ne provoque aucune déconnexion. Une reconnexion ou un changement de compte pendant l'attente rend la garde fausse. Les rapports VAT restent effacés lors de la perte de licence : aucun snapshot d'un contexte devenu invalide n'est restauré.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`. Journal mis à jour. Contrôle statique des générations, de l'attente du job et des deux indicateurs de disponibilité ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Commit : à relever après publication. Suite : poursuivre le registre des critères FlexFuel 2.1.2 et vérifier les transitions de compte/connexion déjà documentées, sans rouvrir l'audit VAT/ELM/J2534 clôturé.

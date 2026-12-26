@@ -148,6 +148,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _functionalTestState.value = FunctionalTestState()
         }
         if (!next.permitsPremium(LicenseRolloutConfig.ENABLED)) {
+            // Capture an active VAT reservation before invalidating its context.
+            // If cancellation retires the physical channel to prevent a late
+            // PDU, the adapter UI must be synchronized after that job releases
+            // the reservation; a queued job that never entered the channel must
+            // not disconnect an otherwise usable adapter.
+            val vatReadJob = if (_calibrationWorkspace.value.isFlexFuelVatReading)
+                calibrationViewModel.gmlanIdentityJob else null
+            val vatConnectionGeneration = connectionAttemptGeneration
             invalidateEnhancedUdsReads()
             calibrationViewModel.invalidateGmlanIdentity()
             calibrationViewModel.invalidateMemoryCapture()
@@ -162,6 +170,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_liveRecordingState.value.isRecording) stopLiveRecording()
             discardCanMonitor()
             detachCanRequest()
+            // License loss clears the VAT evidence above. Wait for its cancelled
+            // transport job before publishing adapter state, and guard against
+            // an account switch or a newer connection while cleanup is pending.
+            if (vatReadJob != null) viewModelScope.launch {
+                vatReadJob.join()
+                if (accessSnapshot == next &&
+                    connectionAttemptGeneration == vatConnectionGeneration &&
+                    !obdManager.isObdCommandChannelAvailable &&
+                    !obdManager.isJ2534BridgeConnected()) {
+                    connectionViewModel.markAdapterDisconnected(disconnectTransport = false)
+                }
+            }
         } else if (previous.profile != next.profile) {
             // A preview change is a new permission context even when both
             // profiles admit Premium reads. Stop older diagnostic work.
