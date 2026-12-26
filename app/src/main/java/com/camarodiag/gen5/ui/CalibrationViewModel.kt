@@ -1001,7 +1001,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 guard()
                 val report=obdManager.readSelectedFlexFuelVatCandidates(
                     vehicle.vin.trim().uppercase(java.util.Locale.ROOT),::guard)
-                guard()
+                // A changed boot-part observation deliberately retires the transport
+                // after the manager has completed the bounded capture. Requiring the
+                // route to remain available here would discard the very report that
+                // explains why the channel was retired. Recheck ownership/context only.
+                if (!current()) throw CancellationException(
+                    "FlexFuel candidate report context changed before publication")
                 _calibrationWorkspace.update { latest ->
                     if (current()) latest.copy(flexFuelVatRead=report) else latest
                 }
