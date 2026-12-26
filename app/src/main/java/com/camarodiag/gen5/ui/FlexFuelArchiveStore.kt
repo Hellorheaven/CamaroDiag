@@ -459,7 +459,14 @@ internal class FlexFuelArchiveStore(private val root: File) {
         // Clear the preference before deleting its target. A failed deletion
         // leaves an unselected file, never a dangling active work selection.
         if (selectedId(scope) == entry.id) select(scope, null, guard)
+        // Clearing the persisted work selection is itself a mutation. If the
+        // account/vehicle context is invalidated while it is being cleared,
+        // leave the archived bytes intact and unselected rather than allowing
+        // the stale delete request to continue.
+        guard()
         check(file(scope, entry).delete()) { "Cannot delete local archive file" }
+        // Once the binary is removed, finish sidecar cleanup even if the
+        // caller is cancelled; otherwise an orphaned provenance marker remains.
         originFile(scope, entry).delete()
     }
 
