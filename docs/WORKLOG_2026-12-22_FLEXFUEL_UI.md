@@ -1981,3 +1981,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : publication des erreurs Mode 09/GMLAN protégée contre les changements de contexte entre vérification et mutation. Le parcours UI existant conserve ses boutons, états d'erreur et rapports partiels ; aucun nouveau chantier ouvert.
 - Suite concrète : poursuivre la vérification des contrats de capture et d'affichage des rapports VAT partiels, notamment l'export CSV et la cohérence entre statut interrompu et contenu exporté.
+
+
+### Complément — métadonnées complètes dans l'export VAT CSV
+
+- Revue du modèle GmlanFlexFuelCandidateRead.Report, du panneau FlexFuelIdentityAuditPanel et de l'encodeur partagé par les actions copier / enregistrer / partager.
+- Défaut : la ligne qualification du CSV omettait les indicateurs memoryTransportAvailable et bootPartTransportAvailable, ainsi que finalIdentityMatched et stoppedOnUnresolvedResponse. L'absence de lignes mémoire/boot ne permettait donc pas, dans l'export seul, de distinguer une capacité non disponible d'une observation non obtenue.
+- Correction dans app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt : ajout de ces quatre indicateurs à la ligne qualification, avec conservation des états bootPartStable, bootPartChanged et bootPartMatchesReference. Les deux marqueurs de sûreté parameterSemanticsVerified et permitsWriting restent explicitement exportés (tous deux faux dans le modèle actuel).
+- Commit : c07d5dfcfd73423e1d5b382ed4f44d8435526bf5.
+- Relecture statique du bloc encodé : les champs du rapport et les indicateurs de transport sont présents dans le CSV ; les exports presse-papiers, fichier et partage utilisent tous FlexFuelVatCandidateCsv.encode(report), donc bénéficient du même correctif.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : export VAT enrichi sans modifier la lecture physique, les classifications d'observation ou les autorisations. Suite : continuer la revue du parcours d'acquisition/présentation et de ses erreurs, sans ouvrir de chantier indépendant.
