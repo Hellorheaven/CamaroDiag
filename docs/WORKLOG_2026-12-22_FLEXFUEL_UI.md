@@ -2349,3 +2349,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Précision de cohérence V5 : la fenêtre agrégée peut contenir des relevés non vérifiés ; ils restent dans le dénominateur de `survey_count` et sont exclus des valeurs qualifiées selon la logique partagée avec l'écran. Le contrôle export exige une identité de session commune, mais ne supprime pas ces observations du calcul de couverture. Les bornes temporelles de la fenêtre et `latest_survey_verified` sont exportées explicitement.
+
+
+- Sémantique des lignes V5 : les valeurs courantes brutes restent portées par les lignes `OBSERVATION` des endpoints ; les lignes `EVIDENCE_SUMMARY` ne dupliquent que les compteurs, plages et écarts dérivés. Les observations non vérifiées restent comptabilisées dans la fenêtre mais ne sont pas promues en valeurs qualifiées.

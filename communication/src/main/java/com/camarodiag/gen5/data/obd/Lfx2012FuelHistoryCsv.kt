@@ -88,7 +88,7 @@ object Lfx2012FuelHistoryCsv {
             rawResponses=s.snapshot.rawResponses.toMap(),rawContextResponses=s.snapshot.rawContextResponses.toMap()))}
         require(frozenEvidence.isNotEmpty() && frozenEvidence.size<=MAX_ROWS)
         require(frozenEvidence.all { it.identity==frozen.first().identity }) {
-            "Fuel evidence summary must use the same verified physical session."
+            "Fuel evidence summary must use the same physical session identity."
         }
         val evidence=Lfx2012FuelEvidence.summarize(frozenEvidence)
         require(pinnedReferenceAtUtcMillis == null || pinnedReferenceAtUtcMillis > 0L)
