@@ -1006,9 +1006,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val connection=connectionAttemptGeneration
         val vehicle=_vehicle.value
         val simulationProfile=currentSimulationProfile
+        // The VAT scan is admitted only after a fresh physical Mode 09 identity.
+        // Tie its report to that identity generation as well as the transport;
+        // a replacement identity read must invalidate an older scan's result.
+        val physicalIdentityGeneration=calibrationIdentityGeneration
         val generation=++gmlanIdentityGeneration
         fun contextCurrent() = isCurrentAccountGeneration(account) &&
             connection==connectionAttemptGeneration && generation==gmlanIdentityGeneration &&
+            physicalIdentityGeneration==calibrationIdentityGeneration &&
             vehicle==_vehicle.value && simulationProfile==currentSimulationProfile && hasPremiumLicense()
         _calibrationWorkspace.update { latest ->
             // Keep the last completed/partial report available until this new
