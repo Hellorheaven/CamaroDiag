@@ -124,6 +124,8 @@ data class CalibrationWorkspaceState(
     val fuelOsIdentityCurrent: Lfx2012IdentityComparison.OperatingSystemCapture? = null,
     val fuelOsIdentityBaseline: Lfx2012IdentityComparison.OperatingSystemCapture? = null,
     val gmlanIdentity: GmlanIdentityEvidence? = null,
+    /** Identity context retained only to export a VAT failure with no report after transport teardown. */
+    val flexFuelVatFailureIdentity: GmlanIdentityEvidence? = null,
     val gmlanIdentityFailed: Boolean = false,
     val flexFuelVatRead: com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Report? = null,
     val flexFuelVatReadFailed: Boolean = false,
