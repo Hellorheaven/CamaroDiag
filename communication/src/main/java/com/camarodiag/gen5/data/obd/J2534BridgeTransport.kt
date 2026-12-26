@@ -20,6 +20,10 @@ import java.util.Locale
 internal class GmlanIdentityUnavailableException :
     IllegalStateException("The ECU does not expose a supported legacy GM VIN/OSID.")
 
+/** An observation budget expired before any bridge request was transmitted. */
+internal class J2534ObservationBudgetExhaustedException(message: String) :
+    java.util.concurrent.TimeoutException(message)
+
 /** The authenticated Windows J2534 bridge revoked its physical session. */
 internal class J2534SessionRevokedException(message: String) : java.io.IOException(message)
 
@@ -589,15 +593,30 @@ class J2534BridgeTransport(
         }
     }
 
+    /** A pre-transmission budget failure is safe to report without retiring the TLS stream. */
+    private fun observationBudget(deadline: DiagnosticReadDeadline): Long {
+        val remaining = try {
+            deadline.remainingMs()
+        } catch (_: java.util.concurrent.TimeoutException) {
+            throw J2534ObservationBudgetExhaustedException(
+                "J2534 observation budget expired before transmission."
+            )
+        }
+        if (remaining < 100L) {
+            throw J2534ObservationBudgetExhaustedException(
+                "Insufficient J2534 observation budget before transmission."
+            )
+        }
+        return remaining
+    }
+
     override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray = withContext(Dispatchers.IO) {
         require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
         val deadline = DiagnosticReadDeadline(timeoutMs)
         mutex.withLock {
             ensureOpen()
-            val remaining = deadline.remainingMs()
-            // The current bridge contract has a 100 ms minimum. Never silently
-            // enlarge a nearly exhausted mileage budget to that minimum.
-            if (remaining < 100L) throw java.util.concurrent.TimeoutException("Insufficient J2534 observation budget.")
+            val remaining = observationBudget(deadline)
+            // Never silently enlarge a nearly exhausted mileage budget to the bridge minimum.
             // Older bridges continue to use their existing strict read path.
             // Never probe the new operation without a negotiated capability.
             val response = request(JSONObject()
@@ -622,8 +641,7 @@ class J2534BridgeTransport(
             mutex.withLock {
                 ensureOpen()
                 check(supportsE39CalibrationRead) { "E39 calibration observation not negotiated." }
-                val remaining=deadline.remainingMs()
-                if(remaining<100L) throw java.util.concurrent.TimeoutException("Insufficient E39 observation budget.")
+                val remaining=observationBudget(deadline)
                 val response=request(JSONObject()
                     .put("op","observeE39CalibrationRead")
                     .put("token",tlsPairing.token)
@@ -646,8 +664,7 @@ class J2534BridgeTransport(
             mutex.withLock {
                 ensureOpen()
                 check(supportsE39BootPartRead) { "E39 boot part observation not negotiated." }
-                val remaining=deadline.remainingMs()
-                if(remaining<100L) throw java.util.concurrent.TimeoutException("Insufficient boot part observation budget.")
+                val remaining=observationBudget(deadline)
                 val response=request(JSONObject()
                     .put("op","observeE39BootPartRead")
                     .put("token",tlsPairing.token)
@@ -757,8 +774,10 @@ class J2534BridgeTransport(
 
     private fun request(json: JSONObject, timeoutMs: Int, deadline: DiagnosticReadDeadline? = null): JSONObject {
         val activeSocket = socket ?: error("Pont PC J2534 non connecté.")
-        activeSocket.soTimeout = deadline?.remainingMs()?.coerceAtMost(15_000L)?.toInt()
-            ?: timeoutMs.coerceIn(1000, 15_000)
+        val initialObservationTimeout = deadline?.let {
+            observationBudget(it).coerceAtMost(15_000L).toInt()
+        }
+        activeSocket.soTimeout = initialObservationTimeout ?: timeoutMs.coerceIn(1000, 15_000)
         val output = writer ?: error("Canal d'écriture du pont PC indisponible.")
         val input = reader ?: error("Canal de lecture du pont PC indisponible.")
         val line = try {

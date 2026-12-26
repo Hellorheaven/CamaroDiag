@@ -3040,8 +3040,12 @@ class BluetoothObdManager(context: Context) {
                             // and timeout retain the latest real partial evidence.
                             onProgress(bindPhysicalRoute(progress))
                         })
+                    } catch (budget: J2534ObservationBudgetExhaustedException) {
+                        // The deadline expired before the next request was sent:
+                        // no late PDU can contaminate the shared transport.
+                        throw budget
                     } catch (e: Exception) {
-                        // A timed-out or cancelled observation can leave a late PDU.
+                        // An admitted request may still produce a late PDU.
                         disconnectIfCurrent(epoch)
                         throw e
                     }

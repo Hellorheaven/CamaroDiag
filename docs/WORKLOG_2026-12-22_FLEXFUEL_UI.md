@@ -3267,3 +3267,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Suite concrète : poursuivre l'audit des autres chemins J2534 à deadline et vérifier que chaque résultat partiel est publié avant le retrait de session, sans confondre timeout non terminal, refus ECU terminal et perte de transport.
 
 - Complément de couverture : le second relevé C0 (boot-part après les lectures VAT/mémoire) intercepte lui aussi le timeout non terminal J2534 et publie `bootPartAfter=PENDING` dans le rapport partiel. Le premier C0, les DID VAT et les fenêtres mémoire étaient déjà raccordés ; le contrôle statique confirme désormais les quatre points d'observation ainsi que le contrôle final d'identité.
+
+## 2026-12-26 — absence de déconnexion J2534 si le budget expire avant transmission
+
+- Audit complémentaire des budgets locaux dans `J2534BridgeTransport.observeRead`, `observeE39CalibrationRead`, `observeE39BootPartRead` et dans le `request()` JSON-lines.
+- Défaut établi : un budget déjà épuisé (ou inférieur au minimum d'admission de 100 ms) avant l'envoi ne laissait aucun PDU en attente, mais remontait comme un `TimeoutException` générique. Le wrapper VAT retirait alors la session comme s'il existait une réponse ECU tardive possible.
+- Correction : `J2534ObservationBudgetExhaustedException` identifie exclusivement l'épuisement du budget avant transmission. Le calcul du délai initial dans `request()` et les trois admissions d'observation utilisent cette classification. Si le délai expire après l'envoi, l'exception de deadline survient dans le lecteur de trame et reste convertie en perte de transport, car la réponse peut être partielle.
+- Le wrapper VAT ne retire plus le canal pour le seul cas pré-transmission ; il propage l'erreur afin que l'interface conserve le dernier snapshot déjà publié et affiche l'échec, tout en maintenant l'adaptateur connecté. Les erreurs après admission, annulations et réponses non corrélées gardent leur retrait conservateur.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/J2534BridgeTransport.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, présent journal.
+- Contrôle statique seulement : admission <100 ms, expiration avant écriture JSON, expiration pendant lecture de la ligne, timeout déclaré par le pont et branches du gestionnaire VAT distingués. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Suite concrète : poursuivre l'audit des autres chemins d'observation J2534 et vérifier les publications UI en cas d'erreur pré-transmission après un ou plusieurs snapshots.
