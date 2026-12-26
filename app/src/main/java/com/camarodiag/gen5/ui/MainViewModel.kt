@@ -424,7 +424,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             canMonitorJob, canRequestJob, detachedCanMonitorJob, detachedCanRequestJob
         ).distinct()
         val lossGeneration = nextConnectionGeneration()
+        // Invalidate every read family before publishing the disconnected UI
+        // state. Generation changes prevent suspended jobs from publishing;
+        // cancellation then drives their transport/session cleanup.
         invalidateFuelHistoryForConnectionChange()
+        invalidateEnhancedUdsReads()
+        calibrationViewModel.invalidateCalibrationIdentity()
+        calibrationViewModel.invalidateGmlanIdentity()
+        calibrationViewModel.invalidateMemoryCapture()
         // Retain the cancelled job until the next connection can join its
         // transport cleanup; clearing it would allow overlapping handshakes.
         connectionAttemptJob?.cancel()

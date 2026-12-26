@@ -75,3 +75,5 @@ Static inspection only. No tests, builds, compilation, CI, ECU communication, EC
 ### Transport cleanup during account and link transitions
 
 Account changes and communication loss reserve the transport until diagnostic jobs that may own a session have completed: FlexFuel acquisition, Mode 09/GMLAN identification, J2534 memory capture, UDS read, OBD scan, mileage audit, history restore, functional campaign, and CAN capture/request (including detached jobs). Jobs are captured before invalidation/cancellation; deferred disconnect waits for their actual completion. A connection generation prevents cleanup from an older session from closing a replacement link. Local catalogue and FlexFuel archive operations are excluded because they do not hold a transport session.
+
+On link loss, generations for UDS reads, OBD scans, mileage audits, Mode 09/GMLAN identification, and J2534 memory captures are also invalidated and their jobs cancelled before the disconnected state is shown. Cleanup then waits for the captured jobs to complete before closing the transport; suspended results from the old link cannot be published.
