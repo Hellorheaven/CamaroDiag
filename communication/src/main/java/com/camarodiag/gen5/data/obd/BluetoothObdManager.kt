@@ -3182,7 +3182,8 @@ class BluetoothObdManager(context: Context) {
                             // Check the epoch and retire under the same lifecycle
                             // lock so a stale read can never close a replacement.
                             disconnect()
-                            ObdTransportDisconnectedException(
+                            if (error is ObdTransportDisconnectedException) error
+                            else ObdTransportDisconnectedException(
                                 "The J2534 bridge transport was retired during the UDS exchange.", error
                             )
                         }

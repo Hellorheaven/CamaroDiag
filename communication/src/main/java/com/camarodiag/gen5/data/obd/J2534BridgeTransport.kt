@@ -579,8 +579,10 @@ class J2534BridgeTransport(
             if (hex.isBlank() || hex.length % 2 != 0 || hex.length > J2534BridgeProtocol.MAX_PAYLOAD_BYTES * 2 ||
                 !hex.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }
             ) {
-                closeInternal()
-                throw IllegalStateException("Réponse UDS vide, trop longue ou mal formée du pont J2534.")
+                retireAfterFailure(
+                    IllegalStateException("Réponse UDS vide, trop longue ou mal formée du pont J2534."),
+                    "The J2534 bridge returned an invalid UDS payload."
+                )
             }
             requireCurrent()
             hex.hexToBytes()
@@ -607,8 +609,7 @@ class J2534BridgeTransport(
             try {
                 J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
             } catch (e: DiagnosticWireRejectedException) {
-                closeInternal()
-                throw e
+                retireAfterFailure(e, "The J2534 bridge returned an invalid physical diagnostic payload.")
             }
         }
     }
@@ -633,8 +634,7 @@ class J2534BridgeTransport(
                         remaining.coerceAtMost(10_000L).toInt(),deadline)
                     J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
                 } catch(e:Exception) {
-                    closeInternal()
-                    throw e
+                    retireAfterFailure(e, "The J2534 bridge could not decode the physical E39 calibration response.")
                 }
             }
         }
@@ -657,8 +657,7 @@ class J2534BridgeTransport(
                         remaining.coerceAtMost(10_000L).toInt(),deadline)
                     J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
                 } catch(e:Exception) {
-                    closeInternal()
-                    throw e
+                    retireAfterFailure(e, "The J2534 bridge could not decode the physical E39 boot-part response.")
                 }
             }
         }
@@ -719,8 +718,10 @@ class J2534BridgeTransport(
                 if (hex.isBlank() || hex.length % 2 != 0 ||
                     hex.length > J2534BridgeProtocol.MAX_PAYLOAD_BYTES * 2 ||
                     !hex.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }) {
-                    closeInternal()
-                    throw IllegalStateException("Invalid physical ECU response from J2534.")
+                    retireAfterFailure(
+                        IllegalStateException("Invalid physical ECU response from J2534."),
+                        "The J2534 bridge returned an invalid physical ECU response."
+                    )
                 }
                 hex.hexToBytes()
             }
@@ -771,18 +772,17 @@ class J2534BridgeTransport(
                 }
             } ?: throw java.io.EOFException("Le pont PC a fermé la connexion.")
         } catch (error: Exception) {
-            val wasClosedByApp = externallyClosed
-            closeInternal()
-            // Closing the old PC bridge intentionally during a reconnect can
-            // break a blocked read. Do not report that error against the new bridge.
-            if (wasClosedByApp) throw ObdSupersededSessionException(error)
-            throw error
+            // Every I/O/framing failure retires this socket. Surface that fact
+            // explicitly so app-level connection state is not left connected.
+            retireAfterFailure(error, "The J2534 bridge socket failed during a diagnostic exchange.")
         }
         val response = try {
             JSONObject(line)
         } catch (error: Exception) {
-            closeInternal()
-            throw IllegalStateException("Le pont J2534 a retourné une réponse JSON invalide.", error)
+            retireAfterFailure(
+                IllegalStateException("Le pont J2534 a retourné une réponse JSON invalide.", error),
+                "The J2534 bridge returned invalid JSON."
+            )
         }
         if (!response.optBoolean("ok", false)) {
             val reason = response.optString("error", "Erreur inconnue du pont J2534.")
@@ -797,6 +797,20 @@ class J2534BridgeTransport(
             throw IllegalStateException(reason)
         }
         return response
+    }
+
+    /**
+     * Every runtime failure that closes the TLS socket must be distinguishable
+     * from an ELM prompt timeout, which may leave its adapter usable. Preserve
+     * coroutine cancellation and suppress failures caused by an explicit
+     * close/reconnect so they cannot be attributed to the replacement session.
+     */
+    private fun retireAfterFailure(error: Exception, message: String): Nothing {
+        val wasClosedByApp = externallyClosed
+        closeInternal()
+        if (wasClosedByApp) throw ObdSupersededSessionException(error)
+        if (error is kotlinx.coroutines.CancellationException) throw error
+        throw ObdTransportDisconnectedException(message, error)
     }
 
     private fun ensureOpen() {
