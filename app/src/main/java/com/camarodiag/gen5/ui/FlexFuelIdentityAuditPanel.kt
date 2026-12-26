@@ -37,7 +37,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     osBaselineClearAvailable: Boolean = false,
     identityBaselinePinAvailable: Boolean = false,
     identityBaselineClearAvailable: Boolean = false,
-    vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null) {
+    vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null,
+    showGmlanReadAction: Boolean = true) {
     val context = LocalContext.current
     // Keep the immutable export snapshot while the document picker is open, even if the selected VIN changes.
     var pendingVatCsv by rememberSaveable { mutableStateOf<String?>(null) }
@@ -105,6 +106,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 french = LocalConfiguration.current.locales[0].language == "fr"
             )
             HorizontalDivider()
+            if (showGmlanReadAction) {
             OutlinedButton(onClick = onReadGmlan,
                 enabled = canStartPhysicalRead && gmlanPhysicalRouteAvailable,
                 modifier = Modifier.fillMaxWidth()) {
@@ -126,6 +128,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     it.operatingSystemId
                 ), color = if (attributedToSelectedEcm) CamaroAmber else TextMuted)
                 Text(stringResource(R.string.cal_gmlan_vin_can, it.vin, it.responseCanId), fontSize = 11.sp)
+            }
             }
             if (onReadVatCandidates != null) {
                 OutlinedButton(onClick = onReadVatCandidates,
