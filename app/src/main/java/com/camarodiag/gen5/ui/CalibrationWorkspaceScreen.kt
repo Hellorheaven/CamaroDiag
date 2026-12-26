@@ -2836,10 +2836,14 @@ internal fun Lfx2012FlexFuelCard(
     val profileMatches = Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vehicle.vin)
     val unavailable = stringResource(R.string.obd_not_available)
     val expectedVin=vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+    // J2534 has its own live-connection state; it need not be represented
+    // by the native adapter capability snapshot used by the legacy routes.
+    // Use the same physical-route predicate for identity and fresh fuel data.
+    val physicalRouteConnected = isConnected || state.isJ2534BridgeConnected
     val primaryCapture=state.fuelIdentityCurrent?.takeIf {
         profileMatches && it.vin==expectedVin && !state.ecuIdentityFromSimulation &&
             state.physicalEcmVinMode09Matched &&
-            (isConnected || state.isJ2534BridgeConnected) && !state.isReading
+            physicalRouteConnected && !state.isReading
     }
     val recognizedEcuName=primaryCapture?.ecuName
         ?.takeIf { Lfx2012ControllerReferences.hasCandidateE39FamilyLabel(it) }
@@ -2906,7 +2910,7 @@ internal fun Lfx2012FlexFuelCard(
                     sample.source == history.session.source
             }
             val freshSample = fuelSnapshot?.takeIf {
-                isConnected && fuelSurveyAvailable && !state.isFuelSnapshotReading &&
+                physicalRouteConnected && fuelSurveyAvailable && !state.isFuelSnapshotReading &&
                     state.fuelSnapshotError.isBlank()
             }
             val ethanolHistory = history?.readings

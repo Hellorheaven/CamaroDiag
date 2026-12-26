@@ -2995,3 +2995,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le nettoyage de l'historique/référence épinglée lors du changement de profil reste effectué par le chemin existant ; aucune mesure historique n'est réattribuée au nouveau profil.
 - Contrôle statique seulement : capture des jobs avant annulation, invalidation, attente groupée et gardes de profil/génération/capacité relues. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release.
 - Suite concrète : poursuivre la vérification des transitions de contexte VIN/profil/compte et de la conservation des données historiques, puis auditer l'export VAT de bout en bout selon le registre de clôture.
+
+
+## 2026-12-26 — affichage des mesures courantes sur le pont J2534
+
+- Audit du raccordement de la carte LFX 2012 dans `CalibrationWorkspaceScreen.kt` : la disponibilité de lecture physique incluait bien le canal J2534 et le bouton pouvait lancer le relevé, mais `freshSample` exigeait uniquement `isConnected`, alimenté par l'état de l'adaptateur natif. Le pont J2534 expose son état réel séparément dans `state.isJ2534BridgeConnected`. La carte pouvait donc traiter un relevé J2534 terminé comme historique/non courant et masquer les actions de référence associées, malgré un canal physique encore disponible.
+- Correction : définir une seule condition `physicalRouteConnected = isConnected || state.isJ2534BridgeConnected` et la réutiliser pour l'attribution de l'identité et la qualification de la mesure courante. La condition reste combinée à `fuelSurveyAvailable`, qui vérifie le canal physique sélectionné et ses capacités ; un ancien snapshot ne devient donc pas courant après une déconnexion.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`. Contrôle statique des deux points d'utilisation et du prédicat de disponibilité physique ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Commit : à relever après publication. Suite : poursuivre le contrôle de cohérence des relevés épinglés et de leurs exports dans les deux points d'entrée UI, sans relancer les analyses déjà clôturées.
