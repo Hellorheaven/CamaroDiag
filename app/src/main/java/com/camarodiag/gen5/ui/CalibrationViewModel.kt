@@ -1119,6 +1119,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         flexFuelVatFailureDetail=error.message?.trim()?.take(180)?.takeIf { it.isNotEmpty() }
                             ?: localizedContext.getString(R.string.flexfuel_identity_vat_unknown_detail)) else latest
                     }
+                    // If the manager retired the channel for a non-classified
+                    // exception, synchronize adapter state while retaining VAT evidence.
+                    if (current() && !obdManager.isObdCommandChannelAvailable &&
+                        !obdManager.isJ2534BridgeConnected()) {
+                        host.markAdapterDisconnectedAfterFlexFuelVatTransportRetirement()
+                    }
                 }
             } finally {
                 // Release only the busy flag owned by this generation. The
