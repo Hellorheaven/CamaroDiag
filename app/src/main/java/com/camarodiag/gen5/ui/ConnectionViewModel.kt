@@ -315,7 +315,10 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         }
     }
 
-    internal fun markAdapterDisconnected(disconnectTransport: Boolean = true) {
+    internal fun markAdapterDisconnected(
+        disconnectTransport: Boolean = true,
+        preserveCanConsole: Boolean = true
+    ) {
         return with(this@ConnectionViewModel.host) {
         // Capture the active state *before* Stop can complete asynchronously.
         // Otherwise a partially archived monitor session could be exported as complete.
@@ -337,7 +340,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             isJ2534BridgeConnected = false,
             isJ2534MemoryReadAvailable = false
         )
-        clearVehicleEvidence(preserveCanConsole = true, disconnectTransport = disconnectTransport)
+        clearVehicleEvidence(preserveCanConsole = preserveCanConsole, disconnectTransport = disconnectTransport)
         _isObdScanning.value = false
         }
     }
