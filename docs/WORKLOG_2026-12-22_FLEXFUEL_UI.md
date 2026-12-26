@@ -1914,3 +1914,19 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. Aucun changement de branche ni fusion.
 - État : épinglage toujours raccordé aux deux points d'entrée UI ; sa garde d'exécution vérifie maintenant la disponibilité physique réelle au moment de la mutation. La qualification de l'activation E39/E39A reste non démontrée et hors de ce correctif.
 - Suite concrète : poursuivre l'audit des autres mutations de référence et du parcours de qualification/affichage d'identité FlexFuel 2012, en distinguant strictement preuve Mode 09, observation GMLAN/VAT et état d'activation.
+
+
+## 2026-12-26 — invalidation des preuves Mode 09 / GMLAN / VAT pendant la campagne
+
+- Reprise avec relecture du journal et vérification GitHub : PR #139 ouverte en brouillon, branche `chore/unified-ci`, seulement `main` et la branche de travail actives ; aucun commentaire récent, thread ou avis de revue en attente.
+- Audit statique des références d'identité FlexFuel : les épinglages VIN/OSID capturent les générations de compte et de connexion, le véhicule et l'identité physique 7E8 ; les changements de compte/véhicule passent par `clearVehicleEvidence()` et réinitialisent les baselines. Les invalidations de transport conservent uniquement les baselines prévues pour une comparaison après reconnexion ; les observations courantes sont supprimées. Les actions de suppression de baseline restent des nettoyages locaux, bornés à l'état capturé et aux opérations inactives.
+- Défaut identifié dans les lectures asynchrones Mode 09, GMLAN et VAT : le verrou de campagne était vérifié au démarrage (et, pour certains chemins, par les gardes transport), mais le prédicat de contexte durable ne l'incluait pas systématiquement. Une campagne pouvant devenir bloquante en cours d'acquisition, les opérations pouvaient conserver un contexte valide trop longtemps ; les publications tardives n'étaient pas toutes revalidées dans la mutation d'état.
+- Corrections dans `CalibrationViewModel.kt` :
+  - Mode 09 : `current()` invalide maintenant la requête si la campagne devient bloquante ; la publication du fingerprint/identité est recontrôlée dans la mutation `StateFlow.update`.
+  - GMLAN : le contexte courant inclut le verrou de campagne et l'identité GMLAN/OSID n'est publiée que si le contexte est encore valide dans la mutation d'état.
+  - VAT : même invalidation de contexte ; les rapports complets, partiels et états d'erreur ne sont publiés que si la campagne et la session sont encore admissibles.
+  - Dans les trois chemins concernés, le drapeau occupé est libéré par la génération propriétaire à la sortie, même lorsque le contexte de publication est devenu invalide. Une ancienne tâche ne peut pas libérer le drapeau d'une acquisition successeur.
+- Commits code : `5fc1f3704e83082fae3c0cbd4dd98ec4e1535cae` (verrous GMLAN/VAT), `99d364f7e6b3a845358b7c949428cd6103faf5c8` (publication GMLAN), `ded72ca816fc1d6ee826f9183fbcd950f94f4c13` (Mode 09).
+- Contrôle statique après écriture : relecture des gardes, mutations de publication, chemins d'erreur/annulation et libération par génération. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : le parcours de lecture d'identité garde la séparation entre VIN Mode 09, observation GMLAN/OSID, observations VAT et état d'activation FlexFuel. Aucune conclusion d'activation ni compatibilité E39/E39A n'est déduite.
+- Suite concrète : poursuivre l'audit des autres chemins asynchrones qui alimentent l'identité/calibration FlexFuel, puis contrôler leurs publications, annulations et libérations de verrous avant de considérer ce sous-parcours 2.1.2 stabilisé.
