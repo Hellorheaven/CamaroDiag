@@ -1012,13 +1012,17 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     ) else latest
                 }
             } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
-                if(current()) _calibrationWorkspace.update { it.copy(flexFuelVatReadFailed=true) }
+                if(current()) _calibrationWorkspace.update { latest ->
+                    if (current()) latest.copy(flexFuelVatReadFailed=true) else latest
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 if(current()) {
                     reportConnectionLoss(error)
-                    if(current()) _calibrationWorkspace.update { it.copy(flexFuelVatReadFailed=true) }
+                    if(current()) _calibrationWorkspace.update { latest ->
+                        if (current()) latest.copy(flexFuelVatReadFailed=true) else latest
+                    }
                 }
             } finally {
                 // Release only the busy flag owned by this generation. The
@@ -1083,31 +1087,37 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     check(VehicleVinMatcher.admitsCamaroSpecificRead(vehicle.vin, identity.vin)) {
                         "GMLAN identity differs from selected physical Camaro."
                     }
-                    val identityState = _calibrationWorkspace.value
                     val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
-                    val physicalEcmIdentityMatched = !identityState.ecuIdentityFromSimulation &&
-                        identityState.physicalEcmVinMode09Matched &&
-                        identityState.ecuVinResponse.trim().uppercase(java.util.Locale.ROOT) == expectedVin &&
-                        identityState.vinComparison?.matches == true &&
-                        identityState.vinModelYear == vehicle.modelYear &&
-                        identityState.respondingEcuAddresses.any { address ->
-                            address.trim().removePrefix("0x").removePrefix("0X")
-                                .equals("7E8", ignoreCase = true)
-                        }
-                    _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                        isGmlanReading = false, gmlanIdentity = identity,
-                        fuelOsIdentityCurrent = if (
-                            isLfxFlexFuelIdentityVehicle(vehicle) && physicalEcmIdentityMatched &&
-                            identity.responseCanId == "7E8")
-                            Lfx2012IdentityComparison.captureOperatingSystem(
-                                evidence = identity,
-                                expectedVin = expectedVin,
-                                capturedAtUtcMillis = System.currentTimeMillis(),
-                                modelYear = vehicle.modelYear,
-                                engineRpo = vehicle.engine.rpo
+                    _calibrationWorkspace.update { latest ->
+                        if (!current() || !canReadGmlanIdentification(allowOwnRead = true)) {
+                            latest
+                        } else {
+                            val physicalEcmIdentityMatched = !latest.ecuIdentityFromSimulation &&
+                                latest.physicalEcmVinMode09Matched &&
+                                latest.ecuVinResponse.trim().uppercase(java.util.Locale.ROOT) == expectedVin &&
+                                latest.vinComparison?.matches == true &&
+                                latest.vinModelYear == vehicle.modelYear &&
+                                latest.respondingEcuAddresses.any { address ->
+                                    address.trim().removePrefix("0x").removePrefix("0X")
+                                        .equals("7E8", ignoreCase = true)
+                                }
+                            latest.copy(
+                                isGmlanReading = false,
+                                gmlanIdentity = identity,
+                                fuelOsIdentityCurrent = if (
+                                    isLfxFlexFuelIdentityVehicle(vehicle) && physicalEcmIdentityMatched &&
+                                    identity.responseCanId == "7E8")
+                                    Lfx2012IdentityComparison.captureOperatingSystem(
+                                        evidence = identity,
+                                        expectedVin = expectedVin,
+                                        capturedAtUtcMillis = System.currentTimeMillis(),
+                                        modelYear = vehicle.modelYear,
+                                        engineRpo = vehicle.engine.rpo
+                                    )
+                                else null
                             )
-                        else null
-                    )
+                        }
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
