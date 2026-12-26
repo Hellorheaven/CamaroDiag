@@ -105,6 +105,8 @@ sealed interface ArchiveVerification {
     data class Verified(val manifest: EcuBackupManifest.Manifest) : ArchiveVerification
 }
 
+enum class FlexFuelVatFailureReason { INTERRUPTED, UNRESOLVED_RESPONSE }
+
 data class CalibrationWorkspaceState(
     val isReading: Boolean = false,
     val isGmlanReading: Boolean = false,
@@ -121,6 +123,8 @@ data class CalibrationWorkspaceState(
     val gmlanIdentityFailed: Boolean = false,
     val flexFuelVatRead: com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Report? = null,
     val flexFuelVatReadFailed: Boolean = false,
+    /** Failure belongs to the latest attempt, never inferred from a retained older report. */
+    val flexFuelVatFailureReason: FlexFuelVatFailureReason? = null,
     val ecuVinResponse: String = "",
     /** Mode 09 VIN actually attributed to the physical ECM responder 7E8,
      * not merely an anonymous VIN or an unrelated ECU answering PID 00.
