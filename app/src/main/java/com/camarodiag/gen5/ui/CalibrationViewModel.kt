@@ -455,7 +455,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             val actual=flexFuelArchiveStore.compare(scope,expected.reference,expected.candidate,guard)
             check(actual.result==expected.result && actual.experimentalLayout==expected.experimentalLayout &&
                 actual.alignedLfx2012==expected.alignedLfx2012 &&
-                actual.sameLengthLfx2012==expected.sameLengthLfx2012)
+                actual.sameLengthLfx2012==expected.sameLengthLfx2012 &&
+                actual.crossOsFlexFuel==expected.crossOsFlexFuel)
             val receipt=FlexFuelComparisonReceipt.encode(actual,System.currentTimeMillis())
                 .toString(2).toByteArray(Charsets.UTF_8)
             val path=CamaroDiagExportStorage.write(host.getApplication<Application>(),
