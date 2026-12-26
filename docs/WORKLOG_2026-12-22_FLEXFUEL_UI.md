@@ -1903,3 +1903,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Revue documentaire/source uniquement : aucun test ou build n'a été exécuté. Aucun défaut additionnel suffisamment établi pour justifier une modification du chemin acquisition/export n'a été identifié dans cette passe.
 
 - Complément UI : la carte conserve l'historique du VIN sélectionné, mais ne marque un échantillon comme courant que si le VIN, le répondant, la source et l'horodatage concordent et que la connexion/capacité physique est active sans lecture en cours ni erreur. Une référence existante ne rend pas les actions de pin, clear ou export disponibles si le ViewModel ne confirme plus la session courante. L'annulation et les erreurs distinguent ainsi l'observation conservée d'une mesure fraîche.
+
+## 2026-12-26 — disponibilité physique revalidée au moment de l'épinglage LFX
+
+- Reprise après relecture du journal, de l'état de la PR #139, des deux branches présentes et des gardes d'acquisition, d'épinglage, de suppression et d'export.
+- Défaut trouvé : le prédicat UI de `canPinLfx2012FuelReference()` exigeait un canal physique disponible, mais le garde `contextCurrent()` de l'action ne le revalidait pas. Entre l'affichage du bouton et son exécution, la route physique pouvait donc devenir indisponible sans que le garde d'action la détecte si les générations de session n'avaient pas encore changé.
+- Correction dans `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt` : `contextCurrent()` recontrôle désormais `canReadPhysicalFuelSurvey()`, la fin de la tâche d'acquisition et l'absence d'erreur d'acquisition, en plus du VIN/session/source/répondant et de l'identité de l'échantillon/résumé déjà validés. Ce contrôle est exécuté avant l'épinglage et lors de la publication du résumé.
+- Commit : `cacf0a2eee89e831aa3eb5e2041b316869211387`.
+- Revue statique complémentaire : le parcours de lecture conserve l'invalidation de campagne, de compte, de véhicule et de connexion ; l'export reste lié aux échantillons immuables de la session et à la politique d'export. La suppression reste une action locale de retrait de référence et ne dépend pas de la présence du canal physique pour permettre le nettoyage d'un état ancien.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. Aucun changement de branche ni fusion.
+- État : épinglage toujours raccordé aux deux points d'entrée UI ; sa garde d'exécution vérifie maintenant la disponibilité physique réelle au moment de la mutation. La qualification de l'activation E39/E39A reste non démontrée et hors de ce correctif.
+- Suite concrète : poursuivre l'audit des autres mutations de référence et du parcours de qualification/affichage d'identité FlexFuel 2012, en distinguant strictement preuve Mode 09, observation GMLAN/VAT et état d'activation.
