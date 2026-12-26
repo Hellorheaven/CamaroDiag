@@ -3020,7 +3020,6 @@ class BluetoothObdManager(context: Context) {
             check(33 in availableUdsReadProfiles(0x7E0,0x7E8))
         }
         guard()
-        var lastProgress: GmlanFlexFuelCandidateRead.Report? = null
         return try {
             withTimeout(90_000L) {
                 fun bindPhysicalRoute(report:GmlanFlexFuelCandidateRead.Report) = report.copy(
@@ -3030,7 +3029,9 @@ class BluetoothObdManager(context: Context) {
                     val observed = try {
                         bindPhysicalRoute(GmlanFlexFuelCandidateRead.acquire(
                             client,expectedVin,::guard) { progress ->
-                            lastProgress = bindPhysicalRoute(progress)
+                            // Progress is published to the ViewModel immediately;
+                            // do not reinterpret a timeout as an unresolved PDU.
+                            requireNotNull(progress)
                         })
                     } catch (e: Exception) {
                         // A timed-out or cancelled observation can leave a late PDU.
@@ -3054,14 +3055,6 @@ class BluetoothObdManager(context: Context) {
             // Distinguish this operation's global budget from parent cancellation.
             currentCoroutineContext().ensureActive()
             disconnectIfCurrent(epoch)
-            val partial = lastProgress
-            if (partial != null) {
-                throw FlexFuelCandidateReadIncompleteException(partial.copy(
-                    stoppedOnUnresolvedResponse = true,
-                    finalIdentityMatched = false,
-                    finalIdentityStatus = GmlanFlexFuelCandidateRead.FinalIdentityStatus.UNCONFIRMED
-                ))
-            }
             throw timeout
         }
     }
