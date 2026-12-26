@@ -95,12 +95,13 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
      * Cancellation is asynchronous: wait until their scoped OBD/J2534 sessions
      * have completed cleanup, not merely until their UI busy flags are cleared.
      */
-    private suspend fun awaitFlexFuelReadCleanup() {
-        val pending = listOfNotNull(
-            host.fuelSnapshotJob,
-            host.calibrationIdentityJob,
-            host.gmlanIdentityJob
-        ).distinct()
+    private fun captureDiagnosticReadJobs(): List<Job> = listOfNotNull(
+        host.fuelSnapshotJob, host.calibrationIdentityJob, host.gmlanIdentityJob,
+        host.memoryCaptureJob, host.enhancedUdsJob, host.fullObdScanJob,
+        host.mileageAuditJob, host.mileageHistoryRestoreJob
+    ).distinct()
+
+    private suspend fun awaitDiagnosticReadCleanup(pending: List<Job>) {
         pending.forEach { it.join() }
     }
 
@@ -129,6 +130,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             )
             return
         }
+        val pendingReadCleanup = captureDiagnosticReadJobs()
         val attempt = nextConnectionGeneration()
         invalidateFuelHistoryForConnectionChange()
         val previousAttempt = connectionAttemptJob
@@ -138,11 +140,11 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             try {
                 try {
                     previousAttempt?.join()
-                    awaitFlexFuelReadCleanup()
+                    awaitDiagnosticReadCleanup(pendingReadCleanup)
                     if (attempt != connectionAttemptGeneration) return@launch
                     val activeMonitor = canMonitorJob
                     val activeRequest = detachCanRequest()
-                    markAdapterDisconnected()
+                    markAdapterDisconnected(disconnectTransport = false)
                     val detachedMonitor = detachedCanMonitorJob
                     val detachedRequest = detachedCanRequestJob
                     activeMonitor?.join()
@@ -150,7 +152,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                     detachedMonitor?.join()
                     detachedRequest?.join()
                     if (attempt != connectionAttemptGeneration) return@launch
-                } catch (cancelled: CancellationException) {
+                    obdManager.disconnect()                } catch (cancelled: CancellationException) {
                     throw cancelled
                 }
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
@@ -214,6 +216,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         return with(this@ConnectionViewModel.host) {
         val nativeCleanup = nativeFunctionalCleanup
         nativeCleanup?.cancel()
+        val pendingReadCleanup = captureDiagnosticReadJobs()
         val attempt = nextConnectionGeneration()
         invalidateFuelHistoryForConnectionChange()
         val previousAttempt = connectionAttemptJob
@@ -225,7 +228,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             try {
                 previousAttempt?.join()
                 nativeCleanup?.join()
-                awaitFlexFuelReadCleanup()
+                awaitDiagnosticReadCleanup(pendingReadCleanup)
                 if (attempt != connectionAttemptGeneration) return@launch
                 val activeMonitor = canMonitorJob
                 val activeRequest = detachCanRequest()
@@ -238,7 +241,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 detachedRequest?.join()
                 if (attempt != connectionAttemptGeneration) return@launch
                 obdManager.disconnect()
-                markAdapterDisconnected()
+                markAdapterDisconnected(disconnectTransport = false)
                 _connectionMessage.value = null
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     isJ2534BridgeConnecting = false,
@@ -258,7 +261,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
 
     /** The bridge uses the same serialized teardown as USB, BLE and Wi-Fi. */
 
-    internal fun markAdapterDisconnected() {
+    internal fun markAdapterDisconnected(disconnectTransport: Boolean = true) {
         return with(this@ConnectionViewModel.host) {
         // Capture the active state *before* Stop can complete asynchronously.
         // Otherwise a partially archived monitor session could be exported as complete.
@@ -280,7 +283,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             isJ2534BridgeConnected = false,
             isJ2534MemoryReadAvailable = false
         )
-        clearVehicleEvidence(preserveCanConsole = true)
+        clearVehicleEvidence(preserveCanConsole = true, disconnectTransport = disconnectTransport)
         _isObdScanning.value = false
         }
     }
@@ -324,6 +327,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         return with(this@ConnectionViewModel.host) {
         val nativeCleanup = nativeFunctionalCleanup
         nativeCleanup?.cancel()
+        val pendingReadCleanup = captureDiagnosticReadJobs()
         val attempt = nextConnectionGeneration()
         pendingUsbPermissionRetry = UsbPermissionReconnectPolicy.forSelection(
             transport, endpoint, attempt
@@ -342,12 +346,12 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 // A cancelled transport handshake may still be closing its
                 // socket. Wait for that cleanup before opening the replacement.
                 previousAttempt?.join()
-                awaitFlexFuelReadCleanup()
+                awaitDiagnosticReadCleanup(pendingReadCleanup)
                 if (attempt != connectionAttemptGeneration) return@launch
                 _connectionMessage.value = null
                 val activeMonitor = canMonitorJob
                 val activeRequest = detachCanRequest()
-                markAdapterDisconnected()
+                markAdapterDisconnected(disconnectTransport = false)
                 val detachedMonitor = detachedCanMonitorJob
                 val detachedRequest = detachedCanRequestJob
                 activeMonitor?.join()
@@ -355,7 +359,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 detachedMonitor?.join()
                 detachedRequest?.join()
                 if (attempt != connectionAttemptGeneration) return@launch
-                val logCanHandshake = !discoveryOnly && transport.uppercase(java.util.Locale.ROOT) in
+                obdManager.disconnect()                val logCanHandshake = !discoveryOnly && transport.uppercase(java.util.Locale.ROOT) in
                     setOf("BLUETOOTH", "BLE", "USB", "WIFI")
                 if (logCanHandshake) appendCanConsoleSystemEvent("Adapter connection: $transport")
                 connect()
@@ -545,6 +549,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
 
     fun selectSimulatedAdapter(preset: String) {
         return with(this@ConnectionViewModel.host) {
+        val pendingReadCleanup = captureDiagnosticReadJobs()
         val attempt = nextConnectionGeneration()
         invalidateFuelHistoryForConnectionChange()
         val previousAttempt = connectionAttemptJob
@@ -555,11 +560,11 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 // Do not activate the simulator while a cancelled physical
                 // handshake is still closing its transport.
                 previousAttempt?.join()
-                awaitFlexFuelReadCleanup()
+                awaitDiagnosticReadCleanup(pendingReadCleanup)
                 if (attempt != connectionAttemptGeneration) return@launch
                 val activeMonitor = canMonitorJob
                 val activeRequest = detachCanRequest()
-                markAdapterDisconnected()
+                markAdapterDisconnected(disconnectTransport = false)
                 val detachedMonitor = detachedCanMonitorJob
                 val detachedRequest = detachedCanRequestJob
                 activeMonitor?.join()
@@ -567,7 +572,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 detachedMonitor?.join()
                 detachedRequest?.join()
                 if (attempt != connectionAttemptGeneration) return@launch
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
+                obdManager.disconnect()                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     ecuVinResponse = "", physicalEcmVinMode09Matched = false,
                     ecuIdentityFromSimulation = false,
                     calibrationIdResponse = "",

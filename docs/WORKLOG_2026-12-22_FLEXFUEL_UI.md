@@ -2511,3 +2511,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Suite concrète : poursuivre l'inspection des chemins de reconnexion et de restauration des jobs kilométriques/diagnostiques afin de confirmer que leurs propres générations rejettent tout résultat produit après invalidation du compte ou de la liaison.
 
 - Correction complémentaire de la perte de liaison : `reportConnectionLoss()` capturait les jobs concernés mais n'invalidait pas explicitement toutes leurs générations. Il appelle maintenant aussi `invalidateEnhancedUdsReads()`, `invalidateCalibrationIdentity()`, `invalidateGmlanIdentity()` et `invalidateMemoryCapture()` après avoir capturé les jobs et avancé la génération de connexion. Les lectures UDS, scans OBD, audits kilométriques, identifications et captures mémoire sont donc annulés/infirmés avant la présentation de l'état déconnecté ; leur nettoyage reste attendu avant la fermeture du transport.
+
+
+## 2026-12-26 — sérialisation des reconnexions et du débranchement explicite
+
+- Défaut : les transitions de `ConnectionViewModel` attendaient uniquement LFX/Mode 09/GMLAN avant de réutiliser le transport. Les générations invalidées annulaient aussi UDS, scan OBD, audit kilométrique, restauration d'historique et capture mémoire J2534, mais ces jobs n'étaient pas tous joints. De plus, `markAdapterDisconnected()` déclenchait son propre nettoyage J2534 différé alors que l'appelant pouvait ouvrir une nouvelle connexion sans attendre ce nettoyage.
+- Correction : capture des jobs de lecture avant `nextConnectionGeneration()` (important car la restauration kilométrique efface ensuite sa référence), puis `join()` après invalidation. Après arrêt et jointure des jobs CAN actifs/détachés, l'ancien transport est fermé explicitement avant toute nouvelle connexion ou activation du simulateur.
+- `markAdapterDisconnected(disconnectTransport=false)` est utilisé dans ces transitions sérialisées pour empêcher un deuxième nettoyage différé concurrent. Le chemin de déconnexion conserve sa fermeture explicite, puis marque l'adaptateur sans relancer de fermeture.
+- Périmètre du helper : acquisition FlexFuel, identifications Mode 09/GMLAN, capture mémoire J2534, UDS, scan OBD et tâches d'audit/restauration kilométriques. Les jobs CAN restent arrêtés et joints dans leur séquence dédiée.
+- Fichiers modifiés : `ConnectionViewModel.kt`, `MainViewModel.kt`, documentation FlexFuel FR/EN et présent journal.
+- Contrôle statique : quatre transitions vérifiées pour capture avant invalidation, attente avant fermeture, puis ouverture ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite concrète : examiner les transitions de permission USB/Bluetooth et les chemins de reconnexion automatique afin de vérifier qu'ils passent tous par la même séquence sérialisée.
