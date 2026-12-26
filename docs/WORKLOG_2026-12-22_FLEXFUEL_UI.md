@@ -3295,3 +3295,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - `9d10c0172da5082d8d7ae6ecdf0c610d35b4eac0` — conservation des snapshots VAT en cas de perte I/O pendant l'une des quatre étapes d'observation.
 - Relecture statique finale du raccordement existant : `FlexFuelIdentityAuditPanel` affiche les états `PENDING` pour les observations DID, mémoire et C0 ; `FlexFuelVatCandidateCsv` conserve request/response bruts, provenance `LATEST_ATTEMPT/HISTORICAL`, état de dernière tentative et indicateurs de qualification. Aucun changement UI/CSV supplémentaire nécessaire dans ce lot.
 - Ces commits sont sur `chore/unified-ci` / PR #139 ; aucun n'a été fusionné. Aucun test, build ou CI volontaire n'a été lancé.
+
+## 2026-12-26 — invalidation des preuves VAT lors d'un changement de profil d'accès
+
+- Audit de la frontière de publication entre acquisition VAT, changement de compte/profil et export historique.
+- Défaut établi dans `MainViewModel.setLicenseLevel` : lors d'un changement entre profils d'accès Premium (par exemple REAL/preview), l'invalidation GMLAN/VAT n'était appelée que si `isFlexFuelVatReading` était vrai. Un rapport VAT déjà terminé, ou une identité GMLAN déjà acquise sans lecture VAT active, pouvait donc rester visible et exportable sous le nouveau profil. Cela contredisait le contrat local qui lie les observations au profil exact capturé à l'admission.
+- Correction : toute transition de profil invalide maintenant l'identité GMLAN et les preuves VAT via `invalidateGmlanIdentity()`, même lorsqu'aucune acquisition n'est active. Le job de lecture GMLAN/VAT actif est capturé à partir de `isGmlanReading` avant invalidation et joint avec les autres lectures physiques avant toute synchronisation éventuelle de l'état adaptateur. Une lecture mise en attente qui n'a pas acquis le canal ne force toujours pas une déconnexion.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
+- Commit applicatif : `eaa843eb95d7b88f82042e4b7bc6d8e8f5ad7ce6`.
+- Contrôle statique : branche de changement de profil, capture du job, invalidation de génération, nettoyage transport et liste de jointure relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Les changements de véhicule/VIN restent une frontière d'effacement distincte ; les simples transitions d'adaptateur continuent de préserver les rapports VAT VIN-scopés en historique. Les preuves BIN Camaro 2012 LFX / OSID `12648907`, les comparaisons binaires, les sept couples HP Tuners/offsets, les 24 instructions PowerPC et les identifiants GDS2/VAT ne sont pas modifiés ni rétrogradés.
+- Suite concrète : poursuivre l'audit des autres frontières de contexte (expiration de licence, changement de compte, profil et VIN) ainsi que du comportement de l'export quand une lecture est annulée avant sa première observation.
