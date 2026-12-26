@@ -2,6 +2,8 @@ package com.camarodiag.gen5.data.obd
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -32,11 +34,17 @@ class GmlanFlexFuelCandidateReadTest {
         var bootSupport=false
         var bootMode=0
         var bootCalls=0
+        var bootTimeout=false
+        var didTimeout=false
+        var memoryTimeout=false
+        var finalVinTimeout=false
+        private suspend fun timedOutReply():ByteArray = withTimeout(1L) { awaitCancellation() }
         override val supportsE39BootPartRead get()=bootSupport
         override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray {
             check(bootSupport&&expectedVin==vin)
             requests.add(listOf(0x1A,0xC0))
             bootCalls++
+            if(bootTimeout) return timedOutReply()
             return when(bootMode) {
                 2 -> if(bootCalls==1) bytes(0x7F,0x1A,0x31)
                     else bytes(0x5A,0xC0,0,0xC0,0xC0,0xDE)
@@ -54,17 +62,21 @@ class GmlanFlexFuelCandidateReadTest {
             return when(p) {
                 listOf(0x1A,0x90) -> {
                     vinReads++
+                    if(finalVinTimeout && vinReads>2) return timedOutReply()
                     bytes(0x5A,0x90)+(if(changedFinalVin&&vinReads>2) vin.dropLast(1)+"2" else vin).toByteArray(Charsets.US_ASCII)
                 }
                 listOf(0x1A,0xC1) -> {
                     val os=if(wrongOs) 12648908 else 12648907
                     bytes(0x5A,0xC1,os ushr 24,os ushr 16,os ushr 8,os)
                 }
-                listOf(0x22,0x20,0xA3) -> when {
+                listOf(0x22,0x20,0xA3) -> {
+                    if(didTimeout) return timedOutReply()
+                    when {
                     pending -> bytes(0x7F,0x22,0x78)
                     oversized -> bytes(0x62,0x20,0xA3,90,0)
                     wrongEcho -> bytes(0x62,0x20,0xA4,90)
                     else -> bytes(0x62,0x20,0xA3,90)
+                    }
                 }
                 listOf(0x22,0x4D,0x04) -> if(vat4d04Positive) bytes(0x62,0x4D,0x04,0x11,0x22,0x33) else bytes(0x7F,0x22,0x31)
                 else -> error("Unexpected request")
@@ -76,6 +88,7 @@ class GmlanFlexFuelCandidateReadTest {
             val p=payload.map{it.toInt() and 255}
             requests.add(p)
             memoryCalls++
+            if(memoryTimeout)return timedOutReply()
             if(memoryPending)return bytes(0x7F,0x23,0x78)
             if(memoryNrc&&memoryCalls==1)return bytes(0x7F,0x23,0x31)
             val echo=payload.copyOfRange(1,5)
@@ -273,6 +286,50 @@ class GmlanFlexFuelCandidateReadTest {
             next=range.last+1
         }
         assertEquals(65536,next)
+    }
+
+    @Test fun requestTimeoutRetainsTheBoundedDidReportAndStopsTheSequence()=runBlocking {
+        val wire=Wire().apply{didTimeout=true}
+        val report=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
+        assertFalse(report.finalIdentityMatched)
+        assertTrue(report.stoppedOnUnresolvedResponse)
+        assertEquals(1,report.observations.size)
+        assertEquals(GmlanFlexFuelCandidateRead.Status.PENDING,report.observations.single().status)
+        assertEquals(5,wire.requests.size)
+        assertFalse(report.permitsWriting)
+    }
+
+    @Test fun memoryRequestTimeoutRetainsEarlierDidAndPendingWindow()=runBlocking {
+        val wire=Wire().apply{memorySupport=true;memoryTimeout=true}
+        val report=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
+        assertFalse(report.finalIdentityMatched)
+        assertTrue(report.stoppedOnUnresolvedResponse)
+        assertEquals(2,report.observations.size)
+        assertEquals(1,report.memoryObservations.size)
+        assertEquals(GmlanFlexFuelCandidateRead.Status.PENDING,report.memoryObservations.single().status)
+        assertEquals(11,wire.requests.size)
+        assertFalse(report.permitsWriting)
+    }
+
+    @Test fun bootPartTimeoutIsReportedBeforeStartingCandidateReads()=runBlocking {
+        val wire=Wire().apply{bootSupport=true;bootTimeout=true}
+        val report=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
+        assertFalse(report.finalIdentityMatched)
+        assertTrue(report.stoppedOnUnresolvedResponse)
+        assertEquals(GmlanFlexFuelCandidateRead.Status.PENDING,report.bootPartBefore?.status)
+        assertTrue(report.observations.isEmpty())
+        assertEquals(1,wire.bootCalls)
+        assertEquals(4,wire.requests.size)
+    }
+
+    @Test fun finalIdentityTimeoutRetainsAllCandidateObservationsAsUnconfirmed()=runBlocking {
+        val wire=Wire().apply{finalVinTimeout=true}
+        val report=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
+        assertFalse(report.finalIdentityMatched)
+        assertTrue(report.stoppedOnUnresolvedResponse)
+        assertEquals(GmlanFlexFuelCandidateRead.FinalIdentityStatus.UNCONFIRMED,report.finalIdentityStatus)
+        assertEquals(listOf("2220A3","224D04"),report.observations.map{it.requestHex})
+        assertFalse(report.permitsWriting)
     }
 
     @Test fun cancellationBetweenCandidateDidsNeverStartsTheNextRequest()=runBlocking {
