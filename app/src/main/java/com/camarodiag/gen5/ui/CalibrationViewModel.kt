@@ -1031,6 +1031,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             // fails or the user cancels before any observation, the previous
             // evidence remains available and is still labelled historical.
             if (contextCurrent() && !functionalCampaignBlocked()) latest.copy(
+                // This copy exists solely for a failure export if no VAT response
+                // arrives before the channel is retired. It is not current identity.
+                flexFuelVatFailureIdentity = latest.gmlanIdentity,
                 isGmlanReading=true,
                 isFlexFuelVatReading=true,
                 flexFuelVatReadFailed=false,
