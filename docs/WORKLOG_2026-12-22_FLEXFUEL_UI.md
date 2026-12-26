@@ -3024,3 +3024,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La suppression du repère épinglé après une tentative ultérieure échouée est également corrigée dans le HEAD courant par le commit `663f9bd4a1c1deb63d2a5a89002944c9efb02410` ; elle est bornée à l'endpoint de la dernière session et ne dépend plus d'un snapshot de tentative qui peut être nul après échec.
 - Aucun défaut supplémentaire établi dans le chemin de comparaison/export lors de cette passe statique. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Suite concrète : audit de bout en bout de l'export VAT lorsqu'un ancien rapport est conservé après une nouvelle tentative échouée, en vérifiant le statut `fromLatestAttempt`, le contexte d'identité de secours et la cohérence du CSV FR/EN.
+
+
+## 2026-12-26 — audit de l'export VAT après échec d'une nouvelle tentative
+
+- Relecture croisée de `readFlexFuelVatCandidates()`, `FlexFuelIdentityAuditPanel`, `FlexFuelVatCandidateCsv` et des chemins `invalidateGmlanIdentity` / invalidation véhicule-compte-profil.
+- Cas vérifié : lorsqu'une nouvelle acquisition échoue avant sa première observation, le ViewModel conserve l'ancien rapport, le marque `flexFuelVatReadFromLatestAttempt=false`, conserve séparément l'identité de secours de la tentative et publie le motif/détail d'échec. Le panneau ne confond pas cet ancien rapport avec la tentative courante ; les trois exports utilisent le même encodeur, qui produit `HISTORICAL` + `LATEST_ATTEMPT_FAILED_PRIOR_REPORT_RETAINED`.
+- Si aucun rapport n'a jamais été publié, les actions copie/sauvegarde/partage utilisent `encodeAttemptWithoutReport`, avec `NO_REPORT`, `IDENTITY_CONTEXT_ONLY` et l'absence explicite de toute capture finale. Les rapports partiels publiés par `onProgress` restent au contraire attachés à la tentative courante et portent leur état d'interruption/non-résolution.
+- Le dialogue Android de sauvegarde conserve le CSV immuable déjà encodé pendant que le sélecteur est ouvert ; un changement de VIN après ouverture ne substitue pas les données d'une autre identité. Les invalidations de génération effacent rapport et identité de secours avant la nouvelle session.
+- Vérification des deux points d'entrée UI : `FlexFuelIdentityAuditPanel` est raccordé à l'onglet FlexFuel et à l'espace Calibration ; les actions d'export sont communes au composant et ne dépendent pas d'un callback oublié dans l'un des écrans.
+- Aucun défaut supplémentaire établi ; aucune modification de code nécessaire dans cette passe. Les statuts CSV restent distincts des mesures d'éthanol et de l'activation FlexFuel, toutes deux non qualifiées.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release. Suite : revue de clôture des critères logiciels FlexFuel 2.1.2 et des seuls blocages OEM précisément documentés.
