@@ -2657,3 +2657,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : mileageaudit/src/main/java/com/camarodiag/gen5/mileageaudit/MileageAuditEngine.kt, présent journal. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Commit code : 2080d53972c3adcf757fb572389129131b45f56a.
 - Suite concrète : ajouter au CSV/JSONL une raison d'exclusion explicite pour les lignes dont la comparaison est indisponible en raison du profil legacy ou d'un conflit d'identité.
+
+## 2026-12-26 — qualification explicite dans les exports VAT
+
+- Reprise du chemin d'export existant `FlexFuelVatCandidateCsv` et du raccordement dans `FlexFuelIdentityAuditPanel` : copie presse-papiers, sauvegarde via CreateDocument et partage sont déjà reliés à la même capture CSV immuable. Le cas d'échec sans rapport publié dispose aussi d'un export distinct ; aucun nouvel écran ni action parallèle n'a été ajouté.
+- Le CSV complet conservait déjà les trames TX/RX, VIN, OSID, horodatage epoch, CAN IDs, protocole, statuts DID/mémoire, observations boot-part, provenance latest/historical et les drapeaux `parameter_semantics_verified=false` / `permits_writing=false`.
+- Correction apportée à `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt` : ajout de lignes `schema` et `qualification_scope` aux exports avec et sans rapport. Le fichier porte désormais explicitement `observation_only=true`, `ethanol_measurement=false`, `flexfuel_activation_verified=false`, `parameter_semantics_verified=false` et `permits_writing=false`. Les exports d'échec précisent qu'aucun rapport d'observation n'a été publié et n'inventent pas de trames ou de mesures.
+- La correspondance documentaire/binaire historique `0x20A3` reste explicitement une projection de référence, unité non confirmée ; `0x4D04` reste une observation séparée. Le code `GmlanFlexFuelCandidateRead` conserve `parameterSemanticsVerified=false` et `permitsWriting=false`. Aucun résultat de recherche historique n'a été rétrogradé.
+- Contrôle statique seulement : relecture du générateur CSV, de son raccordement UI, du producteur de rapports et des gardes de génération VIN/session/profil. Aucun test, build, compilation, CI, transport ECU, commande ECU ni Firebase.
+- Commit : `1c3a2b2e14a774d7222760d22c1e13ae5fc26b1e` (`fix(flexfuel): make VAT export qualification limits explicit`).
+- État après commit : branche `chore/unified-ci`, PR #139 toujours ouverte/brouillon/non fusionnée. Suite : vérifier les métadonnées de qualification de l'interface (identité physique/respondant/OSID et statut latest/historical) contre les champs réellement exportés, puis poursuivre les interruptions et pertes de communication sans mélanger les captures.
