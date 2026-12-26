@@ -2165,3 +2165,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ressources EN/FR ajoutées dans `app/src/main/res/values/strings.xml` et `app/src/main/res/values-fr/strings.xml` ; raccordement dans `CalibrationViewModel.kt`.
 - Commits : `35f76a08ff6d70429a45491c2805768da5e9c67e` (fallback ViewModel), `568166031c1eba93b4dcda6db9449c74a310b231` (EN), `6e6ee495ed8e232a21c3e3b57ecd6f81d5ea4850` (FR).
 - Contrôle statique : la clé de repli existe dans les deux ressources et le catch d'erreur l'utilise uniquement lorsque le détail d'exception est vide. Aucun test, build, compilation ou CI lancé.
+
+
+## 2026-12-26 — restitution du détail des erreurs d'acquisition VAT
+
+- Défaut confirmé dans le même panneau : les erreurs VAT ordinaires étaient réduites à un état générique « interrompu », même lorsque l'exception contenait un détail utile. Les timeouts n'avaient pas non plus de précision propre à l'acquisition.
+- Correction : ajout de `flexFuelVatFailureDetail` à l'état de l'atelier, séparé du rapport brut conservé. Le ViewModel conserve un message d'exception non vide (180 caractères maximum), fournit un repli localisé si le message est vide et expose un détail localisé dédié aux timeouts. Les réponses non résolues gardent leur libellé spécifique sans être transformées en erreur de transport.
+- Le panneau VAT affiche le détail sous le statut d'échec. Les détails sont réinitialisés au démarrage d'une nouvelle tentative, après succès et lors de l'invalidation de l'identité. Une perte physique de transport reste traitée par le gestionnaire commun : retrait de la liaison et notification globale de perte de connexion ; aucune preuve de l'ancienne session n'est restaurée.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`.
+- Contrôle statique : raccordement du champ d'état, transitions démarrage/succès/rapport partiel/timeout/exception/invalidation et affichage relus dans les sources GitHub. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : détail des erreurs ordinaires et timeouts — implémenté et raccordé ; perte de transport — reste gérée par le chemin global de déconnexion et invalidation, sans réutiliser le rapport comme preuve courante.
+- Suite concrète : poursuivre l'inspection de la carte LFX 2012 sur les états de conservation et de fraîcheur après une acquisition VAT partielle ou interrompue, puis documenter les limites réellement restantes du parcours utilisateur.
