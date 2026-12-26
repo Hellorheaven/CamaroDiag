@@ -542,6 +542,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _calibrationWorkspace.update { state ->
                     state.copy(
                         flexFuelVatRead = retainedVatReport,
+                        flexFuelVatFailureIdentity = retainedVatFailureIdentity,
                         flexFuelVatReadFailed = true,
                         flexFuelVatReadFromLatestAttempt = retainedVatLatestAttempt,
                         flexFuelVatFailureReason = FlexFuelVatFailureReason.INTERRUPTED,
