@@ -2535,7 +2535,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `ConnectionViewModel.kt`, `MainViewModel.kt`, présent journal.
 - Commits : `9ae77d1` (attente de la découverte Bluetooth sur J2534/déconnexion/simulateur) ; `f19dfb9` (annulation de la découverte à la perte de liaison et suppression des doubles fermetures différées après perte/changement de compte).
 - Contrôle : relecture statique des chemins J2534, USB/Bluetooth/Wi-Fi via `connectWithResult`, déconnexion explicite, simulateur, changement de compte et perte de liaison ; confirmation de la capture avant invalidation et des `join()` avant fermeture. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
-- État GitHub après le lot : branche `chore/unified-ci`, HEAD `f19dfb9512b9f3f94b56499e91657030dbb23f8f`, PR #139 ouverte/brouillon/non fusionnée ; branches `main` et `chore/unified-ci` uniquement. Aucune revue ni nouveau commentaire en attente identifié.
+- État GitHub après le lot initial : branche `chore/unified-ci`, HEAD `f19dfb9512b9f3f94b56499e91657030dbb23f8f`, PR #139 ouverte/brouillon/non fusionnée ; branches `main` et `chore/unified-ci` uniquement. Aucune revue ni nouveau commentaire en attente identifié. Le journal a ensuite été actualisé par `87afdf7` puis `29598def`; le HEAD courant est `29598def5334bf8a12f5bf59746533f0bfc4756d`.
 - Suite concrète : auditer les résultats publiés par les acquisitions kilométriques et diagnostiques suspendues (notamment les points de commit UI/DAO/export) pour vérifier qu'elles contrôlent la génération de compte, de véhicule et de connexion juste avant publication durable, et pas seulement après le retour du transport.
 
 
