@@ -1406,7 +1406,7 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                 state.captureArchiveRequired == snapshot.captureArchiveRequired &&
                 state.rawArchiveFailed == snapshot.rawArchiveFailed &&
                 state.receivedFrameCount == snapshot.receivedFrameCount &&
-                state.report?.frames?.size == snapshot.report?.frames?.size
+                state.report?.frames == snapshot.report?.frames
         }
         if (!current() || (snapshot.consoleHistory.isEmpty() && snapshot.rawText.isBlank())) return
         consoleScope.launch(Dispatchers.IO) {
