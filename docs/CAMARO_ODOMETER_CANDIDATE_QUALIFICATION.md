@@ -17,3 +17,10 @@ Les données OBDb sont sous CC BY-SA 4.0 ; respecter l'attribution et le partage
 5. Pour Pilotage, les commandes d'actionneur exigent leurs propres définitions GM, critères d'admission et procédure de retour à l'état normal ; une réponse BCM de lecture ne les valide pas.
 
 Issue #138 / #60, PR #139. Aucun essai véhicule ou validation CI effectué pour cette note.
+
+
+## Provenance des captures historiques et exports
+
+Les exports CSV/JSONL des explorations conservent le champ vehicle_profile_context séparément du VIN. Pour les captures créées avant le codec v3, cette valeur reste nulle : le profil sélectionné d'origine n'est pas reconstructible à partir du VIN seul. Ces observations brutes restent consultables, mais ne sont pas comparées aux captures profilées.
+
+La colonne comparison_exclusion_reason distingue LEGACY_PROFILE_UNKNOWN, IDENTITY_CONFLICT et NO_COMPARABLE_BASELINE. Un VIN non recontrôlé mais sans conflit reste une hypothèse non certifiée ; le champ comparison_vin_rechecked garde cette distinction. Le contexte de profil sélectionné ne constitue pas un fingerprint physique ECU (HW PN/CALID/CVN) et ne qualifie ni une mémoire indépendante ni un DID OEM.
