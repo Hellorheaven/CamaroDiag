@@ -1858,3 +1858,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : relecture du chemin d'acquisition, du finally, du prédicat UI, de l'action asynchrone et de son beforePublish après modification. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : correction de cohérence d'export implémentée et raccordée au prédicat UI existant et au garde de publication. Cela ne clôt pas le périmètre FlexFuel 2.1.2 ; la qualification OEM E39/E39A et la validation physique restent distinctement incomplètes.
 - Suite concrète : poursuivre l'audit statique du cycle d'annulation et d'invalidation de session, puis vérifier les retours/commentaires PR et l'état exact de la tête de branche sans déclencher de pipeline.
+
+
+## 2026-12-26 — invalidation immédiate d'une lecture LFX si la campagne release devient bloquante
+
+- Reprise à la tête réelle de chore/unified-ci : branche confirmée, PR #139 toujours ouverte et brouillon, aucun thread de revue inline ni avis de revue soumis. HEAD observé avant ce lot : 443dd8e448866b94bc5fb6220ccb4ad384c5e98e. Le journal et CalibrationViewModel.kt ont été relus avant modification.
+- Défaut trouvé dans readLfx2012FuelSnapshot() : le verrou functionalCampaignBlocked() était vérifié au démarrage, mais absent du prédicat current() utilisé ensuite par les gardes avant/après l'IO et avant publication sur Main. Si la campagne release devenait bloquante pendant une lecture déjà lancée, le résultat pouvait encore être accepté et ajouté à l'historique.
+- Correction : current() revalide maintenant functionalCampaignBlocked() tout au long du parcours. Le garde passé à obdManager.readPhysicalFuelSurvey() interrompt ainsi le relevé dès que le verrou de campagne change ; le contrôle Main interdit également la publication tardive. Le finally conserve sa règle de propriété par génération pour libérer uniquement le drapeau de son acquisition.
+- Fichier modifié : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt.
+- Commit code : 6cfdb860060861cd51d20751d16c2073c165d6b2.
+- Contrôle statique après écriture : relu le prédicat current(), le guard injecté dans readPhysicalFuelSurvey(), le bloc Main, catch/finally, stopLfx2012FuelSnapshot() et clearFuelAcquisition(). Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : la lecture LFX ne peut plus publier un relevé si la campagne fonctionnelle devient bloquante en cours d'acquisition. Le reste de la qualification OEM E39/E39A et la validation physique ne sont pas résolus par ce correctif.
+- Suite concrète : poursuivre l'audit des mutations locales de référence et du comportement des retours UI différés, puis reprendre les actions FlexFuel exposées qui peuvent encore diverger entre disponibilité et garde d'exécution.
