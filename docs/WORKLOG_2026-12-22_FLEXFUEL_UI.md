@@ -2885,3 +2885,18 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Limite : d'autres libellés bilingues restent encore écrits directement dans les sous-panneaux d'analyse de l'archive ; ce lot ne prétend pas avoir achevé toute leur externalisation.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release. Les preuves historiques BIN/OSID/HPT/VAT et les rapprochements d'offsets restent préservés sans modification.
 - Suite concrète : continuer la clôture du noyau FlexFuel 2.1.2 en auditant la comparaison des relevés épinglés et la traçabilité de leurs exports ; ne pas rouvrir les chemins VAT/ELM/J2534 déjà clôturés.
+
+
+## 2026-12-26 — synchronisation adaptateur après changement de véhicule pendant VAT
+
+- La revue du nettoyage déclenché par VehicleViewModel.updateVehicle() / updateVin() a révélé un défaut distinct des chemins d'annulation déjà traités : clearVehicleEvidence() attendait les lecteurs annulés, mais son teardown ne synchronisait l'adaptateur que lorsqu'un pont J2534 était encore connecté. Si une lecture VAT ELM/STN avait déjà retiré son canal, ou si le pont J2534 était fermé par le changement de véhicule, _adapter pouvait rester affiché avec les anciennes capacités.
+- ConnectionViewModel.markAdapterDisconnected() accepte maintenant le choix preserveCanConsole en plus de disconnectTransport. Les appels existants conservent leurs valeurs par défaut ; le teardown véhicule peut donc réutiliser le chemin central de déconnexion sans relancer une fermeture du transport ni modifier la politique de conservation de la console.
+- Dans MainViewModel.clearVehicleEvidence(), après la fin des acquisitions réservées et après le contrôle de génération déjà présent, le teardown :
+  - ferme le pont J2534 s'il est encore connecté ;
+  - détecte également le cas où aucun canal OBD ELM/STN ni pont J2534 ne subsiste, notamment après l'annulation VAT ;
+  - synchronise alors l'adaptateur et la topologie via markAdapterDisconnected(disconnectTransport = false, preserveCanConsole = preserveCanConsole).
+- Si un canal OBD reste disponible et qu'aucun pont J2534 n'a été retiré, l'adaptateur n'est pas déconnecté artificiellement. Les gardes vehicleEvidenceCleanupGeneration et connectionAttemptGeneration restent en place : un nettoyage ancien ne peut pas fermer une reconnexion plus récente. Les observations de l'ancien véhicule restent invalidées par clearVehicleEvidence() ; aucun rapport VAT n'est restauré dans le nouveau contexte.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/ConnectionViewModel.kt, app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt.
+- Commits : 626bd5188892106649aa432b208cf7d7a957807d et 1a10289c18083c1df8b6b0103bca3621aa161a39.
+- Contrôle statique uniquement : signatures et appels existants de markAdapterDisconnected, teardown immédiat/différé de clearVehicleEvidence(), fermeture J2534, disponibilité OBD et gardes de génération relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Suite concrète : poursuivre l'audit des transitions de contexte FlexFuel, en priorité la cohérence des relevés d'historique et des comparaisons épinglées après changement de VIN, de profil de véhicule et de compte ; conserver l'isolation des preuves et ne pas réouvrir le cycle VAT/ELM/J2534 déjà traité.
