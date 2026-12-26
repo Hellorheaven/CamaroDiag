@@ -3080,3 +3080,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits applicatifs : 878459a17a97d2e4b1c01c316e04f26b0f58aa27 ; ee264ead69e069a8646b20caba0cfc13341a7989.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase. Contrôle statique seulement des raisons UNRESOLVED_RESPONSE/INTERRUPTED et des deux chemins de restauration d'état.
 - Suite concrète : poursuivre l'audit VAT sur la distinction entre rapport partiel de la tentative courante et rapport historique, puis vérifier les transitions d'invalidation de VIN/connexion sans effacer les preuves de la mauvaise session ni les réattribuer.
+
+
+## 2026-12-26 — raccordement de l'analyse documentaire locale des comparaisons carburant
+
+- Revue de `KnowledgeComparisonReview`, `KnowledgeScanModel.prepareFuelComparison`, `AndroidKnowledgeModel.reviewFuelComparison`, `FlexFuelKnowledgePanel` et des appels depuis `CalibrationWorkspaceScreen`.
+- La revue d'une paire carburant est une action explicite, disponible uniquement lorsque l'endpoint après correspond à une mesure physique fraîche et que l'identité de compte/lifecycle reste valide. L'action appelle le backend Gemini Nano système sur l'appareil, sans repli cloud ; le résultat généré est limité à une liste de contrôles autorisés et l'indisponibilité du modèle conserve la comparaison originale.
+- Le paquet envoyé au modèle local ne contient que les identifiants PID connus, états de disponibilité, valeurs numériques, types carburant et contexte moteur autorisé. Il exclut VIN, répondant, horodatages et réponses brutes. `operatingConditionsEquivalent=false` et `activationVerified=false` sont transmis explicitement ; l'analyse ne peut donc pas déclarer une activation ou une équivalence de conditions.
+- Les analyses documentaires du corpus sont exécutées sur `Dispatchers.Default` à partir du corpus déjà chargé ; les erreurs ont une action de relance et les actions d'analyse de comparaison restent annulables/invalidation lifecycle/compte. Aucun nouvel envoi automatique de relevé ou de VIN n'est introduit.
+- Résultat : raccordement présent et borné ; aucun défaut logiciel supplémentaire établi. Aucun changement de code dans cette passe.
+- Fichiers étudiés : `KnowledgeComparisonReview.kt`, `KnowledgeScanModel.kt`, `AndroidKnowledgeModel.kt`, `FlexFuelKnowledgePanel.kt`, `CalibrationWorkspaceScreen.kt`, `CamaroDiagApp.kt`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release. Suite : poursuivre la revue finale du périmètre logiciel FlexFuel 2.1.2 ; le profil OEM E39/E39A et tout service d'écriture restent bloqués par les définitions constructeur manquantes, sans altérer les preuves historiques déjà établies.
