@@ -2191,3 +2191,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Détail d'erreur : `47280865fc1b5f162694f1d99ca8fecbf84d4609` (état), `3532304e191abc48a726062f910c57b3ea939317` (ViewModel), `3ea5d3ce49a313f350633fd1f1781b9ab46c7651` (panneau), `b976d3b82d142fd212e6b2412028ec248f63fbc8` (EN), `c8d93ccf80384b607086944fb8e15ae23f05b4da` (FR), `73e042b0fe81108e2503949cce45ece33562c0e2` (journal).
 - Provenance du rapport : `491816210776eb484a9f99c10f014656c93edd0e` (état), `921569dea9ad4e8a6f5be41d626cf6894a8b5044` (ViewModel), `52518e3a0c0842e091e47e2bbbd4fe6ffcfac380` (panneau), `002130147b979fdae988e8aeb6a253eae84b1f0a` (EN), `223a2f622eced6c84f991737b085cb1035fb590b` (FR), `c40243fc8538b16b74b03a6013f42c7906ece844` (journal).
 - Dernier balayage statique de `FlexFuelIdentityAuditPanel.kt` : aucune prose visible supplémentaire codée en dur détectée ; les chaînes littérales restantes correspondent aux préfixes de trames TX, au format d'observation hexadécimal et à un libellé de presse-papiers.
+
+
+### Complément du même parcours VAT — provenance et motif dans l'export CSV
+
+- Lacune confirmée : l'interface montrait le statut de la tentative (historique, dernière acquisition, en cours ou échec) et son détail, mais le CSV exportait uniquement le rapport d'observations. Un export de preuve partielle pouvait donc perdre le contexte expliquant son arrêt.
+- Correction : l'encodeur CSV accepte maintenant la provenance de tentative, l'état en cours, le booléen d'échec, la catégorie d'échec et le détail. Il ajoute une ligne `acquisition` au même schéma CSV, avec états explicites `HISTORICAL`, `IN_PROGRESS`, catégorie d'échec ou dernière tentative sans échec enregistré. Le détail reste limité à 180 caractères et bénéficie du même échappement CSV que les autres champs.
+- Les trois actions UI (copier, enregistrer via SAF, partager) transmettent le même snapshot de rapport et le même contexte d'état. L'export historique reste marqué historique même si une tentative suivante a échoué avant sa première observation ; un rapport partiel courant conserve son motif.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
+- Contrôle statique : trois appels UI raccordés au nouvel encodeur ; ligne d'acquisition émise avant les lignes d'observation ; aucune valeur technique calculée ou qualifiée ajoutée. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : export du contexte de provenance/échec — implémenté et raccordé aux trois voies d'export ; validation des fichiers dans les applications tableur et essais physiques réservés au jalon 2.1.2.
