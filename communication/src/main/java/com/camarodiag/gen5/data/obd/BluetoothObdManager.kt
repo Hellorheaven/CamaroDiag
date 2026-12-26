@@ -3139,6 +3139,14 @@ class BluetoothObdManager(context: Context) {
                 // A bounded E39 read can retire this bridge epoch from inside
                 // the reserved session and still return its partial evidence.
                 throw incomplete
+            } catch (cancelled: CancellationException) {
+                // A cancelled read may leave a response pending on the TLS
+                // JSON-lines stream. Retire this exact bridge epoch before
+                // releasing the command reservation, so a late PDU cannot be
+                // mistaken for the next command's response. Cancellation
+                // while waiting for commandSessionMutex never reaches here.
+                disconnectIfCurrent(epoch)
+                throw cancelled
             }
             transportSessionEpoch.requireCurrent(epoch)
             result
