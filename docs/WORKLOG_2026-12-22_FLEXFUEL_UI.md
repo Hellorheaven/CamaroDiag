@@ -2677,3 +2677,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : mileageaudit/src/main/java/com/camarodiag/gen5/mileageaudit/MileageAuditEngine.kt, présent journal. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Commit code : abf474c45818c2970ae92ea99ab74eee9d177a5a.
 - Suite concrète : relire les entêtes et la documentation d'export pour consigner cette extension de schéma, puis reprendre la clôture du périmètre FlexFuel lecture seule.
+
+
+## 2026-12-26 — documentation du statut de provenance dans les exports kilométriques
+
+- Mise à jour de docs/CAMARO_ODOMETER_CANDIDATE_QUALIFICATION.md pour documenter vehicle_profile_context, le traitement des captures legacy sans profil et la nouvelle colonne comparison_exclusion_reason.
+- Le document distingue toujours contexte véhicule sélectionné, VIN recontrôlé et identité physique ECU ; aucune équivalence HW PN/CALID/CVN ou qualification de mémoire indépendante n'est revendiquée.
+- Commit documentaire : 003d936da33e1836811f180a603f4a373fc6fe85. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite concrète : revenir à la revue finale du périmètre FlexFuel lecture seule et aux éventuels raccordements UI non couverts par les preuves existantes.
