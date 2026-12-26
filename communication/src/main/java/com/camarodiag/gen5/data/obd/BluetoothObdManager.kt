@@ -3091,6 +3091,11 @@ class BluetoothObdManager(context: Context) {
             // session lock. Preserve its typed partial report instead of
             // replacing it with the generic stale-epoch failure below.
             throw incomplete
+        } catch (pending: ObdUdsResponsePendingException) {
+            // A terminal NRC 0x78 was observed but no final PDU was correlated.
+            // Retire this exact transport before finally can send restoration AT commands.
+            disconnectIfCurrent(epoch)
+            throw pending
         } catch (cancelled: CancellationException) {
             // A cancelled UDS request may still have an ECU response buffered
             // by the ELM adapter. Do not send restoration commands into that
@@ -3456,6 +3461,11 @@ class BluetoothObdManager(context: Context) {
                 // Preserve the bounded E39 report after its deliberate
                 // disconnect; do not overwrite it with an epoch mismatch.
                 throw incomplete
+            } catch (pending: ObdUdsResponsePendingException) {
+                // Do not restore STN configuration while a previous ECU PDU
+                // may still arrive on the adapter's monitor stream.
+                disconnectIfCurrent(requestedEpoch)
+                throw pending
             } catch (cancelled: CancellationException) {
                 // STN restoration must not race a late ECU PDU after an
                 // in-flight UDS request is cancelled. Retire only the captured
