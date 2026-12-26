@@ -264,6 +264,13 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         fontSize=11.sp,color=TextMuted)
                     else {
                         Text(stringResource(R.string.flexfuel_identity_vat_memory_title), fontWeight=FontWeight.Bold,fontSize=12.sp)
+                        if (report.memoryObservations.isEmpty() && report.stoppedOnUnresolvedResponse) {
+                            Text(stringResource(R.string.flexfuel_identity_vat_memory_not_attempted),
+                                fontSize=11.sp,color=WarnRed)
+                        } else if (report.memoryObservations.size < 7 && report.stoppedOnUnresolvedResponse) {
+                            Text(stringResource(R.string.flexfuel_identity_vat_memory_partial,
+                                report.memoryObservations.size),fontSize=11.sp,color=WarnRed)
+                        }
                         report.memoryObservations.forEach { row ->
                             val detail=when(row.status) {
                                 com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE ->
