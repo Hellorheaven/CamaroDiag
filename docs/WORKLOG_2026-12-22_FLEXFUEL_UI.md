@@ -2240,3 +2240,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
 - Contrôle statique : trois appels d'export alignés sur le nouvel état dédié ; aucune modification du schéma CSV, des observations, des règles d'identité ou du transport. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : statut d'activité exporté — aligné sur l'activité VAT réelle.
+
+
+## 2026-12-26 — précision de qualification du relevé mémoire dans le CSV VAT
+
+- L'audit du chemin d'export a montré que `memory_read_state=COMPLETE` était calculé uniquement à partir du nombre de fenêtres tentées (7), même si une ou plusieurs réponses étaient négatives. Le même libellé pouvait apparaître après sept tentatives suivies d'un échec de la relecture d'identité finale.
+- Correction : le statut terminal devient `ALL_FIELDS_ATTEMPTED`, qui décrit uniquement la couverture des sept requêtes et ne suggère pas que toutes les réponses sont positives ni que l'identité finale a été confirmée. L'export expose également les nombres de réponses positives, négatives, pending et malformées. Les lignes brutes individuelles restent inchangées.
+- Les états `UNAVAILABLE`, `NOT_ATTEMPTED_AFTER_UNRESOLVED_RESPONSE`, `NO_OBSERVATIONS`, `PARTIAL_STOPPED` et `PARTIAL` sont conservés.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`.
+- Contrôle statique : agrégats dérivés exclusivement des statuts déjà présents dans les observations ; aucune valeur constructeur ou qualification d'étalonnage ajoutée. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : qualification de couverture mémoire dans l'export — clarifiée sans confondre couverture des requêtes et succès des réponses.
