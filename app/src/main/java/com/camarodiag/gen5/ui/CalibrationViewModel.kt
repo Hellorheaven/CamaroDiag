@@ -1119,11 +1119,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                             )
                         ) else latest
                     }
-                    // The manager retires the transport to prevent a late PDU
-                    // from leaking into the next diagnostic command. Reflect
-                    // that retirement in the adapter UI, but retain this report
-                    // as historical read-only evidence across the state reset.
-                    host.markAdapterDisconnectedAfterFlexFuelVatTransportRetirement()
+                    // The manager retires an admitted transport when a PDU
+                    // may still arrive. Cancellation while queued for the shared
+                    // diagnostic mutex does not retire it; keep that live adapter
+                    // and its UI state intact in that case.
+                    if (!obdManager.isObdCommandChannelAvailable &&
+                        !obdManager.isJ2534BridgeConnected()) {
+                        host.markAdapterDisconnectedAfterFlexFuelVatTransportRetirement()
+                    }
                 }
                 throw cancelled
             } catch (error: Exception) {
