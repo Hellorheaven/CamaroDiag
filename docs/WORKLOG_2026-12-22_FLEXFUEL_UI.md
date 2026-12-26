@@ -2522,3 +2522,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `ConnectionViewModel.kt`, `MainViewModel.kt`, documentation FlexFuel FR/EN et présent journal.
 - Contrôle statique : quatre transitions vérifiées pour capture avant invalidation, attente avant fermeture, puis ouverture ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite concrète : examiner les transitions de permission USB/Bluetooth et les chemins de reconnexion automatique afin de vérifier qu'ils passent tous par la même séquence sérialisée.
+
+- Complément de sérialisation : les transitions J2534 et simulateur attendent également la fin du nettoyage natif déjà engagé (après l'avoir annulé), comme le faisaient déjà les chemins USB/Bluetooth/Wi-Fi et déconnexion. Ce job est aussi conservé dans la capture commune des opérations susceptibles de réserver le transport.

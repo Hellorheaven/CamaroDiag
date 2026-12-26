@@ -98,7 +98,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
     private fun captureDiagnosticReadJobs(): List<Job> = listOfNotNull(
         host.fuelSnapshotJob, host.calibrationIdentityJob, host.gmlanIdentityJob,
         host.memoryCaptureJob, host.enhancedUdsJob, host.fullObdScanJob,
-        host.mileageAuditJob, host.mileageHistoryRestoreJob
+        host.mileageAuditJob, host.mileageHistoryRestoreJob,
+        host.nativeFunctionalCleanup
     ).distinct()
 
     private suspend fun awaitDiagnosticReadCleanup(pending: List<Job>) {
@@ -130,6 +131,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             )
             return
         }
+        val nativeCleanup = nativeFunctionalCleanup
+        nativeCleanup?.cancel()
         val pendingReadCleanup = captureDiagnosticReadJobs()
         val attempt = nextConnectionGeneration()
         invalidateFuelHistoryForConnectionChange()
@@ -140,6 +143,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             try {
                 try {
                     previousAttempt?.join()
+                    nativeCleanup?.join()
                     awaitDiagnosticReadCleanup(pendingReadCleanup)
                     if (attempt != connectionAttemptGeneration) return@launch
                     val activeMonitor = canMonitorJob
@@ -347,6 +351,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 // A cancelled transport handshake may still be closing its
                 // socket. Wait for that cleanup before opening the replacement.
                 previousAttempt?.join()
+                nativeCleanup?.join()
                 awaitDiagnosticReadCleanup(pendingReadCleanup)
                 if (attempt != connectionAttemptGeneration) return@launch
                 _connectionMessage.value = null
@@ -551,6 +556,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
 
     fun selectSimulatedAdapter(preset: String) {
         return with(this@ConnectionViewModel.host) {
+        val nativeCleanup = nativeFunctionalCleanup
+        nativeCleanup?.cancel()
         val pendingReadCleanup = captureDiagnosticReadJobs()
         val attempt = nextConnectionGeneration()
         invalidateFuelHistoryForConnectionChange()
