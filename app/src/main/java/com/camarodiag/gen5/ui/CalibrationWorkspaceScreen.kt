@@ -2918,13 +2918,12 @@ internal fun Lfx2012FlexFuelCard(
                     )
                 }
             if(history!=null&&onPinFuelReference!=null){
-                Text(if(french)"Référence carburant avant intervention" else "Pre-intervention fuel reference",fontWeight=FontWeight.Bold)
+                Text(stringResource(R.string.flexfuel_lfx2012_reference_title),fontWeight=FontWeight.Bold)
                 val pinned=history.pinnedReferenceAtUtcMillis
                 if(pinned!=null){
                     Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(pinned)),
                         fontSize=12.sp,color=TextMuted)
-                    Text(if(french)"Référence locale temporaire, conservée même si elle sort de l’historique glissant. La comparaison possède son propre export CSV."
-                        else "Temporary local reference retained even after rolling history eviction. The comparison has its own CSV export.",
+                    Text(stringResource(R.string.flexfuel_lfx2012_reference_description),
                         fontSize=11.sp,color=TextMuted)
                 }
                 var replace by remember(vehicle,pinned,freshSample?.observedAtUtcMillis){mutableStateOf(false)}
@@ -2932,30 +2931,28 @@ internal fun Lfx2012FlexFuelCard(
                     freshSample?.observedAtUtcMillis!=pinned,onClick={
                     if(pinned==null)onPinFuelReference()else replace=true
                 },modifier=Modifier.fillMaxWidth()){
-                    Text(if(pinned==null){if(french)"Retenir la mesure actuelle" else "Retain current survey"}
-                        else if(french)"Remplacer la référence" else "Replace reference")
+                    Text(stringResource(if(pinned==null) R.string.flexfuel_lfx2012_reference_pin_current else R.string.flexfuel_lfx2012_reference_replace))
                 }
                 if(replace)AlertDialog(onDismissRequest={replace=false},
-                    title={Text(if(french)"Remplacer la référence carburant ?" else "Replace fuel reference?")},
-                    text={Text(if(french)"La comparaison utilisera la dernière mesure vérifiée." else "Comparison will use the last verified survey.")},
+                    title={Text(stringResource(R.string.flexfuel_lfx2012_reference_replace_title))},
+                    text={Text(stringResource(R.string.flexfuel_lfx2012_reference_replace_body))},
                     confirmButton={TextButton(
                         enabled=!busy && canPinFuelReference && freshSample?.hasReportedFuelData==true &&
                             freshSample?.observedAtUtcMillis!=pinned && !state.isFuelSnapshotReading,
                         onClick={replace=false;onPinFuelReference()}){
-                        Text(if(french)"Remplacer" else "Replace")
-                    }},dismissButton={TextButton(onClick={replace=false}){Text(if(french)"Annuler" else "Cancel")}})
+                        Text(stringResource(R.string.flexfuel_lfx2012_reference_replace_confirm))
+                    }},dismissButton={TextButton(onClick={replace=false}){Text(stringResource(R.string.flexfuel_lfx2012_reference_cancel))}})
                 if(pinned!=null&&onClearFuelReference!=null){
                     TextButton(onClick=onClearFuelReference,
                         enabled=!busy&&canClearFuelReference&&!state.isFuelSnapshotReading){
-                        Text(if(french)"Supprimer la référence" else "Clear reference")
+                        Text(stringResource(R.string.flexfuel_lfx2012_reference_clear))
                     }
-                    if(history.pinnedEndpoints==null)Text(if(french)"Effectuez une nouvelle lecture pour comparer."
-                        else "Run a new survey to compare.",fontSize=12.sp,color=TextMuted)
+                    if(history.pinnedEndpoints==null)Text(stringResource(R.string.flexfuel_lfx2012_reference_compare_hint),fontSize=12.sp,color=TextMuted)
                     if(onExportFuelComparison!=null)OutlinedButton(
                         onClick=onExportFuelComparison,
                         enabled=canExportFuelComparison&&!busy&&history.pinnedEndpoints?.afterAtUtcMillis?.let{freshSample?.observedAtUtcMillis==it}==true,
                         modifier=Modifier.fillMaxWidth()){
-                        Text(if(french)"Exporter la comparaison avant/après" else "Export before/after comparison")
+                        Text(stringResource(R.string.flexfuel_lfx2012_reference_export_comparison))
                     }
                 }
             }
@@ -3055,7 +3052,7 @@ internal fun Lfx2012FlexFuelCard(
                 val physicalVinMatched = fuelSnapshot.verifiedVin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT) &&
                     fuelSnapshot.verifiedResponder != null
                 fuelSnapshot.verifiedResponder?.let { responder ->
-                    Text("CAN RX: $responder", color = TextMuted, fontSize = 11.sp)
+                    Text(stringResource(R.string.flexfuel_lfx2012_can_rx, responder), color = TextMuted, fontSize = 11.sp)
                 }
                 if (!physicalVinMatched) {
                     Text(stringResource(R.string.flexfuel_lfx2012_vin_unverified),
@@ -3090,7 +3087,7 @@ internal fun Lfx2012FlexFuelCard(
             OutlinedTextField(
                 value = labelQuery,
                 onValueChange = { labelQuery = it },
-                label = { Text("Serv# / GM P/N / BCC") },
+                label = { Text(stringResource(R.string.flexfuel_lfx2012_part_lookup_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -3098,7 +3095,7 @@ internal fun Lfx2012FlexFuelCard(
                 val matching = Lfx2012ControllerReferences.findLabels(labelQuery)
                 if (matching.isEmpty()) Text(unavailable, color = TextMuted, fontSize = 11.sp)
                 matching.forEach { label ->
-                    Text("Serv# ${label.serviceNumber} · GM P/N ${label.partNumber} · BCC ${label.bcc}",
+                    Text(stringResource(R.string.flexfuel_lfx2012_part_lookup_result, label.serviceNumber, label.partNumber, label.bcc),
                         color = TextPrimary, fontSize = 12.sp)
                 }
             }
@@ -3116,8 +3113,7 @@ internal fun Lfx2012FlexFuelCard(
                 )
             }
             if (primaryCapture==null && state.hasMode09Identification) {
-                Text(if(french) "Identifiants OBD agrégés : relevé du calculateur primaire non confirmé."
-                    else "Aggregated OBD identifiers: primary ECU capture not confirmed.",
+                Text(stringResource(R.string.flexfuel_lfx2012_aggregate_identity_warning),
                     color=WarnRed,fontSize=11.sp)
             }
             if (!completeReadOnlyFingerprint) {
@@ -3125,10 +3121,10 @@ internal fun Lfx2012FlexFuelCard(
                     color = WarnRed, fontSize = 11.sp)
             }
             primaryCapture?.let { capture ->
-                Text("CAN RX: "+capture.responder+" · "+java.text.DateFormat.getDateTimeInstance()
-                    .format(java.util.Date(capture.capturedAtUtcMillis)),fontSize=11.sp,color=TextMuted)
-                Text("CALID: "+capture.calibrationIds.joinToString(", "),fontSize=12.sp)
-                Text("CVN: "+capture.cvns.joinToString(", "),fontSize=12.sp)
+                Text(stringResource(R.string.flexfuel_lfx2012_identity_capture_source, capture.responder,
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis))),fontSize=11.sp,color=TextMuted)
+                Text(stringResource(R.string.flexfuel_lfx2012_identity_calid, capture.calibrationIds.joinToString(", ")),fontSize=12.sp)
+                Text(stringResource(R.string.flexfuel_lfx2012_identity_cvn, capture.cvns.joinToString(", ")),fontSize=12.sp)
             }
             if (state.respondingEcuAddresses.isNotEmpty() || completeReadOnlyFingerprint) {
                 val responderNotice = when (responderAttribution) {
