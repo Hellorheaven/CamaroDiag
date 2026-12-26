@@ -2250,3 +2250,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`.
 - Contrôle statique : agrégats dérivés exclusivement des statuts déjà présents dans les observations ; aucune valeur constructeur ou qualification d'étalonnage ajoutée. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : qualification de couverture mémoire dans l'export — clarifiée sans confondre couverture des requêtes et succès des réponses.
+
+
+### Références GitHub — cohérence des exports et couverture mémoire VAT
+
+- Statut d'activité exporté depuis le booléen VAT dédié : `12eb520651e459c0a715481693b92832b4fd4162` (panneau), `b1ca43ed3bf73bb38191e8f42df8975ff249c516` (journal).
+- Qualification de couverture et compteurs de statuts mémoire : `18f0374c9e1c1e566e951470aefd096d18fe85f3` (CSV), `594a7622e9def128234f7d1013c979ac53cf7b96` (journal).
