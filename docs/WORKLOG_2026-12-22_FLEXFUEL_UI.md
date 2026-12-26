@@ -2201,3 +2201,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
 - Contrôle statique : trois appels UI raccordés au nouvel encodeur ; ligne d'acquisition émise avant les lignes d'observation ; aucune valeur technique calculée ou qualifiée ajoutée. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : export du contexte de provenance/échec — implémenté et raccordé aux trois voies d'export ; validation des fichiers dans les applications tableur et essais physiques réservés au jalon 2.1.2.
+
+
+- Commits du lot CSV : `d801d3bf1f37bd276b21d75c670aa51d31af5eea` (encodeur), `6f2e90445fcd481f7b9ec340142176b6ed11ac42` (raccordement des trois actions), `ea9bd9cf2f115587467630025b115f91b497a04c` (journal), `9c07adb70403dcfdb574dee800e56c0a7fefb5a4` (caractère BOM UTF-8), `d4c4ed0833d6c9b3d175abf90f9a62ee5857cae6` (séparation de la provenance du rapport et de l'état de la dernière tentative).
+- Précision de format : la ligne `acquisition` sépare désormais `reportProvenance` (rapport courant ou historique) de `latestAttemptStatus` (en cours, interrompu ou sans échec enregistré). Ainsi, un timeout avant la première observation ne rattache pas à tort son détail au rapport historique conservé.
