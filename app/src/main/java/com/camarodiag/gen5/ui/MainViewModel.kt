@@ -418,6 +418,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // succeeds. Never tear down the replacement adapter for that old error.
         if (error is ObdSupersededSessionException) return
         if (!ObdTransportFailurePolicy.isConnectionLoss(error)) return
+        // A VAT read may already have published real partial observations.
+        // Preserve that report as historical evidence after the transport and
+        // identity context are invalidated; never carry the old identity forward.
+        val vatBeforeLoss = _calibrationWorkspace.value
+        val vatWasReading = vatBeforeLoss.isFlexFuelVatReading
+        val retainedVatReport = vatBeforeLoss.flexFuelVatRead
+        val retainedVatLatestAttempt = vatBeforeLoss.flexFuelVatReadFromLatestAttempt
+        val retainedVatFailureDetail = vatBeforeLoss.flexFuelVatFailureDetail
         // Keep the failed transport reserved until diagnostic jobs leave their
         // scoped OBD/J2534 sessions and complete their cleanup paths.
         val pendingTransportCleanup = listOfNotNull(
@@ -487,6 +495,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (connectionAttemptGeneration != lossGeneration) return@launch
             obdManager.disconnect()
             markAdapterDisconnected(disconnectTransport = false)
+            if (vatWasReading) {
+                _calibrationWorkspace.update { state ->
+                    state.copy(
+                        flexFuelVatRead = retainedVatReport,
+                        flexFuelVatReadFailed = true,
+                        flexFuelVatReadFromLatestAttempt = retainedVatLatestAttempt,
+                        flexFuelVatFailureReason = FlexFuelVatFailureReason.INTERRUPTED,
+                        flexFuelVatFailureDetail = retainedVatFailureDetail
+                            ?: localizedContext.getString(R.string.flexfuel_identity_vat_unknown_detail)
+                    )
+                }
+            }
         }
     }
 
