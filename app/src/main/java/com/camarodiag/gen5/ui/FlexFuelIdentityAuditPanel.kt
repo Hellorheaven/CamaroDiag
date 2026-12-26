@@ -38,7 +38,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     identityBaselinePinAvailable: Boolean = false,
     identityBaselineClearAvailable: Boolean = false,
     vatReadAvailable: Boolean = false, onReadVatCandidates: (() -> Unit)? = null,
-    showGmlanReadAction: Boolean = true) {
+    onCancelVatCandidates: (() -> Unit)? = null, showGmlanReadAction: Boolean = true) {
     val context = LocalContext.current
     // Keep the immutable export snapshot while the document picker is open, even if the selected VIN changes.
     var pendingVatCsv by rememberSaveable { mutableStateOf<String?>(null) }
@@ -137,6 +137,11 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         CircularProgressIndicator()
                     } else {
                         Text(stringResource(R.string.flexfuel_identity_vat_read_button))
+                    }
+                }
+                if (state.isFlexFuelVatReading && onCancelVatCandidates != null) {
+                    OutlinedButton(onClick = onCancelVatCandidates, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.flexfuel_identity_vat_cancel_button))
                     }
                 }
                 Text(stringResource(R.string.flexfuel_identity_vat_read_notice),
