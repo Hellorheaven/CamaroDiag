@@ -2320,3 +2320,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Précision de cohérence du statut : la provenance du rapport et le statut de la dernière tentative sont deux dimensions indépendantes. Le statut de tentative reste donc calculé à partir de `isReading/readFailed` même lorsque le rapport exporté est historique ; `COMPLETED` n'est émis que lorsque le rapport exporté appartient à la dernière tentative et que celle-ci n'a pas échoué. Le libellé `NOT_CURRENT_ATTEMPT` a été écarté pour ne pas masquer l'échec éventuel de la dernière tentative lors de l'export d'un rapport historique.
+
+
+## 2026-12-26 — provenance explicite de la référence épinglée dans l'export carburant LFX
+
+- Défaut de traçabilité : l'export détaillé V3 conservait les lignes physiques et leurs horodatages, mais n'identifiait pas le relevé choisi comme référence. Cette référence peut aussi survivre à l'éviction de son échantillon de la fenêtre glissante de 512 relevés ; l'export de l'historique ne signalait alors pas que le point de comparaison n'était plus inclus.
+- Correction : chaque relevé exporté porte maintenant un rôle explicite `HISTORY`, `PINNED_REFERENCE`, `LATEST` ou `PINNED_REFERENCE_AND_LATEST`. Si la référence épinglée est absente de la fenêtre exportée, une ligne de métadonnées dédiée indique son horodatage et `PINNED_REFERENCE_NOT_INCLUDED`, sans fabriquer de valeurs PID.
+- Cohérence de publication : le ViewModel capture l'horodatage de référence avec le jeu d'échantillons et refuse la publication si la référence est remplacée ou effacée pendant l'export.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelHistoryCsv.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, présent journal.
+- Contrôle statique : en-tête et largeur de ligne alignés sur 15 colonnes ; chaque ligne de mesure reçoit le rôle de son échantillon ; la ligne de référence absente contient uniquement les métadonnées connues. Aucune valeur mesurée ou réponse ECU ajoutée. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : provenance de référence dans le CSV détaillé — implémentée et raccordée à l'export historique et à l'export de comparaison épinglée ; validation d'exécution réservée au jalon 2.1.2.

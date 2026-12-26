@@ -75,15 +75,25 @@ object Lfx2012FuelHistoryCsv {
 
     /** Detailed V3 export preserves raw transport replies separately from
      * decoded bytes and keeps physical dimensions in explicit units. */
-    fun exportDetailed(samples:List<Lfx2012FuelSessionHistory.Sample>,output:Writer) {
+    fun exportDetailed(samples:List<Lfx2012FuelSessionHistory.Sample>,output:Writer,
+        pinnedReferenceAtUtcMillis:Long?=null) {
         require(samples.size in 1..MAX_ROWS)
         val frozen=samples.map{s->s.copy(snapshot=s.snapshot.copy(
             readings=s.snapshot.readings.toList(),operatingContext=s.snapshot.operatingContext.toList(),
             rawResponses=s.snapshot.rawResponses.toMap(),rawContextResponses=s.snapshot.rawContextResponses.toMap()))}
         require(frozen.all { it.physicallyVerified }) { "Fuel export requires verified physical identity." }
         Lfx2012FuelSessionHistory.summarize(frozen)
-        output.write("schema,vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,value,unit,raw_hex,raw_response,fuel_system_1,fuel_system_2\n")
-        for(s in frozen){
+        require(pinnedReferenceAtUtcMillis == null || pinnedReferenceAtUtcMillis > 0L)
+        output.write("schema,vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,value,unit,raw_hex,raw_response,fuel_system_1,fuel_system_2,sample_role\n")
+        for((sampleIndex,s) in frozen.withIndex()){
+            val isPinnedReference = s.snapshot.observedAtUtcMillis == pinnedReferenceAtUtcMillis
+            val isLatest = sampleIndex == frozen.lastIndex
+            val sampleRole = when {
+                isPinnedReference && isLatest -> "PINNED_REFERENCE_AND_LATEST"
+                isPinnedReference -> "PINNED_REFERENCE"
+                isLatest -> "LATEST"
+                else -> "HISTORY"
+            }
             fun row(pid:Int,availability:Lfx2012FuelReadOnly.Availability,value:Double?,unit:String,raw:Int?,width:Int,
                 loop1:String="",loop2:String=""){
                 val rawReply = when (pid) {
@@ -96,7 +106,7 @@ object Lfx2012FuelHistoryCsv {
                     String.format(Locale.ROOT,"%02X",pid),availability.name,
                     value?.let{String.format(Locale.ROOT,"%.8f",it)}.orEmpty(),unit,
                     raw?.let{String.format(Locale.ROOT,if(width==2)"%04X" else "%02X",it)}.orEmpty(),
-                    csv(rawReply),loop1,loop2)
+                    csv(rawReply),loop1,loop2,sampleRole)
                 output.write(fields.joinToString(",")+"\n")
             }
             for(r in s.snapshot.readings)row(r.pid,r.availability,r.percent,"percent",r.raw,1)
@@ -111,6 +121,16 @@ object Lfx2012FuelHistoryCsv {
                 row(r.pid,r.availability,r.value,unit,r.raw,requireNotNull(LfxFuelOperatingContext.width(r.pid)),
                     r.fuelSystem1?.name.orEmpty(),r.fuelSystem2?.name.orEmpty())
             }
+        }
+        // A pinned reference can outlive the 512-sample rolling window.
+        if (pinnedReferenceAtUtcMillis != null &&
+            frozen.none { it.snapshot.observedAtUtcMillis == pinnedReferenceAtUtcMillis }) {
+            val identity = frozen.first().identity
+            val fields = listOf("lfx-fuel-v3-reference", csv(identity.vin), csv(identity.sessionId),
+                identity.source.name, pinnedReferenceAtUtcMillis.toString(), identity.responder.orEmpty(),
+                "", "NOT_INCLUDED_IN_ROLLING_WINDOW", "", "", "", "", "", "",
+                "PINNED_REFERENCE_NOT_INCLUDED")
+            output.write(fields.joinToString(",")+"\n")
         }
         output.flush()
     }
