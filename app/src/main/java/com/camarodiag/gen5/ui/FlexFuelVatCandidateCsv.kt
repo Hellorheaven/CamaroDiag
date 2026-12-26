@@ -92,6 +92,24 @@ internal object FlexFuelVatCandidateCsv {
         }
     }
 
+    /** Export a failed first attempt when no observation report was ever published. */
+    fun encodeAttemptWithoutReport(
+        vin: String,
+        osid: Long,
+        responseCanId: String,
+        failureReason: FlexFuelVatFailureReason?,
+        failureDetail: String?
+    ): String = buildString {
+        append('\uFEFF')
+        appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
+        row("acquisition", vin, osid, "", "", responseCanId, "", "", "", "",
+            "NO_REPORT", "latest_attempt_status",
+            failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION",
+            failureDetail?.take(180).orEmpty())
+        row("report", vin, osid, "", "", responseCanId, "", "", "", "",
+            "NO_REPORT", "", "", "no_observation_report_published")
+    }
+
     private fun canId(value: Int?): String? =
         value?.let { "0x%X".format(Locale.ROOT,it) }
 
