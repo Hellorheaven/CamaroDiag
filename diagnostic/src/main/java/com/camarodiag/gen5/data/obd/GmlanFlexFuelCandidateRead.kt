@@ -237,6 +237,10 @@ object GmlanFlexFuelCandidateRead {
         if(bootAvailable) {
             val row=try {
                 readBoot()
+            } catch (_:DiagnosticObservationTimeoutException) {
+                currentCoroutineContext().ensureActive()
+                bootAfter=BootPartObservation(Status.PENDING,requestHex="1AC0")
+                return report(false,true)
             } catch (_:TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
                 bootAfter=BootPartObservation(Status.PENDING,requestHex="1AC0")
