@@ -2036,6 +2036,7 @@
     <string name="flexfuel_obd_parameters_title">Paramètres FlexFuel ciblés par OBD</string>
     <string name="flexfuel_obd_parameters_route">Parcours prévu : identifier physiquement l’E39/E39A et son OS, lire le paramètre constructeur librement, sauvegarder sa valeur, appliquer uniquement l’opération ciblée vérifiée, puis relire. La lecture diagnostique ne demande aucun consentement ; avertissement et confirmation explicite sont exigés avant toute écriture. Aucun reflashage complet du firmware.</string>
     <string name="flexfuel_obd_parameters_observed_identity">Preuves observées en lecture seule : famille ECU candidate %1$s · OS ID corroboré %2$s · concordance du VIN sélectionné %3$s.</string>
+    <string name="flexfuel_obd_parameters_candidate_note">Le libellé de famille Mode 09 et l’OS ID GMLAN ne sont que des observations candidates. Aucun ne prouve le matériel E39/E39A, l’identité de calibration ou la compatibilité FlexFuel. Le numéro matériel, le CALID et le CVN nécessitent toujours un profil ECU physique documenté.</string>
     <string name="flexfuel_obd_vin_match_verified">vérifiée</string>
     <string name="flexfuel_obd_vin_match_unverified">non vérifiée</string>
     <string name="flexfuel_obd_parameters_identity">Bloqué : famille ECU, OS et VIN physique ne sont pas tous corroborés.</string>

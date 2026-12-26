@@ -1795,5 +1795,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : vérification des deux appels du composant, de la signature de l’écran, des prédicats UI et de la politique appelée par l’action. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Complément : le prédicat d’export vérifie aussi le VIN sélectionné et l’identité de session compte/connexion de chaque échantillon, comme le fait l’action avant écriture du fichier. Il n’exige pas un canal physique actif pour exporter, mais toute invalidation de session efface préalablement l’historique concerné.
 - Durcissement complémentaire : le prédicat UI reprend maintenant les mêmes gardes de contexte que l’action d’export (génération de compte, profil, génération d’acquisition, véhicule inchangé, simulation/démonstration interdites), avec une relecture finale avant activation. Il ne demande toujours pas de canal physique actif pour un export local d’un historique valide.
+
+
+## 2026-12-26 — clarification des preuves candidates FlexFuel dans le workspace
+
+- Le panneau de statut indiquait déjà une famille ECU candidate (Mode 09) et un OS ID corroboré (GMLAN), tout en listant les champs d’identité manquants. Il ne rappelait pas explicitement que ces deux observations ne prouvent ni le matériel E39/E39A, ni la calibration, ni la compatibilité FlexFuel.
+- Ajout d’une note directement sous les observations, en anglais et en français : les étiquettes Mode 09/OS ID restent candidates ; le numéro matériel, CALID et CVN exigent toujours un profil ECU physique documenté.
+- Fichiers modifiés : `FlexFuelObdParameterStatusPanel.kt`, `values/strings.xml`, `values-fr/strings.xml`, et ce journal.
+- Statut : clarification UI terminée et raccordée au panneau réellement affiché. Aucun profil OEM, DID, acquisition ou autorisation d’écriture ajouté. Aucun test, build, compilation, CI, communication ECU ou accès Firebase.
+- Commit : à renseigner dans le commit suivant.
 - Commit : `40e0f3c2d4bd62ddf2012cdeb22a4b590a4003be`.
 - État : les trois actions ne sont plus proposées actives lorsque le ViewModel les refuserait pour absence de droits, de données exportables ou de correspondance avec le véhicule/session sélectionnés. La lecture reste strictement physique ; l’export reste local et en lecture seule.

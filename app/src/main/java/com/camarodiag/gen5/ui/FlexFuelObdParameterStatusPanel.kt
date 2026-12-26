@@ -100,6 +100,8 @@ internal fun FlexFuelObdParameterStatusPanel(
             stringResource(if (physicallyCorroborated) R.string.flexfuel_obd_vin_match_verified
                 else R.string.flexfuel_obd_vin_match_unverified)),
             color = TextMuted, fontSize = 11.sp)
+        Text(stringResource(R.string.flexfuel_obd_parameters_candidate_note),
+            color = TextMuted, fontSize = 11.sp)
         if (missingIdentityFields.isNotEmpty()) {
             Text(stringResource(R.string.flexfuel_obd_identity_fields_missing),
                 color = CamaroAmber, fontSize = 12.sp)
