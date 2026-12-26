@@ -2554,3 +2554,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/MileageViewModel.kt, présent journal.
 - Commit code : 2518da2cf2a792e6e4ee3c020766c73672683286.
 - Suite concrète : poursuivre l'audit des rapports kilométriques et de leur provenance persistée (notamment les relevés restaurés) avant de toucher aux autres exports.
+
+
+## 2026-12-26 — identité véhicule complète lors de la restauration de l'historique kilométrique
+
+- Relecture statique de restoreMileageExploration() et du stockage local MileageHistoryStore.
+- Défaut : la restauration vérifiait le compte, le VIN, la génération de connexion et le profil de simulation, mais pas l'intégralité du VehicleProfile. Un changement de génération/motorisation/transmission conservant le même VIN pouvait donc laisser la restauration asynchrone publier l'historique dans un contexte véhicule remplacé.
+- Correction : capture du VehicleProfile complet au démarrage et comparaison d'égalité dans le garde avant publication de l'historique, des candidats, du rapport sélectionné et du message de résultat.
+- La portée reste limitée à la publication asynchrone ; l'historique demeure stocké localement, cloisonné par compte et VIN, sans modification de Firebase ni suppression des captures antérieures.
+- Contrôle statique : lecture du chemin de restauration, du merge VIN-scopé et du contrat de stockage atomique. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/MileageViewModel.kt, présent journal.
+- Commit code : c23484e9b5b50532ecc319b09025c01b34551dbe.
+- Suite concrète : examiner la sélection des captures historiques et la comparaison des relevés afin de confirmer que chaque résultat reste attaché au VIN et au véhicule qui l'a sélectionné.
