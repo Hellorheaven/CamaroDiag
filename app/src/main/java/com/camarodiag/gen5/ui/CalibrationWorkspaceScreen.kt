@@ -363,7 +363,17 @@ fun CalibrationWorkspaceScreen(
     onApplyMap: () -> Unit,
     onDiscardMap: () -> Unit,
     onExportFile: () -> Unit,
-    onClearFile: () -> Unit
+    onClearFile: () -> Unit,
+    onReadFlexFuelVatCandidates: () -> Unit = {},
+    canReadFlexFuelVatCandidates: Boolean = false,
+    onPinFlexFuelIdentityBaseline: () -> Unit = {},
+    onClearFlexFuelIdentityBaseline: () -> Unit = {},
+    onPinFlexFuelOperatingSystemBaseline: () -> Unit = {},
+    onClearFlexFuelOperatingSystemBaseline: () -> Unit = {},
+    canPinFlexFuelIdentityBaseline: Boolean = false,
+    canClearFlexFuelIdentityBaseline: Boolean = false,
+    canPinFlexFuelOperatingSystemBaseline: Boolean = false,
+    canClearFlexFuelOperatingSystemBaseline: Boolean = false
 ) {
     var doIpHost by remember(vehicle) { mutableStateOf("") }
     var doIpDiscoveryEid by remember(vehicle) { mutableStateOf("") }
@@ -1299,6 +1309,24 @@ fun CalibrationWorkspaceScreen(
                     onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference,
                     canPinFuelReference=canPinFuelReference,canClearFuelReference=canClearFuelReference,
                     onExportFuelComparison=onExportFuelComparison,fuelModelAccountUid=fuelModelAccountUid)
+                FlexFuelIdentityAuditPanel(
+                    state = state,
+                    selectedVin = vehicle.vin,
+                    modelYear = vehicle.modelYear,
+                    busy = consoleBusy,
+                    gmlanPhysicalRouteAvailable = canReadGmlanIdentification,
+                    onReadGmlan = onReadGmlanIdentification,
+                    onPin = onPinFlexFuelIdentityBaseline,
+                    onClear = onClearFlexFuelIdentityBaseline,
+                    onPinOs = onPinFlexFuelOperatingSystemBaseline,
+                    onClearOs = onClearFlexFuelOperatingSystemBaseline,
+                    osBaselinePinAvailable = canPinFlexFuelOperatingSystemBaseline,
+                    osBaselineClearAvailable = canClearFlexFuelOperatingSystemBaseline,
+                    identityBaselinePinAvailable = canPinFlexFuelIdentityBaseline,
+                    identityBaselineClearAvailable = canClearFlexFuelIdentityBaseline,
+                    vatReadAvailable = canReadFlexFuelVatCandidates,
+                    onReadVatCandidates = onReadFlexFuelVatCandidates
+                )
             }
         }
         item(key = "coverage") {
