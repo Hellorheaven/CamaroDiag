@@ -1870,3 +1870,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique après écriture : relu le prédicat current(), le guard injecté dans readPhysicalFuelSurvey(), le bloc Main, catch/finally, stopLfx2012FuelSnapshot() et clearFuelAcquisition(). Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : la lecture LFX ne peut plus publier un relevé si la campagne fonctionnelle devient bloquante en cours d'acquisition. Le reste de la qualification OEM E39/E39A et la validation physique ne sont pas résolus par ce correctif.
 - Suite concrète : poursuivre l'audit des mutations locales de référence et du comportement des retours UI différés, puis reprendre les actions FlexFuel exposées qui peuvent encore diverger entre disponibilité et garde d'exécution.
+
+
+## 2026-12-26 — suppression de référence liée à la session LFX vérifiée
+
+- Audit statique des prédicats et actions d'épinglage/suppression de référence dans CalibrationViewModel.kt, après le correctif du verrou de campagne en cours de lecture.
+- Défaut : canClearLfx2012FuelReference() et clearLfx2012FuelReference() vérifiaient la licence, les opérations concurrentes et les invalidations de génération, mais ne confirmaient pas explicitement que l'échantillon et le résumé de référence appartenaient toujours au profil LFX cible, au VIN sélectionné et à la session account/connection courante. Une action différée ou un état résiduel pouvait donc autoriser la suppression sur un contexte véhicule/session qui ne correspondait plus aux preuves.
+- Correction : le prédicat UI exige désormais le profil LFX, la correspondance VIN, session, source et répondant entre l'échantillon physique et son résumé, ainsi qu'une référence effectivement épinglée. L'action répète ces contrôles dans contextCurrent() avant la mutation et avant la publication StateFlow.
+- Fichier modifié : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt.
+- Commit code : 0c2441c378644ceba8787ecb531ec86142c72d30.
+- Contrôle statique : relecture du prédicat et de l'action après écriture ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : l'action de suppression de référence est maintenant rattachée aux preuves et à la session LFX effectivement sélectionnées. L'acquisition et l'export restent distincts de toute autorisation d'écriture ECU. Qualification OEM E39/E39A et validation physique toujours ouvertes.
+- Suite concrète : poursuivre l'inspection de la disponibilité et du résultat des actions dans les deux points d'entrée UI FlexFuel afin d'éviter une action présentée comme disponible lorsque le ViewModel la refuserait.
