@@ -279,7 +279,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (accountSessionGeneration != accountTransitionSession ||
                 connectionAttemptGeneration != accountTransitionGeneration) return@launch
             obdManager.disconnect()
-            markAdapterDisconnected()
+            markAdapterDisconnected(disconnectTransport = false)
         }
         calibrationViewModel.cancelFlexFuelArchive()
         _flexFuelArchive.value = FlexFuelArchiveState()
@@ -435,6 +435,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Retain the cancelled job until the next connection can join its
         // transport cleanup; clearing it would allow overlapping handshakes.
         connectionAttemptJob?.cancel()
+        bluetoothDiscoveryJob?.cancel()
         val interruptedCapture = canMonitorJob != null || _liveCanMonitorState.value.isCapturing
         discardCanMonitor(deleteArchive = false)
         detachCanRequest()
@@ -481,7 +482,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             pendingTransportCleanup.forEach { it.join() }
             if (connectionAttemptGeneration != lossGeneration) return@launch
             obdManager.disconnect()
-            markAdapterDisconnected()
+            markAdapterDisconnected(disconnectTransport = false)
         }
     }
 
@@ -1526,7 +1527,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exportCalibrationFile(fileName: String) { return calibrationViewModel.exportCalibrationFile(fileName)
     }
 
-    internal fun markAdapterDisconnected() = connectionViewModel.markAdapterDisconnected()
+    internal fun markAdapterDisconnected(disconnectTransport: Boolean = true) =
+        connectionViewModel.markAdapterDisconnected(disconnectTransport)
     internal var connectionAttemptGeneration: Long
         get() = connectionViewModel.connectionAttemptGeneration
         set(value) { connectionViewModel.connectionAttemptGeneration = value }
