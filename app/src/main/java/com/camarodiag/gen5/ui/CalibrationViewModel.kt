@@ -709,15 +709,22 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val sample = snapshot.fuelReadOnlySnapshot ?: return
         val history = snapshot.fuelHistorySummary ?: return
         val vehicle = _vehicle.value
+        val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
+        val expectedSession = "account-$account-connection-$connection"
         val generation = fuelSnapshotGeneration
         val profile = currentSimulationProfile
         fun contextCurrent() = account == accountSessionGeneration &&
             connection == connectionAttemptGeneration && generation == fuelSnapshotGeneration &&
             vehicle == _vehicle.value && profile == currentSimulationProfile &&
             hasPremiumLicense() && !functionalCampaignBlocked() &&
-            !obdManager.isSimulationActive && !obdManager.isDemoMode
+            !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+            Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
+            sample.verifiedVin == vin && sample.hasReportedFuelData &&
+            history.session.vin == vin && history.session.sessionId == expectedSession &&
+            history.session.source == sample.source &&
+            history.session.responder == sample.verifiedResponder
         if (!contextCurrent()) return
         val pinned = fuelHistory.pinLatest(history.session, sample.observedAtUtcMillis) ?: return
         // A transport/account/vehicle invalidation may clear the history while
