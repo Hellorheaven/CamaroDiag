@@ -548,7 +548,7 @@ object MileageAuditEngine {
         val current=after.capture
         // Legacy v1/v2 captures have no selected-profile provenance. Keep
         // their raw evidence viewable, but never infer a cross-capture match.
-        if(current.observations.isEmpty()||after.plan.vehicleContext==null)return emptyList()
+        if(current.observations.isEmpty()||after.plan.vehicleContext==null||after.identityConflict)return emptyList()
         val wanted=current.observations.mapNotNull { row->
             decodeCandidate(row)?.let { row.did to (row to it) }
         }.toMap()
