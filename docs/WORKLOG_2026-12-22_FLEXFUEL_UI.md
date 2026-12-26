@@ -2087,3 +2087,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers inspectés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite concrète : examiner la cohérence de la restitution d'erreur lorsque la relance échoue avant le premier instantané, puis continuer le même parcours VAT ; ne pas élargir le périmètre.
+
+
+## 2026-12-26 — statut d'échec VAT rattaché à la tentative courante
+
+- Défaut confirmé dans le panneau : le libellé d'échec « réponse non résolue » ou « interrompue » était déduit de `flexFuelVatRead.stoppedOnUnresolvedResponse`. Depuis la conservation du dernier rapport, cette donnée peut appartenir à la tentative précédente. Exemple : un ancien rapport partiel arrêté sur réponse non résolue, suivi d'un timeout avant toute nouvelle observation, affichait à tort le libellé « réponse non résolue » pour la nouvelle tentative.
+- Correction : ajout de `FlexFuelVatFailureReason` dans `CalibrationWorkspaceScreen.kt`, distinct du rapport conservé. Le ViewModel affecte `UNRESOLVED_RESPONSE` uniquement à l'exception de rapport partiel correspondante, et `INTERRUPTED` aux timeouts/erreurs ordinaires. Démarrage, succès et invalidation d'identité réinitialisent cette raison. Le panneau choisit désormais son message à partir de cette raison, jamais à partir du rapport historique.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
+- Commits : `ed7d764dcebb7b615f77c6ab40f5b05640bf6cef` (état), `7e113b06fb0197c976d20da52ebaad4b6b0e409a` (transitions ViewModel), `e9650b9706dc14e813b72c1ef34144d555154664` (affichage).
+- Contrôle statique : toutes les transitions de démarrage, succès, rapport partiel, timeout, erreur générique et invalidation VIN/identité ont été relues. La propriété booléenne historique est conservée pour compatibilité des consommateurs éventuels ; la raison est un champ optionnel avec valeur par défaut. Aucun test, build, compilation ou CI lancé.
+- État : distinction entre preuve historique conservée et cause d'échec de la tentative courante — implémentée et raccordée. La validation reste au jalon 2.1.2.
+- Prochaine tâche : poursuivre l'audit du chemin d'erreur VAT et des libérations de réservation/canal lors des échecs avant première observation ; conserver les preuves uniquement tant que leur contexte d'identité/transport reste valide.
