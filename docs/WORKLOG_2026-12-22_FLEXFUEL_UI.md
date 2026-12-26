@@ -3130,3 +3130,16 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits : 13d0f2a5b31bbca64ff337e0fb81a14b2611da9d, 048cd435d1a03e28a5ad1af9e86f3f0a0a6ccf99.
 - Contrôle statique seulement : branches d'admission/timeout, annulation avant et après entrée en session, conditions de publication et disponibilité réelle des transports relues. Aucun test, build, compilation ou CI lancé ; aucune communication ECU, écriture ECU, Firebase, fusion ou release.
 - Suite : poursuivre la vérification des reçus d'archive/récupération et de leur invalidation lors des changements de contexte, comme prévu dans l'entrée précédente.
+
+
+## 2026-12-26 — isolation des réponses tardives lors de l'annulation UDS ELM/STN
+
+- Suite à l'entrée précédente sur l'annulation VAT avant admission : le chemin VAT retire déjà son epoch à l'intérieur de la session réservée lorsqu'une exception/annulation survient après admission. Le `finally` ELM/STN saute alors correctement la restauration. Le cas non couvert était l'annulation d'autres opérations UDS ELM/STN dont le bloc appelant ne retire pas lui-même le transport.
+- Correction dans les wrappers communs `withElmUdsReadSession` et `withStnUdsSessionAtEpoch` : une `CancellationException` reçue après acquisition du mutex retire le transport uniquement si l'epoch de cette session est encore courant, puis propage l'annulation. Le `finally` non annulable voit l'epoch invalidé et n'émet aucune commande de restauration sur un flux susceptible de contenir une réponse ECU tardive.
+- L'annulation pendant l'attente de `commandSessionMutex` reste hors du bloc protégé : elle ne retire pas le canal du diagnostic qui détient déjà le mutex. Le chemin J2534 avait déjà ce comportement de retrait après admission ; il reste inchangé.
+- La garde d'epoch protège une reconnexion concurrente : le nettoyage d'une ancienne lecture ne peut pas fermer le transport nouvellement connecté.
+- Le retrait de transport est déjà raccordé à l'état VAT via le helper de déconnexion et la conservation des rapports historiques ; les transitions de changement de véhicule/connexion attendent les jobs de lecture avant de réutiliser le canal.
+- Fichier modifié : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`.
+- Preuves historiques FlexFuel (BIN OSID 12648907, observations comparatives, couples HPT/offsets et IDs GDS2/VAT) inchangées ; aucune sémantique ou autorisation d'écriture ajoutée.
+- Contrôle statique seulement : branches d'exception, acquisition mutex, epoch, finally ELM/STN et retrait J2534 relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Suite concrète : audit des erreurs non-annulation et des états UI pour les autres opérations UDS ELM/STN qui peuvent provoquer un retrait du canal, sans modifier les protocoles.

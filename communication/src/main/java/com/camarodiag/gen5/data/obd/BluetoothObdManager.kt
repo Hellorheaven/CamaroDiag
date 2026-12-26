@@ -3091,6 +3091,13 @@ class BluetoothObdManager(context: Context) {
             // session lock. Preserve its typed partial report instead of
             // replacing it with the generic stale-epoch failure below.
             throw incomplete
+        } catch (cancelled: CancellationException) {
+            // A cancelled UDS request may still have an ECU response buffered
+            // by the ELM adapter. Do not send restoration commands into that
+            // uncertain stream: retire this exact connection epoch first.
+            // The finally block will skip restoration for the stale epoch.
+            disconnectIfCurrent(epoch)
+            throw cancelled
         } finally {
             withContext(NonCancellable) {
                 if (transportSessionEpoch.isCurrent(epoch)) {
@@ -3449,6 +3456,12 @@ class BluetoothObdManager(context: Context) {
                 // Preserve the bounded E39 report after its deliberate
                 // disconnect; do not overwrite it with an epoch mismatch.
                 throw incomplete
+            } catch (cancelled: CancellationException) {
+                // STN restoration must not race a late ECU PDU after an
+                // in-flight UDS request is cancelled. Retire only the captured
+                // connection; finally then skips restoration for this epoch.
+                disconnectIfCurrent(requestedEpoch)
+                throw cancelled
             } finally {
                 // STPX changes the adapter's CAN filter, protocol and ISO-TP
                 // segmentation settings. Always restore functional OBD mode
