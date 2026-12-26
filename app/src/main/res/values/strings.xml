@@ -2062,4 +2062,5 @@
     <string name="functional_first_write_bench_description">This action changes only an in-memory synthetic RAM scratchpad. F200 is a private, per-instance laboratory DID, not a GM identifier or calibration parameter. The local loopback TCP server is part of the app's synthetic bench; no external firmware emulator, J2534 adapter or vehicle is contacted, and this is not evidence of an OEM ECU write.</string>
     <string name="functional_first_write_bench_error">The local write bench could not complete: %1$s</string>
     <string name="functional_first_write_bench_result_title">First-write bench result</string>
+    <string name="flexfuel_lfx2012_read_error_unknown">The adapter returned no error details. Check the physical connection and retry.</string>
 </resources>
