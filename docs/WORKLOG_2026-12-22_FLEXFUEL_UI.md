@@ -2376,6 +2376,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Suite concrète : audit statique de la portée d'export lorsque la référence épinglée est évincée de la fenêtre glissante et de la cohérence entre les actions UI d'historique et de comparaison.
 
 
+## 2026-12-26 — métadonnées de complétude dans l'export CAN
+
+- Défaut : l'export complet indiquait le profil et les événements, mais ne rendait pas explicites dans le fichier la différence entre une capture physique complète, un journal de console seul, un profil automatique non confirmé et un refus de moniteur passif.
+- Correction : ajout d'un bloc de métadonnées machine `key=value` à l'en-tête : état de capture, qualification du profil automatique, refus passif, obligation/inclusion de l'archive brute, inclusion du journal d'événements, nombre de trames RX physiques décodées, taille de la fenêtre d'analyse et indicateur de troncature.
+- Raccordement : les champs sont calculés depuis le snapshot réellement exporté et les fichiers validés au moment de la publication ; ils ne sont pas déduits d'un ACK ECU ni présentés comme une validation de communication.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CanConsoleViewModel.kt`, `docs/CAN_CONSOLE_EXPORT.md`, présent journal.
+- Statut : métadonnées exportées — implémentées dans le chemin d'export complet ; l'exécution reste à valider au jalon 2.1.2. La console CAN globale n'est pas déclarée clôturée.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
 ## 2026-12-26 — garde TX CAN réappliquée au point d'envoi
 
 - Audit statique du parcours CAN : l'interface appelait bien `confirmRawCanConsoleFrame`, qui vérifiait génération de contexte, profil admis, capacité TX et disponibilité. Toutefois, la méthode interne `sendRawCanConsoleFrame` conservait une seconde entrée appelable qui ne réappliquait pas cette politique et ne vérifiait pas que le texte journalisé correspondait exactement à la trame fournie.

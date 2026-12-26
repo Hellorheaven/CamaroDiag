@@ -1517,6 +1517,29 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                     appendLine(localizedContext.getString(R.string.can_console_export_active_profile,
                         snapshot.bitrate, if (snapshot.monitorCan29Bit) 29 else 11,
                         snapshot.receivedFrameCount))
+                    // Machine-readable capture facts make a partial console session
+                    // distinguishable from a complete physical archive after export.
+                    // These fields describe local capture state, never ECU success.
+                    appendLine("capture_status=" + when {
+                        snapshot.rawArchiveFailed -> "INCOMPLETE"
+                        archive != null && snapshot.captureArchiveRequired -> "COMPLETE_RAW_CAPTURE_ARCHIVE"
+                        archive != null -> "RAW_ARCHIVE_INCLUDED"
+                        else -> "CONSOLE_EVENTS_ONLY"
+                    })
+                    appendLine("auto_profile_status=" + when {
+                        !snapshot.autoCanProfile -> "MANUAL"
+                        snapshot.autoCanProfileConfirmed && !snapshot.autoCanProfileFailed -> "CONFIRMED"
+                        snapshot.autoCanProfileFailed -> "FAILED"
+                        else -> "UNCONFIRMED"
+                    })
+                    appendLine("passive_monitor_command_rejected=" + snapshot.passiveMonitorCommandRejected)
+                    appendLine("capture_archive_required=" + snapshot.captureArchiveRequired)
+                    appendLine("raw_archive_included=" + (archive != null))
+                    appendLine("event_journal_included=" + (journalSnapshot != null))
+                    appendLine("decoded_physical_rx_frames=" + snapshot.receivedFrameCount)
+                    appendLine("analysis_frame_count=" + (snapshot.report?.frames?.size ?: 0))
+                    appendLine("analysis_window_truncated=" +
+                        (snapshot.report?.frames?.size?.toLong()?.let { it < snapshot.receivedFrameCount } ?: false))
                     appendLine(localizedContext.getString(
                         if (journalSnapshot != null) R.string.can_console_export_events_full
                         else R.string.can_console_export_events_limited
