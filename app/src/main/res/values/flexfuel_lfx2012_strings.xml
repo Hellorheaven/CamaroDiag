@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flexfuel_lfx2012_reference_title">Pre-intervention fuel reference</string>
+    <string name="flexfuel_lfx2012_reference_description">Temporary local reference retained even after it leaves the rolling history. The comparison has its own CSV export.</string>
+    <string name="flexfuel_lfx2012_reference_pin_current">Retain current survey</string>
+    <string name="flexfuel_lfx2012_reference_replace">Replace reference</string>
+    <string name="flexfuel_lfx2012_reference_replace_title">Replace fuel reference?</string>
+    <string name="flexfuel_lfx2012_reference_replace_body">The comparison will use the latest verified survey.</string>
+    <string name="flexfuel_lfx2012_reference_replace_confirm">Replace</string>
+    <string name="flexfuel_lfx2012_reference_cancel">Cancel</string>
+    <string name="flexfuel_lfx2012_reference_clear">Clear reference</string>
+    <string name="flexfuel_lfx2012_reference_compare_hint">Run a new survey to compare.</string>
+    <string name="flexfuel_lfx2012_reference_export_comparison">Export before/after comparison</string>
+    <string name="flexfuel_lfx2012_can_rx">CAN RX: %1$s</string>
+    <string name="flexfuel_lfx2012_part_lookup_label">Serv# / GM P/N / BCC</string>
+    <string name="flexfuel_lfx2012_part_lookup_result">Serv# %1$s · GM P/N %2$s · BCC %3$s</string>
+    <string name="flexfuel_lfx2012_aggregate_identity_warning">Aggregated OBD identifiers: primary ECU capture not confirmed.</string>
+    <string name="flexfuel_lfx2012_identity_capture_source">CAN RX: %1$s · %2$s</string>
+    <string name="flexfuel_lfx2012_identity_calid">CALID: %1$s</string>
+    <string name="flexfuel_lfx2012_identity_cvn">CVN: %1$s</string>
+</resources>
