@@ -4,7 +4,7 @@
     <string name="flexfuel_identity_gmlan_unavailable">Lecture GM indisponible : vérifier d’abord le VIN physique, le répondant ECM 7E8 et la prise en charge CAN du connecteur.</string>
     <string name="flexfuel_identity_vat_read_button">Vérifier les candidats FlexFuel sur l’ECM (lecture seule)</string>
     <string name="flexfuel_identity_vat_read_notice">Dans le BIN de référence 12648907, le service 22 renvoie un octet pour 20A3. La table ne contient pas 4D04, qui reste une piste VAT. Le parcours inclut deux lectures du DID C0 (référence logicielle de démarrage) et sept fenêtres de lecture mémoire GM lorsque le transport les prend en charge. Ces lectures ne prouvent pas l’activation.</string>
-    <string name="flexfuel_identity_vat_pending">Réponse en attente ou mal formée : transport déconnecté par sécurité. Reconnecter avant un nouvel essai.</string>
+    <string name="flexfuel_identity_vat_pending">Réponse non résolue (délai dépassé, absente ou mal formée) : transport déconnecté par sécurité. Reconnecter avant un nouvel essai.</string>
     <string name="flexfuel_identity_vat_interrupted">Lecture non confirmée ou interrompue.</string>
     <string name="flexfuel_identity_vat_history">Preuve historique · VIN %1$s · OSID %2$s</string>
     <string name="flexfuel_identity_vat_observed">Observation acquise : %1$s</string>
