@@ -792,7 +792,7 @@ class J2534BridgeTransport(
             }
             if (deadline != null && J2534BridgeProtocol.isObservationTimeout(response.opt("observationTimeout"),
                     response.opt("sessionTerminated"))) {
-                throw java.util.concurrent.TimeoutException("J2534 observation deadline exceeded.")
+                throw DiagnosticObservationTimeoutException("J2534 observation deadline exceeded.")
             }
             throw IllegalStateException(reason)
         }

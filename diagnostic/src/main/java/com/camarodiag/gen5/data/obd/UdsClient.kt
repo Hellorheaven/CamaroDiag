@@ -2,6 +2,14 @@ package com.camarodiag.gen5.data.obd
 
 import java.util.Locale
 
+/**
+ * The bridge returned a complete, explicitly non-terminal observation-timeout
+ * envelope. The JSON-lines stream is synchronized and the J2534 session remains
+ * open; callers may retain earlier observations and stop this acquisition.
+ */
+class DiagnosticObservationTimeoutException(message: String) :
+    java.util.concurrent.TimeoutException(message)
+
 /** Exact request shapes; no session change, broadcast, clearing or writes. */
 fun isMileageContextRead(payload:ByteArray):Boolean {
     if(payload.size<2)return false

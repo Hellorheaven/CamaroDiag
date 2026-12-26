@@ -163,10 +163,16 @@ object GmlanFlexFuelCandidateRead {
         if(bootAvailable) {
             val row=try {
                 readBoot()
+            } catch (_:DiagnosticObservationTimeoutException) {
+                // The bridge returned a complete non-terminal timeout envelope:
+                // no ECU payload is available, but the JSON-lines session is
+                // synchronized. Retain prior observations and stop this scan.
+                currentCoroutineContext().ensureActive()
+                bootBefore=BootPartObservation(Status.PENDING,requestHex="1AC0")
+                return report(false,true)
             } catch (_:TimeoutCancellationException) {
-                // A request-level timeout is an unresolved exchange, not an
-                // empty result. Preserve earlier evidence and let the manager
-                // retire the transport before normal telemetry can resume.
+                // A transport-level timeout can leave a late PDU. Preserve the
+                // earlier evidence; the manager retires the admitted session.
                 currentCoroutineContext().ensureActive()
                 bootBefore=BootPartObservation(Status.PENDING,requestHex="1AC0")
                 return report(false,true)
@@ -180,6 +186,11 @@ object GmlanFlexFuelCandidateRead {
             val request=byteArrayOf(0x22, (did ushr 8).toByte(), did.toByte())
             val reply=try {
                 client.observeDataByIdentifier(did,5_000)
+            } catch (_:DiagnosticObservationTimeoutException) {
+                currentCoroutineContext().ensureActive()
+                observations.add(Observation(did,Status.PENDING,requestHex=hex(request)))
+                request.fill(0)
+                return report(false,true)
             } catch (_:TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
                 observations.add(Observation(did,Status.PENDING,requestHex=hex(request)))
@@ -201,6 +212,12 @@ object GmlanFlexFuelCandidateRead {
             requireCurrent()
             val reply=try {
                 client.observeE39CalibrationRead(field,before.vin,5_000)
+            } catch (_:DiagnosticObservationTimeoutException) {
+                currentCoroutineContext().ensureActive()
+                val attempted=E39CalibrationReadTrace.requestPayload(field)
+                memory.add(MemoryObservation(field,Status.PENDING,requestHex=hex(attempted)))
+                attempted.fill(0)
+                return report(false,true)
             } catch (_:TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
                 val attempted=E39CalibrationReadTrace.requestPayload(field)
