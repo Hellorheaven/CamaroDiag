@@ -1000,7 +1000,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 }
                 guard()
                 val report=obdManager.readSelectedFlexFuelVatCandidates(
-                    vehicle.vin.trim().uppercase(java.util.Locale.ROOT),::guard)
+                    vehicle.vin.trim().uppercase(java.util.Locale.ROOT),::guard) { progress ->
+                    // Keep the latest bounded evidence visible while acquisition is in
+                    // progress. A later operation-level timeout can then publish this
+                    // snapshot as an interrupted report instead of losing it.
+                    if (current()) _calibrationWorkspace.update { latest ->
+                        if (current()) latest.copy(flexFuelVatRead=progress) else latest
+                    }
+                }
                 // A changed boot-part observation deliberately retires the transport
                 // after the manager has completed the bounded capture. Requiring the
                 // route to remain available here would discard the very report that
