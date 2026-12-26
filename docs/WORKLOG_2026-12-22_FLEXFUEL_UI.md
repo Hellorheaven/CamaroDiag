@@ -2637,3 +2637,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique seulement : relus les chemins `runMileageExploration`, `restoreMileageExploration`, `selectMileageHistoryCapture`, `exportMileageExploration`, `mileageRouteInventory`, `MileageHistoryStore`, `MileageHistoryCodec` v1/v2/v3, `reviewHistory`, CSV/JSONL et inventaire. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État après le lot : tête PR #139 = `4dd216c6cdc267a0f4d4ceedc6f816393d60bd00`; PR ouverte/brouillon/non fusionnée. Aucune revue/thread inline en attente identifiée.
 - Suite concrète : poursuivre l'audit de l'interface d'historique pour rendre visibles les captures legacy sans provenance et leur statut non comparable, puis traiter l'identification ECU seulement à partir des lectures d'identité déjà raccordées ; ne pas assimiler le profil sélectionné à un calculateur physique.
+
+
+## 2026-12-26 — présentation explicite des captures kilométriques legacy non comparables
+
+- Relecture du panneau MileageScreen dans CamaroDiagApp.kt après le versionnement du contexte véhicule (codec v3 et filtrage des comparaisons par profil).
+- Défaut UX : les captures v1/v2 restaurées sans vehicleContext restaient visibles et leurs observations brutes étaient conservées, mais l'interface n'expliquait pas pourquoi aucune comparaison inter-captures n'était produite ; l'utilisateur ne voyait que l'état VIN non revérifié et un résumé sans corrélation.
+- Correction : ajout d'un message FR/EN sur le rapport sélectionné indiquant que le profil véhicule n'a pas été conservé, que les observations brutes restent consultables et que la comparaison est désactivée. Aucune donnée legacy n'est supprimée ou requalifiée.
+- Fichier modifié : app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt, présent journal. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit code : 4d74cdd3bdbf27cac49ac57c2a77994d65d96646.
+- Suite concrète : poursuivre l'audit de la présentation des exports kilométriques legacy afin que le statut « profil inconnu / non comparable » soit également explicite dans les fichiers partagés, sans reconstruire artificiellement un profil pour les anciennes captures.
