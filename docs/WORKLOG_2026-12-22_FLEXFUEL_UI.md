@@ -2685,3 +2685,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le document distingue toujours contexte véhicule sélectionné, VIN recontrôlé et identité physique ECU ; aucune équivalence HW PN/CALID/CVN ou qualification de mémoire indépendante n'est revendiquée.
 - Commit documentaire : 003d936da33e1836811f180a603f4a373fc6fe85. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite concrète : revenir à la revue finale du périmètre FlexFuel lecture seule et aux éventuels raccordements UI non couverts par les preuves existantes.
+
+## 2026-12-26 — provenance d'identité explicitée dans le CSV VAT
+
+- Le contrôle croisé du rapport `GmlanFlexFuelCandidateRead.Report` et du CSV a confirmé que le rapport porte VIN, OSID, horodatage, route CAN/protocole, résultat de relecture d'identité et trames DID/mémoire/boot-part, mais ne transporte pas Hardware Part Number, CAL ID, CVN, famille E39/E39A ni identifiant de session.
+- Le CSV complet ajoute maintenant une ligne `identity_scope` qui qualifie le contexte réellement disponible : source `GMLAN_UDS_READ_ONLY`, VIN/OSID recontrôlés selon `finalIdentityMatched` et statut final, famille ECU non confirmée, HPN/CAL ID/CVN non capturés et session non présente dans le rapport. Il ne complète pas artificiellement ces champs.
+- L'export sans rapport ajoute également une ligne distincte `identity_scope` marquée `IDENTITY_CONTEXT_ONLY` : elle indique qu'il ne s'agit que du contexte d'identité antérieur et qu'aucune relecture finale/capture VAT n'est publiée.
+- Les lignes de sécurité ajoutées dans le commit précédent restent présentes : observation seule, aucune mesure éthanol, aucune activation FlexFuel vérifiée, sémantique paramètre non vérifiée, écriture interdite. La séparation entre `0x20A3`, `0x4D04`, valeurs BIN candidates et IDs GDS2/VAT est inchangée.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`. Commit : `488d5b99815b6816f03b2f5d66d5a8d97b88ca2a` (`fix(flexfuel): qualify VAT export identity provenance`).
+- Contrôle statique seulement ; aucun test/build/CI, aucune communication ou écriture ECU, aucun Firebase. Suite : poursuivre les chemins d'interruption/perte de communication et s'assurer que les rapports partiels ne sont jamais présentés comme une relecture finale confirmée.
