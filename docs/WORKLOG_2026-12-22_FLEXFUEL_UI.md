@@ -1940,3 +1940,18 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt`.
 - Commits : `8d0d69333639fb03ba77afa732c27de87dbdc18d` (prédicat dans l'écran), `12b3bb90c33c6fed3cfc0f0534057aa01c59e3f7` (raccordement façade UI).
 - Contrôle statique : un seul appel de l'écran trouvé ; argument raccordé ; bouton désormais conditionné par la capacité physique réellement admise. Aucun test, build, compilation ou CI lancé.
+
+
+## 2026-12-26 — épinglage OSID compatible avec les deux transports physiques pris en charge
+
+- Reprise avec relecture du journal et contrôle de la PR #139, des branches, des commentaires et des avis : PR toujours ouverte en brouillon vers `main`, branche `chore/unified-ci`, seulement `main` et la branche de travail ; aucun nouveau commentaire, thread ou avis de revue.
+- Audit ciblé de `CalibrationViewModel.kt`, `MainViewModel.kt`, `VehicleViewModel.kt`, `FlexFuelIdentityAuditPanel.kt` et de `communication/.../Lfx2012IdentityComparison.kt`.
+- Défaut confirmé : la lecture GMLAN admettait deux voies physiques explicites — J2534 connecté ou profil UDS physique 33 disponible sur la route OBD — mais les prédicats et le garde d'exécution de l'épinglage de baseline OSID exigeaient exclusivement J2534. Un OSID capturé via la voie OBD admise pouvait donc être affiché comme observation courante sans pouvoir être épinglé, alors que le chemin de lecture le considérait valide.
+- Correction dans `CalibrationViewModel.kt` : les deux contrôles de pin OSID (prédicat UI et revalidation dans la mutation atomique) acceptent maintenant exactement les deux voies physiques déjà reconnues par `canReadGmlanIdentification()` : J2534 connecté ou profil UDS 33 disponible pour 0x7E0/0x7E8. Les gardes VIN Mode 09/ECM 7E8, profil LFX, compte, véhicule, connexion, simulation/démo et identité de capture restent inchangés.
+- Commit code : `8dd157f15999b7cd246a755eb52950792c5fb375`.
+- Raccordement UI vérifié : le panneau FlexFuel utilise le prédicat ViewModel `osBaselinePinAvailable` et la route physique GMLAN ; aucune action UI supplémentaire n'a été créée.
+- Invalidation du contexte vérifiée statiquement dans `VehicleViewModel` : `updateVehicle()` et `updateVin()` appellent `clearVehicleEvidence()`, qui invalide les identités courantes et retire les baselines lors d'un changement de véhicule. `onAccountSessionChanged()` incrémente les générations compte/connexion, déconnecte le transport et réinitialise l'espace de travail. Les baselines peuvent être conservées lors des seules transitions de transport prévues afin de permettre une comparaison après reconnexion ; les observations courantes sont supprimées.
+- Le modèle `Lfx2012IdentityComparison` maintient l'OSID comme capture GMLAN séparée du fingerprint Mode 09 ; aucune association CALID/CVN par index, preuve de flash ou activation FlexFuel n'est déduite.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. Aucun changement de branche et aucune fusion.
+- État : le pin de baseline OSID est raccordé au chemin OBD physique pris en charge comme au chemin J2534, sous les mêmes preuves d'identité ; la qualification OEM E39/E39A et l'activation FlexFuel restent non démontrées.
+- Suite concrète : poursuivre l'audit des autres chemins d'identification/calibration qui peuvent publier une identité partielle ou conserver une baseline après une erreur de transport ; documenter les limites OEM qui ne peuvent pas être levées par le code seul.
