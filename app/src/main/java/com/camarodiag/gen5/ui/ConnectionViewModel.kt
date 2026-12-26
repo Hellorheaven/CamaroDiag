@@ -283,6 +283,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             _calibrationWorkspace.update { state ->
                 state.copy(
                     flexFuelVatRead = retainedReport,
+                    flexFuelVatFailureIdentity = retainedFailureIdentity,
                     flexFuelVatReadFailed = true,
                     flexFuelVatReadFromLatestAttempt = retainedLatestAttempt,
                     flexFuelVatFailureReason = FlexFuelVatFailureReason.INTERRUPTED,
