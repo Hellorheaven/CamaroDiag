@@ -3004,12 +3004,16 @@ internal fun Lfx2012FlexFuelCard(
             }
             val comparison=if(history?.pinnedReferenceAtUtcMillis!=null)history.pinnedEndpoints else history?.endpoints
             comparison?.let {
-                // A failed/cancelled or ongoing read does not become a fresh endpoint.
-                if(freshSample?.observedAtUtcMillis==it.afterAtUtcMillis){
-                    LfxFuelEndpointComparison(it)
-                    if(!busy&&!fuelModelAccountUid.isNullOrBlank()){
-                        com.camarodiag.gen5.knowledge.KnowledgeFuelComparisonReview(it,fuelModelAccountUid,french)
-                    }
+                // Keep the last real endpoint pair visible after a failed or
+                // cancelled survey. A stale pair remains historical evidence;
+                // it must not be relabelled as the current physical reading.
+                val comparisonIsCurrent=freshSample?.observedAtUtcMillis==it.afterAtUtcMillis
+                if(!comparisonIsCurrent&&history?.pinnedReferenceAtUtcMillis==null)
+                    Text(stringResource(R.string.flexfuel_paired_not_current),
+                        fontSize=12.sp,color=CamaroAmber)
+                LfxFuelEndpointComparison(it)
+                if(comparisonIsCurrent&&!busy&&!fuelModelAccountUid.isNullOrBlank()){
+                    com.camarodiag.gen5.knowledge.KnowledgeFuelComparisonReview(it,fuelModelAccountUid,french)
                 }
             }
             history?.pairedEvidence?.let { evidence ->
