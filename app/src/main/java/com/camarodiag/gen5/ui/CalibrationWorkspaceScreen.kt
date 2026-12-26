@@ -115,6 +115,8 @@ data class CalibrationWorkspaceState(
     val fuelHistoryCount: Int = 0,
     val fuelHistorySummary: Lfx2012FuelSessionHistory.Report? = null,
     val fuelSnapshotError: String = "",
+    /** True only when the user explicitly stopped the current read. */
+    val fuelSnapshotCancelled: Boolean = false,
     val fuelIdentityCurrent: Lfx2012IdentityComparison.Capture? = null,
     val fuelIdentityBaseline: Lfx2012IdentityComparison.Capture? = null,
     val fuelOsIdentityCurrent: Lfx2012IdentityComparison.OperatingSystemCapture? = null,
@@ -3065,7 +3067,10 @@ internal fun Lfx2012FlexFuelCard(
                 Text(stringResource(R.string.flexfuel_lfx2012_continuous_telemetry),
                     color = TextMuted, fontSize = 11.sp)
             }
-            if (state.fuelSnapshotError.isNotBlank()) {
+            if (state.fuelSnapshotCancelled) {
+                Text(stringResource(R.string.flexfuel_lfx2012_cancelled),
+                    color = TextMuted, fontSize = 11.sp)
+            } else if (state.fuelSnapshotError.isNotBlank()) {
                 Text(
                     stringResource(R.string.flexfuel_lfx2012_fuel_failed) +
                         " " + state.fuelSnapshotError,
