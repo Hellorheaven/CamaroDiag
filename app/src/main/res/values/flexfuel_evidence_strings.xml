@@ -69,7 +69,7 @@
     <string name="flexfuel_fueltype_hyb_mix">Hybrid electric and combustion engine</string>
     <string name="flexfuel_fueltype_hyb_reg">Hybrid regenerative</string>
     <string name="flexfuel_fueltype_bi_diesel">Bi-fuel using diesel</string>
-    <string name="flexfuel_targeted_transaction_status">Targeted OBD transaction engine implemented; qualified production OEM parameter definitions: %1$d.</string>
+    <string name="flexfuel_targeted_transaction_status">Targeted OBD transaction framework is present; qualified production OEM parameter definitions available: %1$d. No production parameter can currently be applied.</string>
     <string name="flexfuel_obd_identity_fields_missing">Physical identity is incomplete. Missing evidence:</string>
     <string name="flexfuel_obd_identity_field_family">ECU family (physical candidate E39/E39A)</string>
     <string name="flexfuel_obd_identity_field_osid">Eight-digit operating system ID</string>
