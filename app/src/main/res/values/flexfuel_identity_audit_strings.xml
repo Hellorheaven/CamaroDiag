@@ -18,6 +18,8 @@
     <string name="flexfuel_identity_vat_projection_range">20A3 · Possible internal raw value in the reference BIN from %1$d to %2$d. Unit unconfirmed. Default frequency remains unknown over OBD.</string>
     <string name="flexfuel_identity_vat_memory_unavailable">GM memory read 23 unavailable on this transport; no attempt made.</string>
     <string name="flexfuel_identity_vat_memory_title">Seven GM 23/63 calibration windows</string>
+    <string name="flexfuel_identity_vat_memory_not_attempted">Memory transport is available, but no window was read: acquisition stopped earlier on an unresolved response.</string>
+    <string name="flexfuel_identity_vat_memory_partial">Partial memory read: %1$d window(s) acquired before interruption.</string>
     <string name="flexfuel_identity_vat_memory_limit">Raw values and address echoes only: parameter meanings and units remain unconfirmed. No writing.</string>
     <string name="flexfuel_identity_vat_can">CAN %1$s%2$s</string>
     <string name="flexfuel_identity_vat_c0_pair">1A C0 · Before: %1$s / after: %2$s</string>
