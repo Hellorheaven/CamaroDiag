@@ -37,8 +37,9 @@ internal object FlexFuelVatCandidateCsv {
         val reportProvenance = if (isLatestAttempt) "LATEST_ATTEMPT" else "HISTORICAL"
         val latestAttemptStatus = when {
             isReading -> "IN_PROGRESS"
+            !isLatestAttempt && readFailed -> "LATEST_ATTEMPT_FAILED_PRIOR_REPORT_RETAINED"
+            !isLatestAttempt -> "NO_REPORT_FOR_LATEST_ATTEMPT"
             readFailed -> failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION"
-            !isLatestAttempt -> "NOT_CURRENT_ATTEMPT"
             report.stoppedOnUnresolvedResponse -> "STOPPED_UNRESOLVED_RESPONSE"
             !report.finalIdentityMatched -> "COMPLETED_IDENTITY_UNCONFIRMED"
             else -> "COMPLETED_IDENTITY_MATCHED"
