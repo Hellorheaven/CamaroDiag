@@ -23,7 +23,18 @@ internal object FlexFuelVatCandidateCsv {
                 ";boot_part_transport_available=" + report.bootPartTransportAvailable +
                 ";boot_part_stable=" + report.bootPartStable +
                 ";boot_part_changed=" + report.bootPartChanged +
-                ";boot_part_matches_reference=" + report.bootPartMatchesReference,
+                ";boot_part_matches_reference=" + report.bootPartMatchesReference +
+                ";memory_observation_count=" + report.memoryObservations.size +
+                ";memory_read_state=" + when {
+                    !report.memoryTransportAvailable -> "UNAVAILABLE"
+                    report.memoryObservations.isEmpty() && report.stoppedOnUnresolvedResponse ->
+                        "NOT_ATTEMPTED_AFTER_UNRESOLVED_RESPONSE"
+                    report.memoryObservations.isEmpty() -> "NO_OBSERVATIONS"
+                    report.memoryObservations.size < 7 && report.stoppedOnUnresolvedResponse ->
+                        "PARTIAL_STOPPED"
+                    report.memoryObservations.size < 7 -> "PARTIAL"
+                    else -> "COMPLETE"
+                },
             "parameter_semantics_verified=" + report.parameterSemanticsVerified +
                 ";permits_writing=" + report.permitsWriting)
         val referenceObservation = report.observations.singleOrNull { it.did == 0x20A3 }
