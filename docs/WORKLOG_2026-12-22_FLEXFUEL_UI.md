@@ -1823,3 +1823,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commit code : `85b3ef5f0c641f8230c62b457c16f0f9b822bed9`.
 - État : le verrou de campagne est maintenant cohérent entre disponibilité UI, mutation locale et publication différée des références carburant. Le périmètre UDS profilé reste informatif/non exécutable sans profil OEM de production vérifiable ; la qualification E39/E39A et la validation physique restent incomplètes.
 - Suite concrète : poursuivre l'audit du cycle d'annulation et d'export du relevé carburant, en particulier la cohérence entre le résultat de sauvegarde local et l'invalidation de session, sans lancer de tests ni créer de profil OEM.
+
+## 2026-12-26 — libération du verrou de lecture après invalidation de capacité
+
+- Audit du chemin `readLfx2012FuelSnapshot()`, notamment de son `finally` après annulation, changement de mode et perte de droits.
+- Défaut : le `finally` ne libérait `isFuelSnapshotReading` que si le prédicat complet `current()` restait vrai. Or ce prédicat inclut notamment la licence Premium et les modes simulation/démonstration. Une invalidation de capacité sans changement de génération ni passage par `clearFuelAcquisition()` pouvait donc laisser l'interface bloquée en « lecture en cours » après que le job avait terminé.
+- Correction : la libération du drapeau est maintenant conditionnée à la génération d'acquisition propriétaire, et non à la validité de publication. Le contrôle est répété dans la mutation `StateFlow.update` : un ancien job ne peut pas effacer le drapeau d'une acquisition successeur, tandis qu'un job terminé libère bien son propre état même si la licence ou le mode a invalidé son résultat.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Les règles de publication restent inchangées : si le contexte n'est plus valide, aucune observation n'est publiée et l'ancienne session n'est pas restaurée dans l'interface. L'invalidation explicite continue d'incrémenter la génération et de vider l'état.
+- Contrôle statique : relecture du bloc `try/catch/finally` et de `clearFuelAcquisition()` ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit code : `d6f07b5b7ad07ed4a1c36ef94b49d59c19459819`.
+- Suite concrète : poursuivre l'inspection de l'export CSV et du raccordement des retours d'erreur, sans changer le schéma ni lancer de validation.
