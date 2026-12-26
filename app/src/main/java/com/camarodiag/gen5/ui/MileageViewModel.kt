@@ -395,7 +395,8 @@ internal class MileageViewModel(application: Application, private val host: Main
             mileageHistoryRestoreJob?.isActive==true)return
         val owner=authenticatedAccountUid?:return
         val generation=accountSessionGeneration
-        val vin=_vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
+        val selectedVehicle=_vehicle.value
+        val vin=selectedVehicle.vin.trim().uppercase(java.util.Locale.ROOT)
         if(!vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))) {
             _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_vin_required)
             return
@@ -406,6 +407,7 @@ internal class MileageViewModel(application: Application, private val host: Main
         fun current()=canResumeExport(generation,owner)&&hasPremiumLicense()&&
             connection==connectionAttemptGeneration&&
             profile==currentSimulationProfile&&!_mileageExploreBusy.value&&
+            selectedVehicle==_vehicle.value&&
             _vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)==vin&&
             _mileageExploration.value===original
         mileageHistoryRestoreJob=viewModelScope.launch {
