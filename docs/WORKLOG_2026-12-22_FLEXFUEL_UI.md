@@ -1811,3 +1811,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commit : `f0ba07ed2c788717a0566b2067e3053ce27268ef` (UI et ressources) ; commit de journalisation ci-dessous.
 - Commit : `40e0f3c2d4bd62ddf2012cdeb22a4b590a4003be`.
 - État : les trois actions ne sont plus proposées actives lorsque le ViewModel les refuserait pour absence de droits, de données exportables ou de correspondance avec le véhicule/session sélectionnés. La lecture reste strictement physique ; l’export reste local et en lecture seule.
+
+## 2026-12-26 — verrou des références carburant pendant la campagne fonctionnelle
+
+- Relecture croisée des prédicats et actions `canPinLfx2012FuelReference` / `pinLfx2012FuelReference` et `canClearLfx2012FuelReference` / `clearLfx2012FuelReference`, ainsi que de leur raccordement dans `CamaroDiagApp` et `CalibrationWorkspaceScreen`.
+- Défaut : les actions locales d'épinglage et de suppression vérifiaient les acquisitions concurrentes explicites, mais ne revalidaient pas l'état global `functionalCampaignBlocked()`. Le panneau pouvait donc recevoir un prédicat positif dans une fenêtre où la campagne de validation release devait bloquer les opérations, ou un callback différé pouvait contourner l'état visuel.
+- Correction : le prédicat d'épinglage et celui de suppression refusent maintenant la campagne bloquée ; les fonctions d'action réévaluent également ce verrou dans leur contexte capturé avant mutation et dans la publication StateFlow. L'action différée ne peut donc ni modifier la référence ni publier son résumé si la campagne devient bloquante entre-temps.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Raccordement existant conservé : `CamaroDiagApp` transmet les prédicats ViewModel aux deux surfaces FlexFuel ; `CalibrationWorkspaceScreen` et la carte répercutent leur disponibilité dans l'interface. Aucun bouton ni nouveau parcours ajouté.
+- Contrôle statique : relecture du code après écriture GitHub, vérification des quatre gardes et de leur raccordement UI. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit code : `85b3ef5f0c641f8230c62b457c16f0f9b822bed9`.
+- État : le verrou de campagne est maintenant cohérent entre disponibilité UI, mutation locale et publication différée des références carburant. Le périmètre UDS profilé reste informatif/non exécutable sans profil OEM de production vérifiable ; la qualification E39/E39A et la validation physique restent incomplètes.
+- Suite concrète : poursuivre l'audit du cycle d'annulation et d'export du relevé carburant, en particulier la cohérence entre le résultat de sauvegarde local et l'invalidation de session, sans lancer de tests ni créer de profil OEM.
