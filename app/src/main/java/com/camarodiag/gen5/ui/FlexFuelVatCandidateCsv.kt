@@ -27,6 +27,13 @@ internal object FlexFuelVatCandidateCsv {
             "observation_only=true;ethanol_measurement=false;flexfuel_activation_verified=false;" +
                 "parameter_semantics_verified=false;permits_writing=false",
             "Positive responses establish only endpoint response support; no parameter meaning or ECU write route is qualified.")
+        row("identity_scope", report.vin, report.osid, report.capturedAtEpochMillis,
+            canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,
+            report.protocolNumber, "", "", report.finalIdentityStatus.name, "identity_basis",
+            "source=GMLAN_UDS_READ_ONLY;vin_osid_rechecked=" + report.finalIdentityMatched +
+                ";ecu_family=UNCONFIRMED;hardware_part_number=NOT_CAPTURED;" +
+                "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED;session_id=NOT_CAPTURED_IN_REPORT",
+            "VIN and OSID observations do not independently identify E39 versus E39A or supply missing ECU identifiers.")
         val reportProvenance = if (isLatestAttempt) "LATEST_ATTEMPT" else "HISTORICAL"
         val latestAttemptStatus = when {
             isReading -> "IN_PROGRESS"
@@ -122,6 +129,12 @@ internal object FlexFuelVatCandidateCsv {
             "observation_only=true;ethanol_measurement=false;flexfuel_activation_verified=false;" +
                 "parameter_semantics_verified=false;permits_writing=false",
             "No observation report was published; this row records failure context only.")
+        row("identity_scope", vin, osid, "", "", responseCanId, "", "", "", "",
+            "IDENTITY_CONTEXT_ONLY", "identity_basis",
+            "source=GMLAN_UDS_READ_ONLY;vin_osid_from_prior_identity_observation;" +
+                "ecu_family=UNCONFIRMED;hardware_part_number=NOT_CAPTURED;" +
+                "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED;session_id=NOT_CAPTURED_IN_REPORT",
+            "No candidate report or final identity recheck is available in this failure export.")
         row("acquisition", vin, osid, "", "", responseCanId, "", "", "", "",
             "NO_REPORT", "latest_attempt_status",
             failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION",
