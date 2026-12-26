@@ -2143,3 +2143,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique uniquement : 18 clés présentes dans les deux fichiers, aucune clé manquante côté FR ou code, aucune clé dupliquée. Les références formatées sont transmises via `stringResource`. Aucune suite de tests, compilation, build, CI ou validation physique lancée.
 - État : localisation des libellés ciblés — terminée et raccordée. Les actions métier de lecture, épinglage, comparaison et export n'ont pas été modifiées.
 - Suite concrète : poursuivre la finition du même écran LFX 2012 en recherchant les autres libellés utilisateurs encore codés en dur et vérifier les transitions d'affichage après échec/annulation, sans toucher à la qualification d'identité déjà couverte.
+
+
+- Complément du même lot de localisation : les libellés de comparaison du type de carburant PID 51 et le suffixe hexadécimal de sa valeur sont maintenant eux aussi externalisés en ressources EN/FR. Le PID reste explicitement un code de type carburant, jamais un pourcentage d'éthanol.
+- Commits complémentaires : `3e14dd260c7adecaf9cd9409e0a4b436c068b9c3` (raccordement UI), `9d9f3aae1c239db68bee64d43754d213ee3321d7` (EN), `47671610caf676bd6ffee9864c5a6129b1750409` (FR).
