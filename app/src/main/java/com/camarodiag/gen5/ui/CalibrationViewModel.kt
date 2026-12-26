@@ -1091,14 +1091,21 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 // publish into the replacement session. If this acquisition
                 // still owns the context, however, retain its partial evidence
                 // and make the interruption explicit in the VAT status/export.
-                if (current()) _calibrationWorkspace.update { latest ->
-                    if (current()) latest.copy(
-                        flexFuelVatReadFailed = true,
-                        flexFuelVatFailureReason = FlexFuelVatFailureReason.INTERRUPTED,
-                        flexFuelVatFailureDetail = localizedContext.getString(
-                            R.string.flexfuel_identity_vat_cancelled_detail
-                        )
-                    ) else latest
+                if (current()) {
+                    _calibrationWorkspace.update { latest ->
+                        if (current()) latest.copy(
+                            flexFuelVatReadFailed = true,
+                            flexFuelVatFailureReason = FlexFuelVatFailureReason.INTERRUPTED,
+                            flexFuelVatFailureDetail = localizedContext.getString(
+                                R.string.flexfuel_identity_vat_cancelled_detail
+                            )
+                        ) else latest
+                    }
+                    // The manager retires the transport to prevent a late PDU
+                    // from leaking into the next diagnostic command. Reflect
+                    // that retirement in the adapter UI, but retain this report
+                    // as historical read-only evidence across the state reset.
+                    host.markAdapterDisconnectedAfterFlexFuelVatCancellation()
                 }
                 throw cancelled
             } catch (error: Exception) {
