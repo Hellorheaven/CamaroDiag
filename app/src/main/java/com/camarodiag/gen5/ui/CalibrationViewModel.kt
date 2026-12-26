@@ -1103,7 +1103,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         _calibrationWorkspace.update { latest ->
             if (current()) latest.copy(
                 isGmlanReading = true, gmlanIdentity = null, flexFuelVatRead = null,
-                flexFuelVatReadFailed = false, flexFuelVatFailureReason = null,
+                flexFuelVatReadFailed = false, flexFuelVatReadFromLatestAttempt = false,
+                flexFuelVatFailureReason = null, flexFuelVatFailureDetail = null,
                 gmlanIdentityFailed = false,
                 fuelOsIdentityCurrent = null
             ) else latest
@@ -1171,7 +1172,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         if (current()) latest.copy(
                             isGmlanReading = false, gmlanIdentity = null,
                             flexFuelVatRead = null, flexFuelVatReadFailed = false,
-                            flexFuelVatFailureReason = null, gmlanIdentityFailed = true
+                            flexFuelVatReadFromLatestAttempt = false,
+                            flexFuelVatFailureReason = null, flexFuelVatFailureDetail = null,
+                            gmlanIdentityFailed = true
                         ) else latest
                     }
                 }
@@ -1254,8 +1257,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
         // A fresh Mode 09 request must not reuse a previously observed OSID as
         // current evidence. Preserve the explicitly pinned comparison baseline.
-        _calibrationWorkspace.update { it.copy(gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false,
-            flexFuelVatFailureReason = null, gmlanIdentityFailed = false, fuelOsIdentityCurrent = null) }
+        _calibrationWorkspace.update { it.copy(gmlanIdentity = null, flexFuelVatRead = null,
+            flexFuelVatReadFailed = false, flexFuelVatReadFromLatestAttempt = false,
+            flexFuelVatFailureReason = null, flexFuelVatFailureDetail = null,
+            gmlanIdentityFailed = false, fuelOsIdentityCurrent = null) }
         val startedGeneration = accountSessionGeneration
         val requestId = ++calibrationIdentityGeneration
         val startedConnection = connectionAttemptGeneration
