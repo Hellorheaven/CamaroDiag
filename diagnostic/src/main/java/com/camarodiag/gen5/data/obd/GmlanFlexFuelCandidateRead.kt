@@ -170,6 +170,12 @@ object GmlanFlexFuelCandidateRead {
                 currentCoroutineContext().ensureActive()
                 bootBefore=BootPartObservation(Status.PENDING,requestHex="1AC0")
                 return report(false,true)
+            } catch (_:java.io.IOException) {
+                // Transport loss leaves this exchange unresolved. Preserve the
+                // earlier report and let the manager keep the retired channel closed.
+                currentCoroutineContext().ensureActive()
+                bootBefore=BootPartObservation(Status.PENDING,requestHex="1AC0")
+                return report(false,true)
             } catch (_:TimeoutCancellationException) {
                 // A transport-level timeout can leave a late PDU. Preserve the
                 // earlier evidence; the manager retires the admitted session.
@@ -187,6 +193,11 @@ object GmlanFlexFuelCandidateRead {
             val reply=try {
                 client.observeDataByIdentifier(did,5_000)
             } catch (_:DiagnosticObservationTimeoutException) {
+                currentCoroutineContext().ensureActive()
+                observations.add(Observation(did,Status.PENDING,requestHex=hex(request)))
+                request.fill(0)
+                return report(false,true)
+            } catch (_:java.io.IOException) {
                 currentCoroutineContext().ensureActive()
                 observations.add(Observation(did,Status.PENDING,requestHex=hex(request)))
                 request.fill(0)
@@ -218,6 +229,12 @@ object GmlanFlexFuelCandidateRead {
                 memory.add(MemoryObservation(field,Status.PENDING,requestHex=hex(attempted)))
                 attempted.fill(0)
                 return report(false,true)
+            } catch (_:java.io.IOException) {
+                currentCoroutineContext().ensureActive()
+                val attempted=E39CalibrationReadTrace.requestPayload(field)
+                memory.add(MemoryObservation(field,Status.PENDING,requestHex=hex(attempted)))
+                attempted.fill(0)
+                return report(false,true)
             } catch (_:TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
                 val attempted=E39CalibrationReadTrace.requestPayload(field)
@@ -238,6 +255,10 @@ object GmlanFlexFuelCandidateRead {
             val row=try {
                 readBoot()
             } catch (_:DiagnosticObservationTimeoutException) {
+                currentCoroutineContext().ensureActive()
+                bootAfter=BootPartObservation(Status.PENDING,requestHex="1AC0")
+                return report(false,true)
+            } catch (_:java.io.IOException) {
                 currentCoroutineContext().ensureActive()
                 bootAfter=BootPartObservation(Status.PENDING,requestHex="1AC0")
                 return report(false,true)

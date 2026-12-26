@@ -3277,3 +3277,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/J2534BridgeTransport.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, présent journal.
 - Contrôle statique seulement : admission <100 ms, expiration avant écriture JSON, expiration pendant lecture de la ligne, timeout déclaré par le pont et branches du gestionnaire VAT distingués. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Suite concrète : poursuivre l'audit des autres chemins d'observation J2534 et vérifier les publications UI en cas d'erreur pré-transmission après un ou plusieurs snapshots.
+
+## 2026-12-26 — conservation du rapport VAT après perte I/O en cours d'observation
+
+- Revue des quatre fenêtres d'acquisition dans `GmlanFlexFuelCandidateRead.acquire` : C0 initial, DID VAT, lectures mémoire E39 et C0 final. Le timeout J2534 non terminal avait été traité explicitement, mais une perte I/O après admission pouvait encore remonter directement depuis le transport et court-circuiter la construction du rapport partiel.
+- Correction : les exceptions `IOException` des quatre appels d'observation sont maintenant converties en statut `PENDING` sur l'étape exacte, avec conservation des observations déjà publiées. Le gestionnaire reçoit le rapport incomplet typé et maintient le transport retiré avant de libérer la réservation ; aucune opération suivante ne peut consommer une réponse tardive.
+- Les erreurs de validation locale (DID/OSID/profil), les refus ECU correctement corrélés (`NEGATIVE`), les réponses malformées (`MALFORMED`) et les annulations de contexte restent sur leurs chemins distincts. Une perte I/O n'est pas transformée en valeur positive ni en mesure d'éthanol.
+- Fichier modifié : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt`, présent journal.
+- Contrôle statique seulement : quatre appels d'observation, propagation de l'exception jusqu'au gestionnaire, publication du rapport incomplet et retrait de session relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Suite concrète : audit des frontières de publication entre snapshots VAT partiels, changement de compte/VIN et invalidation de session, sans élargir le périmètre au-delà de FlexFuel 2.1.2.
