@@ -324,6 +324,19 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         preserveCanConsole: Boolean = true
     ) {
         return with(this@ConnectionViewModel.host) {
+        // Capture read-only VAT evidence before clearVehicleEvidence invalidates
+        // the live ECU identity. A plain adapter disconnect is not a vehicle/VIN
+        // change: keep the report as VIN-scoped history, while never carrying the
+        // old identity into the next connection.
+        val vatBeforeDisconnect = _calibrationWorkspace.value
+        val retainedVatReport = vatBeforeDisconnect.flexFuelVatRead
+        val vatWasReading = vatBeforeDisconnect.isFlexFuelVatReading
+        val retainedVatLatestAttempt = vatBeforeDisconnect.flexFuelVatReadFromLatestAttempt
+        val retainedVatReadFailed = vatBeforeDisconnect.flexFuelVatReadFailed
+        val retainedVatFailureIdentity = vatBeforeDisconnect.flexFuelVatFailureIdentity
+            ?: vatBeforeDisconnect.gmlanIdentity
+        val retainedVatFailureReason = vatBeforeDisconnect.flexFuelVatFailureReason
+        val retainedVatFailureDetail = vatBeforeDisconnect.flexFuelVatFailureDetail
         // Capture the active state *before* Stop can complete asynchronously.
         // Otherwise a partially archived monitor session could be exported as complete.
         val wasCapturing = canMonitorJob != null || _liveCanMonitorState.value.isCapturing
@@ -345,6 +358,23 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             isJ2534MemoryReadAvailable = false
         )
         clearVehicleEvidence(preserveCanConsole = preserveCanConsole, disconnectTransport = disconnectTransport)
+        if (vatWasReading || retainedVatReport != null) {
+            _calibrationWorkspace.update { state ->
+                state.copy(
+                    flexFuelVatRead = retainedVatReport,
+                    flexFuelVatFailureIdentity = retainedVatFailureIdentity,
+                    flexFuelVatReadFailed = if (vatWasReading) true else retainedVatReadFailed,
+                    flexFuelVatReadFromLatestAttempt = vatWasReading && retainedVatLatestAttempt,
+                    flexFuelVatFailureReason = if (vatWasReading)
+                        retainedVatFailureReason ?: FlexFuelVatFailureReason.INTERRUPTED
+                    else retainedVatFailureReason,
+                    flexFuelVatFailureDetail = if (vatWasReading)
+                        retainedVatFailureDetail
+                            ?: localizedContext.getString(R.string.flexfuel_identity_vat_cancelled_detail)
+                    else retainedVatFailureDetail
+                )
+            }
+        }
         _isObdScanning.value = false
         }
     }
