@@ -603,7 +603,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val profile = currentSimulationProfile
         fun current() = isCurrentAccountGeneration(account) &&
             currentSimulationProfile == profile && !obdManager.isSimulationActive &&
-            !obdManager.isDemoMode && generation == fuelSnapshotGeneration &&
+            !obdManager.isDemoMode && !functionalCampaignBlocked() &&
+            generation == fuelSnapshotGeneration &&
             connection == connectionAttemptGeneration &&
             _vehicle.value == vehicle && hasPremiumLicense()
         // Retain only the prior verified sample from this context for a
