@@ -186,6 +186,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 isGmlanReading = false,
                 isFlexFuelVatReading = false,
                 gmlanIdentity = null,
+                flexFuelVatFailureIdentity = null,
                 flexFuelVatRead = null,
                 flexFuelVatReadFailed = false,
                 flexFuelVatReadFromLatestAttempt = false,
