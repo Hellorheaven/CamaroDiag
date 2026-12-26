@@ -3106,3 +3106,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commit : 979a6cdc8efa4e5aa2b956b6a89246595ab5450a.
 - Contrôle statique : deux raccordements localisés, condition remoteActive retirée uniquement pour le bouton d'analyse locale ; KnowledgeFuelComparisonReview, AndroidKnowledgeModel.reviewFuelComparison et le schéma camarodiag-local-fuel-comparison-v1 relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Limite restante : Gemini Nano est le backend Android disponible ; l'interchangeabilité des LLM et les clients Windows/Linux de #126 restent des critères transverses non nécessaires à l'analyse FlexFuel Android de base et ne sont pas déclarés terminés ici.
+
+
+## 2026-12-26 — indépendance de l'analyse documentaire locale vis-à-vis du service distant
+
+- L'audit des actions visibles du panneau FlexFuel a relevé un couplage sans justification : l'expansion du panneau et l'analyse locale déterministe des lacunes documentaires (FlexFuelKnowledge.reviewCoverage) étaient mémorisées et relancées sur chaque changement de ui.remoteActive.
+- Cette analyse lit uniquement le corpus déjà chargé et le contexte véhicule ; elle n'appelle ni API communautaire ni service distant. Le statut du service distant ne doit donc ni réinitialiser son état d'interface ni annuler/rejouer son calcul.
+- Correction : retrait de ui.remoteActive des clés remember de l'expansion et du rapport documentaire, ainsi que des clés de LaunchedEffect. Le message d'information affiché lorsque le service distant est inactif est conservé : il décrit toujours l'état de la fonction communautaire, sans contrôler l'analyse locale.
+- Fichier modifié : app/src/main/java/com/camarodiag/gen5/knowledge/FlexFuelKnowledgePanel.kt.
+- Contrôle statique : les clés de cycle de vie de l'analyse locale ne dépendent plus de remoteActive ; les appels communautaires du panneau restent séparés et inchangés. Aucun test, build, compilation, CI, Firebase, accès/écriture ECU, fusion ou release.
+- Les preuves FlexFuel historiques (OSID 12648907, observations BIN, sept couples HPT/offsets et identifiants GDS2/VAT) ne sont pas modifiées ni requalifiées.
+- Suite concrète : poursuivre l'audit des transitions de contexte et de la publication des reçus d'archive/récupération ; les rapports restent des comparaisons hors véhicule et ne constituent pas une sauvegarde ECU ni une autorisation de restauration.

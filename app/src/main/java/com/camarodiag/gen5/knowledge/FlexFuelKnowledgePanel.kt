@@ -31,7 +31,7 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
     french:Boolean,identity:KnowledgeIdentityObservation?,reportedPids:Set<Int> = emptySet(),observedOsId:Long? = null) {
     val context=remember(vehicle){knowledgeContext(vehicle)}
     val corpus=ui.corpus
-    var expanded by remember(vehicle,corpus,ui.remoteActive){mutableStateOf(false)}
+    var expanded by remember(vehicle,corpus){mutableStateOf(false)}
     // Corpus scans can traverse thousands of references. Do not execute them
     // in composition, or repeat them when the latest measured PID set changes.
     var overviewRetry by remember(corpus,context,identity,observedOsId){mutableIntStateOf(0)}
@@ -80,10 +80,10 @@ internal fun FlexFuelKnowledgePanel(ui:PrivateKnowledgeUi,vehicle:VehicleProfile
     val familyAssessment=overview?.familyAssessment
     val donors=overview?.donors
     val tableEvidence=overview?.tableEvidence
-    var showReviewCoverage by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
-    var reviewReport by remember(corpus,context,ui.remoteActive){mutableStateOf<FlexFuelKnowledge.ReviewCoverageReport?>(null)}
-    var reviewFailed by remember(corpus,context,ui.remoteActive){mutableStateOf(false)}
-    LaunchedEffect(corpus,context,showReviewCoverage,ui.remoteActive){
+    var showReviewCoverage by remember(corpus,context){mutableStateOf(false)}
+    var reviewReport by remember(corpus,context){mutableStateOf<FlexFuelKnowledge.ReviewCoverageReport?>(null)}
+    var reviewFailed by remember(corpus,context){mutableStateOf(false)}
+    LaunchedEffect(corpus,context,showReviewCoverage){
         if(showReviewCoverage&&corpus!=null&&reviewReport==null){
             reviewFailed=false
             try{reviewReport=withContext(Dispatchers.Default){FlexFuelKnowledge.reviewCoverage(corpus.assets,context)}}
