@@ -2382,4 +2382,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction : la méthode d'envoi revalide désormais elle-même le contexte de confirmation, l'admission du profil courant, la capacité matérielle TX, l'absence de campagne concurrente et l'identité exacte de la trame (ID, format étendu et octets). Une entrée incohérente ou un contexte périmé est refusé avant tout appel transport.
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CanConsoleViewModel.kt`.
 - Statut : garde de sécurité raccordée au point d'envoi réel ; aucune transmission CAN/ECU effectuée. Vérification statique uniquement. Aucun test, build, compilation, CI ou accès Firebase.
+- Commit : `733bfb25e6ab19fdaca268b6e91fc44f2b548e58` (garde TX au point d'envoi).
 - Suite concrète : audit des actions de console et des états finaux exportables après annulation/perte de transport, puis clôture du raccordement CAN avant de revenir aux autres modules 2.1.2.
