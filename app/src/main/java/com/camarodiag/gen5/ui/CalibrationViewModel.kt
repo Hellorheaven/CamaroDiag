@@ -1181,7 +1181,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         _calibrationWorkspace.update { latest ->
             if (contextCurrent() && !functionalCampaignBlocked()) latest.copy(
                 isGmlanReading = true, isFlexFuelVatReading = false,
-                gmlanIdentity = null, flexFuelVatRead = null,
+                gmlanIdentity = null, flexFuelVatFailureIdentity = null, flexFuelVatRead = null,
                 flexFuelVatReadFailed = false, flexFuelVatReadFromLatestAttempt = false,
                 flexFuelVatFailureReason = null, flexFuelVatFailureDetail = null,
                 gmlanIdentityFailed = false,
