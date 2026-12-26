@@ -163,7 +163,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             invalidateFuelHistoryForConnectionChange()
             calibrationViewModel.invalidateFlexFuelArchive()
             _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                isGmlanReading = false, gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false, gmlanIdentityFailed = false,
+                isGmlanReading = false, gmlanIdentity = null, flexFuelVatFailureIdentity = null,
+                flexFuelVatRead = null, flexFuelVatReadFailed = false, gmlanIdentityFailed = false,
                 isReading = false, isJ2534MemoryCapturing = false, fuelIdentityCurrent = null, fuelIdentityBaseline = null,
                 fuelOsIdentityCurrent = null, fuelOsIdentityBaseline = null
             )
