@@ -331,7 +331,11 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     }
                 }
             }
-            if (state.flexFuelVatRead?.takeIf { it.vin == selected } == null &&
+            // A previous report may remain visible after a newer attempt fails
+            // before its first response. Export that failure separately unless
+            // the visible report was actually produced by the latest attempt.
+            if ((!state.flexFuelVatReadFromLatestAttempt ||
+                    state.flexFuelVatRead?.vin != selected) &&
                 state.flexFuelVatReadFailed && !state.isFlexFuelVatReading) {
                 (state.flexFuelVatFailureIdentity ?: state.gmlanIdentity)
                     ?.takeIf { it.vin == selected }?.let { failedIdentity ->
