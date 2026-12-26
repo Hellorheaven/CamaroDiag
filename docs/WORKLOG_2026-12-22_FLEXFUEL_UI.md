@@ -2352,3 +2352,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Sémantique des lignes V5 : les valeurs courantes brutes restent portées par les lignes `OBSERVATION` des endpoints ; les lignes `EVIDENCE_SUMMARY` ne dupliquent que les compteurs, plages et écarts dérivés. Les observations non vérifiées restent comptabilisées dans la fenêtre mais ne sont pas promues en valeurs qualifiées.
+
+
+### Références GitHub — parité synthèse / export V5
+
+- `a4191e30fb048611faf03bcd4a9a287457863750` : lignes d'observations et de synthèse V5 ; capture de la fenêtre complète et raccordement du ViewModel.
+- `7291c77a712be657bc26dd3fe0df46401bab7180` : alignement des indicateurs de vérification, bornes temporelles et portée de comparaison.
+- `1dd5d98c0145b8fcf02633fa0d9db35a44f5f0a0` : séparation stricte des observations courantes et des métriques dérivées.
