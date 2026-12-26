@@ -2802,3 +2802,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `ConnectionViewModel.kt`, `MainViewModel.kt`, `CalibrationViewModel.kt`. Commits : `b90255a6fc4c914fe8e779274ec083c9f87838ed`, `37bcbbfa948b387c96da6afba91a87dd8f3ad09c`, `16fd1303a0cf6abebbb543c646c1fbd7309b6d54`.
 - Contrôle statique seulement : branche de succès, garde de génération, invalidation de session et restauration du rapport examinées. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - La revue des interruptions et de la fermeture des transports VAT est maintenant complétée pour les chemins examinés : annulation utilisateur, timeout, réponse non résolue, erreur/perte de communication, restauration ELM impossible, annulation J2534, annulation du handshake J2534 et retrait après boot-part modifié.
+
+
+
+## 2026-12-26 — invalidation de l'époque manager après perte spontanée J2534
+
+- Audit complémentaire du contrat `withJ2534BridgeUdsSessionAtEpoch` après clôture du cycle VAT : `J2534BridgeTransport.request()` ferme son socket sur erreur I/O/TLS, trame JSON invalide ou révocation de session, mais le gestionnaire ne traitait explicitement que l'annulation et le rapport VAT incomplet. Une erreur de transport pouvait donc laisser l'époque du gestionnaire nominalement courante alors que le pont interne était déjà fermé.
+- Correction : le catch générique de la session UDS vérifie désormais `isJ2534BridgeConnected()`. Si le transport n'est plus connecté, il appelle `disconnectIfCurrent(epoch)` avant de propager l'erreur. Le retrait est limité à l'époque capturée ; une reconnexion plus récente n'est jamais fermée. Une réponse ECU négative ou une erreur de protocole avec pont toujours connecté conserve le canal.
+- Cette garde complète la gestion existante des annulations : elle ne remplace pas le classement métier de l'erreur et ne transforme pas une erreur ECU en perte de connexion. Les callers conservent leur responsabilité de présenter l'erreur et de synchroniser leur état UI.
+- Fichier modifié : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`. Commit : `20345b8ceed52e597cd1b4b63b50eca5aea20e93` (`fix(j2534): retire manager epoch after bridge loss`).
+- Contrôle statique : bloc de session relu après écriture ; vérification que le catch d'annulation reste prioritaire, que l'erreur générique ne retire le canal que si le pont est effectivement tombé, et que `disconnectIfCurrent` protège l'époque. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Suite : reprendre le registre des critères FlexFuel 2.1.2 pour identifier le prochain raccordement logiciel non terminé ; ne pas relancer l'audit VAT/ELM/J2534 déjà couvert.
