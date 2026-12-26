@@ -2267,3 +2267,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `CalibrationWorkspaceScreen.kt`, `CamaroDiagApp.kt`, `FlexFuelIdentityAuditPanel.kt`.
 - Contrôle statique : appel du panneau depuis l'item LFX 2012, callback ViewModel vers la lecture VAT, états d'admission des baselines, absence de double bouton GMLAN sur la route J2534. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : panneau d'audit VAT — désormais raccordé à l'écran LFX 2012 et à ses traitements ViewModel. Les validations d'exécution et physiques restent réservées au jalon 2.1.2.
+
+## 2026-12-26 — export d'une première tentative VAT échouée sans rapport publié
+
+- Lacune confirmée : lorsqu'une première acquisition VAT échouait avant le premier snapshot d'observation, l'écran affichait le motif et le détail, mais les actions CSV n'existaient que dans le bloc d'un rapport. Aucun export ne permettait donc de conserver le contexte de cet échec initial.
+- Correction : ajout de `encodeAttemptWithoutReport` dans `FlexFuelVatCandidateCsv.kt`. Le CSV conserve le VIN sélectionné, l'OSID et le CAN répondant déjà observés, le motif d'échec et le détail borné à 180 caractères. Il indique explicitement `NO_REPORT` et `no_observation_report_published`; les champs de date de capture, requête, protocole et réponses restent vides plutôt que d'être inventés. Le détail passe par le même échappement CSV.
+- Raccordement UI : lorsque aucun rapport correspondant au VIN n'est disponible et que la dernière tentative a échoué, le panneau propose copier, enregistrer via SAF et partager, avec le même traitement d'erreur que les exports de rapport. Si un rapport historique existe pour le VIN, le chemin existant continue d'exporter ce rapport et le statut distinct de la dernière tentative.
+- Ressources EN/FR ajoutées pour préciser qu'il s'agit uniquement du contexte d'échec et qu'aucune réponse ECU n'est présente.
+- Fichiers modifiés : `FlexFuelVatCandidateCsv.kt`, `FlexFuelIdentityAuditPanel.kt`, `values/flexfuel_lfx2012_strings.xml`, `values-fr/flexfuel_lfx2012_strings.xml`.
+- Commits : `c3a4bb6697f96e21c1c70bcd3c7f65c4f9354e9f` (encodeur), `67cde39d73a7b563bfec48bb44ca0b104ce373cf` (EN), `14d365a1aa00c65b001622b65aec95fb70147cda` (FR), `337c1022e32c922e0b8ca4701e5dc20f0de17dd3` (raccordement UI).
+- Contrôle statique : méthode présente, appel UI présent, trois actions raccordées, ressources EN/FR présentes. Aucune valeur de mesure, réponse ou date d'acquisition synthétique. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : export du contexte d'échec sans rapport — implémenté et raccordé aux trois voies ; validation d'exécution réservée au jalon 2.1.2.
+- Suite concrète : poursuivre l'audit de cohérence des états affichés/exportés lorsque l'identité GMLAN n'est plus disponible après une perte de transport, afin de ne pas masquer un échec ni rattacher des métadonnées à une identité devenue obsolète.
