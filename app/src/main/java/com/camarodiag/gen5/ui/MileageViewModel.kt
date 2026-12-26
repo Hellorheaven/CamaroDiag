@@ -66,6 +66,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import androidx.lifecycle.ViewModel
 
+/** Stable selected-vehicle profile key; VIN is stored and checked separately. */
+private fun mileageVehicleContext(vehicle: VehicleProfile): String =
+    listOf(vehicle.modelYear.toString(),vehicle.engine.name,vehicle.transmission.name,vehicle.market.name)
+        .joinToString("|")
+
 /** Owns mileage audit, exploration and local history. */
 internal class MileageViewModel(application: Application, private val host: MainViewModel) : ViewModel() {
     internal val _mileageReport = MutableStateFlow<MileageAuditReport?>(null)
@@ -129,7 +134,9 @@ internal class MileageViewModel(application: Application, private val host: Main
     fun mileageRouteInventory():List<MileageAuditEngine.RouteInventoryEntry> {
         return with(host) {
         val vin=_vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
+        val context=mileageVehicleContext(_vehicle.value)
         val observations=(listOfNotNull(_mileageExploration.value)+_mileageExploreHistory.value)
+            .filter { it.plan.vehicleContext==context }
             .distinctBy { it.startedAtMs to it.plan.route }
         return MileageAuditEngine.routeInventory(vin,observations,
             MileageAuditEngine.Route.entries.associateWith(::mileageRouteAvailability),mileageRouteAttempts)
@@ -183,7 +190,8 @@ internal class MileageViewModel(application: Application, private val host: Main
             MileageAuditEngine.ExplorePlan(selected.vin.trim().uppercase(),route,
                 if(identityOnly)emptyList()else MileageAuditEngine.parseDidList(didText),
                 if(identityOnly)0.0 else displayedKm.trim().replace(',','.').toDouble(),notes.take(256),
-                intervalText.toLong(),includeFaultHistory=includeFaultHistory,identityOnly=identityOnly)
+                intervalText.toLong(),includeFaultHistory=includeFaultHistory,identityOnly=identityOnly,
+                vehicleContext=mileageVehicleContext(selected))
                 .also { require(it.valid&&selected.modelYear==2012) }
         }.getOrElse {
             return rejected("INVALID_PLAN (Camaro 2012 / VIN / DID / km / interval)")
@@ -335,7 +343,9 @@ internal class MileageViewModel(application: Application, private val host: Main
                         _mileageCandidates.value=emptyList()
                         fun publishCandidates(retained:List<MileageAuditEngine.Exploration>){
                             _mileageCandidates.value=runCatching {
-                                MileageAuditEngine.correlateHistory(retained.filter { it.startedAtMs<report.startedAtMs },report)
+                                MileageAuditEngine.correlateHistory(retained.filter {
+                                    it.startedAtMs<report.startedAtMs && it.plan.vehicleContext==report.plan.vehicleContext
+                                },report)
                             }.getOrDefault(emptyList())
                         }
                         // Do not fill the history with attempts made without any
@@ -445,7 +455,8 @@ internal class MileageViewModel(application: Application, private val host: Main
         val report=history.singleOrNull { it.startedAtMs==startedAtMs&&it.plan.route==route }?:return
         mileageHistoryRestoreJob?.cancel()
         _mileageCandidates.value=MileageAuditEngine.correlateHistory(
-            history.filter { it.startedAtMs<report.startedAtMs },report)
+            history.filter { it.startedAtMs<report.startedAtMs &&
+                it.plan.vehicleContext==report.plan.vehicleContext },report)
         _mileageExploration.value=report
         _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_selected)
     
@@ -491,8 +502,9 @@ internal class MileageViewModel(application: Application, private val host: Main
         return with(host) {
         if(!requirePremiumLicense()||_mileageExploreBusy.value)return
         val report=_mileageExploration.value?:return
-        val reports=(listOf(report)+_mileageExploreHistory.value.filter { it.plan.vin==report.plan.vin })
-            .distinctBy { it.startedAtMs to it.plan.route }.sortedBy { it.startedAtMs }
+        val reports=(listOf(report)+_mileageExploreHistory.value.filter {
+            it.plan.vin==report.plan.vin && it.plan.vehicleContext==report.plan.vehicleContext
+        }).distinctBy { it.startedAtMs to it.plan.route }.sortedBy { it.startedAtMs }
         val owner=authenticatedAccountUid?:return
         val generation=accountSessionGeneration
         // Bind this export to the complete UI context captured with the
