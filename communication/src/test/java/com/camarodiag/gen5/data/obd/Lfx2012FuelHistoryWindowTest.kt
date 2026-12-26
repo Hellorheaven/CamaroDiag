@@ -166,6 +166,29 @@ class Lfx2012FuelHistoryWindowTest {
         assertTrue(!Lfx2012FuelHistoryExportPolicy.canPublish(captured,window.copyPinnedPair(),false))
     }
 
+    @Test fun exportSnapshotKeepsEvictedReferenceAndDetectsHistoryOrPinChanges() {
+        val window=Lfx2012FuelHistoryWindow()
+        window.append(verifiedIdentity,verified(1,0))
+        window.pinLatest(verifiedIdentity,1)
+        for(time in 2L..513L)window.append(verifiedIdentity,verified(time,255))
+
+        val captured=window.snapshotForExport(pinnedComparison=true)
+        assertEquals(listOf(1L,513L),captured.samples.map{it.snapshot.observedAtUtcMillis})
+        assertEquals(512,captured.evidenceSamples.size)
+        assertEquals(2L,captured.evidenceSamples.first().snapshot.observedAtUtcMillis)
+        assertEquals(513L,captured.evidenceSamples.last().snapshot.observedAtUtcMillis)
+        assertEquals(1L,captured.pinnedReferenceAtUtcMillis)
+        assertTrue(window.matchesExportSnapshot(captured,pinnedComparison=true))
+
+        window.append(verifiedIdentity,verified(514,128))
+        assertTrue(!window.matchesExportSnapshot(captured,pinnedComparison=true))
+
+        val latest=window.snapshotForExport(pinnedComparison=true)
+        assertTrue(window.matchesExportSnapshot(latest,pinnedComparison=true))
+        window.pinLatest(verifiedIdentity,514)
+        assertTrue(!window.matchesExportSnapshot(latest,pinnedComparison=true))
+    }
+
     @Test fun staleUnverifiedAndEmptySurveysCannotPinOrOverwriteReference(){
         val window=Lfx2012FuelHistoryWindow()
         val unverified = identity.copy(responder = null)

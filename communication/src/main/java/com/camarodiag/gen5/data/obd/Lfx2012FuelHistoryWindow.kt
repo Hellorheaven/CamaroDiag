@@ -10,6 +10,13 @@ class Lfx2012FuelHistoryWindow {
     private val samples = ArrayDeque<Lfx2012FuelSessionHistory.Sample>()
     private var reference: Lfx2012FuelSessionHistory.Sample? = null
 
+    /** One coherent, detached view of both the selected export and its evidence window. */
+    data class ExportSnapshot(
+        val samples: List<Lfx2012FuelSessionHistory.Sample>,
+        val evidenceSamples: List<Lfx2012FuelSessionHistory.Sample>,
+        val pinnedReferenceAtUtcMillis: Long?
+    )
+
     @Synchronized
     fun clear() {
         samples.clear()
@@ -52,13 +59,33 @@ class Lfx2012FuelHistoryWindow {
 
     /** Separate export of the exact selected reference and latest verified
      * survey. Does not insert an evicted reference into the rolling history. */
-    @Synchronized
-    fun copyPinnedPair():List<Lfx2012FuelSessionHistory.Sample> {
+    private fun pinnedPairOrEmpty():List<Lfx2012FuelSessionHistory.Sample> {
         val before=reference?:return emptyList()
         val after=samples.lastOrNull()?:return emptyList()
         if(Lfx2012FuelSessionHistory.compareEndpoints(before,after)==null)return emptyList()
         return listOf(detached(before),detached(after))
     }
+
+    @Synchronized
+    fun copyPinnedPair():List<Lfx2012FuelSessionHistory.Sample> = pinnedPairOrEmpty()
+
+    /**
+     * Capture export rows, aggregate evidence rows and the pinned-reference marker
+     * under one lock so a concurrent append/pin cannot mix different generations.
+     */
+    @Synchronized
+    fun snapshotForExport(pinnedComparison:Boolean):ExportSnapshot = ExportSnapshot(
+        samples=if(pinnedComparison)pinnedPairOrEmpty() else samples.map(::detached),
+        evidenceSamples=samples.map(::detached),
+        pinnedReferenceAtUtcMillis=reference?.snapshot?.observedAtUtcMillis
+    )
+
+    /** Re-check the exact snapshot atomically immediately before file publication. */
+    @Synchronized
+    fun matchesExportSnapshot(snapshot:ExportSnapshot,pinnedComparison:Boolean):Boolean =
+        (if(pinnedComparison)pinnedPairOrEmpty() else samples.map(::detached))==snapshot.samples &&
+            samples.map(::detached)==snapshot.evidenceSamples &&
+            reference?.snapshot?.observedAtUtcMillis==snapshot.pinnedReferenceAtUtcMillis
 
     /** Pin exactly the displayed, latest, physically verified survey. A
      * missing or stale observation cannot replace a previously pinned one. */

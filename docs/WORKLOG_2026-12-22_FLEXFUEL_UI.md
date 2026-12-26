@@ -2434,3 +2434,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Statut : correction du contrat de sérialisation implémentée et raccordée à l'encodeur détaillé partagé ; validation automatisée réservée au jalon 2.1.2. La qualification d'activation FlexFuel E39/E39A reste bloquée par les preuves OEM et la validation physique décrites dans `FLEXFUEL_LFX2012_OBD_PARAMETER_WORKFLOW_FR.md`.
 
 - Complément de précision : les lignes `fuel_type.*_availability=NOT_CAPTURED` conservent elles aussi le timestamp de leur endpoint, même en l'absence de réponse PID 51.
+
+
+## 2026-12-26 — capture atomique et export de comparaison historique FlexFuel
+
+- Défaut : le ViewModel capturait séparément la paire épinglée, la fenêtre complète et l'horodatage de référence via plusieurs appels synchronisés distincts. Les gardes ultérieures rejetaient déjà la plupart des changements concurrents, mais le contrat reposait sur plusieurs instantanés au lieu d'un seul état cohérent. Côté interface, l'export de comparaison était en plus désactivé si la dernière lecture courante n'était plus affichable, même lorsque la paire physique vérifiée restait conservée après un échec de lecture ultérieur.
+- Correction : ajout de `snapshotForExport` et `matchesExportSnapshot` à `Lfx2012FuelHistoryWindow`. La paire sélectionnée, les observations agrégées et le timestamp épinglé sont désormais détachés sous un même verrou ; le ViewModel vérifie exactement ce snapshot avant le traitement et avant publication.
+- Interface : l'export de comparaison reste accessible lorsque le couple physique conservé est encore valide dans la session courante, même si une tentative de lecture plus récente a échoué. L'interface affiche alors explicitement que la comparaison n'est pas actuelle. La publication continue d'être bloquée pendant une acquisition ou si le compte, le véhicule, la connexion, la référence ou l'historique changent.
+- Tests ajoutés au code : conservation de la référence évincée dans le snapshot d'export et refus après ajout d'un nouveau relevé ou remplacement de la référence. Non exécutés conformément à l'interdiction avant 2.1.2.
+- Documentation FR/EN et journal mis à jour. Aucun test/build/compilation/CI, aucune communication ou écriture ECU, aucun accès Firebase.
+- Statut : capture atomique et garde de publication implémentées et raccordées au ViewModel ; export historique conservé après échec d'une lecture ultérieure accessible avec indication de données non actuelles. Validation automatisée réservée au jalon 2.1.2.

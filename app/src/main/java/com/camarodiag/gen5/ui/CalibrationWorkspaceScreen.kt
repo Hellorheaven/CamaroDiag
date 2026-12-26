@@ -2984,10 +2984,17 @@ internal fun Lfx2012FlexFuelCard(
                         enabled=!busy&&canClearFuelReference&&!state.isFuelSnapshotReading){
                         Text(stringResource(R.string.flexfuel_lfx2012_reference_clear))
                     }
+                    val pinnedComparisonIsCurrent = history.pinnedEndpoints?.afterAtUtcMillis
+                        ?.let { freshSample?.observedAtUtcMillis == it } == true
                     if(history.pinnedEndpoints==null)Text(stringResource(R.string.flexfuel_lfx2012_reference_compare_hint),fontSize=12.sp,color=TextMuted)
+                    else if(!pinnedComparisonIsCurrent)Text(stringResource(R.string.flexfuel_paired_not_current),
+                        fontSize=12.sp,color=CamaroAmber)
                     if(onExportFuelComparison!=null)OutlinedButton(
                         onClick=onExportFuelComparison,
-                        enabled=canExportFuelComparison&&!busy&&history.pinnedEndpoints?.afterAtUtcMillis?.let{freshSample?.observedAtUtcMillis==it}==true,
+                        // Export the retained, verified physical pair even when a later read
+                        // failed. The stale state is disclosed above; the ViewModel rechecks
+                        // the complete immutable snapshot before publishing the file.
+                        enabled=canExportFuelComparison&&!busy,
                         modifier=Modifier.fillMaxWidth()){
                         Text(stringResource(R.string.flexfuel_lfx2012_reference_export_comparison))
                     }

@@ -560,11 +560,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             connectionAttemptGeneration != connection || fuelSnapshotGeneration != generation ||
             _vehicle.value != vehicle) return false
         val state = _calibrationWorkspace.value
-        fun selectedSamples() = if (pinnedComparison) fuelHistory.copyPinnedPair() else fuelHistory.copySamples()
-        val captured = selectedSamples()
+        val exportSnapshot = fuelHistory.snapshotForExport(pinnedComparison)
+        val captured = exportSnapshot.samples
         if (!Lfx2012FuelHistoryExportPolicy.canPublish(
-                captured, selectedSamples(), state.isFuelSnapshotReading
-            )) return false
+                captured, captured, state.isFuelSnapshotReading
+            ) || !fuelHistory.matchesExportSnapshot(exportSnapshot, pinnedComparison)) return false
         val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
         val expectedSession = "account-$account-connection-$connection"
         return Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin) &&
@@ -844,15 +844,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val connection = connectionAttemptGeneration
         val generation = fuelSnapshotGeneration
         val profile = currentSimulationProfile
-        fun selectedSamples()=if(pinnedComparison)fuelHistory.copyPinnedPair()else fuelHistory.copySamples()
-        val observed = selectedSamples()
-        // The evidence panel summarizes the complete rolling window even when
-        // the detailed comparison export contains only the pinned endpoints.
-        val evidenceSamples = fuelHistory.copySamples()
-        // Freeze the pinned reference timestamp with both sample sets.
-        val pinnedReferenceAtUtcMillis = fuelHistory.reportOrNull()?.pinnedReferenceAtUtcMillis
-        val decision = Lfx2012FuelHistoryExportPolicy.evaluate(
-            observed, selectedSamples(), _calibrationWorkspace.value.isFuelSnapshotReading
+        // Capture the selected rows, aggregate evidence and pinned marker atomically.
+        val exportSnapshot = fuelHistory.snapshotForExport(pinnedComparison)
+        val observed = exportSnapshot.samples
+        val evidenceSamples = exportSnapshot.evidenceSamples
+        val pinnedReferenceAtUtcMillis = exportSnapshot.pinnedReferenceAtUtcMillis
+        val decision = if (!fuelHistory.matchesExportSnapshot(exportSnapshot, pinnedComparison))
+            Lfx2012FuelHistoryExportPolicy.Decision.CHANGED
+        else Lfx2012FuelHistoryExportPolicy.evaluate(
+            observed, observed, _calibrationWorkspace.value.isFuelSnapshotReading
         )
         if (decision != Lfx2012FuelHistoryExportPolicy.Decision.READY) {
             val message = when (decision) {
@@ -876,10 +876,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             ) && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
             observed.all { it.identity.vin == expectedVin && it.identity.sessionId == expectedSession } &&
             evidenceSamples.all { it.identity.vin == expectedVin && it.identity.sessionId == expectedSession } &&
-            evidenceSamples == fuelHistory.copySamples() &&
-            fuelHistory.reportOrNull()?.pinnedReferenceAtUtcMillis == pinnedReferenceAtUtcMillis &&
+            fuelHistory.matchesExportSnapshot(exportSnapshot, pinnedComparison) &&
             Lfx2012FuelHistoryExportPolicy.canPublish(
-                observed, selectedSamples(),
+                observed, observed,
                 _calibrationWorkspace.value.isFuelSnapshotReading
             )
         calibrationScope.launch(Dispatchers.IO) {
