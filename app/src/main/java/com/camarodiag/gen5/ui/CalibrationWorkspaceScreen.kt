@@ -295,6 +295,7 @@ fun CalibrationWorkspaceScreen(
     ecmType: String,
     isConnected: Boolean,
     canReadIdentification: Boolean,
+    canReadGmlanIdentification: Boolean,
     canExportEcuIdentity: Boolean,
     fuelSurveyAvailable: Boolean,
     canExportFuelHistory: Boolean,
@@ -1503,7 +1504,8 @@ fun CalibrationWorkspaceScreen(
                             if (state.isJ2534BridgeConnected) {
                                 OutlinedButton(
                                     onClick = onReadGmlanIdentification,
-                                    enabled = !state.isGmlanReading && !state.isJ2534MemoryCapturing &&
+                                    enabled = canReadGmlanIdentification &&
+                                        !state.isGmlanReading && !state.isJ2534MemoryCapturing &&
                                         !state.isReading && !state.isFuelSnapshotReading &&
                                         !state.isUdsReading && !state.doIpReading,
                                     modifier = Modifier.fillMaxWidth()
