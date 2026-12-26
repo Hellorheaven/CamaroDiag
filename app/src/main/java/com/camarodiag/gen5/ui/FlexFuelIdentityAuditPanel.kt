@@ -139,10 +139,11 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 Text(stringResource(R.string.flexfuel_identity_vat_read_notice),
                     fontSize=11.sp,color=TextMuted)
                 if (state.flexFuelVatReadFailed) Text(
-                    when {
-                        state.flexFuelVatRead?.stoppedOnUnresolvedResponse == true ->
+                    when (state.flexFuelVatFailureReason) {
+                        FlexFuelVatFailureReason.UNRESOLVED_RESPONSE ->
                             stringResource(R.string.flexfuel_identity_vat_pending)
-                        else -> stringResource(R.string.flexfuel_identity_vat_interrupted)
+                        FlexFuelVatFailureReason.INTERRUPTED, null ->
+                            stringResource(R.string.flexfuel_identity_vat_interrupted)
                     },color=WarnRed)
                 // A retained report is historical evidence. Its visibility is
                 // bound to its own VIN, not to the current transport/identity probe.
