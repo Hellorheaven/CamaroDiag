@@ -2176,3 +2176,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : raccordement du champ d'état, transitions démarrage/succès/rapport partiel/timeout/exception/invalidation et affichage relus dans les sources GitHub. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : détail des erreurs ordinaires et timeouts — implémenté et raccordé ; perte de transport — reste gérée par le chemin global de déconnexion et invalidation, sans réutiliser le rapport comme preuve courante.
 - Suite concrète : poursuivre l'inspection de la carte LFX 2012 sur les états de conservation et de fraîcheur après une acquisition VAT partielle ou interrompue, puis documenter les limites réellement restantes du parcours utilisateur.
+
+
+### Complément du même parcours VAT — provenance du rapport affiché
+
+- L'inspection de l'écran a révélé une ambiguïté d'état : tout rapport visible portait le libellé « preuve historique », y compris le snapshot de progression et le rapport final de la tentative en cours/dernière. À l'inverse, une ancienne preuve conservée pendant une relance sans nouvelle observation devait rester explicitement historique.
+- Ajout de `flexFuelVatReadFromLatestAttempt` dans l'état UI. Il passe à faux au début d'une tentative et lors de l'invalidation ; il passe à vrai uniquement lorsqu'un snapshot de progression, un rapport complet ou un rapport partiel de la tentative est effectivement publié. Un timeout avant toute observation conserve donc correctement l'étiquette historique de l'ancien rapport.
+- Le panneau choisit désormais entre « dernière acquisition » et « preuve historique » à partir de cette provenance explicite. Le détail d'erreur nullable utilise en outre une présentation sûre sans dépendre d'un smart-cast nullable.
+- Contrôle statique : transitions de provenance et ressources FR/EN raccordées, sans modifier la politique d'acquisition, les observations brutes ni les règles d'invalidation. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
