@@ -1325,7 +1325,8 @@ fun CalibrationWorkspaceScreen(
                     identityBaselinePinAvailable = canPinFlexFuelIdentityBaseline,
                     identityBaselineClearAvailable = canClearFlexFuelIdentityBaseline,
                     vatReadAvailable = canReadFlexFuelVatCandidates,
-                    onReadVatCandidates = onReadFlexFuelVatCandidates
+                    onReadVatCandidates = onReadFlexFuelVatCandidates,
+                    showGmlanReadAction = !state.isJ2534BridgeConnected
                 )
             }
         }
