@@ -18,9 +18,10 @@ internal object FlexFuelVatCandidateCsv {
         appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
         val reportProvenance = if (isLatestAttempt) "LATEST_ATTEMPT" else "HISTORICAL"
         val latestAttemptStatus = when {
+            !isLatestAttempt -> "NOT_CURRENT_ATTEMPT"
             isReading -> "IN_PROGRESS"
             readFailed -> failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION"
-            else -> "NO_RECORDED_FAILURE"
+            else -> "COMPLETED"
         }
         row("acquisition", report.vin, report.osid, report.capturedAtEpochMillis,
             canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,

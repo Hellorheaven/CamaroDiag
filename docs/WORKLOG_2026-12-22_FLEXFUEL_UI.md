@@ -2307,3 +2307,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : ressources `flexfuel_identity_audit_strings.xml` EN/FR et présent journal.
 - Contrôle statique : les deux textes correspondent au chemin `TimeoutCancellationException` ; aucune modification du statut, de la provenance ou des données capturées. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : formulation de timeout — corrigée pour ne plus contredire la provenance latest/historique.
+
+
+## 2026-12-26 — statut CSV distinct pour acquisition achevée et rapport historique
+
+- Défaut : l'encodeur VAT utilisait `NO_RECORDED_FAILURE` aussi bien pour une acquisition courante achevée sans erreur que pour un rapport historique. Le champ `latest_attempt_status` ne décrivait donc pas explicitement une réussite et pouvait sembler qualifier la tentative courante alors que la ligne portait un rapport historique.
+- Correction : statut dérivé de la provenance et des indicateurs réels : `NOT_CURRENT_ATTEMPT` si le rapport est historique, `IN_PROGRESS` pendant la lecture, motif d'échec ou `FAILED_WITHOUT_CLASSIFICATION` en cas d'échec, et `COMPLETED` pour la dernière acquisition publiée sans échec. Aucun statut n'est déduit des observations ECU.
+- Fichiers modifiés : `FlexFuelVatCandidateCsv.kt` et présent journal.
+- Contrôle statique : les trois exports de rapport appellent le même encodeur ; l'export sans rapport garde son statut d'échec propre. La provenance `LATEST_ATTEMPT/HISTORICAL` reste distincte du statut de tentative. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : qualification de statut CSV — corrigée dans l'encodeur partagé et donc raccordée aux actions copier/enregistrer/partager.
