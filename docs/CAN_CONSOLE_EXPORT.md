@@ -25,3 +25,12 @@ Ces métadonnées ne constituent pas une preuve d'identité ECU, de réussite d'
 - L'export complet refuse de remplacer une archive brute requise mais absente par la seule fenêtre mémoire.
 - L'export récent séparé reste explicitement limité à une fenêtre mémoire et ne doit pas être interprété comme une capture complète.
 - Les validations d'exécution et la recette adaptateur/véhicule sont regroupées au jalon 2.1.2.
+
+
+## Export récent limité (JSON)
+
+L'action `CamaroDiag_CAN_recent_*.json` est volontairement distincte de l'archive complète. Son schéma `camarodiag-can-recent-diagnostics-v1` déclare toujours `completeCapture=false` et `captureCompletenessVerified=false`. Elle exporte uniquement la fenêtre mémoire d'événements et de réception brute : aucune archive brute sur disque ni aucun journal d'événements complet n'est inclus.
+
+Les champs `rawArchiveIncluded=false` et `eventJournalIncluded=false` rendent cette portée explicite. `autoProfileStatus` distingue le mode manuel, le profil automatique confirmé, échoué ou non confirmé. `analysisFrameCount` et `analysisWindowTruncated` indiquent la couverture de la fenêtre d'analyse par rapport au compteur physique RX. Le fichier ne doit jamais être interprété comme un enregistrement complet du bus.
+
+Avant publication, le ViewModel vérifie que le compte, le véhicule, la connexion, la génération de console, les événements, les données brutes, le profil, l'état d'autodétection, le statut d'archive et les compteurs correspondent toujours au snapshot demandé. Une modification concurrente annule la publication.

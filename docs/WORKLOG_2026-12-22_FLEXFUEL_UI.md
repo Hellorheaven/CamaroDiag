@@ -2376,6 +2376,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Suite concrète : audit statique de la portée d'export lorsque la référence épinglée est évincée de la fenêtre glissante et de la cohérence entre les actions UI d'historique et de comparaison.
 
 
+## 2026-12-26 — parité des métadonnées dans l'export récent CAN
+
+- Défaut : l'export JSON récent indiquait correctement `completeCapture=false`, mais omettait l'état d'autodétection et la taille de la fenêtre d'analyse. Il n'explicitait pas non plus que l'archive brute et le journal complet étaient absents. Sa garde de publication ne comparait pas tous les métadonnées de profil/capture au snapshot initial.
+- Correction : ajout de `rawArchiveIncluded`, `eventJournalIncluded`, `autoProfileStatus`, `analysisFrameCount` et `analysisWindowTruncated`. La vérification avant publication compare aussi profil, statut automatique, refus passif, obligation/échec d'archive, compteur RX et taille de rapport.
+- Raccordement : mêmes distinctions sémantiques que l'export texte complet, tout en conservant le contrat du JSON récent comme export borné non complet. Aucun champ ne suggère une validation physique.
+- Fichiers modifiés : `CanConsoleViewModel.kt`, `docs/CAN_CONSOLE_EXPORT.md`, présent journal.
+- Statut : métadonnées de l'export récent — implémentées et raccordées à son chemin de publication ; validation d'exécution réservée au jalon 2.1.2. Console CAN globale non clôturée.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
 ## 2026-12-26 — métadonnées de complétude dans l'export CAN
 
 - Défaut : l'export complet indiquait le profil et les événements, mais ne rendait pas explicites dans le fichier la différence entre une capture physique complète, un journal de console seul, un profil automatique non confirmé et un refus de moniteur passif.

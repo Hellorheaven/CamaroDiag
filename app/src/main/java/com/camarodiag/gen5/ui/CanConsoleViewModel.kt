@@ -1397,7 +1397,16 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                 _connectionGeneration.value == epoch && _vehicle.value == profile &&
                 state.consoleContextGeneration == snapshot.consoleContextGeneration &&
                 !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive &&
-                state.consoleHistory == snapshot.consoleHistory && state.rawText == snapshot.rawText
+                state.consoleHistory == snapshot.consoleHistory && state.rawText == snapshot.rawText &&
+                state.bitrate == snapshot.bitrate && state.monitorCan29Bit == snapshot.monitorCan29Bit &&
+                state.autoCanProfile == snapshot.autoCanProfile &&
+                state.autoCanProfileConfirmed == snapshot.autoCanProfileConfirmed &&
+                state.autoCanProfileFailed == snapshot.autoCanProfileFailed &&
+                state.passiveMonitorCommandRejected == snapshot.passiveMonitorCommandRejected &&
+                state.captureArchiveRequired == snapshot.captureArchiveRequired &&
+                state.rawArchiveFailed == snapshot.rawArchiveFailed &&
+                state.receivedFrameCount == snapshot.receivedFrameCount &&
+                state.report?.frames?.size == snapshot.report?.frames?.size
         }
         if (!current() || (snapshot.consoleHistory.isEmpty() && snapshot.rawText.isBlank())) return
         consoleScope.launch(Dispatchers.IO) {
@@ -1413,12 +1422,23 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
                     put("passiveMonitorCommandRejected", snapshot.passiveMonitorCommandRejected)
                     put("captureCompletenessVerified", false)
                     put("captureArchiveRequired", snapshot.captureArchiveRequired)
+                    put("rawArchiveIncluded", false)
+                    put("eventJournalIncluded", false)
+                    put("autoProfileStatus", when {
+                        !snapshot.autoCanProfile -> "MANUAL"
+                        snapshot.autoCanProfileConfirmed && !snapshot.autoCanProfileFailed -> "CONFIRMED"
+                        snapshot.autoCanProfileFailed -> "FAILED"
+                        else -> "UNCONFIRMED"
+                    })
                     put("bitrate", snapshot.bitrate)
                     put("canIdBits", if (snapshot.monitorCan29Bit) 29 else 11)
                     put("selectedCanProfile", DiagnosticRouteSelector.rawCanProfile(
                         snapshot.monitorCan29Bit, snapshot.bitrate
                     ))
                     put("decodedPhysicalRxFrames", snapshot.receivedFrameCount)
+                    put("analysisFrameCount", snapshot.report?.frames?.size ?: 0)
+                    put("analysisWindowTruncated",
+                        (snapshot.report?.frames?.size ?: 0).toLong() < snapshot.receivedFrameCount)
                     put("contextGeneration", snapshot.consoleContextGeneration)
                     put("events", JSONArray(snapshot.consoleHistory.map { event ->
                         JSONObject().apply {
