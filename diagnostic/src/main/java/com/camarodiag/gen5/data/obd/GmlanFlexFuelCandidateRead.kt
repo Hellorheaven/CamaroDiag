@@ -136,6 +136,9 @@ object GmlanFlexFuelCandidateRead {
     suspend fun acquire(client:UdsClient, expectedVin:String, requireCurrent:()->Unit):Report {
         val before=GmlanReadOnlyIdentity.readStable(client,expectedVin,requireCurrent)
         require(before.osid==REFERENCE_OS) { "This candidate read is scoped to OS 12648907." }
+        fun hex(bytes:ByteArray)=bytes.joinToString("") {
+            "%02X".format(java.util.Locale.ROOT,it.toInt() and 255)
+        }
         val observations=ArrayList<Observation>(2)
         val memoryAvailable=client.supportsE39CalibrationRead
         val memory=ArrayList<MemoryObservation>(7)
@@ -163,7 +166,7 @@ object GmlanFlexFuelCandidateRead {
                 // empty result. Preserve earlier evidence and let the manager
                 // retire the transport before normal telemetry can resume.
                 currentCoroutineContext().ensureActive()
-                bootBefore=BootPartObservation(Status.PENDING)
+                bootBefore=BootPartObservation(Status.PENDING,requestHex="1AC0")
                 return report(false,true)
             }
             bootBefore=row
@@ -176,7 +179,7 @@ object GmlanFlexFuelCandidateRead {
                 client.observeDataByIdentifier(did,5_000)
             } catch (_:TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
-                observations.add(Observation(did,Status.PENDING))
+                observations.add(Observation(did,Status.PENDING,requestHex=hex(request)))
                 request.fill(0)
                 return report(false,true)
             }
@@ -196,7 +199,9 @@ object GmlanFlexFuelCandidateRead {
                 client.observeE39CalibrationRead(field,before.vin,5_000)
             } catch (_:TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
-                memory.add(MemoryObservation(field,Status.PENDING))
+                val attempted=E39CalibrationReadTrace.requestPayload(field)
+                memory.add(MemoryObservation(field,Status.PENDING,requestHex=hex(attempted)))
+                attempted.fill(0)
                 return report(false,true)
             }
             val result=try {
@@ -212,7 +217,7 @@ object GmlanFlexFuelCandidateRead {
                 readBoot()
             } catch (_:TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
-                bootAfter=BootPartObservation(Status.PENDING)
+                bootAfter=BootPartObservation(Status.PENDING,requestHex="1AC0")
                 return report(false,true)
             }
             bootAfter=row
