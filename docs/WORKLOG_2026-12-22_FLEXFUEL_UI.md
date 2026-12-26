@@ -2821,7 +2821,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction dans `MainViewModel` : capturer le job VAT actif et la génération de connexion avant invalidation ; attendre la fin du job annulé ; si le même snapshot de licence et la même génération de connexion sont toujours courants et qu'aucun canal OBD/J2534 n'est encore disponible, appeler la déconnexion logique existante sans refermer le transport.
 - Une annulation avant admission qui laisse le canal disponible ne provoque aucune déconnexion. Une reconnexion ou un changement de compte pendant l'attente rend la garde fausse. Les rapports VAT restent effacés lors de la perte de licence : aucun snapshot d'un contexte devenu invalide n'est restauré.
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`. Journal mis à jour. Contrôle statique des générations, de l'attente du job et des deux indicateurs de disponibilité ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
-- Commit : à relever après publication. Suite : poursuivre le registre des critères FlexFuel 2.1.2 et vérifier les transitions de compte/connexion déjà documentées, sans rouvrir l'audit VAT/ELM/J2534 clôturé.
+- Commit : `64399340437d9e28a55fd34b2561b76dad47e799`. Suite : poursuivre le registre des critères FlexFuel 2.1.2 et vérifier les transitions de compte/connexion déjà documentées, sans rouvrir l'audit VAT/ELM/J2534 clôturé.
 
 
 ## 2026-12-26 — reprise du registre FlexFuel 2.1.2 après clôture des interruptions VAT
@@ -2844,7 +2844,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction : lorsque le profil change et qu'une acquisition VAT est active, capturer son job et la génération de connexion, invalider explicitement le contexte GMLAN/VAT, puis attendre la fin du job. L'adaptateur n'est marqué déconnecté que si le profil courant est toujours celui attendu, si aucune connexion plus récente n'a pris la main et si ni le canal OBD ni le pont J2534 ne sont encore disponibles.
 - Les changements de profil sans acquisition VAT ne modifient pas le transport. Un job annulé avant admission qui laisse le canal disponible ne provoque pas de déconnexion. Les observations de l'ancien profil sont effacées et ne sont jamais restaurées.
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`. Contrôle statique seulement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
-- Commit : à relever après publication. Suite : poursuivre le registre des critères FlexFuel 2.1.2 ; transitions licence/profil désormais raccordées à la fin de la réservation VAT et à l'état adaptateur réel.
+- Commit : `7808cfb85d4473a6b1ec61758cdbb93ecb1b7825`. Suite : poursuivre le registre des critères FlexFuel 2.1.2 ; transitions licence/profil désormais raccordées à la fin de la réservation VAT et à l'état adaptateur réel.
 
 
 ## 2026-12-26 — garde de contexte avant suppression d'une archive FlexFuel
@@ -3002,7 +3002,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Audit du raccordement de la carte LFX 2012 dans `CalibrationWorkspaceScreen.kt` : la disponibilité de lecture physique incluait bien le canal J2534 et le bouton pouvait lancer le relevé, mais `freshSample` exigeait uniquement `isConnected`, alimenté par l'état de l'adaptateur natif. Le pont J2534 expose son état réel séparément dans `state.isJ2534BridgeConnected`. La carte pouvait donc traiter un relevé J2534 terminé comme historique/non courant et masquer les actions de référence associées, malgré un canal physique encore disponible.
 - Correction : définir une seule condition `physicalRouteConnected = isConnected || state.isJ2534BridgeConnected` et la réutiliser pour l'attribution de l'identité et la qualification de la mesure courante. La condition reste combinée à `fuelSurveyAvailable`, qui vérifie le canal physique sélectionné et ses capacités ; un ancien snapshot ne devient donc pas courant après une déconnexion.
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`. Contrôle statique des deux points d'utilisation et du prédicat de disponibilité physique ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
-- Commit : à relever après publication. Suite : poursuivre le contrôle de cohérence des relevés épinglés et de leurs exports dans les deux points d'entrée UI, sans relancer les analyses déjà clôturées.
+- Commit : `91ffc1c6b99af91f43d53d5525d0e4e38a442160`. Suite : poursuivre le contrôle de cohérence des relevés épinglés et de leurs exports dans les deux points d'entrée UI, sans relancer les analyses déjà clôturées.
 
 
 ## 2026-12-26 — synchronisation adaptateur après annulation du relevé LFX à la perte Premium
@@ -3013,3 +3013,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
 - Commit : `23249208f0be7494a74177a34566abb36314bace`.
 - Contrôle statique : capture des jobs avant invalidation, attente de leur terminaison et garde de génération/état de canal relues avec `readPhysicalFuelSurvey` et `J2534BridgeTransport.exchangeScoped/request`. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release.
+
+
+## 2026-12-26 — revue statique des comparaisons épinglées et de l'export carburant
+
+- Relecture de `Lfx2012FuelHistoryWindow`, `Lfx2012FuelSessionHistory`, `Lfx2012FuelHistoryCsv`, `Lfx2012FuelHistoryExportPolicy`, des actions de `CalibrationViewModel` et des deux raccordements UI dans `CamaroDiagApp` / `CalibrationWorkspaceScreen`.
+- La référence épinglée est conservée séparément de la fenêtre glissante de 512 échantillons ; `snapshotForExport` capture sous verrou le jeu exporté, la fenêtre complète de preuves et l'horodatage de référence. `matchesExportSnapshot` revérifie les trois éléments avant publication et dans le garde `beforePublish`.
+- Le CSV V6 distingue les lignes de référence et dernière mesure, exporte les réponses brutes et les dimensions physiques, calcule la comparaison exacte des endpoints et indique explicitement `PINNED_REFERENCE_NOT_INCLUDED` si la référence a quitté la fenêtre roulante. La référence et les mesures restent liées au même VIN/session/source/répondant ; les valeurs absentes ne deviennent pas 0 %.
+- Les contrôles de pin/clear/export sont raccordés aux deux points d'entrée UI. Le défaut d'affichage J2534 dans l'espace Calibration est corrigé par le commit `91ffc1c6b99af91f43d53d5525d0e4e38a442160` : la carte considère désormais le canal J2534 comme route physique connectée pour afficher le snapshot courant, sous réserve de la disponibilité réelle du survey.
+- La suppression du repère épinglé après une tentative ultérieure échouée est également corrigée dans le HEAD courant par le commit `663f9bd4a1c1deb63d2a5a89002944c9efb02410` ; elle est bornée à l'endpoint de la dernière session et ne dépend plus d'un snapshot de tentative qui peut être nul après échec.
+- Aucun défaut supplémentaire établi dans le chemin de comparaison/export lors de cette passe statique. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Suite concrète : audit de bout en bout de l'export VAT lorsqu'un ancien rapport est conservé après une nouvelle tentative échouée, en vérifiant le statut `fromLatestAttempt`, le contexte d'identité de secours et la cohérence du CSV FR/EN.
