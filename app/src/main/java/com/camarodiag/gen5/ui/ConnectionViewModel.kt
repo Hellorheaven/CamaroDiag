@@ -390,6 +390,19 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         }
         resetLiveAndDtcEvidence()
         invalidateEnhancedUdsReads()
+        // Adapter transitions invalidate live ECU identity, not already
+        // captured VIN-scoped VAT evidence. Preserve the latter as history so
+        // disconnect/reconnect does not silently erase a completed or partial
+        // read; explicit vehicle/VIN changes use clearVehicleEvidence instead.
+        val vatBeforeTransition = _calibrationWorkspace.value
+        val retainedVatReport = vatBeforeTransition.flexFuelVatRead
+        val vatWasReading = vatBeforeTransition.isFlexFuelVatReading
+        val retainedVatLatestAttempt = vatBeforeTransition.flexFuelVatReadFromLatestAttempt
+        val retainedVatReadFailed = vatBeforeTransition.flexFuelVatReadFailed
+        val retainedVatFailureIdentity = vatBeforeTransition.flexFuelVatFailureIdentity
+            ?: vatBeforeTransition.gmlanIdentity
+        val retainedVatFailureReason = vatBeforeTransition.flexFuelVatFailureReason
+        val retainedVatFailureDetail = vatBeforeTransition.flexFuelVatFailureDetail
         val next = ++connectionAttemptGeneration
         calibrationViewModel.invalidateCalibrationIdentity()
         calibrationViewModel.invalidateGmlanIdentity()
@@ -398,11 +411,27 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         // attributed evidence, before asynchronous disconnect/reconnect work.
         // Otherwise an export begun during the transition can copy old IDs
         // under the new connection generation.
-        _calibrationWorkspace.update { it.copy(fuelIdentityCurrent = null, isReading = false, isJ2534MemoryCapturing = false,
-            gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false, isGmlanReading = false, gmlanIdentityFailed = false,
-            fuelOsIdentityCurrent = null, ecuVinResponse = "", physicalEcmVinMode09Matched = false, ecuIdentityFromSimulation = false,
-            vinComparison = null, vinModelYear = null, ecuNameResponse = "",
-            respondingEcuAddresses = emptyList(), calibrationIdResponse = "", cvnResponse = "") }
+        _calibrationWorkspace.update { state ->
+            state.copy(
+                fuelIdentityCurrent = null, isReading = false, isJ2534MemoryCapturing = false,
+                gmlanIdentity = null, isGmlanReading = false, gmlanIdentityFailed = false,
+                fuelOsIdentityCurrent = null, ecuVinResponse = "", physicalEcmVinMode09Matched = false,
+                ecuIdentityFromSimulation = false, vinComparison = null, vinModelYear = null,
+                ecuNameResponse = "", respondingEcuAddresses = emptyList(),
+                calibrationIdResponse = "", cvnResponse = "",
+                flexFuelVatRead = retainedVatReport,
+                flexFuelVatFailureIdentity = retainedVatFailureIdentity,
+                flexFuelVatReadFailed = if (vatWasReading) true else retainedVatReadFailed,
+                flexFuelVatReadFromLatestAttempt = vatWasReading && retainedVatLatestAttempt,
+                flexFuelVatFailureReason = if (vatWasReading)
+                    retainedVatFailureReason ?: FlexFuelVatFailureReason.INTERRUPTED
+                else retainedVatFailureReason,
+                flexFuelVatFailureDetail = if (vatWasReading)
+                    retainedVatFailureDetail
+                        ?: localizedContext.getString(R.string.flexfuel_identity_vat_cancelled_detail)
+                else retainedVatFailureDetail
+            )
+        }
         pendingUsbPermissionRetry = null
         _connectionGeneration.value = next
         return next
