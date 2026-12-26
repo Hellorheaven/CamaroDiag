@@ -1187,7 +1187,8 @@ fun CamaroDiagApp(
                                     identityBaselinePinAvailable = viewModel.canPinFlexFuelIdentityBaseline(),
                                     identityBaselineClearAvailable = viewModel.canClearFlexFuelIdentityBaseline(),
                                     vatReadAvailable = vehicle.modelYear == 2012 && viewModel.canReadFlexFuelVatCandidates(),
-                                    onReadVatCandidates = if (vehicle.modelYear == 2012) viewModel::readFlexFuelVatCandidates else null)
+                                    onReadVatCandidates = if (vehicle.modelYear == 2012) viewModel::readFlexFuelVatCandidates else null,
+                                    onCancelVatCandidates = viewModel::cancelFlexFuelVatCandidates)
                             }
                         }
                         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
@@ -1389,6 +1390,7 @@ fun CamaroDiagApp(
                     },
                     onClearFile = { viewModel.clearCalibrationFile() },
                     onReadFlexFuelVatCandidates = viewModel::readFlexFuelVatCandidates,
+                    onCancelFlexFuelVatCandidates = viewModel::cancelFlexFuelVatCandidates,
                     canReadFlexFuelVatCandidates = viewModel.canReadFlexFuelVatCandidates(),
                     onPinFlexFuelIdentityBaseline = viewModel::pinFlexFuelIdentityBaseline,
                     onClearFlexFuelIdentityBaseline = viewModel::clearFlexFuelIdentityBaseline,
