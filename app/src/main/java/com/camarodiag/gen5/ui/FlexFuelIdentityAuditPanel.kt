@@ -13,7 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.camarodiag.gen5.data.obd.Lfx2012ControllerReferences
@@ -103,7 +102,6 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 modelYear = modelYear,
                 engineRpo = "LFX",
                 observedOsId = attributedEcmOsId,
-                french = LocalConfiguration.current.locales[0].language == "fr"
             )
             HorizontalDivider()
             if (showGmlanReadAction) {
