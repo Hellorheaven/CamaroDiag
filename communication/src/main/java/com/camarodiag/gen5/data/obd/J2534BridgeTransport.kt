@@ -624,17 +624,17 @@ class J2534BridgeTransport(
                 check(supportsE39CalibrationRead) { "E39 calibration observation not negotiated." }
                 val remaining=deadline.remainingMs()
                 if(remaining<100L) throw java.util.concurrent.TimeoutException("Insufficient E39 observation budget.")
+                val response=request(JSONObject()
+                    .put("op","observeE39CalibrationRead")
+                    .put("token",tlsPairing.token)
+                    .put("payloadHex",payload.toHex())
+                    .put("expectedVin",expectedVin)
+                    .put("timeoutMs",remaining.coerceAtMost(10_000L).toInt()),
+                    remaining.coerceAtMost(10_000L).toInt(),deadline)
                 try {
-                    val response=request(JSONObject()
-                        .put("op","observeE39CalibrationRead")
-                        .put("token",tlsPairing.token)
-                        .put("payloadHex",payload.toHex())
-                        .put("expectedVin",expectedVin)
-                        .put("timeoutMs",remaining.coerceAtMost(10_000L).toInt()),
-                        remaining.coerceAtMost(10_000L).toInt(),deadline)
                     J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
-                } catch(e:Exception) {
-                    retireAfterFailure(e, "The J2534 bridge could not decode the physical E39 calibration response.")
+                } catch (error: DiagnosticWireRejectedException) {
+                    retireAfterFailure(error, "The J2534 bridge returned an invalid physical E39 calibration payload.")
                 }
             }
         }
@@ -648,16 +648,16 @@ class J2534BridgeTransport(
                 check(supportsE39BootPartRead) { "E39 boot part observation not negotiated." }
                 val remaining=deadline.remainingMs()
                 if(remaining<100L) throw java.util.concurrent.TimeoutException("Insufficient boot part observation budget.")
+                val response=request(JSONObject()
+                    .put("op","observeE39BootPartRead")
+                    .put("token",tlsPairing.token)
+                    .put("expectedVin",expectedVin)
+                    .put("timeoutMs",remaining.coerceAtMost(10_000L).toInt()),
+                    remaining.coerceAtMost(10_000L).toInt(),deadline)
                 try {
-                    val response=request(JSONObject()
-                        .put("op","observeE39BootPartRead")
-                        .put("token",tlsPairing.token)
-                        .put("expectedVin",expectedVin)
-                        .put("timeoutMs",remaining.coerceAtMost(10_000L).toInt()),
-                        remaining.coerceAtMost(10_000L).toInt(),deadline)
                     J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
-                } catch(e:Exception) {
-                    retireAfterFailure(e, "The J2534 bridge could not decode the physical E39 boot-part response.")
+                } catch (error: DiagnosticWireRejectedException) {
+                    retireAfterFailure(error, "The J2534 bridge returned an invalid physical E39 boot-part payload.")
                 }
             }
         }
