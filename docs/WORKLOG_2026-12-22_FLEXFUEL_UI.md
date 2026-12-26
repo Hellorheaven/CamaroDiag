@@ -2647,3 +2647,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt, présent journal. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Commit code : 4d74cdd3bdbf27cac49ac57c2a77994d65d96646.
 - Suite concrète : poursuivre l'audit de la présentation des exports kilométriques legacy afin que le statut « profil inconnu / non comparable » soit également explicite dans les fichiers partagés, sans reconstruire artificiellement un profil pour les anciennes captures.
+
+
+## 2026-12-26 — exclusion des comparaisons sur capture courante en conflit d'identité
+
+- Audit du garde de comparaison après séparation des captures legacy sans profil.
+- Défaut : reviewHistory() excluait les captures antérieures en conflit, mais ne refusait pas explicitement une capture courante dont identityConflict est vrai. Le panneau affichait « aucune hypothèse exploitable » alors que des lignes DID pouvaient encore être évaluées contre un historique antérieur.
+- Correction : retour sans comparaison lorsque la capture courante porte un conflit d'identité. Les captures avec VIN non recontrôlé mais sans conflit restent traitées comme hypothèses (comportement historique conservé et explicitement signalé) ; les captures legacy sans vehicleContext restent non comparables.
+- Fichier modifié : mileageaudit/src/main/java/com/camarodiag/gen5/mileageaudit/MileageAuditEngine.kt, présent journal. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit code : 2080d53972c3adcf757fb572389129131b45f56a.
+- Suite concrète : ajouter au CSV/JSONL une raison d'exclusion explicite pour les lignes dont la comparaison est indisponible en raison du profil legacy ou d'un conflit d'identité.
