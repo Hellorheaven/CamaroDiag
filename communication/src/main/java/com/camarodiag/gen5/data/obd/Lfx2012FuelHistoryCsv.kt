@@ -76,15 +76,23 @@ object Lfx2012FuelHistoryCsv {
     /** Detailed V3 export preserves raw transport replies separately from
      * decoded bytes and keeps physical dimensions in explicit units. */
     fun exportDetailed(samples:List<Lfx2012FuelSessionHistory.Sample>,output:Writer,
-        pinnedReferenceAtUtcMillis:Long?=null) {
+        pinnedReferenceAtUtcMillis:Long?=null,
+        evidenceSamples:List<Lfx2012FuelSessionHistory.Sample> = samples) {
         require(samples.size in 1..MAX_ROWS)
         val frozen=samples.map{s->s.copy(snapshot=s.snapshot.copy(
             readings=s.snapshot.readings.toList(),operatingContext=s.snapshot.operatingContext.toList(),
             rawResponses=s.snapshot.rawResponses.toMap(),rawContextResponses=s.snapshot.rawContextResponses.toMap()))}
         require(frozen.all { it.physicallyVerified }) { "Fuel export requires verified physical identity." }
-        Lfx2012FuelSessionHistory.summarize(frozen)
+        val frozenEvidence=evidenceSamples.map{s->s.copy(snapshot=s.snapshot.copy(
+            readings=s.snapshot.readings.toList(),operatingContext=s.snapshot.operatingContext.toList(),
+            rawResponses=s.snapshot.rawResponses.toMap(),rawContextResponses=s.snapshot.rawContextResponses.toMap()))}
+        require(frozenEvidence.isNotEmpty() && frozenEvidence.size<=MAX_ROWS)
+        require(frozenEvidence.all { it.physicallyVerified && it.identity==frozen.first().identity }) {
+            "Fuel evidence summary must use the same verified physical session."
+        }
+        val evidence=Lfx2012FuelEvidence.summarize(frozenEvidence)
         require(pinnedReferenceAtUtcMillis == null || pinnedReferenceAtUtcMillis > 0L)
-        output.write("schema,vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,value,unit,raw_hex,raw_response,fuel_system_1,fuel_system_2,sample_role\n")
+        output.write("schema,vin,session_id,source,utc_millis,verified_responder,pid_hex,availability,value,unit,raw_hex,raw_response,fuel_system_1,fuel_system_2,sample_role,record_type,evidence_key,evidence_value\n")
         for((sampleIndex,s) in frozen.withIndex()){
             val isPinnedReference = s.snapshot.observedAtUtcMillis == pinnedReferenceAtUtcMillis
             val isLatest = sampleIndex == frozen.lastIndex
@@ -101,12 +109,12 @@ object Lfx2012FuelHistoryCsv {
                     in LfxFuelOperatingContext.PIDS -> s.snapshot.rawContextResponses[pid]
                     else -> s.snapshot.rawResponses[pid]
                 }.orEmpty()
-                val fields=listOf("lfx-fuel-v4",csv(s.identity.vin),csv(s.identity.sessionId),s.identity.source.name,
+                val fields=listOf("lfx-fuel-v5",csv(s.identity.vin),csv(s.identity.sessionId),s.identity.source.name,
                     s.snapshot.observedAtUtcMillis.toString(),s.identity.responder.orEmpty(),
                     String.format(Locale.ROOT,"%02X",pid),availability.name,
                     value?.let{String.format(Locale.ROOT,"%.8f",it)}.orEmpty(),unit,
                     raw?.let{String.format(Locale.ROOT,if(width==2)"%04X" else "%02X",it)}.orEmpty(),
-                    csv(rawReply),loop1,loop2,sampleRole)
+                    csv(rawReply),loop1,loop2,sampleRole,"OBSERVATION","","")
                 output.write(fields.joinToString(",")+"\n")
             }
             for(r in s.snapshot.readings)row(r.pid,r.availability,r.percent,"percent",r.raw,1)
@@ -126,12 +134,76 @@ object Lfx2012FuelHistoryCsv {
         if (pinnedReferenceAtUtcMillis != null &&
             frozen.none { it.snapshot.observedAtUtcMillis == pinnedReferenceAtUtcMillis }) {
             val identity = frozen.first().identity
-            val fields = listOf("lfx-fuel-v4-reference", csv(identity.vin), csv(identity.sessionId),
+            val fields = listOf("lfx-fuel-v5", csv(identity.vin), csv(identity.sessionId),
                 identity.source.name, pinnedReferenceAtUtcMillis.toString(), identity.responder.orEmpty(),
                 "", "NOT_INCLUDED_IN_ROLLING_WINDOW", "", "", "", "", "", "",
-                "PINNED_REFERENCE_NOT_INCLUDED")
+                "PINNED_REFERENCE_NOT_INCLUDED","REFERENCE_METADATA",
+                "pinned_reference_status","PINNED_REFERENCE_NOT_INCLUDED")
             output.write(fields.joinToString(",")+"\n")
         }
+        // Mirror the evidence panel's aggregate scope explicitly. For a pinned
+        // comparison export, observation rows contain only the two endpoints,
+        // while these derived rows still describe the complete rolling window.
+        val identity=frozen.first().identity
+        fun evidenceRow(key:String,value:String,unit:String="count") {
+            val fields=listOf("lfx-fuel-v5",csv(identity.vin),csv(identity.sessionId),
+                identity.source.name,frozenEvidence.last().snapshot.observedAtUtcMillis.toString(),
+                identity.responder.orEmpty(),"","DERIVED_EVIDENCE","",unit,"","","","","",
+                "EVIDENCE_SUMMARY",key,value)
+            output.write(fields.joinToString(",")+"\n")
+        }
+        evidenceRow("scope","ROLLING_HISTORY","label")
+        evidenceRow("survey_count",evidence.surveyCount.toString())
+        evidenceRow("identity_verified_count",evidence.identityVerifiedCount.toString())
+        evidenceRow("ethanol_reported_count",evidence.ethanolReportedCount.toString())
+        evidenceRow("fuel_type_reported_count",evidence.fuelTypeReportedCount.toString())
+        evidenceRow("contextual_fuel_survey_count",evidence.contextualFuelSurveyCount.toString())
+        evidence.ethanolEvidence?.let { e ->
+            evidenceRow("ethanol.reported",e.reported.toString())
+            evidenceRow("ethanol.zero_raw",e.zeroRaw.toString())
+            evidenceRow("ethanol.full_scale_raw",e.fullScaleRaw.toString())
+            evidenceRow("ethanol.with_fuel_type",e.withFuelType.toString())
+            evidenceRow("ethanol.with_both_trim_pairs",e.withBothTrimPairs.toString())
+            evidenceRow("ethanol.with_operating_context",e.withOperatingContext.toString())
+            e.minimum?.let{evidenceRow("ethanol.minimum",it.toString(),"percent")}
+            e.maximum?.let{evidenceRow("ethanol.maximum",it.toString(),"percent")}
+            e.latest?.let{evidenceRow("ethanol.latest",it.toString(),"percent")}
+        }
+        evidence.fuelTypeEvidence?.let { e ->
+            evidenceRow("fuel_type.unsupported",e.unsupported.toString())
+            evidenceRow("fuel_type.no_response",e.noResponse.toString())
+            evidenceRow("fuel_type.not_requested",e.notRequested.toString())
+            e.counts.forEach { row ->
+                val code=row.raw.toString(16).uppercase(Locale.ROOT).padStart(2,'0')
+                evidenceRow("fuel_type.raw_"+code+".count",row.count.toString())
+            }
+        }
+        for ((key,pair) in listOf("short_term" to evidence.shortTerm,"long_term" to evidence.longTerm)) {
+            evidenceRow("$key.count",pair.count.toString())
+            pair.minimumDifference?.let{evidenceRow("$key.minimum_difference",it.toString(),"percentage_points")}
+            pair.maximumDifference?.let{evidenceRow("$key.maximum_difference",it.toString(),"percentage_points")}
+            pair.meanDifference?.let{evidenceRow("$key.mean_difference",it.toString(),"percentage_points")}
+            pair.current?.let {
+                evidenceRow("$key.current.bank1",it.bank1.toString(),"percent")
+                evidenceRow("$key.current.bank2",it.bank2.toString(),"percent")
+                evidenceRow("$key.current.difference",it.differencePercentagePoints.toString(),"percentage_points")
+            }
+            pair.lastPairAtUtcMillis?.let{evidenceRow("$key.last_pair_utc_millis",it.toString(),"utc_millis")}
+        }
+        evidence.contextCoverage.forEach { row ->
+            val prefix="context.pid_"+row.pid.toString(16).uppercase(Locale.ROOT).padStart(2,'0')
+            evidenceRow("$prefix.reported",row.reported.toString())
+            evidenceRow("$prefix.unsupported",row.unsupported.toString())
+            evidenceRow("$prefix.no_response",row.noResponse.toString())
+            evidenceRow("$prefix.not_requested",row.notRequested.toString())
+        }
+        evidenceRow("comparison.pinned_reference_utc_millis",
+            pinnedReferenceAtUtcMillis?.toString().orEmpty(),"utc_millis")
+        evidenceRow("comparison.latest_endpoint_utc_millis",
+            frozen.last().snapshot.observedAtUtcMillis.toString(),"utc_millis")
+        evidenceRow("comparison.endpoint_scope",if(pinnedReferenceAtUtcMillis!=null &&
+            frozen.first().snapshot.observedAtUtcMillis==pinnedReferenceAtUtcMillis)
+            "PINNED_REFERENCE_TO_LATEST" else "SELECTED_HISTORY_WINDOW","label")
         output.flush()
     }
 

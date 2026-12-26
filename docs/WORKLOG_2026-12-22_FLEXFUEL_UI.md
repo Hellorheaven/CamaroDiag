@@ -2337,3 +2337,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - `19ed7ec89280a6256edd9ddebf838524b2267679` : ajout des rôles d'échantillon et de la ligne de référence absente ; capture et contrôle de stabilité de l'horodatage épinglé dans le ViewModel.
 - `294b2f6791d884b8fee48a7cbd0eed2f259e38f5` : incrément du marqueur de schéma de V3 à V4 pour rendre explicite l'évolution de la structure CSV.
+
+
+## 2026-12-26 — parité entre synthèse affichée et export de comparaison LFX
+
+- Défaut confirmé : le panneau `FlexFuelEvidencePanel` affiche `pairedEvidence` calculé sur toute la fenêtre glissante ; l'action d'export de comparaison épinglée exporte volontairement uniquement les deux endpoints. Le CSV détaillé ne contenait donc pas les compteurs/plages agrégés visibles dans le panneau, et ne permettait pas de rattacher clairement la synthèse affichée à son périmètre.
+- Correction : le CSV passe en V5 et ajoute des lignes typées `EVIDENCE_SUMMARY` / `DERIVED_EVIDENCE`, distinctes des lignes physiques `OBSERVATION`. Elles reprennent les compteurs d'identité, les couvertures éthanol/type carburant/contexte, les distributions de trims par paire, les valeurs courantes qualifiées et les horodatages. Les métriques dérivées ne sont jamais présentées comme des mesures brutes.
+- Raccordement : le ViewModel capture séparément le jeu d'observations exporté et la fenêtre complète qui alimente le panneau. Pour une comparaison épinglée, les lignes physiques restent limitées aux deux endpoints, tandis que les lignes de synthèse décrivent explicitement la fenêtre glissante affichée. La publication est annulée si cette fenêtre change pendant l'export.
+- Fichiers modifiés : `Lfx2012FuelHistoryCsv.kt`, `CalibrationViewModel.kt`, présent journal.
+- Statut : export détaillé — parité de périmètre avec la synthèse affichée implémentée et raccordée ; contrôle statique uniquement, aucune exécution de test/build/CI, aucune communication ou écriture ECU, aucun accès Firebase. Validation d'exécution réservée au jalon 2.1.2.

@@ -846,7 +846,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val profile = currentSimulationProfile
         fun selectedSamples()=if(pinnedComparison)fuelHistory.copyPinnedPair()else fuelHistory.copySamples()
         val observed = selectedSamples()
-        // Freeze the pinned reference timestamp with the sample set; the reference may outlive the rolling window.
+        // The evidence panel summarizes the complete rolling window even when
+        // the detailed comparison export contains only the pinned endpoints.
+        val evidenceSamples = fuelHistory.copySamples()
+        // Freeze the pinned reference timestamp with both sample sets.
         val pinnedReferenceAtUtcMillis = fuelHistory.reportOrNull()?.pinnedReferenceAtUtcMillis
         val decision = Lfx2012FuelHistoryExportPolicy.evaluate(
             observed, selectedSamples(), _calibrationWorkspace.value.isFuelSnapshotReading
@@ -872,6 +875,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 vehicle.modelYear, vehicle.engine.rpo, expectedVin
             ) && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
             observed.all { it.identity.vin == expectedVin && it.identity.sessionId == expectedSession } &&
+            evidenceSamples.all { it.identity.vin == expectedVin && it.identity.sessionId == expectedSession } &&
+            evidenceSamples == fuelHistory.copySamples() &&
             fuelHistory.reportOrNull()?.pinnedReferenceAtUtcMillis == pinnedReferenceAtUtcMillis &&
             Lfx2012FuelHistoryExportPolicy.canPublish(
                 observed, selectedSamples(),
@@ -892,7 +897,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 ) { stream ->
                     java.io.OutputStreamWriter(stream, Charsets.UTF_8).apply {
                         // Every export retains raw OBD replies and decoded-byte provenance.
-                        Lfx2012FuelHistoryCsv.exportDetailed(observed,this,pinnedReferenceAtUtcMillis)
+                        Lfx2012FuelHistoryCsv.exportDetailed(observed,this,pinnedReferenceAtUtcMillis,evidenceSamples)
                         flush()
                     }
                 }
