@@ -2845,3 +2845,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les changements de profil sans acquisition VAT ne modifient pas le transport. Un job annulé avant admission qui laisse le canal disponible ne provoque pas de déconnexion. Les observations de l'ancien profil sont effacées et ne sont jamais restaurées.
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`. Contrôle statique seulement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Commit : à relever après publication. Suite : poursuivre le registre des critères FlexFuel 2.1.2 ; transitions licence/profil désormais raccordées à la fin de la réservation VAT et à l'état adaptateur réel.
+
+
+## 2026-12-26 — garde de contexte avant suppression d'une archive FlexFuel
+
+- Reprise du registre de clôture après l'audit VAT/ELM/J2534 déjà documenté. La revue ciblée du parcours d'archive a confirmé que l'import, le rafraîchissement, la sélection de travail, la vérification d'intégrité, la suppression, la comparaison et les exports sont raccordés à l'interface et au ViewModel ; les reçus de comparaison recalculent les endpoints avant publication et refusent un résultat différent de celui affiché.
+- Défaut de concurrence identifié dans `FlexFuelArchiveStore.delete` : lorsque l'entrée supprimée était la sélection de travail persistée, la méthode effaçait d'abord ce marqueur via `select(scope, null, guard)` puis supprimait le binaire sans nouvelle garde. Une annulation ou invalidation du contexte survenant pendant le nettoyage du marqueur pouvait donc laisser la suppression du fichier se poursuivre malgré l'invalidation du job.
+- Correction : nouvelle vérification `guard()` après l'effacement éventuel de la sélection et immédiatement avant la suppression du binaire. Si le contexte est devenu obsolète à ce point, le fichier est conservé et simplement désélectionné. Après suppression effective du binaire, le nettoyage du sidecar de provenance est volontairement mené à terme pour éviter un marqueur orphelin.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelArchiveStore.kt`.
+- Commit : `3f476c700e9cedc46f193034525bd272b2af6a05`.
+- Contrôle statique : bloc `delete` relu avant/après ; la garde est placée après la mutation de sélection et avant l'opération irréversible sur le binaire. Aucun test, build, compilation, CI, communication ECU, écriture ECU, opération Firebase ou fusion exécuté.
+- Les résultats historiques BIN/OSID/HPT/VAT et les sept rapprochements HP Tuners/offsets restent inchangés ; aucune nouvelle interprétation de paramètre ou de service OEM n'est introduite.
+- Suite concrète : poursuivre l'inspection des transitions de sélection/rafraîchissement/suppression et de la cohérence des reçus d'archive, sans rouvrir l'audit d'interruption VAT déjà couvert.
