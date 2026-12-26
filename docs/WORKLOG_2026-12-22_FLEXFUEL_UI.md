@@ -3095,3 +3095,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Complément UI FR/EN : le texte d'aide de l'export failure-only précise maintenant qu'il concerne la dernière tentative et qu'un rapport antérieur reste un relevé historique distinct. Cela évite de laisser croire qu'aucun rapport n'existe lorsque l'ancien rapport est toujours affiché.
 - Les trois actions de chaque bloc (copier, enregistrer, partager) utilisent le même CSV construit une seule fois à partir du rapport historique ou du contexte d'échec courant. Le CSV d'un rapport historique porte explicitement HISTORICAL et LATEST_ATTEMPT_FAILED_PRIOR_REPORT_RETAINED ; ce comportement est conservé car il sépare la provenance du rapport de l'état de la tentative la plus récente.
 - Ressources modifiées : app/src/main/res/values/flexfuel_lfx2012_strings.xml et app/src/main/res/values-fr/flexfuel_lfx2012_strings.xml. Commits ressources : 61ac502336d303803b3491800a170af106f3b44a ; 1861e456f81a98744680dbb2a47eaee00af0b0b1.
+
+
+## 2026-12-26 — raccordement de l'analyse locale Gemini Nano aux deux vues FlexFuel
+
+- Revue de l'intégration contextuelle prévue par #126/#128 : KnowledgeFuelComparisonReview utilise AndroidKnowledgeModel.reviewFuelComparison et le backend local Gemini Nano. KnowledgeScanModel.prepareFuelComparison ne transmet au modèle que les PID connus, disponibilités, pourcentages, états de carburant et contexte moteur borné ; VIN, répondant, horodatages et réponses brutes sont exclus du paquet.
+- Défaut de raccordement : les deux points d'entrée UI (carte FlexFuel et espace Calibration) ne transmettaient l'UID au composant local que si privateKnowledge.remoteActive était vrai. Cela liait à tort une action Gemini Nano locale à l'activation du service Knowledge distant.
+- Correction : les deux points d'entrée transmettent maintenant l'UID authentifié indépendamment de remoteActive. Le blocage en simulation reste appliqué ; le composant conserve ses gardes Firebase UID, cycle de vie, annulation et invalidation de contexte. Aucune API distante ou synchronisation Knowledge n'est appelée par cette action.
+- Fichier modifié : app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt.
+- Commit : 979a6cdc8efa4e5aa2b956b6a89246595ab5450a.
+- Contrôle statique : deux raccordements localisés, condition remoteActive retirée uniquement pour le bouton d'analyse locale ; KnowledgeFuelComparisonReview, AndroidKnowledgeModel.reviewFuelComparison et le schéma camarodiag-local-fuel-comparison-v1 relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Limite restante : Gemini Nano est le backend Android disponible ; l'interchangeabilité des LLM et les clients Windows/Linux de #126 restent des critères transverses non nécessaires à l'analyse FlexFuel Android de base et ne sont pas déclarés terminés ici.
