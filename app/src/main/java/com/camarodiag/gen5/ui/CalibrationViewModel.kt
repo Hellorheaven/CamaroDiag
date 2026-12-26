@@ -667,7 +667,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         _calibrationWorkspace.value.copy(
                             isFuelSnapshotReading = false,
                             fuelReadOnlySnapshot = null,
-                            fuelSnapshotError = error.message.orEmpty().take(180),
+                            fuelSnapshotError = error.message.orEmpty().trim()
+                                .ifBlank { localizedContext.getString(R.string.flexfuel_lfx2012_read_error_unknown) }
+                                .take(180),
                             fuelSnapshotCancelled = false
                         )
                 }
