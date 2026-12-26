@@ -675,7 +675,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     fun canPinLfx2012FuelReference(): Boolean {
-        if (!hasPremiumLicense() || obdManager.isSimulationActive || obdManager.isDemoMode ||
+        if (!hasPremiumLicense() || functionalCampaignBlocked() ||
+            obdManager.isSimulationActive || obdManager.isDemoMode ||
             !canReadPhysicalFuelSurvey() || fuelSnapshotJob?.isCompleted == false) return false
         val state = _calibrationWorkspace.value
         if (state.isFuelSnapshotReading || state.fuelSnapshotError.isNotBlank() ||
@@ -707,7 +708,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         fun contextCurrent() = account == accountSessionGeneration &&
             connection == connectionAttemptGeneration && generation == fuelSnapshotGeneration &&
             vehicle == _vehicle.value && profile == currentSimulationProfile &&
-            hasPremiumLicense() && !obdManager.isSimulationActive && !obdManager.isDemoMode
+            hasPremiumLicense() && !functionalCampaignBlocked() &&
+            !obdManager.isSimulationActive && !obdManager.isDemoMode
         if (!contextCurrent()) return
         val pinned = fuelHistory.pinLatest(history.session, sample.observedAtUtcMillis) ?: return
         // A transport/account/vehicle invalidation may clear the history while
@@ -726,7 +728,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun canClearLfx2012FuelReference(): Boolean {
         val state = _calibrationWorkspace.value
-        return hasPremiumLicense() && !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+        return hasPremiumLicense() && !functionalCampaignBlocked() &&
+            !obdManager.isSimulationActive && !obdManager.isDemoMode &&
             fuelSnapshotJob?.isCompleted != false &&
             state.fuelReadOnlySnapshot != null && state.fuelHistorySummary != null &&
             !state.isFuelSnapshotReading && !state.isReading && !state.isGmlanReading &&
@@ -748,6 +751,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         fun contextCurrent() = account == accountSessionGeneration &&
             connection == connectionAttemptGeneration && generation == fuelSnapshotGeneration &&
             vehicle == _vehicle.value && profile == currentSimulationProfile && hasPremiumLicense() &&
+            !functionalCampaignBlocked() &&
             !obdManager.isSimulationActive && !obdManager.isDemoMode
         if (!contextCurrent()) return
         val report = fuelHistory.clearReference(previousSummary.session, sample.observedAtUtcMillis) ?: return
