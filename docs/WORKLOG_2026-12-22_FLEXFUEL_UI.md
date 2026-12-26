@@ -2444,3 +2444,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Tests ajoutés au code : conservation de la référence évincée dans le snapshot d'export et refus après ajout d'un nouveau relevé ou remplacement de la référence. Non exécutés conformément à l'interdiction avant 2.1.2.
 - Documentation FR/EN et journal mis à jour. Aucun test/build/compilation/CI, aucune communication ou écriture ECU, aucun accès Firebase.
 - Statut : capture atomique et garde de publication implémentées et raccordées au ViewModel ; export historique conservé après échec d'une lecture ultérieure accessible avec indication de données non actuelles. Validation automatisée réservée au jalon 2.1.2.
+
+
+## 2026-12-26 — réservation du transport pendant le nettoyage d'une acquisition FlexFuel annulée
+
+- Défaut identifié dans le cycle d'acquisition : `clearFuelAcquisition()` invalide immédiatement la génération, annule le job et remet l'indicateur UI à l'état inactif. L'annulation coroutine reste toutefois asynchrone ; pendant ce délai, les gardes de plusieurs entrées OBD/ECU ne consultaient que les indicateurs UI et pouvaient admettre une nouvelle lecture avant la fin effective du nettoyage de l'ancien job.
+- Correction : ajout de `hasPendingFuelSnapshotCleanup()`, fondé sur l'état réel du `Job` et non sur le seul état d'affichage. Les prédicats et points d'entrée de lecture FlexFuel/identité, GMLAN et VAT refusent désormais une nouvelle opération tant que l'ancien job n'est pas terminé. Le verrou est libéré automatiquement à la fin effective du job ; les chemins normaux restent inchangés.
+- Le verrou ne conserve ni ne republie les données d'une ancienne génération. Il complète les gardes de génération, VIN, compte, connexion et époque de transport déjà présentes.
+- Documentation FR/EN mise à jour. Fichiers modifiés : `CalibrationViewModel.kt`, `FLEXFUEL_LFX2012_READ_ONLY_FR.md`, `FLEXFUEL_LFX2012_READ_ONLY_EN.md`, présent journal.
+- Vérification statique uniquement : points d'entrée et prédicats concernés relus. Aucun test, build, compilation, CI, communication ou écriture ECU ; aucun accès Firebase. Validation d'exécution réservée au jalon 2.1.2.
