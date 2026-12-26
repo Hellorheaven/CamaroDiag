@@ -134,6 +134,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         val nativeCleanup = nativeFunctionalCleanup
         nativeCleanup?.cancel()
         val pendingReadCleanup = captureDiagnosticReadJobs()
+        val previousDiscovery = bluetoothDiscoveryJob
+        previousDiscovery?.cancel()
         val attempt = nextConnectionGeneration()
         invalidateFuelHistoryForConnectionChange()
         val previousAttempt = connectionAttemptJob
@@ -143,7 +145,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             try {
                 try {
                     previousAttempt?.join()
-                    nativeCleanup?.join()
+                    previousDiscovery?.join()
                     awaitDiagnosticReadCleanup(pendingReadCleanup)
                     if (attempt != connectionAttemptGeneration) return@launch
                     val activeMonitor = canMonitorJob
@@ -222,6 +224,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         val nativeCleanup = nativeFunctionalCleanup
         nativeCleanup?.cancel()
         val pendingReadCleanup = captureDiagnosticReadJobs()
+        val previousDiscovery = bluetoothDiscoveryJob
+        previousDiscovery?.cancel()
         val attempt = nextConnectionGeneration()
         invalidateFuelHistoryForConnectionChange()
         val previousAttempt = connectionAttemptJob
@@ -232,7 +236,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             beginBusyOperation()
             try {
                 previousAttempt?.join()
-                nativeCleanup?.join()
+                previousDiscovery?.join()
                 awaitDiagnosticReadCleanup(pendingReadCleanup)
                 if (attempt != connectionAttemptGeneration) return@launch
                 val activeMonitor = canMonitorJob
@@ -559,6 +563,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         val nativeCleanup = nativeFunctionalCleanup
         nativeCleanup?.cancel()
         val pendingReadCleanup = captureDiagnosticReadJobs()
+        val previousDiscovery = bluetoothDiscoveryJob
+        previousDiscovery?.cancel()
         val attempt = nextConnectionGeneration()
         invalidateFuelHistoryForConnectionChange()
         val previousAttempt = connectionAttemptJob
@@ -569,6 +575,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 // Do not activate the simulator while a cancelled physical
                 // handshake is still closing its transport.
                 previousAttempt?.join()
+                previousDiscovery?.join()
                 awaitDiagnosticReadCleanup(pendingReadCleanup)
                 if (attempt != connectionAttemptGeneration) return@launch
                 val activeMonitor = canMonitorJob
