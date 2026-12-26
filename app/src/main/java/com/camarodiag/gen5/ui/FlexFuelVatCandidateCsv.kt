@@ -5,10 +5,27 @@ import java.util.Locale
 
 /** Lossless, fully quoted CSV export of the bounded read-only VAT observation. */
 internal object FlexFuelVatCandidateCsv {
-    fun encode(report: GmlanFlexFuelCandidateRead.Report): String = buildString {
+    fun encode(
+        report: GmlanFlexFuelCandidateRead.Report,
+        isLatestAttempt: Boolean,
+        isReading: Boolean,
+        readFailed: Boolean,
+        failureReason: FlexFuelVatFailureReason?,
+        failureDetail: String?
+    ): String = buildString {
         // UTF-8 BOM helps spreadsheet applications preserve accents and detect UTF-8.
-        append('\uFEFF')
+        append('\\uFEFF')
         appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
+        val acquisitionStatus = when {
+            !isLatestAttempt -> "HISTORICAL"
+            isReading -> "IN_PROGRESS"
+            readFailed -> failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION"
+            else -> "LATEST_ATTEMPT_NO_RECORDED_FAILURE"
+        }
+        row("acquisition", report.vin, report.osid, report.capturedAtEpochMillis,
+            canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,
+            report.protocolNumber, "", "", acquisitionStatus, "", "",
+            failureDetail?.take(180).orEmpty())
         row("report", report.vin, report.osid, report.capturedAtEpochMillis,
             canId(report.requestCanId), canId(report.responseCanId),
             report.extendedCanId, report.protocolNumber, "", "",
