@@ -3238,7 +3238,7 @@ private fun LfxFuelEndpointComparison(comparison:com.camarodiag.gen5.data.obd.Lf
     }
     val beforeType=lfxEndpointFuelType(comparison.beforeFuelType)
     val afterType=lfxEndpointFuelType(comparison.afterFuelType)
-    Text("PID 51: "+beforeType+" → "+afterType,fontSize=12.sp,color=TextPrimary)
+    Text(stringResource(R.string.flexfuel_lfx2012_endpoint_fuel_type,beforeType,afterType),fontSize=12.sp,color=TextPrimary)
     if(comparison.operatingContext.isNotEmpty()){
         HorizontalDivider()
         Text(stringResource(R.string.flexfuel_context_endpoint_title),fontWeight=FontWeight.Bold)
@@ -3261,7 +3261,7 @@ private fun lfxEndpointValue(row:Lfx2012FuelReadOnly.Reading):String = when(row.
 @Composable
 private fun lfxEndpointFuelType(row:Lfx2012FuelReadOnly.FuelTypeReading?):String = when(row?.availability) {
     Lfx2012FuelReadOnly.Availability.REPORTED->stringResource(flexFuelTypeLabelRes(requireNotNull(row.raw)))+
-        " (0x%02X)".format(java.util.Locale.ROOT,requireNotNull(row.raw))
+        stringResource(R.string.flexfuel_lfx2012_fueltype_code_suffix,requireNotNull(row.raw))
     Lfx2012FuelReadOnly.Availability.UNSUPPORTED->stringResource(R.string.flexfuel_lfx2012_pid_unsupported)
     Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE->stringResource(R.string.flexfuel_lfx2012_pid_no_response)
     null->stringResource(R.string.obd_not_available)
