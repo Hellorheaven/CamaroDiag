@@ -2159,3 +2159,9 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : marqueur réinitialisé sur effacement, début, succès, refus de préconditions et erreur ordinaire ; positionné uniquement dans le catch d'annulation du job courant. Le panneau distingue l'annulation des erreurs. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : distinction annulation/échec — implémentée et raccordée. Le comportement réel de l'annulation reste à valider physiquement au jalon 2.1.2.
 - Suite concrète : examiner la présentation des erreurs ordinaires et des erreurs de transport dans le même panneau, en conservant le message détaillé quand il existe et en évitant les états visuels ambigus.
+
+
+- Complément de traitement d'erreur du même panneau : si une exception de lecture ne fournit aucun message (ou seulement des espaces), le ViewModel fournit désormais un détail de repli localisé au lieu d'afficher un libellé d'échec vide. Les détails d'exception non vides restent conservés et limités à 180 caractères.
+- Ressources EN/FR ajoutées dans `app/src/main/res/values/strings.xml` et `app/src/main/res/values-fr/strings.xml` ; raccordement dans `CalibrationViewModel.kt`.
+- Commits : `35f76a08ff6d70429a45491c2805768da5e9c67e` (fallback ViewModel), `568166031c1eba93b4dcda6db9449c74a310b231` (EN), `6e6ee495ed8e232a21c3e3b57ecd6f81d5ea4850` (FR).
+- Contrôle statique : la clé de repli existe dans les deux ressources et le catch d'erreur l'utilise uniquement lorsque le détail d'exception est vide. Aucun test, build, compilation ou CI lancé.
