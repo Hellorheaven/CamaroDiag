@@ -2,6 +2,7 @@
 <resources>
     <string name="flexfuel_identity_gmlan_route_notice">Native GM ECU reads use the selected physical interface; GDS2 is not launched. The Windows bridge remains reserved for CamaroDiag.</string>
     <string name="flexfuel_identity_gmlan_unavailable">GM read unavailable: verify the physical VIN, ECM responder 7E8 and the connector CAN capability first.</string>
+    <string name="flexfuel_identity_vat_cancel_button">Stop VAT acquisition</string>
     <string name="flexfuel_identity_vat_read_button">Check FlexFuel candidates on ECM (read only)</string>
     <string name="flexfuel_identity_vat_read_notice">In reference BIN 12648907, service 22 returns one byte for 20A3. The table does not list 4D04, which remains a VAT candidate. The pass includes two reads of DID C0 (boot software part) and seven GM memory windows when supported by the transport. These reads do not prove activation.</string>
     <string name="flexfuel_identity_vat_pending">Unresolved reply (timed out, absent or malformed): transport disconnected for safety. Reconnect before retrying.</string>
