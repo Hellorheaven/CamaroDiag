@@ -2930,3 +2930,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichier modifié : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelHistoryCsv.kt`.
 - Commit : `5f3d9935eebaa8d98056e243800fae2947a69e79`.
 - Aucun test, build, compilation, CI ou essai physique exécuté. Contrôle statique de la construction `ExportSnapshot` et du chemin `exportDetailed` uniquement.
+
+
+## 2026-12-26 — audit des transitions VIN, profil véhicule et compte
+
+- Relecture statique de `VehicleViewModel.updateVehicle/updateVin/selectSavedVehicle/syncVehicleVinFromEcu/createVehicleFromEcuVin`, de `MainViewModel.clearVehicleEvidence/onAccountSessionChanged/setLicenseLevel`, et de `CalibrationViewModel.clearFuelAcquisition/invalidateFlexFuelArchive`.
+- Les changements de VIN/profil invalident la génération d'acquisition, effacent la fenêtre glissante et sa référence épinglée, vident le snapshot et le résumé exposés à l'interface, invalident les contextes VAT/GMLAN/mémoire et l'archive de véhicule. La sélection d'un véhicule sauvegardé passe par les mêmes chemins avant d'enregistrer le nouvel identifiant.
+- Le changement de compte capture les jobs de transport avant invalidation, efface les preuves locales de l'ancien contexte, attend leur nettoyage puis ne ferme le transport que si aucune génération de compte/connexion plus récente n'en a pris la propriété. La perte de licence suit un chemin distinct : les preuves FlexFuel sont effacées et l'état adaptateur n'est synchronisé qu'après fin du job VAT capturé si le canal a effectivement été retiré.
+- Les relevés épinglés ne sont pas persistés hors de leur session ; ils ne peuvent donc pas réapparaître dans une autre identité. Les données archivées sur disque sont séparées par propriétaire et clé véhicule ; le token d'archive inclut également les générations de compte et de contexte.
+- Aucun défaut de mélange d'identité ou de republication inter-compte n'a été établi dans les chemins examinés. Aucun fichier applicatif modifié dans cette revue.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release. Les preuves binaires/documentaires historiques et les rapprochements HP Tuners/offsets/GDS2/VAT restent inchangés.
+- Suite concrète : poursuivre l'inventaire des critères FlexFuel 2.1.2 non clôturés et traiter les éventuelles lacunes logicielles restantes sans déplacer vers 2.1.3 les fonctions déjà commencées.
