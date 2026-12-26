@@ -2040,3 +2040,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits : `2b375c9cd0649964c147c84fdd763e7b25a03f95` (FR), `0d6347a493aeab2bc5276d036dcf6eb2475de865` (EN).
 - Contrôle statique : les deux ressources conservent la même clé et le message reste raccordé au chemin existant de restitution des rapports VAT interrompus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : clarification de restitution terminée et raccordée aux deux locales. Le délai global externe de 90 secondes du gestionnaire peut encore produire une interruption sans rapport partiel ; ce cas reste présenté comme une lecture interrompue, sans inventer d'observations. Prochaine tâche : revoir le comportement du bouton de relance et la conservation du dernier rapport lors des transitions de capture, sans réouvrir la qualification d'identité.
+
+
+### Complément UI — progression visible de l'acquisition VAT
+
+- Relecture du bouton « Lire les candidats VAT » : il partage déjà le verrou métier `isGmlanReading` avec la lecture GMLAN et est désactivé pendant l'acquisition, mais son contenu restait identique. L'utilisateur ne voyait donc aucun retour visuel propre à l'action VAT en cours.
+- Correction dans `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt` : le bouton VAT affiche maintenant un indicateur de progression pendant que le ViewModel détient le verrou de lecture ; il retrouve son libellé normal à la fin ou à l'interruption. Aucun nouvel état métier ni nouveau chemin de transport ajouté.
+- Commit : `97a0d3ea9279b3560f9cc56c8681dcf4a4d3dac5`.
+- Contrôle statique : le bouton reste désactivé par `canStartPhysicalRead && vatReadAvailable` pendant la lecture et l'indicateur suit le même `state.isGmlanReading` que le verrou existant. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : progression visuelle du bouton VAT raccordée à l'état réel du ViewModel. La validation d'usage reste regroupée au jalon 2.1.2.
