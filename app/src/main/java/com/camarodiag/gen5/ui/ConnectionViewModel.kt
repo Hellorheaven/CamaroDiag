@@ -270,6 +270,27 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
 
     /** The bridge uses the same serialized teardown as USB, BLE and Wi-Fi. */
 
+    /** Retire a cancelled VAT transport while retaining its last read-only report as history. */
+    internal fun markAdapterDisconnectedAfterFlexFuelVatCancellation() {
+        return with(this@ConnectionViewModel.host) {
+            val before = _calibrationWorkspace.value
+            val retainedReport = before.flexFuelVatRead
+            val retainedLatestAttempt = before.flexFuelVatReadFromLatestAttempt
+            val failureDetail = before.flexFuelVatFailureDetail
+                ?: localizedContext.getString(R.string.flexfuel_identity_vat_cancelled_detail)
+            markAdapterDisconnected(disconnectTransport = false)
+            _calibrationWorkspace.update { state ->
+                state.copy(
+                    flexFuelVatRead = retainedReport,
+                    flexFuelVatReadFailed = true,
+                    flexFuelVatReadFromLatestAttempt = retainedLatestAttempt,
+                    flexFuelVatFailureReason = FlexFuelVatFailureReason.INTERRUPTED,
+                    flexFuelVatFailureDetail = failureDetail
+                )
+            }
+        }
+    }
+
     internal fun markAdapterDisconnected(disconnectTransport: Boolean = true) {
         return with(this@ConnectionViewModel.host) {
         // Capture the active state *before* Stop can complete asynchronously.
