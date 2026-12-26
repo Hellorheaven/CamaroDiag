@@ -987,10 +987,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         fun current() = isCurrentAccountGeneration(account) &&
             connection==connectionAttemptGeneration && generation==gmlanIdentityGeneration &&
             vehicle==_vehicle.value && hasPremiumLicense() && !functionalCampaignBlocked()
-        _calibrationWorkspace.update { it.copy(isGmlanReading=true,
-            flexFuelVatRead=null,flexFuelVatReadFailed=false) }
+        _calibrationWorkspace.update { latest ->
+            if (current()) latest.copy(isGmlanReading=true,
+                flexFuelVatRead=null,flexFuelVatReadFailed=false) else latest
+        }
         gmlanIdentityJob=calibrationScope.launch {
             try {
+                if (!current()) return@launch
                 fun guard() {
                     if(!current() || !canReadFlexFuelVatCandidates(allowOwnRead = true))
                         throw CancellationException("FlexFuel candidate read context changed")
@@ -1061,12 +1064,16 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 _vehicle.value == vehicle &&
                 hasPremiumLicense() &&
                 !functionalCampaignBlocked()
-        _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-            isGmlanReading = true, gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false, gmlanIdentityFailed = false,
-            fuelOsIdentityCurrent = null
-        )
+        _calibrationWorkspace.update { latest ->
+            if (current()) latest.copy(
+                isGmlanReading = true, gmlanIdentity = null, flexFuelVatRead = null,
+                flexFuelVatReadFailed = false, gmlanIdentityFailed = false,
+                fuelOsIdentityCurrent = null
+            ) else latest
+        }
         gmlanIdentityJob = calibrationScope.launch {
             try {
+                if (!current()) return@launch
                 if (!current()) return@launch
                 check(canReadGmlanIdentification(allowOwnRead = true))
                 val guard = {
@@ -1219,8 +1226,26 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         calibrationIdentityJob = calibrationScope.launch {
             if (!current()) return@launch
             if (!obdManager.isObdCommandChannelAvailable && !obdManager.isJ2534BridgeConnected()) {
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    isReading = false,
+                _calibrationWorkspace.update { latest ->
+                    if (current()) latest.copy(
+                        isReading = false,
+                        fuelIdentityCurrent = null,
+                        ecuVinResponse = "", physicalEcmVinMode09Matched = false,
+                        ecuIdentityFromSimulation = false,
+                        vinComparison = null,
+                        vinModelYear = null,
+                        ecuNameResponse = "",
+                        respondingEcuAddresses = emptyList(),
+                        calibrationIdResponse = "",
+                        cvnResponse = "",
+                        message = localizedContext.getString(R.string.vm_no_obd_data_read)
+                    ) else latest
+                }
+                return@launch
+            }
+            _calibrationWorkspace.update { latest ->
+                if (current()) latest.copy(
+                    isReading = true,
                     fuelIdentityCurrent = null,
                     ecuVinResponse = "", physicalEcmVinMode09Matched = false,
                     ecuIdentityFromSimulation = false,
@@ -1230,23 +1255,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     respondingEcuAddresses = emptyList(),
                     calibrationIdResponse = "",
                     cvnResponse = "",
-                    message = localizedContext.getString(R.string.vm_no_obd_data_read)
-                )
-                return@launch
+                    message = ""
+                ) else latest
             }
-            _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                isReading = true,
-                fuelIdentityCurrent = null,
-                ecuVinResponse = "", physicalEcmVinMode09Matched = false,
-                ecuIdentityFromSimulation = false,
-                vinComparison = null,
-                vinModelYear = null,
-                ecuNameResponse = "",
-                respondingEcuAddresses = emptyList(),
-                calibrationIdResponse = "",
-                cvnResponse = "",
-                message = ""
-            )
+            if (!current()) return@launch
             try {
                 val sourceWasSimulated = obdManager.isSimulationActive || obdManager.isDemoMode
                 val expectedVin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
