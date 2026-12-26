@@ -1005,10 +1005,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val account=accountSessionGeneration
         val connection=connectionAttemptGeneration
         val vehicle=_vehicle.value
+        val simulationProfile=currentSimulationProfile
         val generation=++gmlanIdentityGeneration
         fun contextCurrent() = isCurrentAccountGeneration(account) &&
             connection==connectionAttemptGeneration && generation==gmlanIdentityGeneration &&
-            vehicle==_vehicle.value && hasPremiumLicense()
+            vehicle==_vehicle.value && simulationProfile==currentSimulationProfile && hasPremiumLicense()
         _calibrationWorkspace.update { latest ->
             // Keep the last completed/partial report available until this new
             // acquisition produces its first progress snapshot. If admission
