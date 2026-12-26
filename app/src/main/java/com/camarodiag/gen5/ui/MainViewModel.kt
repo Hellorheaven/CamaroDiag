@@ -189,11 +189,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // profiles admit Premium reads. A VAT read is bound to the exact
             // profile captured at admission, so cancel it before it can publish
             // observations under the replacement preview.
-            val vatReadJob = if (_calibrationWorkspace.value.isFlexFuelVatReading)
+            val gmlanReadJob = if (_calibrationWorkspace.value.isGmlanReading)
                 calibrationViewModel.gmlanIdentityJob else null
             val fuelReadJob = fuelSnapshotJob?.takeIf { !it.isCompleted }
             val profileConnectionGeneration = connectionAttemptGeneration
-            if (vatReadJob != null) calibrationViewModel.invalidateGmlanIdentity()
+            // Completed VAT reports and live GMLAN identity are also scoped to
+            // the access/simulation profile. Clear them on every profile change,
+            // not only when a VAT coroutine happens to be active; otherwise a
+            // report acquired under the previous preview remains visible/exportable.
+            calibrationViewModel.invalidateGmlanIdentity()
             // Fuel observations and an in-flight physical survey are also
             // bound to the exact access/simulation profile captured at start.
             // Do not leave an old-profile history visible as current evidence.
@@ -204,7 +208,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // had entered an ELM/STN/J2534 session. Wait for every captured job
             // before reflecting channel availability; a queued job that never
             // entered a session must not disconnect an otherwise usable link.
-            val profileCleanupJobs = listOfNotNull(vatReadJob, fuelReadJob).distinct()
+            val profileCleanupJobs = listOfNotNull(gmlanReadJob, fuelReadJob).distinct()
             if (profileCleanupJobs.isNotEmpty()) viewModelScope.launch {
                 profileCleanupJobs.forEach { it.join() }
                 if (accessSnapshot == next &&
