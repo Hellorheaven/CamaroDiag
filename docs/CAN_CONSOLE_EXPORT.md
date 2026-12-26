@@ -8,7 +8,7 @@ Les lignes `key=value` de l'en-tête décrivent exclusivement l'état logiciel d
 
 | Champ | Signification |
 |---|---|
-| `capture_status` | `COMPLETE_RAW_CAPTURE_ARCHIVE` si une archive brute requise est incluse ; `RAW_ARCHIVE_INCLUDED` si une archive existe sans obligation de capture complète ; `CONSOLE_EVENTS_ONLY` pour un export limité aux événements ; `INCOMPLETE` si l'état de capture est marqué incomplet. |
+| `capture_status` | `COMPLETE_RAW_CAPTURE_ARCHIVE` si une archive brute requise est incluse ; `RAW_ARCHIVE_INCLUDED` si une archive existe sans obligation de capture complète ; `CONSOLE_EVENTS_ONLY` pour un export limité aux événements ; une capture marquée incomplète ne peut pas être exportée comme archive complète. |
 | `auto_profile_status` | `MANUAL`, `CONFIRMED`, `FAILED` ou `UNCONFIRMED` selon le mode et l'état de détection. |
 | `passive_monitor_command_rejected` | Indique qu'un refus explicite de la commande de moniteur passif a été observé pour la capture. |
 | `capture_archive_required` | Indique si l'action d'export exige l'archive brute complète. |

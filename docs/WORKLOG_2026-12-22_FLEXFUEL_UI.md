@@ -2383,6 +2383,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Raccordement : les champs sont calculés depuis le snapshot réellement exporté et les fichiers validés au moment de la publication ; ils ne sont pas déduits d'un ACK ECU ni présentés comme une validation de communication.
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CanConsoleViewModel.kt`, `docs/CAN_CONSOLE_EXPORT.md`, présent journal.
 - Statut : métadonnées exportées — implémentées dans le chemin d'export complet ; l'exécution reste à valider au jalon 2.1.2. La console CAN globale n'est pas déclarée clôturée.
+- Précision après relecture du contrat fail-closed : l'export complet étant refusé lorsque `rawArchiveFailed=true`, aucun état `INCOMPLETE` n'est émis dans un fichier complet. Le marqueur de troncature considère aussi l'absence de rapport comme une fenêtre d'analyse de zéro trame.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 
 ## 2026-12-26 — garde TX CAN réappliquée au point d'envoi
