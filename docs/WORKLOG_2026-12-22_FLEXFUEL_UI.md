@@ -2298,3 +2298,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `CalibrationViewModel.kt`, `values/flexfuel_identity_audit_strings.xml`, `values-fr/flexfuel_identity_audit_strings.xml`, présent journal.
 - Contrôle statique : le détail n'est défini que dans le catch de l'exception d'acquisition incomplète ; le rapport partiel, le motif `UNRESOLVED_RESPONSE` et le retrait de transport ne sont pas modifiés. Les deux ressources utilisent la même clé. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : détail d'interruption VAT non résolue — raccordé à l'état, à l'interface et aux exports ; validation d'exécution réservée au jalon 2.1.2.
+
+
+## 2026-12-26 — provenance exacte du relevé conservé après expiration VAT
+
+- Défaut : le détail de timeout affirmait que tout relevé conservé était historique. Or le callback de progression publie explicitement les snapshots de l'acquisition courante avec `flexFuelVatReadFromLatestAttempt=true` ; un timeout peut donc laisser une preuve partielle de la tentative en cours.
+- Correction : les ressources EN/FR indiquent maintenant que les observations conservées peuvent appartenir à la tentative courante, qu'elles restent partielles et qu'elles ne prouvent pas une lecture achevée. La provenance reste déterminée par l'état réel du ViewModel et non par le texte.
+- Fichiers modifiés : ressources `flexfuel_identity_audit_strings.xml` EN/FR et présent journal.
+- Contrôle statique : les deux textes correspondent au chemin `TimeoutCancellationException` ; aucune modification du statut, de la provenance ou des données capturées. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : formulation de timeout — corrigée pour ne plus contredire la provenance latest/historique.

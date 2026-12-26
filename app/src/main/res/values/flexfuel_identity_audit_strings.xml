@@ -77,7 +77,7 @@
     <string name="flexfuel_identity_ecu_name">ECU: %1$s</string>
     <string name="flexfuel_identity_calid_list">CALID: %1$s</string>
     <string name="flexfuel_identity_cvn_list">CVN: %1$s</string>
-    <string name="flexfuel_identity_vat_timeout_detail">The VAT acquisition timed out before it could complete. Any retained report remains historical.</string>
+    <string name="flexfuel_identity_vat_timeout_detail">The VAT acquisition timed out before it could complete. Retained observations may belong to this attempt and are partial; they do not establish a completed read.</string>
     <string name="flexfuel_identity_vat_unknown_detail">The adapter returned no additional details for this VAT acquisition failure.</string>
     <string name="flexfuel_identity_vat_export_button">Share / export VAT evidence (CSV)</string>
     <string name="flexfuel_identity_vat_export_chooser">Share CamaroDiag VAT evidence</string>

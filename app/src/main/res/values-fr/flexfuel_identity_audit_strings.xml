@@ -77,7 +77,7 @@
     <string name="flexfuel_identity_ecu_name">ECU : %1$s</string>
     <string name="flexfuel_identity_calid_list">CALID : %1$s</string>
     <string name="flexfuel_identity_cvn_list">CVN : %1$s</string>
-    <string name="flexfuel_identity_vat_timeout_detail">Le délai de lecture VAT a expiré avant la fin de l'acquisition. Tout relevé conservé reste historique.</string>
+    <string name="flexfuel_identity_vat_timeout_detail">Le délai de lecture VAT a expiré avant la fin de l'acquisition. Les observations conservées peuvent appartenir à cette tentative ; elles sont partielles et ne constituent pas une lecture achevée.</string>
     <string name="flexfuel_identity_vat_unknown_detail">L'adaptateur n'a fourni aucun détail supplémentaire sur cet échec de lecture VAT.</string>
     <string name="flexfuel_identity_vat_export_button">Partager / exporter les preuves VAT (CSV)</string>
     <string name="flexfuel_identity_vat_export_chooser">Partager les preuves VAT CamaroDiag</string>
