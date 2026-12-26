@@ -190,7 +190,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // observations under the replacement preview.
             val vatReadJob = if (_calibrationWorkspace.value.isFlexFuelVatReading)
                 calibrationViewModel.gmlanIdentityJob else null
-            val vatConnectionGeneration = connectionAttemptGeneration
+            val fuelReadJob = fuelSnapshotJob?.takeIf { !it.isCompleted }
+            val profileConnectionGeneration = connectionAttemptGeneration
             if (vatReadJob != null) calibrationViewModel.invalidateGmlanIdentity()
             // Fuel observations and an in-flight physical survey are also
             // bound to the exact access/simulation profile captured at start.
@@ -198,13 +199,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             invalidateFuelHistoryForConnectionChange()
             invalidateEnhancedUdsReads()
             _mileageReport.value=null
-            // Cancellation may retire the physical transport if the read had
-            // entered an ELM/STN/J2534 session. Reflect that only after cleanup,
-            // and never let this old preview invalidate a newer connection.
-            if (vatReadJob != null) viewModelScope.launch {
-                vatReadJob.join()
+            // Cancellation may retire the physical transport if either read
+            // had entered an ELM/STN/J2534 session. Wait for every captured job
+            // before reflecting channel availability; a queued job that never
+            // entered a session must not disconnect an otherwise usable link.
+            val profileCleanupJobs = listOfNotNull(vatReadJob, fuelReadJob).distinct()
+            if (profileCleanupJobs.isNotEmpty()) viewModelScope.launch {
+                profileCleanupJobs.forEach { it.join() }
                 if (accessSnapshot == next &&
-                    connectionAttemptGeneration == vatConnectionGeneration &&
+                    connectionAttemptGeneration == profileConnectionGeneration &&
                     !obdManager.isObdCommandChannelAvailable &&
                     !obdManager.isJ2534BridgeConnected()) {
                     connectionViewModel.markAdapterDisconnected(disconnectTransport = false)
