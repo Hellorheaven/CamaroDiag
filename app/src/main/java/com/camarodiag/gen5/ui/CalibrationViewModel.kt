@@ -993,6 +993,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         )
     }
 
+    /** Stop only the active VAT observation; context invalidation remains a separate path. */
+    fun cancelFlexFuelVatCandidates() {
+        if (!_calibrationWorkspace.value.isFlexFuelVatReading) return
+        val job = gmlanIdentityJob ?: return
+        if (job.isActive) {
+            job.cancel(CancellationException("FlexFuel VAT acquisition cancelled by user"))
+        }
+    }
+
     fun readFlexFuelVatCandidates() {
         val beforeRead = _calibrationWorkspace.value
         if (!requirePremiumLicense() || !requireMatchingPhysicalCamaro() ||
