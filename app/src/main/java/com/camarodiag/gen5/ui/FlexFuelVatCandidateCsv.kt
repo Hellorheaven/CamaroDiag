@@ -14,7 +14,7 @@ internal object FlexFuelVatCandidateCsv {
         failureDetail: String?
     ): String = buildString {
         // UTF-8 BOM helps spreadsheet applications preserve accents and detect UTF-8.
-        append('\\uFEFF')
+        append('\uFEFF')
         appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
         val acquisitionStatus = when {
             !isLatestAttempt -> "HISTORICAL"
