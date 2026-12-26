@@ -477,6 +477,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val retainedVatReport = vatBeforeLoss.flexFuelVatRead
         val retainedVatLatestAttempt = vatBeforeLoss.flexFuelVatReadFromLatestAttempt
         val retainedVatFailureIdentity = vatBeforeLoss.flexFuelVatFailureIdentity ?: vatBeforeLoss.gmlanIdentity
+        val retainedVatFailureReason = vatBeforeLoss.flexFuelVatFailureReason
+            ?: FlexFuelVatFailureReason.INTERRUPTED
         val retainedVatFailureDetail = vatBeforeLoss.flexFuelVatFailureDetail
         // Keep the failed transport reserved until diagnostic jobs leave their
         // scoped OBD/J2534 sessions and complete their cleanup paths.
@@ -554,7 +556,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         flexFuelVatFailureIdentity = retainedVatFailureIdentity,
                         flexFuelVatReadFailed = true,
                         flexFuelVatReadFromLatestAttempt = retainedVatLatestAttempt,
-                        flexFuelVatFailureReason = FlexFuelVatFailureReason.INTERRUPTED,
+                        flexFuelVatFailureReason = retainedVatFailureReason,
                         flexFuelVatFailureDetail = retainedVatFailureDetail
                             ?: localizedContext.getString(R.string.flexfuel_identity_vat_unknown_detail)
                     )
