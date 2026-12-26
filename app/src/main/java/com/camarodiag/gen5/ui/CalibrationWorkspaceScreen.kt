@@ -125,6 +125,8 @@ data class CalibrationWorkspaceState(
     val gmlanIdentityFailed: Boolean = false,
     val flexFuelVatRead: com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Report? = null,
     val flexFuelVatReadFailed: Boolean = false,
+    /** True when the visible VAT report was produced by the latest acquisition attempt. */
+    val flexFuelVatReadFromLatestAttempt: Boolean = false,
     /** Failure belongs to the latest attempt, never inferred from a retained older report. */
     val flexFuelVatFailureReason: FlexFuelVatFailureReason? = null,
     /** Localized operation detail for the latest non-cancellation failure. */
