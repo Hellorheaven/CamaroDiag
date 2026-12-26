@@ -2131,3 +2131,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers inspectés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Suite concrète : effectuer une dernière lecture cohérente des transitions et du panneau après les nouveaux champs d'état, puis confirmer l'état de la PR et du journal.
+
+
+## 2026-12-26 — externalisation des libellés de la carte carburant LFX 2012
+
+- Reprise après clôture du parcours de restitution VAT : sélection d'une finition UI existante dans la même carte FlexFuel LFX 2012, sans ouvrir de nouveau protocole ni de nouvelle fonction ECU.
+- Défaut de cohérence : les libellés de référence carburant avant intervention, remplacement/suppression, confirmation, aide de comparaison et export étaient codés en ternaires FR/EN dans le composable. Les libellés CAN RX, recherche de références de pièce, avertissement d'identité agrégée, CALID et CVN étaient également écrits directement dans le panneau.
+- Correction : extraction des 18 ressources utilisées par la carte vers `values/flexfuel_lfx2012_strings.xml` et `values-fr/flexfuel_lfx2012_strings.xml`. Le composable utilise désormais `stringResource` pour ces libellés et paramètres formatés ; la locale Android choisit la langue, sans logique FR/EN dupliquée dans ces textes.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/res/values/flexfuel_lfx2012_strings.xml`, `app/src/main/res/values-fr/flexfuel_lfx2012_strings.xml`.
+- Commits : `ce7500d6b7ee52140e85921233415bd11f616d26` (raccordement UI), `49934f262ffa605df5151eac259642ad7a90c86a` (ressources EN), `3c4e638d8ff4a212afcb3d2a4d9fed3f3184bfc2` (ressources FR).
+- Contrôle statique uniquement : 18 clés présentes dans les deux fichiers, aucune clé manquante côté FR ou code, aucune clé dupliquée. Les références formatées sont transmises via `stringResource`. Aucune suite de tests, compilation, build, CI ou validation physique lancée.
+- État : localisation des libellés ciblés — terminée et raccordée. Les actions métier de lecture, épinglage, comparaison et export n'ont pas été modifiées.
+- Suite concrète : poursuivre la finition du même écran LFX 2012 en recherchant les autres libellés utilisateurs encore codés en dur et vérifier les transitions d'affichage après échec/annulation, sans toucher à la qualification d'identité déjà couverte.
