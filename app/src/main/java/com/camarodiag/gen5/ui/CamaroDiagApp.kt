@@ -1387,7 +1387,17 @@ fun CamaroDiagApp(
                             withExportFolder { viewModel.exportCalibrationFile(fileName) }
                         }
                     },
-                    onClearFile = { viewModel.clearCalibrationFile() }
+                    onClearFile = { viewModel.clearCalibrationFile() },
+                    onReadFlexFuelVatCandidates = viewModel::readFlexFuelVatCandidates,
+                    canReadFlexFuelVatCandidates = viewModel.canReadFlexFuelVatCandidates(),
+                    onPinFlexFuelIdentityBaseline = viewModel::pinFlexFuelIdentityBaseline,
+                    onClearFlexFuelIdentityBaseline = viewModel::clearFlexFuelIdentityBaseline,
+                    onPinFlexFuelOperatingSystemBaseline = viewModel::pinFlexFuelOperatingSystemBaseline,
+                    onClearFlexFuelOperatingSystemBaseline = viewModel::clearFlexFuelOperatingSystemBaseline,
+                    canPinFlexFuelIdentityBaseline = viewModel.canPinFlexFuelIdentityBaseline(),
+                    canClearFlexFuelIdentityBaseline = viewModel.canClearFlexFuelIdentityBaseline(),
+                    canPinFlexFuelOperatingSystemBaseline = viewModel.canPinFlexFuelOperatingSystemBaseline(),
+                    canClearFlexFuelOperatingSystemBaseline = viewModel.canClearFlexFuelOperatingSystemBaseline()
                 )
                 DiagTab.GUIDE -> HardwareGuideScreen(ownerTestsAllowed,guideAssistant={
                     KnowledgeGuideAssistant(privateKnowledge?.corpus,knowledgeContext(vehicle),
