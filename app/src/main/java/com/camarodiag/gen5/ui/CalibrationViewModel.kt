@@ -550,9 +550,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val generation = fuelSnapshotGeneration
         val profile = currentSimulationProfile
         if (!isCurrentAccountGeneration(account) || !hasPremiumLicense() ||
-            currentSimulationProfile != profile || obdManager.isSimulationActive ||
-            obdManager.isDemoMode || connectionAttemptGeneration != connection ||
-            fuelSnapshotGeneration != generation || _vehicle.value != vehicle) return false
+            functionalCampaignBlocked() || currentSimulationProfile != profile ||
+            obdManager.isSimulationActive || obdManager.isDemoMode ||
+            connectionAttemptGeneration != connection || fuelSnapshotGeneration != generation ||
+            _vehicle.value != vehicle) return false
         val state = _calibrationWorkspace.value
         fun selectedSamples() = if (pinnedComparison) fuelHistory.copyPinnedPair() else fuelHistory.copySamples()
         val captured = selectedSamples()
@@ -567,7 +568,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             isCurrentAccountGeneration(account) && currentSimulationProfile == profile &&
             !obdManager.isSimulationActive && !obdManager.isDemoMode &&
             connectionAttemptGeneration == connection && fuelSnapshotGeneration == generation &&
-            _vehicle.value == vehicle && hasPremiumLicense()
+            _vehicle.value == vehicle && hasPremiumLicense() &&
+            !functionalCampaignBlocked()
     }
 
     fun readLfx2012FuelSnapshot() {
@@ -804,11 +806,16 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             _calibrationWorkspace.update { it.copy(message = localizedContext.getString(message)) }
             return
         }
+        val expectedSession = "account-$account-connection-$connection"
         fun current() = isCurrentAccountGeneration(account) &&
             currentSimulationProfile == profile && !obdManager.isSimulationActive &&
-            !obdManager.isDemoMode && connectionAttemptGeneration == connection &&
-            fuelSnapshotGeneration == generation &&
+            !obdManager.isDemoMode && !functionalCampaignBlocked() &&
+            connectionAttemptGeneration == connection && fuelSnapshotGeneration == generation &&
             _vehicle.value == vehicle && hasPremiumLicense() &&
+            Lfx2012FuelReadOnly.isTargetProfile(
+                vehicle.modelYear, vehicle.engine.rpo, expectedVin
+            ) && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
+            observed.all { it.identity.vin == expectedVin && it.identity.sessionId == expectedSession } &&
             Lfx2012FuelHistoryExportPolicy.canPublish(
                 observed, selectedSamples(),
                 _calibrationWorkspace.value.isFuelSnapshotReading
