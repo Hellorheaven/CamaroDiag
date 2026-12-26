@@ -3147,6 +3147,14 @@ class BluetoothObdManager(context: Context) {
                 // while waiting for commandSessionMutex never reaches here.
                 disconnectIfCurrent(epoch)
                 throw cancelled
+            } catch (error: Exception) {
+                // J2534BridgeTransport closes its socket when TLS/JSON framing
+                // or the bridge session is lost. Reflect that retirement in the
+                // manager epoch as well: otherwise the dead bridge remains the
+                // nominal active transport until some later UI cleanup happens.
+                // Keep a live bridge for ordinary ECU/protocol-level refusals.
+                if (!isJ2534BridgeConnected()) disconnectIfCurrent(epoch)
+                throw error
             }
             transportSessionEpoch.requireCurrent(epoch)
             result
