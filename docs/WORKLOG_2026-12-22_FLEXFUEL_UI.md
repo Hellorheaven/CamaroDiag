@@ -2147,3 +2147,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Complément du même lot de localisation : les libellés de comparaison du type de carburant PID 51 et le suffixe hexadécimal de sa valeur sont maintenant eux aussi externalisés en ressources EN/FR. Le PID reste explicitement un code de type carburant, jamais un pourcentage d'éthanol.
 - Commits complémentaires : `3e14dd260c7adecaf9cd9409e0a4b436c068b9c3` (raccordement UI), `9d9f3aae1c239db68bee64d43754d213ee3321d7` (EN), `47671610caf676bd6ffee9864c5a6129b1750409` (FR).
+
+
+## 2026-12-26 — distinction UI entre annulation manuelle et échec de lecture LFX
+
+- Défaut confirmé dans le parcours utilisateur : le bouton « Stop » annulait correctement le job, mais l'interface affichait ensuite le texte d'échec de lecture suivi du message « lecture annulée ». Une annulation volontaire était donc présentée visuellement comme une erreur.
+- Correction : ajout de `fuelSnapshotCancelled` à `CalibrationWorkspaceState`. Le ViewModel remet ce marqueur à faux au début d'une lecture, après succès, lors des erreurs ordinaires, des refus de préconditions et de l'invalidation du contexte ; il ne le positionne à vrai que lorsque le job courant est annulé alors que son contexte reste valide (cas du Stop explicite). Le panneau affiche alors le message d'annulation dédié, neutre, sans préfixe d'échec rouge. Les véritables exceptions gardent leur message d'échec.
+- Conservation du comportement de données : l'annulation manuelle peut restaurer le dernier relevé vérifié du même VIN/répondant ; ce relevé reste signalé comme conservé/non courant et n'est pas réutilisé comme mesure fraîche. Une annulation provoquée par une invalidation de compte, véhicule ou connexion ne restaure rien, car le contexte n'est plus courant.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commits : `3198c12ed09956971acbac2334e7d371612e797b` (état UI et libellé), `87cba23ebb8c3b22c33dbec7d9a45b040d0293a6` (transitions ViewModel).
+- Contrôle statique : marqueur réinitialisé sur effacement, début, succès, refus de préconditions et erreur ordinaire ; positionné uniquement dans le catch d'annulation du job courant. Le panneau distingue l'annulation des erreurs. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : distinction annulation/échec — implémentée et raccordée. Le comportement réel de l'annulation reste à valider physiquement au jalon 2.1.2.
+- Suite concrète : examiner la présentation des erreurs ordinaires et des erreurs de transport dans le même panneau, en conservant le message détaillé quand il existe et en évitant les états visuels ambigus.
