@@ -18,4 +18,6 @@
     <string name="flexfuel_lfx2012_identity_capture_source">CAN RX: %1$s · %2$s</string>
     <string name="flexfuel_lfx2012_identity_calid">CALID: %1$s</string>
     <string name="flexfuel_lfx2012_identity_cvn">CVN: %1$s</string>
+    <string name="flexfuel_lfx2012_endpoint_fuel_type">PID 51: %1$s → %2$s</string>
+    <string name="flexfuel_lfx2012_fueltype_code_suffix"> (0x%1$02X)</string>
 </resources>
