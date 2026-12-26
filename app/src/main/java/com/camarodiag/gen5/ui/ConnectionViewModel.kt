@@ -152,7 +152,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                     detachedMonitor?.join()
                     detachedRequest?.join()
                     if (attempt != connectionAttemptGeneration) return@launch
-                    obdManager.disconnect()                } catch (cancelled: CancellationException) {
+                    obdManager.disconnect()
+                } catch (cancelled: CancellationException) {
                     throw cancelled
                 }
                 _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
@@ -359,7 +360,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 detachedMonitor?.join()
                 detachedRequest?.join()
                 if (attempt != connectionAttemptGeneration) return@launch
-                obdManager.disconnect()                val logCanHandshake = !discoveryOnly && transport.uppercase(java.util.Locale.ROOT) in
+                obdManager.disconnect()
+                val logCanHandshake = !discoveryOnly && transport.uppercase(java.util.Locale.ROOT) in
                     setOf("BLUETOOTH", "BLE", "USB", "WIFI")
                 if (logCanHandshake) appendCanConsoleSystemEvent("Adapter connection: $transport")
                 connect()
@@ -572,7 +574,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 detachedMonitor?.join()
                 detachedRequest?.join()
                 if (attempt != connectionAttemptGeneration) return@launch
-                obdManager.disconnect()                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
+                obdManager.disconnect()
+                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                     ecuVinResponse = "", physicalEcmVinMode09Matched = false,
                     ecuIdentityFromSimulation = false,
                     calibrationIdResponse = "",
