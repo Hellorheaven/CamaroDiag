@@ -1317,13 +1317,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Cancellation is not completion: session restoration may still own the bus. */
-    internal fun diagnosticCampaignPending(): Boolean =
-        fullObdScanJob?.isCompleted == false || mileageAuditJob?.isCompleted == false ||
-            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
-            nativeFunctionalCleanup?.isCompleted == false || connectionAttemptJob?.isCompleted == false ||
-            fuelSnapshotJob?.isCompleted == false || calibrationIdentityJob?.isCompleted == false || gmlanIdentityJob?.isCompleted == false || memoryCaptureJob?.isCompleted == false
+    internal fun diagnosticCampaignPending(excludingJob: Job? = null): Boolean =
+        (fullObdScanJob !== excludingJob && fullObdScanJob?.isCompleted == false) ||
+            (mileageAuditJob !== excludingJob && mileageAuditJob?.isCompleted == false) ||
+            (enhancedUdsJob !== excludingJob && enhancedUdsJob?.isCompleted == false) ||
+            (functionalTestJob !== excludingJob && functionalTestJob?.isCompleted == false) ||
+            (nativeFunctionalCleanup !== excludingJob && nativeFunctionalCleanup?.isCompleted == false) ||
+            (connectionAttemptJob !== excludingJob && connectionAttemptJob?.isCompleted == false) ||
+            (fuelSnapshotJob !== excludingJob && fuelSnapshotJob?.isCompleted == false) ||
+            (calibrationIdentityJob !== excludingJob && calibrationIdentityJob?.isCompleted == false) ||
+            (gmlanIdentityJob !== excludingJob && gmlanIdentityJob?.isCompleted == false) ||
+            (memoryCaptureJob !== excludingJob && memoryCaptureJob?.isCompleted == false)
 
-    internal fun functionalCampaignBlocked(): Boolean = diagnosticCampaignPending() ||
+    internal fun functionalCampaignBlocked(excludingJob: Job? = null): Boolean = diagnosticCampaignPending(excludingJob) ||
         canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
         detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false ||
         _liveCanMonitorState.value.let { it.isCapturing || it.isSendingRequest || it.isDoIpActive }

@@ -2453,3 +2453,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Le verrou ne conserve ni ne republie les données d'une ancienne génération. Il complète les gardes de génération, VIN, compte, connexion et époque de transport déjà présentes.
 - Documentation FR/EN mise à jour. Fichiers modifiés : `CalibrationViewModel.kt`, `FLEXFUEL_LFX2012_READ_ONLY_FR.md`, `FLEXFUEL_LFX2012_READ_ONLY_EN.md`, présent journal.
 - Vérification statique uniquement : points d'entrée et prédicats concernés relus. Aucun test, build, compilation, CI, communication ou écriture ECU ; aucun accès Firebase. Validation d'exécution réservée au jalon 2.1.2.
+
+
+## 2026-12-26 — admission des acquisitions : exclusion du job propriétaire
+
+- Défaut structurel identifié par lecture statique : `diagnosticCampaignPending()` comptabilisait tous les jobs actifs, y compris le job qui exécutait lui-même la lecture. Les gardes `current()` de l'acquisition LFX 2012, de l'identification GMLAN, de la lecture des candidats VAT et de l'identification Mode 09 réappelaient `functionalCampaignBlocked()` après suspension. Elles pouvaient donc s'auto-invalider dès que leur propre Job était enregistré dans le ViewModel.
+- Correction : admission centrale paramétrée par un `Job?` propriétaire à exclure. Les opérations continuent d'être bloquées par tous les autres jobs actifs ; seule l'opération appelante est ignorée dans son propre contrôle de continuation. Les chemins d'admission UI et les actions externes gardent le comportement global inchangé.
+- Raccordements : LFX, GMLAN, VAT et identification Mode 09 capturent le Job racine de leur coroutine et le transmettent aux gardes de capacité qui doivent autoriser leur propre opération. Les états de busy et les générations restent en place pour empêcher les opérations concurrentes et la publication d'une ancienne génération.
+- Fichiers modifiés : `MainViewModel.kt`, `CalibrationViewModel.kt`, présent journal et documentation FR/EN.
+- Vérification statique uniquement : signatures, appels d'admission, capture du Job propriétaire et gardes de publication relus. Aucun test, build, compilation, CI, communication ou écriture ECU ; aucun accès Firebase. Validation d'exécution réservée au jalon 2.1.2.

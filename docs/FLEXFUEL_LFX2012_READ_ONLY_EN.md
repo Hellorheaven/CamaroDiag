@@ -41,3 +41,6 @@ A plausible ethanol reading does not establish a fitted physical ethanol sensor,
 ## Release functional tests
 
 The existing Run All button performs one physical fuel survey when the selected vehicle and connection are compatible. The report separates the overall survey, ethanol reply (PID 52), recognized fuel type (PID 51), all four STFT/LTFT replies and all four operating context replies (fuel system status, load, coolant temperature and RPM). Missing results remain NOT_TESTED; one PID reply does not qualify the others. A physically reported 0% is a valid observation, but does not confirm the sensor or FlexFuel activation. No additional pre-release physical test is required.
+
+
+Diagnostic admission now distinguishes an operation's owning job from competing operations: LFX acquisition, GMLAN identification, VAT reads and Mode 09 identification no longer block themselves when rechecking context after suspension. All other diagnostic jobs remain blocking until they have actually completed.

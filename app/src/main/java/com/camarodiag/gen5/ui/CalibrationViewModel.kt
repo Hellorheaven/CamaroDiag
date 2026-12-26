@@ -117,7 +117,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     private val _modules get() = host._modules
     private val _observedStandardVin get() = host._observedStandardVin
     private fun reportConnectionLoss(error: Throwable) = host.reportConnectionLoss(error)
-    private fun functionalCampaignBlocked() = host.functionalCampaignBlocked()
+    private fun functionalCampaignBlocked(excludingJob: Job? = null) = host.functionalCampaignBlocked(excludingJob)
     private fun hasMatchingPhysicalCamaro() = host.hasMatchingPhysicalCamaro()
     private fun requireMatchingPhysicalCamaro() = host.requireMatchingPhysicalCamaro()
     internal val flexFuelArchiveStore = FlexFuelArchiveStore(File(archiveRoot, "flexfuel-archive-v1"))
@@ -609,9 +609,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val connection = connectionAttemptGeneration
         val generation = ++fuelSnapshotGeneration
         val profile = currentSimulationProfile
-        fun current() = isCurrentAccountGeneration(account) &&
+        fun contextCurrent() = isCurrentAccountGeneration(account) &&
             currentSimulationProfile == profile && !obdManager.isSimulationActive &&
-            !obdManager.isDemoMode && !functionalCampaignBlocked() &&
+            !obdManager.isDemoMode &&
             generation == fuelSnapshotGeneration &&
             connection == connectionAttemptGeneration &&
             _vehicle.value == vehicle && hasPremiumLicense()
@@ -624,6 +624,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             fuelSnapshotError = "", fuelSnapshotCancelled = false
         )
         fuelSnapshotJob = calibrationScope.launch {
+            val ownJob = coroutineContext[Job]
+            fun current() = contextCurrent() && !functionalCampaignBlocked(ownJob)
             try {
                 if (!current()) return@launch
                 check(canReadPhysicalFuelSurvey()) {
@@ -927,8 +929,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun canReadGmlanIdentification(): Boolean = canReadGmlanIdentification(allowOwnRead = false)
 
-    private fun canReadGmlanIdentification(allowOwnRead: Boolean): Boolean {
-        if (!hasPremiumLicense() || functionalCampaignBlocked() ||
+    private fun canReadGmlanIdentification(allowOwnRead: Boolean, excludingJob: Job? = null): Boolean {
+        if (!hasPremiumLicense() || functionalCampaignBlocked(excludingJob) ||
             !hasMatchingPhysicalCamaro() || obdManager.isDemoMode ||
             obdManager.isSimulationActive) return false
         // J2534 is a transport capability, not proof that the selected physical
@@ -959,9 +961,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     fun canReadFlexFuelVatCandidates(): Boolean =
         canReadFlexFuelVatCandidates(allowOwnRead = false)
 
-    private fun canReadFlexFuelVatCandidates(allowOwnRead: Boolean): Boolean {
+    private fun canReadFlexFuelVatCandidates(allowOwnRead: Boolean, excludingJob: Job? = null): Boolean {
         // Keep the UI capability predicate aligned with the action's license and campaign gates.
-        if (!hasPremiumLicense() || functionalCampaignBlocked()) return false
+        if (!hasPremiumLicense() || functionalCampaignBlocked(excludingJob)) return false
         val state = _calibrationWorkspace.value
         if (state.isReading || state.isGmlanReading != allowOwnRead || state.isFuelSnapshotReading ||
             hasPendingFuelSnapshotCleanup() ||
@@ -1004,15 +1006,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val connection=connectionAttemptGeneration
         val vehicle=_vehicle.value
         val generation=++gmlanIdentityGeneration
-        fun current() = isCurrentAccountGeneration(account) &&
+        fun contextCurrent() = isCurrentAccountGeneration(account) &&
             connection==connectionAttemptGeneration && generation==gmlanIdentityGeneration &&
-            vehicle==_vehicle.value && hasPremiumLicense() && !functionalCampaignBlocked()
+            vehicle==_vehicle.value && hasPremiumLicense()
         _calibrationWorkspace.update { latest ->
             // Keep the last completed/partial report available until this new
             // acquisition produces its first progress snapshot. If admission
             // fails or the user cancels before any observation, the previous
             // evidence remains available and is still labelled historical.
-            if (current()) latest.copy(
+            if (contextCurrent() && !functionalCampaignBlocked()) latest.copy(
                 isGmlanReading=true,
                 isFlexFuelVatReading=true,
                 flexFuelVatReadFailed=false,
@@ -1022,10 +1024,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             ) else latest
         }
         gmlanIdentityJob=calibrationScope.launch {
+            val ownJob = coroutineContext[Job]
+            fun current() = contextCurrent() && !functionalCampaignBlocked(ownJob)
             try {
                 if (!current()) return@launch
                 fun guard() {
-                    if(!current() || !canReadFlexFuelVatCandidates(allowOwnRead = true))
+                    if(!current() || !canReadFlexFuelVatCandidates(allowOwnRead = true, excludingJob = ownJob))
                         throw CancellationException("FlexFuel candidate read context changed")
                 }
                 guard()
@@ -1122,15 +1126,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val connection = connectionAttemptGeneration
         val vehicle = _vehicle.value
         val generation = ++gmlanIdentityGeneration
-        fun current(): Boolean =
+        fun contextCurrent(): Boolean =
             isCurrentAccountGeneration(account) &&
                 generation == gmlanIdentityGeneration &&
                 connection == connectionAttemptGeneration &&
                 _vehicle.value == vehicle &&
-                hasPremiumLicense() &&
-                !functionalCampaignBlocked()
+                hasPremiumLicense()
         _calibrationWorkspace.update { latest ->
-            if (current()) latest.copy(
+            if (contextCurrent() && !functionalCampaignBlocked()) latest.copy(
                 isGmlanReading = true, isFlexFuelVatReading = false,
                 gmlanIdentity = null, flexFuelVatRead = null,
                 flexFuelVatReadFailed = false, flexFuelVatReadFromLatestAttempt = false,
@@ -1140,11 +1143,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             ) else latest
         }
         gmlanIdentityJob = calibrationScope.launch {
+            val ownJob = coroutineContext[Job]
+            fun current() = contextCurrent() && !functionalCampaignBlocked(ownJob)
             try {
                 if (!current()) return@launch
-                check(canReadGmlanIdentification(allowOwnRead = true))
+                check(canReadGmlanIdentification(allowOwnRead = true, excludingJob = ownJob))
                 val guard = {
-                    if (!current() || !canReadGmlanIdentification(allowOwnRead = true))
+                    if (!current() || !canReadGmlanIdentification(allowOwnRead = true, excludingJob = ownJob))
                         throw CancellationException("GMLAN identity context changed")
                 }
                 val identity = if (obdManager.isJ2534BridgeConnected()) {
@@ -1157,13 +1162,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         0x7E0, 0x7E8, 33, guard
                     )
                 }
-                if (current() && canReadGmlanIdentification(allowOwnRead = true)) {
+                if (current() && canReadGmlanIdentification(allowOwnRead = true, excludingJob = ownJob)) {
                     check(VehicleVinMatcher.admitsCamaroSpecificRead(vehicle.vin, identity.vin)) {
                         "GMLAN identity differs from selected physical Camaro."
                     }
                     val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
                     _calibrationWorkspace.update { latest ->
-                        if (!current() || !canReadGmlanIdentification(allowOwnRead = true)) {
+                        if (!current() || !canReadGmlanIdentification(allowOwnRead = true, excludingJob = ownJob)) {
                             latest
                         } else {
                             val physicalEcmIdentityMatched = !latest.ecuIdentityFromSimulation &&
@@ -1296,10 +1301,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val requestId = ++calibrationIdentityGeneration
         val startedConnection = connectionAttemptGeneration
         val selected = _vehicle.value
-        fun current() = isCurrentAccountGeneration(startedGeneration) && startedConnection == connectionAttemptGeneration &&
+        fun contextCurrent() = isCurrentAccountGeneration(startedGeneration) && startedConnection == connectionAttemptGeneration &&
             requestId == calibrationIdentityGeneration && selected == _vehicle.value &&
-            hasPremiumLicense() && !functionalCampaignBlocked()
+            hasPremiumLicense()
         calibrationIdentityJob = calibrationScope.launch {
+            val ownJob = coroutineContext[Job]
+            fun current() = contextCurrent() && !functionalCampaignBlocked(ownJob)
             if (!current()) return@launch
             if (!obdManager.isObdCommandChannelAvailable && !obdManager.isJ2534BridgeConnected()) {
                 _calibrationWorkspace.update { latest ->
