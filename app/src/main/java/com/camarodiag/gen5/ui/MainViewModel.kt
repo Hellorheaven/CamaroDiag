@@ -152,10 +152,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // their contexts. VAT and the LFX fuel survey can both retire a
             // J2534 socket when cancellation interrupts an in-flight exchange.
             // Synchronize the adapter only after those jobs release the channel.
-            val vatReadJob = if (_calibrationWorkspace.value.isFlexFuelVatReading)
+            val gmlanReadJob = if (_calibrationWorkspace.value.isGmlanReading)
                 calibrationViewModel.gmlanIdentityJob else null
             val fuelReadJob = calibrationViewModel.fuelSnapshotJob?.takeIf { !it.isCompleted }
-            val licenseCleanupJobs = listOfNotNull(vatReadJob, fuelReadJob).distinct()
+            val licenseCleanupJobs = listOfNotNull(gmlanReadJob, fuelReadJob).distinct()
             val vatConnectionGeneration = connectionAttemptGeneration
             invalidateEnhancedUdsReads()
             calibrationViewModel.invalidateGmlanIdentity()
