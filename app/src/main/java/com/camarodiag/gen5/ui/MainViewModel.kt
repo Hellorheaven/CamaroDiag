@@ -476,9 +476,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val vatWasReading = vatBeforeLoss.isFlexFuelVatReading
         val retainedVatReport = vatBeforeLoss.flexFuelVatRead
         val retainedVatLatestAttempt = vatBeforeLoss.flexFuelVatReadFromLatestAttempt
+        val retainedVatReadFailed = vatBeforeLoss.flexFuelVatReadFailed
         val retainedVatFailureIdentity = vatBeforeLoss.flexFuelVatFailureIdentity ?: vatBeforeLoss.gmlanIdentity
         val retainedVatFailureReason = vatBeforeLoss.flexFuelVatFailureReason
-            ?: FlexFuelVatFailureReason.INTERRUPTED
         val retainedVatFailureDetail = vatBeforeLoss.flexFuelVatFailureDetail
         // Keep the failed transport reserved until diagnostic jobs leave their
         // scoped OBD/J2534 sessions and complete their cleanup paths.
@@ -549,16 +549,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (connectionAttemptGeneration != lossGeneration) return@launch
             obdManager.disconnect()
             markAdapterDisconnected(disconnectTransport = false)
-            if (vatWasReading) {
+            // A completed VAT report is historical evidence too: a later
+            // transport loss must not erase it merely because no VAT read was
+            // active at the instant of disconnection. An in-flight report keeps
+            // its latest-attempt provenance and is marked interrupted.
+            if (vatWasReading || retainedVatReport != null) {
                 _calibrationWorkspace.update { state ->
                     state.copy(
                         flexFuelVatRead = retainedVatReport,
                         flexFuelVatFailureIdentity = retainedVatFailureIdentity,
-                        flexFuelVatReadFailed = true,
-                        flexFuelVatReadFromLatestAttempt = retainedVatLatestAttempt,
-                        flexFuelVatFailureReason = retainedVatFailureReason,
-                        flexFuelVatFailureDetail = retainedVatFailureDetail
-                            ?: localizedContext.getString(R.string.flexfuel_identity_vat_unknown_detail)
+                        flexFuelVatReadFailed = if (vatWasReading) true else retainedVatReadFailed,
+                        flexFuelVatReadFromLatestAttempt = vatWasReading && retainedVatLatestAttempt,
+                        flexFuelVatFailureReason = if (vatWasReading)
+                            retainedVatFailureReason ?: FlexFuelVatFailureReason.INTERRUPTED
+                        else retainedVatFailureReason,
+                        flexFuelVatFailureDetail = if (vatWasReading)
+                            retainedVatFailureDetail
+                                ?: localizedContext.getString(R.string.flexfuel_identity_vat_unknown_detail)
+                        else retainedVatFailureDetail
                     )
                 }
             }
