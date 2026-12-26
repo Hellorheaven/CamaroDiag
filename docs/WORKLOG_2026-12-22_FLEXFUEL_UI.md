@@ -2941,3 +2941,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Aucun défaut de mélange d'identité ou de republication inter-compte n'a été établi dans les chemins examinés. Aucun fichier applicatif modifié dans cette revue.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release. Les preuves binaires/documentaires historiques et les rapprochements HP Tuners/offsets/GDS2/VAT restent inchangés.
 - Suite concrète : poursuivre l'inventaire des critères FlexFuel 2.1.2 non clôturés et traiter les éventuelles lacunes logicielles restantes sans déplacer vers 2.1.3 les fonctions déjà commencées.
+
+
+## 2026-12-26 — suppression du repère carburant après une tentative de lecture échouée
+
+- L'audit du parcours de comparaison épinglée a révélé un défaut d'action UI : après un relevé physique valide et l'épinglage d'une référence, une tentative ultérieure pouvait échouer sans perte de session. Le ViewModel conservait alors l'historique et le repère, mais mettait à null le snapshot courant ; canClearLfx2012FuelReference() exigeait encore ce snapshot courant, rendant le bouton de suppression indisponible malgré la présence d'un repère valide.
+- Correction dans CalibrationViewModel : la disponibilité et l'action de suppression reposent désormais sur le rapport d'historique de la session courante, son VIN, son identifiant compte/connexion, son horodatage de fin et le marqueur de référence épinglée. Elles ne dépendent plus de fuelReadOnlySnapshot, qui décrit uniquement la dernière tentative affichable.
+- La suppression appelle clearReference(session, endedAtUtcMillis) : le store vérifie que le dernier échantillon de l'historique correspond toujours à cet endpoint avant de retirer le repère. Une action UI devenue obsolète ne peut donc pas effacer une référence d'une acquisition plus récente. Les gardes compte, véhicule, connexion, génération, licence et opérations concurrentes restent appliquées.
+- Le comportement reste limité à la même session physique : un changement de VIN, de véhicule, de compte ou de génération de connexion efface l'historique et le repère via le chemin existant ; aucune référence n'est transférée à une autre session.
+- Fichier modifié : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt.
+- Commit : 663f9bd4a1c1deb63d2a5a89002944c9efb02410.
+- Contrôle statique uniquement : action de suppression, identité de session, endpoint d'historique, garde du store et visibilité UI du bouton relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Suite concrète : poursuivre l'audit de l'export comparatif épinglé, notamment la cohérence entre les deux endpoints observés, le résumé de toute la fenêtre roulante et les métadonnées d'une référence sortie de la fenêtre de 512 échantillons.
