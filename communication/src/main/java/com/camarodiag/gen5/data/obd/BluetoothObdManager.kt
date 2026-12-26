@@ -3010,7 +3010,9 @@ class BluetoothObdManager(context: Context) {
     /** Separate opt-in read qualification: never called by normal identity
      * discovery. Only the already selected physical ECM route may be used. */
     suspend fun readSelectedFlexFuelVatCandidates(
-        expectedVin: String, requireCurrent: () -> Unit
+        expectedVin: String,
+        requireCurrent: () -> Unit,
+        onProgress: (GmlanFlexFuelCandidateRead.Report) -> Unit = {}
     ): GmlanFlexFuelCandidateRead.Report {
         val epoch = transportSessionEpoch.capture()
         fun guard() {
@@ -3029,9 +3031,9 @@ class BluetoothObdManager(context: Context) {
                     val observed = try {
                         bindPhysicalRoute(GmlanFlexFuelCandidateRead.acquire(
                             client,expectedVin,::guard) { progress ->
-                            // Progress is published to the ViewModel immediately;
-                            // do not reinterpret a timeout as an unresolved PDU.
-                            requireNotNull(progress)
+                            // Publish each bounded snapshot immediately so cancellation
+                            // and timeout retain the latest real partial evidence.
+                            onProgress(bindPhysicalRoute(progress))
                         })
                     } catch (e: Exception) {
                         // A timed-out or cancelled observation can leave a late PDU.
