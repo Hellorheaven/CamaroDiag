@@ -258,11 +258,13 @@ class UdsClient private constructor(
         // ISO 14229 positive session response: SID + echoed subfunction,
         // optionally followed by the complete four-byte P2/P2* timing tuple.
         // A partial timing tuple cannot authorize later security/write calls.
-        require(response.size == 2 || response.size == 6) {
-            "ECU returned a truncated or overlong diagnostic session acknowledgement."
+        if (response.size != 2 && response.size != 6) {
+            throw UdsResponseCorrelationException(
+                "ECU returned a truncated or overlong diagnostic session acknowledgement."
+            )
         }
-        require((response[1].toInt() and 0xFF) == session) {
-            "ECU did not echo the requested diagnostic session."
+        if ((response[1].toInt() and 0xFF) != session) {
+            throw UdsResponseCorrelationException("ECU did not echo the requested diagnostic session.")
         }
         activeSession = session
         securityUnlocked = false
