@@ -2743,3 +2743,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits : `d330bd83a4af5945dbc6809efd742c2ae31577e2`, `673db907d5591e78ab92592fad71a8d30039708c`, `52a5b8f6c1809540c31377dd0e0e1a9064de758a`, `edb70a1f464f3fa795e4a321a9b48e9e4070806b`, plus les commits de ressources consignés dans l'historique Git.
 - Contrôle statique uniquement : signatures/callbacks des deux points d'entrée relus, la commande d'annulation est conditionnée à `isFlexFuelVatReading`, et le chemin existant de catch/finally garde le statut `INTERRUPTED` et les snapshots partiels. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Suite concrète : vérifier la synchronisation du statut de l'annulation entre panneau, CSV et acquisition interrompue ; puis poursuivre les pertes de transport et la fermeture de session sans mélanger les contextes.
+
+
+## 2026-12-26 — cohérence statique du statut après annulation VAT
+
+- Relecture croisée après raccordement du bouton d'arrêt : le panneau montre le détail d'interruption et conserve le rapport partiel publié par `onProgress`. Le CSV utilise le même état : rapport de la tentative courante avec `latest_attempt_status=INTERRUPTED`, ou ancien rapport marqué `HISTORICAL` avec échec de la tentative courante séparé ; sans aucun rapport, `encodeAttemptWithoutReport` exporte uniquement le contexte d'échec.
+- Les chemins existants distinguent toujours l'annulation utilisateur (job courant encore propriétaire, statut `INTERRUPTED`) de l'invalidation de contexte (génération changée, aucune publication dans le nouveau contexte et observations invalidées). Le bouton n'est rendu que lorsque `isFlexFuelVatReading` est vrai.
+- Cette vérification est statique : aucune exécution, test, build ou communication ECU. Le raccordement du bouton et la cohérence UI/CSV sont implémentés ; le cycle de perte de transport et l'état de connexion après fermeture volontaire du canal restent à examiner.
+- Prochaine tâche concrète : tracer la fermeture du canal sur annulation/timeout jusqu'à l'état de connexion exposé à l'interface, en séparant une fermeture volontaire de la détection d'une panne réelle ; ne pas effacer le rapport partiel.
