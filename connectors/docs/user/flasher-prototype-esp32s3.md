@@ -1,4 +1,4 @@
-# CamaroDiagConnectors ESP32-S3 v0.1.0 — banc uniquement / bench only
+# CamaroDiagConnectors ESP32-S3 v2.1.2 — banc uniquement / bench only
 
 ## Français
 
@@ -25,7 +25,7 @@ camarodiag-native --update-connector-firmware /dev/ttyACM0 firmware.bin firmware
 
 Sous Windows, mêmes options avec `CamaroDiag.J2534Bridge.exe` et `COM5`. Sous Android, utiliser les boutons de l'écran des mises à jour et autoriser l'accès USB. En cas d'échec, ne pas redémarrer sans examiner le résultat ; conserver le mode ROM pour la récupération.
 
-Après démarrage ASCII, envoyer `PING\n` à 115200 bauds ; réponse attendue : `PONG CamaroDiagConnectors 0.1.0`. La variante binaire utilise CD/1. Aucun résultat de découverte ne qualifie l'utilisation sur véhicule.
+Après démarrage ASCII, envoyer `PING\n` à 115200 bauds ; réponse attendue : `PONG CamaroDiagConnectors 2.1.2`. La variante binaire utilise CD/1. Aucun résultat de découverte ne qualifie l'utilisation sur véhicule.
 
 ## English
 

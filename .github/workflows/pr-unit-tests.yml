@@ -57,12 +57,18 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      - name: Verify the single CamaroDiag product version across software and connector identities
+        run: node tools/verify-product-version.mjs
       - name: Verify encrypted Knowledge intake and local clone protection (offline)
         run: node --test knowledge/network/corpus-intake.test.cjs knowledge/network/protect-knowledge.test.cjs
       - name: Verify Firebase account, license, owner and distribution policies (offline)
         run: |
           for f in functions/*.js; do node --check "$f"; done
           node --test functions/*.test.js tools/admin/enroll-functional-test-owner.test.mjs tools/admin/github-distribution-boundary.test.cjs
+      - name: Verify Knowledge Network and desktop tools (offline)
+        run: |
+          for f in knowledge/network/*.cjs; do node --check "$f"; done
+          node --test knowledge/network/*.test.cjs
       - name: Run unit tests
         id: unit_tests
         # Continue diagnostics after a failed unit test so lint/build errors are
@@ -286,6 +292,13 @@ jobs:
           if (-not (Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
 
           New-Item -ItemType Directory -Force -Path ".\dist" | Out-Null
+          $versionValues = @{}
+          Get-Content ".\version.properties" | ForEach-Object {
+            if ($_ -match "^([A-Z_]+)=(.+)$") { $versionValues[$matches[1]] = $matches[2] }
+          }
+          $versionName = "$($versionValues.VERSION_PREFIX).$($versionValues.VERSION_PATCH)"
+          if ($versionName -notmatch "^[0-9]+\.[0-9]+\.[0-9]+$") { throw "Invalid canonical CamaroDiag version in version.properties" }
+
           $variants = @(
             @{ Runtime = "win-x64"; Arch = "x64"; Name = "debug-win-x64" },
             @{ Runtime = "win-x86"; Arch = "x86"; Name = "debug-win-x86" }
@@ -295,7 +308,7 @@ jobs:
             $output = Join-Path $PWD "publish\$($variant.Name)"
             New-Item -ItemType Directory -Force -Path $output | Out-Null
 
-            dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Debug --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=0.0.0" "-p:AssemblyVersion=0.0.0.0" "-p:FileVersion=0.0.0.0"
+            dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Debug --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=$versionName" "-p:AssemblyVersion=$($versionName).0" "-p:FileVersion=$($versionName).0"
             if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($variant.Name)" }
             $publishedExe = Join-Path $output 'CamaroDiag.J2534Bridge.exe'
             if (-not (Test-Path $publishedExe)) { throw "Bridge missing from $output" }
@@ -304,7 +317,7 @@ jobs:
 
             $outputName = "CamaroDiag-J2534-Bridge-Setup-debug-pr$env:PR_NUMBER-$($variant.Arch)"
             $installerLog = Join-Path $PWD "dist\$($variant.Name)-installer.log"
-            $installerOutput = & $iscc "/DAppVersion=0.0.0" "/DBuildDir=$output" "/DChannel=debug" "/DArch=$($variant.Arch)" "/DOutputName=$outputName" ".\pc-bridge\installer\CamaroDiag.J2534Bridge.iss" 2>&1
+            $installerOutput = & $iscc "/DAppVersion=$versionName" "/DBuildDir=$output" "/DChannel=debug" "/DArch=$($variant.Arch)" "/DOutputName=$outputName" ".\pc-bridge\installer\CamaroDiag.J2534Bridge.iss" 2>&1
             $installerOutput | Tee-Object -FilePath $installerLog
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed for $($variant.Name)" }
             if (($installerOutput | Out-String) -match '(?i)\bwarning\b') {
@@ -398,7 +411,7 @@ jobs:
           name: j1979-windows-synthetic-network
           path: j1979-windows-fixtures
       - name: Install native test dependencies
-        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev libzstd-dev pkg-config
       - name: Replay real Windows serialization on Linux
         run: |
           set -euo pipefail
@@ -412,3 +425,4 @@ jobs:
           cmake -S tools/obd-simulator -B build/simulator-linux -DCMAKE_BUILD_TYPE=Debug -DSIMULATOR_GUI=ON -DSIMULATOR_VCAN=ON -DBUILD_TESTING=ON
           cmake --build build/simulator-linux --parallel 2
           ctest --test-dir build/simulator-linux --output-on-failure --timeout 90
+

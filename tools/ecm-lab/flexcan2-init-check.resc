@@ -1,0 +1,40 @@
+// Run from tools/ecm-lab. No firmware, no bus or listener.
+mach create "MPC5566-FlexCAN2-init-only"
+machine LoadPlatformDescription @mpc5566-flexcan2-init.repl
+sysbus.canA ConfigurationSelfTest
+sysbus.canB ConfigurationSelfTest
+sysbus.canC ConfigurationSelfTest
+sysbus.canD ConfigurationSelfTest
+sysbus.canA LoopbackSelfTest
+sysbus.canB LoopbackSelfTest
+sysbus.canC LoopbackSelfTest
+sysbus.canD LoopbackSelfTest
+sysbus.canA ExtendedLoopbackSelfTest
+sysbus.canB ExtendedLoopbackSelfTest
+sysbus.canC ExtendedLoopbackSelfTest
+sysbus.canD ExtendedLoopbackSelfTest
+sysbus.canA PeerBusSelfTest
+sysbus.canB PeerBusSelfTest
+sysbus.canC PeerBusSelfTest
+sysbus.canD PeerBusSelfTest
+sysbus.canA ReceiveQueueSelfTest
+sysbus.canB ReceiveQueueSelfTest
+sysbus.canC ReceiveQueueSelfTest
+sysbus.canD ReceiveQueueSelfTest
+sysbus.canA InterruptSelfTest
+sysbus.canB InterruptSelfTest
+sysbus.canC InterruptSelfTest
+sysbus.canD InterruptSelfTest
+sysbus.canA DeferredReceiveSelfTest
+sysbus.canB DeferredReceiveSelfTest
+sysbus.canC DeferredReceiveSelfTest
+sysbus.canD DeferredReceiveSelfTest
+sysbus.canA ArbitrationSelfTest
+sysbus.canB ArbitrationSelfTest
+sysbus.canC ArbitrationSelfTest
+sysbus.canD ArbitrationSelfTest
+sysbus.canA AdvanceBusSelfTest
+sysbus.canB AdvanceBusSelfTest
+sysbus.canC AdvanceBusSelfTest
+sysbus.canD AdvanceBusSelfTest
+// All thirty-six must return True. No CPU execution.

@@ -95,6 +95,54 @@ class CanConsoleEventJournalWriterTest {
         assertFalse(journal.isComplete)
     }
 
+
+    @Test fun runtimeAppendFailureInvalidatesJournalWithoutIncrementingCount() {
+        val output = object : Writer() {
+            private var writes = 0
+            override fun write(cbuf: CharArray, off: Int, len: Int) {
+                if (++writes > 1) throw SecurityException("storage access revoked")
+            }
+            override fun flush() = Unit
+            override fun close() = Unit
+        }
+        val journal = CanConsoleEventJournalWriter(output)
+        val error = org.junit.Assert.assertThrows(CanCaptureArchiveWriteException::class.java) {
+            journal.append(1L, CanConsoleEventJournalWriter.Direction.TX, false, "request")
+        }
+        assertTrue(error.cause is SecurityException)
+        assertTrue(journal.hasFailed)
+        assertEquals(0L, journal.eventCount)
+        assertFalse(ObdTransportFailurePolicy.isConnectionLoss(error))
+        journal.close()
+        assertFalse(journal.isComplete)
+    }
+
+    @Test fun runtimeFlushAndCloseFailuresAreBothRetained() {
+        var flushCalls = 0
+        var closeCalls = 0
+        val output = object : StringWriter() {
+            override fun flush() {
+                flushCalls++
+                throw SecurityException("flush permission revoked")
+            }
+            override fun close() {
+                closeCalls++
+                throw SecurityException("close permission revoked")
+            }
+        }
+        val journal = CanConsoleEventJournalWriter(output)
+        val error = org.junit.Assert.assertThrows(CanCaptureArchiveWriteException::class.java) {
+            journal.close()
+        }
+        assertTrue(error.cause is SecurityException)
+        assertEquals(1, error.cause?.suppressed?.size)
+        assertEquals(1, flushCalls)
+        assertEquals(1, closeCalls)
+        assertTrue(journal.hasFailed)
+        assertFalse(journal.isComplete)
+        assertFalse(ObdTransportFailurePolicy.isConnectionLoss(error))
+    }
+
     @Test fun closeFailureInvalidatesArchive() {
         val output = object : StringWriter() {
             override fun flush() { throw IOException("flush failed") }

@@ -1,0 +1,18 @@
+# CamaroDiag 2.1.2 — 19 décembre 2026 — lecture physique du DID de démarrage C0
+
+## Reprise
+Commit e46b15458c7e4a0a969a5e54d2ae54c296b61a30 et WORKLOG_2026-12-18_E39_BOOT_PROGRAMMING.md. Les deux chemins C0 (OS et programme de démarrage) et la référence 12632286 ont été démontrés statiquement dans les dix images originales OS 12648907. Pas de nouvelle analyse du BIN ni de publication de données originales.
+
+## Développement effectué
+- Android : contrat UdsPayloadTransport, UdsClient, E39BootProgrammingTrace et GmlanFlexFuelCandidateRead. Acquisition explicite de 1A C0 dans le parcours FlexFuel existant, après le double VIN/OS initial puis après les deux candidats VAT et les sept fenêtres si disponibles. Un second double VIN/OS clôt le parcours réussi. Réponse 5A C0, quatre octets big endian, valeur non nulle et non FFFFFFFF ; NRC terminal conservé séparément, réponse incorrecte ou NRC 78 non résolu interrompt le parcours. Toute réponse C0 terminale différente avant/après interrompt le parcours, et invalide la concordance finale. Deux NRC terminaux identiques permettent de terminer les autres observations, sans attester C0.
+- ELM/STN/ISO-TP : opération à forme fixe, la route de référence est 7E0/7E8 non étendue ; ELM/STN profil 33. J2534BridgeTransport : annonce indépendante e39BootPartReadAvailable par le pont, booléen absent = aucune tentative ; la nouvelle opération observeE39BootPartRead ne reçoit aucun payload arbitraire. Pas d'ajout à l'allowlist d'identification générique VIN/OS.
+- Windows : NativeE39BootPartRead, J2534Device et BridgeServer. Contrôle du canal et lecture native VIN/OS avant chaque C0 ; décodeur réservé à cette opération. La commande locale et l'onglet VAT utilisent le même parcours et exportent les observations avant/après, booléen de stabilité et correspondance de référence optionnelle. Les erreurs non résolues terminent le canal.
+- Linux : gmlan_identity.hpp/cpp, gmlan_identity_cli.cpp, j1979_isotp.cpp. CLI --flexfuel-candidates : ajout de C0 sur le canal physique existant avec contrôle du débit 500 kbit/s et des réponses ; export JSON avec champs distincts compatibles avec le rapport Windows. Le transport ISO-TP Linux peut attendre une réponse finale dans le budget existant ; aucune relance du service.
+- Android FlexFuelIdentityAuditPanel : affichage de la disponibilité, des deux valeurs/NRC, de la stabilité et de la différence de référence ; aucun second bouton.
+- Régressions synthétiques dans GmlanFlexFuelCandidateReadTest, NativeFlexFuelVatProbe.SelfTest et test_gmlan_identity : concordance, autre référence, refus de service, pending, mauvais écho, changement avant/après, OS différent, valeurs réservées ; contrat du pont refuse tout payload supplémentaire.
+
+## Portée de la preuve
+Cette livraison ajoute un chemin exécutable de lecture physique, pas une mesure ECU effectivement observée. Le numéro de pièce C0 concordant ne prouve ni le mode actif, ni les empreintes des programmes, ni les paramètres FlexFuel, ni l'autorisation d'écriture. Réponses non résolues retirent le canal Android selon le comportement existant ; résultat partiel non interprétable. Une référence stable différente est affichée sans extrapolation. Aucun service 34/36 en émission, changement de Firebase, workflow, branche ou corpus ; aucun BIN brut ni clé publié. Pas de compilation ni suite de release exécutée sur cette branche.
+
+## Suite
+Qualifier physiquement la lecture C0 dans le test global et poursuivre la recherche de l'utilitaire SPS/DPS exact permettant de résoudre les callbacks du programme de démarrage. L'écriture persistante ciblée des sept paramètres FlexFuel reste à démontrer.

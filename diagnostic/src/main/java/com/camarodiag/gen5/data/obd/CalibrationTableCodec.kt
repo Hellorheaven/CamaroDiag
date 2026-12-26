@@ -85,6 +85,7 @@ object CalibrationTableCodec {
 
     private const val MAX_TABLE_CELLS = 4096
     private const val MAX_DEFINITIONS = 500
+    private const val MAX_DEFINITION_CHARACTERS = 1_048_576
     private const val REQUIRED_COLUMNS = 10
 
     private val baseColumns = listOf(
@@ -114,11 +115,17 @@ object CalibrationTableCodec {
     ).joinToString("\n")
 
     fun parseDefinitions(content: String): CalibrationDefinitionParseResult {
-        val normalized = content.removePrefix("\uFEFF").replace("\r", "")
+        require(content.length <= MAX_DEFINITION_CHARACTERS) {
+            "Le fichier de définitions dépasse la limite locale de 1 Mio."
+        }
+        val normalized = content.removePrefix("\uFEFF")
         val metadata = parseMetadata(normalized)
         // Keep trailing delimiters: they represent optional empty CSV/TSV columns.
-        val lines = normalized.split("\n")
+        // Filter lazily and retain at most one row beyond the accepted limit.
+        val lines = normalized.lineSequence()
             .filter { it.isNotBlank() && !it.trimStart().startsWith("#") }
+            .take(MAX_DEFINITIONS + 2)
+            .toList()
         require(lines.size >= 2) { "Le fichier de définitions doit contenir un en-tête et au moins une table." }
         require(lines.size <= MAX_DEFINITIONS + 1) {
             "Le fichier dépasse la limite de " + MAX_DEFINITIONS + " tables."
@@ -257,22 +264,33 @@ object CalibrationTableCodec {
             add("Le VIN des définitions ne correspond pas au VIN réellement lu sur l'ECU.")
         }
 
-        val imageSha256 = MessageDigest.getInstance("SHA-256").digest(binary)
-            .joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xFF) }
+        val imageDigest = MessageDigest.getInstance("SHA-256").digest(binary)
+        val imageSha256 = try {
+            imageDigest.joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xFF) }
+        } finally {
+            imageDigest.fill(0)
+        }
         if (!metadata.sourceSha256.equals(imageSha256, ignoreCase = true)) {
             add("L'empreinte SHA-256 des définitions ne correspond pas à l'image BIN active.")
         }
 
+        val expectedCalibrationId = metadata.calibrationId.trim().uppercase(Locale.ROOT)
+        val expectedCvn = metadata.cvn.trim().uppercase(Locale.ROOT)
         val knownCalibrationIds = ecuCalibrationIds.map { it.trim().uppercase(Locale.ROOT) }
         val knownCvns = ecuCvns.map { it.trim().uppercase(Locale.ROOT) }
-        val calibrationIdIndex = knownCalibrationIds.indexOf(metadata.calibrationId.trim().uppercase(Locale.ROOT))
-        if (calibrationIdIndex < 0) {
+        val matchingCalibrationIndexes = knownCalibrationIds.indices.filter {
+            knownCalibrationIds[it] == expectedCalibrationId
+        }
+        if (matchingCalibrationIndexes.isEmpty()) {
             add("Le CAL ID des définitions ne correspond à aucun CAL ID lu sur le calculateur.")
-            if (knownCvns.none { it == metadata.cvn.trim().uppercase(Locale.ROOT) }) {
+            if (knownCvns.none { it == expectedCvn }) {
                 add("Le CVN des définitions ne correspond à aucun CVN lu sur le calculateur.")
+            } else {
+                add("Le CVN existe dans les réponses Mode 09, mais il n'est associé à aucun CAL ID correspondant aux définitions.")
             }
-        } else if (calibrationIdIndex >= knownCvns.size ||
-            knownCvns[calibrationIdIndex] != metadata.cvn.trim().uppercase(Locale.ROOT)
+        } else if (matchingCalibrationIndexes.none { index ->
+                index < knownCvns.size && knownCvns[index] == expectedCvn
+            }
         ) {
             add("Le CVN des définitions n'est pas associé au CAL ID correspondant dans les réponses Mode 09.")
         }
@@ -282,21 +300,22 @@ object CalibrationTableCodec {
         val recognized = setOf(
             "vin", "cal_id", "cvn", "os_id", "hardware_part_number", "source_sha256"
         )
-        val entries = content.lineSequence()
+        // Only six keys can be retained. Do not materialize every comment or
+        // repeated metadata line from an otherwise size-bounded input file.
+        val values = linkedMapOf<String, String>()
+        content.lineSequence()
             .map { it.trim() }
             .filter { it.startsWith("#") && it.drop(1).contains("=") }
-            .mapNotNull { line ->
+            .forEach { line ->
                 val entry = line.drop(1).trim()
                 val separator = entry.indexOf('=')
                 val key = entry.substring(0, separator).trim().lowercase(Locale.ROOT)
-                if (key in recognized) key to entry.substring(separator + 1).trim() else null
+                if (key in recognized) {
+                    require(key !in values) { "Les métadonnées contiennent une clé en double." }
+                    values[key] = entry.substring(separator + 1).trim()
+                }
             }
-            .toList()
-        if (entries.isEmpty()) return null
-        require(entries.map { it.first }.distinct().size == entries.size) {
-            "Les métadonnées contiennent une clé en double."
-        }
-        val values = entries.toMap()
+        if (values.isEmpty()) return null
         val missing = recognized.filter { values[it].isNullOrBlank() }
         require(missing.isEmpty()) {
             "Métadonnées incomplètes : " + missing.joinToString(", ") + "."
@@ -342,30 +361,67 @@ object CalibrationTableCodec {
     fun applyEdits(
         binary: ByteArray,
         definition: CalibrationMapDefinition,
-        values: List<List<Double>>
+        values: List<List<Double>>,
+        knownDefinitions: Collection<CalibrationMapDefinition> = listOf(definition)
     ): ByteArray {
         validateBounds(binary.size, definition)
         require(values.size == definition.rows && values.all { it.size == definition.columns }) {
             "La matrice fournie ne correspond pas aux dimensions de la table."
         }
-        val edited = binary.copyOf()
-        values.forEachIndexed { row, rowValues ->
-            rowValues.forEachIndexed { column, engineeringValue ->
+        require(knownDefinitions.any { it.id == definition.id && it == definition }) {
+            "Le catalogue fourni ne contient pas exactement la définition de table à modifier."
+        }
+        knownDefinitions.forEach { validateBounds(binary.size, it) }
+        val editedStart = definition.fileOffset
+        val editedEnd = definition.endExclusive
+        val protectedRanges = knownDefinitions
+            .filterNot { it == definition }
+            .flatMap { other ->
+                buildList {
+                    add(other.fileOffset to other.endExclusive)
+                    other.xAxis?.let { add(it.fileOffset to it.endExclusive) }
+                    other.yAxis?.let { add(it.fileOffset to it.endExclusive) }
+                }
+            } + listOfNotNull(definition.xAxis, definition.yAxis).map {
+                it.fileOffset to it.endExclusive
+            }
+        require(protectedRanges.none { (start, end) ->
+            editedStart < end && start < editedEnd
+        }) {
+            "Modification refusée : la zone de la table chevauche un axe ou une autre table du catalogue."
+        }
+        // Reject non-finite and out-of-policy values before allocating a
+        // second full firmware image. Encoding-range failures are still guarded
+        // below and wipe the temporary copy.
+        values.forEach { rowValues ->
+            rowValues.forEach { engineeringValue ->
                 validateEngineeringValue(definition, engineeringValue)
-                val cellIndex = row * definition.columns + column
-                val byteOffset = safeByteOffset(definition.fileOffset, cellIndex, definition.valueType.byteWidth)
-                writeEngineeringValue(
-                    edited,
-                    byteOffset,
-                    definition.valueType,
-                    definition.endian,
-                    definition.scale,
-                    definition.bias,
-                    engineeringValue
-                )
             }
         }
-        return edited
+        val edited = binary.copyOf()
+        try {
+            values.forEachIndexed { row, rowValues ->
+                rowValues.forEachIndexed { column, engineeringValue ->
+                    val cellIndex = row * definition.columns + column
+                    val byteOffset = safeByteOffset(definition.fileOffset, cellIndex, definition.valueType.byteWidth)
+                    writeEngineeringValue(
+                        edited,
+                        byteOffset,
+                        definition.valueType,
+                        definition.endian,
+                        definition.scale,
+                        definition.bias,
+                        engineeringValue
+                    )
+                }
+            }
+            return edited
+        } catch (error: Throwable) {
+            // A rejected edit must not leave a disposable full-image copy
+            // containing calibration bytes waiting for garbage collection.
+            edited.fill(0)
+            throw error
+        }
     }
 
     private fun validateEngineeringValue(definition: CalibrationMapDefinition, value: Double) {
@@ -402,20 +458,40 @@ object CalibrationTableCodec {
         val fields = mutableListOf<String>()
         val field = StringBuilder()
         var quoted = false
+        var quoteClosed = false
         var index = 0
         while (index < line.length) {
             val character = line[index]
-            when {
-                character == '"' && quoted && index + 1 < line.length && line[index + 1] == '"' -> {
-                    field.append('"')
-                    index++
+            if (quoted) {
+                when {
+                    character == '"' && index + 1 < line.length && line[index + 1] == '"' -> {
+                        field.append('"')
+                        index++
+                    }
+                    character == '"' -> {
+                        quoted = false
+                        quoteClosed = true
+                    }
+                    else -> field.append(character)
                 }
-                character == '"' -> quoted = !quoted
-                character == delimiter && !quoted -> {
-                    fields += field.toString()
-                    field.setLength(0)
+            } else {
+                when {
+                    character == delimiter -> {
+                        fields += field.toString()
+                        field.setLength(0)
+                        quoteClosed = false
+                    }
+                    quoteClosed && character.isWhitespace() -> Unit
+                    quoteClosed -> error("Caractère inattendu après un champ CSV/TSV entre guillemets.")
+                    character == '"' -> {
+                        require(field.all { it.isWhitespace() }) {
+                            "Un guillemet CSV/TSV doit commencer un champ."
+                        }
+                        field.setLength(0)
+                        quoted = true
+                    }
+                    else -> field.append(character)
                 }
-                else -> field.append(character)
             }
             index++
         }

@@ -46,6 +46,12 @@ class J2534BridgeTransport(
     @Volatile private var standardObdClearEnabled = false
     @Volatile private var rawUdsConsoleAvailable = false
     @Volatile private var mileageObservationAvailable = false
+    @Volatile private var e39CalibrationReadAvailable = false
+    override val supportsE39CalibrationRead: Boolean
+        get() = isConnected && e39CalibrationReadAvailable
+
+    @Volatile private var e39BootPartReadAvailable = false
+    override val supportsE39BootPartRead: Boolean get() = isConnected && e39BootPartReadAvailable
 
     /** Explicit raw ECU requests on the paired J2534 ISO-TP channel. */
     val isRawUdsConsoleAvailable: Boolean
@@ -137,6 +143,14 @@ class J2534BridgeTransport(
                 connectedResponseCanId = responseLabel
                 rawUdsConsoleAvailable = response.opt("rawUdsConsoleAvailable") == true
                 mileageObservationAvailable = response.opt("mileageObservationAvailable") == true
+                e39CalibrationReadAvailable = J2534BridgeProtocol.supportsE39ReferenceRead(
+                    can29Bit, requestCanId, responseCanId, protocolNumber,
+                    response.opt("e39CalibrationReadAvailable")
+                )
+                e39BootPartReadAvailable = J2534BridgeProtocol.supportsE39ReferenceRead(
+                    can29Bit, requestCanId, responseCanId, protocolNumber,
+                    response.opt("e39BootPartReadAvailable")
+                )
                 val memoryAllowed = response.opt("scopedPhysicalMemoryRead") == true
                 approvedMemoryReadScope = if (memoryAllowed) runCatching {
                     // Older or malformed PC bridges may not supply physical
@@ -212,26 +226,35 @@ class J2534BridgeTransport(
         return scope.constrain(request)
     }
 
-    suspend fun readCalibrationIdentification(): ObdEcuIdentification = withContext(Dispatchers.IO) {
+    suspend fun readCalibrationIdentification(requireCurrent: () -> Unit = {}): ObdEcuIdentification = withContext(Dispatchers.IO) {
         mutex.withLock {
+            requireCurrent()
             ensureOpen()
             check(isStandardObdPhysicalReadEnabled)
             val scope=J2534PhysicalReadScope(checkNotNull(socket),checkNotNull(connectedResponseCanId))
             val data = request(JSONObject().put("op", "identify").put("token", tlsPairing.token), 15_000)
                 .getJSONObject("identity")
             requireStandardScope(scope)
-            J2534BridgeProtocol.decodeIdentity(data,scope.responder).also { requireStandardScope(scope) }
+            requireCurrent()
+            J2534BridgeProtocol.decodeIdentity(data,scope.responder).also {
+                requireStandardScope(scope)
+                requireCurrent()
+            }
         }
     }
 
-    suspend fun readGmlanIdentification(): GmlanIdentityEvidence = withContext(Dispatchers.IO) {
+    suspend fun readGmlanIdentification(requireCurrent: () -> Unit = {}): GmlanIdentityEvidence = withContext(Dispatchers.IO) {
         mutex.withLock {
+            requireCurrent()
             ensureOpen()
             val expected = checkNotNull(connectedResponseCanId)
+            val scope = J2534PhysicalReadScope(checkNotNull(socket), expected)
             val response = request(
                 JSONObject().put("op", "identifyGmlan").put("token", tlsPairing.token),
                 15_000
             )
+            requireCurrent()
+            scope.requireCurrent(socket, connectedResponseCanId, isConnected)
             if (response.opt("identityAvailable") == false) {
                 check(response.opt("readOnly") == true &&
                     response.opt("flashQualified") == false &&
@@ -259,7 +282,7 @@ class J2534BridgeTransport(
                 physicalRead = data.opt("PhysicalRead") == true,
                 readOnly = response.opt("readOnly") == true,
                 flashQualified = response.opt("flashQualified") != false
-            )
+            ).also { scope.requireCurrent(socket, connectedResponseCanId, isConnected); requireCurrent() }
         }
     }
 
@@ -284,17 +307,85 @@ class J2534BridgeTransport(
         )
     }
 
-    suspend fun readStandardObdVin(): String? {
+    internal suspend fun discoverOdometerSupport(requireCurrent:()->Unit):J2534StandardObd.OdometerSupport =
+        discoverPartialStandardObdSupport(requireCurrent)
+
+    /** Preserve earlier validated pages for independent diagnostic surveys. */
+    internal suspend fun discoverPartialStandardObdSupport(requireCurrent:()->Unit,
+        lastPage:Int=0xE0):J2534StandardObd.OdometerSupport{
+        requireCurrent()
         val scope=standardScope()
-        val reply = exchangeScoped(byteArrayOf(9, 2), 3500){requireStandardScope(scope)}
-        requireStandardScope(scope)
+        val current={requireCurrent();requireStandardScope(scope)}
+        return J2534StandardObd.discoverPartialSupport(lastPage,current){base->
+            exchangeScoped(byteArrayOf(1,base.toByte()),2500,current)
+        }
+    }
+
+    suspend fun readStandardObdVin(requireCurrent: () -> Unit = {}): String? {
+        requireCurrent()
+        val scope=standardScope()
+        val current = { requireCurrent(); requireStandardScope(scope) }
+        val reply = exchangeScoped(byteArrayOf(9, 2), 3500, current)
+        current()
         return J2534StandardObd.vinData(reply)
     }
 
-    suspend fun readStandardObdPid(pid: Int): String {
+    /** Preserve a real ECU refusal for an advertised fuel PID without
+     * aborting the remaining independent read-only measurements. */
+    suspend fun readFuelSurveyPid(pid: Int, requireCurrent: () -> Unit): String {
+        require(pid in Lfx2012FuelReadOnly.PIDS || pid == Lfx2012FuelReadOnly.FUEL_TYPE || pid in LfxFuelOperatingContext.PIDS)
+        requireCurrent()
+        val scope = standardScope()
+        val current = { requireCurrent(); requireStandardScope(scope) }
+        val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800, current)
+        current()
+        if (!(reply.size == 3 && reply[0] == 0x7F.toByte() && reply[1] == 1.toByte() &&
+                (reply[2].toInt() and 0xFF) !in setOf(0, 0x78))) {
+            J2534StandardObd.pidData(pid, reply)
+        }
+        return reply.toHex()
+    }
+
+    /** Read one advertised odometer PID on the pinned physical channel.
+     * A terminal NRC is evidence, not a transport failure or a numeric value. */
+    suspend fun readOdometerPidEvidence(pid: Int, requireCurrent: () -> Unit): String {
+        val observation = observeOdometerPidEvidence(pid, requireCurrent)
+        require(observation.accepted) { "Invalid odometer PID response." }
+        return observation.rawHex
+    }
+
+    internal data class OdometerPidReply(val rawHex: String, val accepted: Boolean)
+
+    /** Keep a malformed assembled reply as local evidence without decoding it
+     * or discarding independent PID observations. The physical exchange and
+     * session guards remain outside the validation catch: a transport failure
+     * or scope change still aborts the survey. */
+    internal suspend fun observeOdometerPidEvidence(pid: Int, requireCurrent: () -> Unit): OdometerPidReply {
+        require(pid == 0xA6 || pid == 0xD3)
+        requireCurrent()
+        val scope = standardScope()
+        val current = { requireCurrent(); requireStandardScope(scope) }
+        val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800, current)
+        current()
+        val accepted = try {
+            J2534StandardObd.validateOdometerPidEvidence(pid, reply)
+            true
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+        current()
+        return OdometerPidReply(reply.toHex(), accepted)
+    }
+
+    suspend fun readStandardObdPid(pid: Int, requireCurrent: () -> Unit = {}): String {
         require(pid in 1..255)
+        requireCurrent()
         val scope=standardScope()
-        val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800){requireStandardScope(scope)}
+        val reply = exchangeScoped(byteArrayOf(1, pid.toByte()), 1800){
+            requireCurrent()
+            requireStandardScope(scope)
+        }
+        requireCurrent()
         requireStandardScope(scope)
         // Validate service and PID before delivering the complete payload to
         // the existing telemetry decoder. No fabricated adapter text.
@@ -445,6 +536,7 @@ class J2534BridgeTransport(
             // A queued bridge request must not reuse operator consent after
             // logout, vehicle selection changes or an adapter transition.
             beforeTransmit()
+            EcuWriteConsentFlow.requireCurrentForTransmit(approval) { true }
             ensureOpen()
             val response = request(JSONObject()
                 .put("op", "clearStandardObdDtcs")
@@ -460,8 +552,12 @@ class J2534BridgeTransport(
         }
     }
 
-    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
-        exchangeScoped(payload,timeoutMs,{})
+    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require(ReadOnlyUdsPayloadPolicy.allowsExchange(payload)) {
+            "Generic J2534 UDS exchange is read-only; state-changing services require the explicit operator-consent route."
+        }
+        return exchangeScoped(payload,timeoutMs,{})
+    }
 
     private suspend fun exchangeScoped(payload:ByteArray,timeoutMs:Long,requireCurrent:()->Unit):ByteArray =
         withContext(Dispatchers.IO) {
@@ -517,7 +613,60 @@ class J2534BridgeTransport(
         }
     }
 
+    override suspend fun observeE39CalibrationRead(payload:ByteArray,expectedVin:String,timeoutMs:Long):ByteArray =
+        withContext(Dispatchers.IO) {
+            require(E39CalibrationReadTrace.matchesRequest(payload))
+            require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+            val deadline=DiagnosticReadDeadline(timeoutMs)
+            mutex.withLock {
+                ensureOpen()
+                check(supportsE39CalibrationRead) { "E39 calibration observation not negotiated." }
+                val remaining=deadline.remainingMs()
+                if(remaining<100L) throw java.util.concurrent.TimeoutException("Insufficient E39 observation budget.")
+                try {
+                    val response=request(JSONObject()
+                        .put("op","observeE39CalibrationRead")
+                        .put("token",tlsPairing.token)
+                        .put("payloadHex",payload.toHex())
+                        .put("expectedVin",expectedVin)
+                        .put("timeoutMs",remaining.coerceAtMost(10_000L).toInt()),
+                        remaining.coerceAtMost(10_000L).toInt(),deadline)
+                    J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
+                } catch(e:Exception) {
+                    closeInternal()
+                    throw e
+                }
+            }
+        }
+
+    override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray =
+        withContext(Dispatchers.IO) {
+            require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+            val deadline=DiagnosticReadDeadline(timeoutMs)
+            mutex.withLock {
+                ensureOpen()
+                check(supportsE39BootPartRead) { "E39 boot part observation not negotiated." }
+                val remaining=deadline.remainingMs()
+                if(remaining<100L) throw java.util.concurrent.TimeoutException("Insufficient boot part observation budget.")
+                try {
+                    val response=request(JSONObject()
+                        .put("op","observeE39BootPartRead")
+                        .put("token",tlsPairing.token)
+                        .put("expectedVin",expectedVin)
+                        .put("timeoutMs",remaining.coerceAtMost(10_000L).toInt()),
+                        remaining.coerceAtMost(10_000L).toInt(),deadline)
+                    J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
+                } catch(e:Exception) {
+                    closeInternal()
+                    throw e
+                }
+            }
+        }
+
     override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) = withContext(Dispatchers.IO) {
+        require(ReadOnlyUdsPayloadPolicy.allowsSendOnly(payload)) {
+            "J2534 send-only is reserved for suppressed TesterPresent; ECU mutations require explicit operator consent."
+        }
         mutex.withLock {
             ensureOpen()
             require(payload.size in 1..J2534BridgeProtocol.MAX_PAYLOAD_BYTES) { "La requête UDS doit contenir entre 1 et 4091 octets." }
@@ -554,6 +703,7 @@ class J2534BridgeTransport(
                 // Authorization must be current AFTER transport queue admission,
                 // immediately before the paired TLS bridge request is sent.
                 beforeTransmit()
+                EcuWriteConsentFlow.requireCurrentForTransmit(approval) { true }
                 ensureOpen()
                 val boundedTimeout = J2534BridgeProtocol.boundedTimeoutMs(timeoutMs)
                 val response = request(
@@ -590,6 +740,7 @@ class J2534BridgeTransport(
             }
             require(payload.size in 1..J2534BridgeProtocol.MAX_PAYLOAD_BYTES)
             beforeTransmit()
+            EcuWriteConsentFlow.requireCurrentForTransmit(approval) { true }
             ensureOpen()
             request(
                 JSONObject().put("op", "sendRaw")
@@ -680,6 +831,8 @@ class J2534BridgeTransport(
         standardObdClearEnabled = false
         rawUdsConsoleAvailable = false
         mileageObservationAvailable = false
+        e39CalibrationReadAvailable = false
+        e39BootPartReadAvailable = false
     }
 
     private fun ByteArray.toHex(): String =
@@ -727,6 +880,15 @@ internal object J2534BridgeProtocol {
 
     fun mileageObservationOperation(available: Boolean): String =
         if (available) "observeMileageRead" else "exchange"
+
+    /** A bridge capability is trusted only for its exact classic 11-bit ECM route.
+     * Keep JSON type strict: numeric/string truthy values must never enable a read. */
+    fun supportsE39ReferenceRead(
+        can29Bit:Boolean, requestCanId:Int, responseCanId:Int,
+        protocolNumber:Int, advertised:Any?
+    ):Boolean =
+        advertised === true && !can29Bit && requestCanId==0x7E0 &&
+            responseCanId==0x7E8 && protocolNumber==33
     private const val MAX_RESPONSE_LINE_CHARS = 32 * 1024
 
     fun boundedTimeoutMs(timeoutMs: Long): Int = timeoutMs.coerceIn(100L, 10_000L).toInt()

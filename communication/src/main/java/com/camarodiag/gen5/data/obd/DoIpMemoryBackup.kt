@@ -22,6 +22,14 @@ import org.json.JSONObject
 
 /** Read-only DoIP memory scope and archive compatible with the Windows bridge. */
 object DoIpMemoryBackup {
+    /** Temporary byte staging whose backing array is erased after copying. */
+    private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
+        fun wipe() {
+            buf.fill(0)
+            reset()
+        }
+    }
+
     const val MAX_BYTES = 16 * 1024 * 1024
     const val MAX_BLOCKS_PER_PASS = 8192
     private const val MAX_ZIP_BYTES = 2L * MAX_BYTES + 1024 * 1024
@@ -55,29 +63,39 @@ object DoIpMemoryBackup {
     }
 
     private fun readBounded(input: InputStream, maximum: Int): ByteArray {
-        val out = ByteArrayOutputStream()
+        val out = WipingByteArrayOutputStream()
         val buffer = ByteArray(4096)
-        while (true) {
-            val n = input.read(buffer)
-            if (n < 0) break
-            if (n == 0) {
-                val byte = input.read()
-                if (byte < 0) break
-                require(out.size() < maximum) { "Input exceeds DoIP size limit." }
-                out.write(byte)
-                continue
+        try {
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                if (n == 0) {
+                    val byte = input.read()
+                    if (byte < 0) break
+                    require(out.size() < maximum) { "Input exceeds DoIP size limit." }
+                    out.write(byte)
+                    continue
+                }
+                require(out.size() + n <= maximum) { "Input exceeds DoIP size limit." }
+                out.write(buffer, 0, n)
             }
-            require(out.size() + n <= maximum) { "Input exceeds DoIP size limit." }
-            out.write(buffer, 0, n)
+            return out.toByteArray()
+        } finally {
+            buffer.fill(0)
+            out.wipe()
         }
-        return out.toByteArray()
     }
 
     private fun decodeUtf8(data: ByteArray): String =
         Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString()
 
     fun load(input: InputStream): Scope {
-        val raw = decodeUtf8(readBounded(input, 16384))
+        val encoded = readBounded(input, 16384)
+        val raw = try {
+            decodeUtf8(encoded)
+        } finally {
+            encoded.fill(0)
+        }
         val fields = linkedMapOf<String, String>()
         val numeric = setOf("lengthBytes", "blockSize")
         val keys = setOf("vin", "gateway", "tester", "ecu", "identityDid",
@@ -209,7 +227,11 @@ object DoIpMemoryBackup {
     fun verify(input: InputStream, scope: Scope): Verification {
         scope.validate()
         val archive = readArchiveContents(input, scope.length)
-        val manifest = decodeUtf8(archive.manifest)
+        val manifest = try {
+            decodeUtf8(archive.manifest)
+        } finally {
+            archive.manifest.fill(0)
+        }
         val fields = setOf("format", "transport", "coverage", "origin", "capturedAtUtc", "scope", "sha256")
         val values = linkedMapOf<String, String>()
         val expectedScope = scope.manifestScope()
@@ -257,18 +279,22 @@ object DoIpMemoryBackup {
 
     private fun compareEntry(input: InputStream, expected: ByteArray) {
         val buffer = ByteArray(8192)
-        val source = java.io.DataInputStream(input)
-        var offset = 0
-        while (offset < expected.size) {
-            val count = minOf(buffer.size, expected.size - offset)
-            source.readFully(buffer, 0, count)
-            for (index in 0 until count)
-                require(buffer[index] == expected[offset + index]) {
-                    "DoIP archive bytes differ."
-                }
-            offset += count
+        try {
+            val source = java.io.DataInputStream(input)
+            var offset = 0
+            while (offset < expected.size) {
+                val count = minOf(buffer.size, expected.size - offset)
+                source.readFully(buffer, 0, count)
+                for (index in 0 until count)
+                    require(buffer[index] == expected[offset + index]) {
+                        "DoIP archive bytes differ."
+                    }
+                offset += count
+            }
+            require(input.read() == -1) { "Oversized DoIP archive entry." }
+        } finally {
+            buffer.fill(0)
         }
-        require(input.read() == -1) { "Oversized DoIP archive entry." }
     }
 
     /** Keep at most one region in memory. Compare the other ZIP entry byte for
@@ -280,35 +306,50 @@ object DoIpMemoryBackup {
         val evidence = linkedMapOf<String, EcuZipCompletionGuard.EntryEvidence>()
         var manifest: ByteArray? = null
         var reference: ByteArray? = null
+        var resultDelivered = false
         val guarded = EcuZipCompletionGuard(input, MAX_ZIP_BYTES)
-        ZipInputStream(guarded).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                require(!entry.isDirectory && entry.name in names && seen.add(entry.name)) {
-                    "Unexpected or duplicate DoIP archive entry."
-                }
-                guarded.beginLocalEntry(entry)
-                if (entry.name == "manifest.json") {
-                    manifest = readBounded(zip, 16384)
-                } else {
-                    val first = reference
-                    if (first == null) {
-                        val data = ByteArray(length)
-                        java.io.DataInputStream(zip).readFully(data)
-                        require(zip.read() == -1) { "Oversized DoIP archive region." }
-                        reference = data
-                    } else {
-                        compareEntry(zip, first)
+        try {
+            ZipInputStream(guarded).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    require(!entry.isDirectory && entry.name in names && seen.add(entry.name)) {
+                        "Unexpected or duplicate DoIP archive entry."
                     }
+                    guarded.beginLocalEntry(entry)
+                    if (entry.name == "manifest.json") {
+                        manifest = readBounded(zip, 16384)
+                    } else {
+                        val first = reference
+                        if (first == null) {
+                            val data = ByteArray(length)
+                            try {
+                                java.io.DataInputStream(zip).readFully(data)
+                                require(zip.read() == -1) { "Oversized DoIP archive region." }
+                                reference = data
+                            } catch (error: Throwable) {
+                                data.fill(0)
+                                throw error
+                            }
+                        } else {
+                            compareEntry(zip, first)
+                        }
+                    }
+                    zip.closeEntry()
+                    guarded.finishLocalEntry(entry)
+                    evidence[entry.name] = EcuZipCompletionGuard.EntryEvidence.from(entry)
                 }
-                zip.closeEntry()
-                guarded.finishLocalEntry(entry)
-                evidence[entry.name] = EcuZipCompletionGuard.EntryEvidence.from(entry)
+                guarded.requireCompletedArchive(seen.toList(), evidence)
             }
-            guarded.requireCompletedArchive(seen.toList(), evidence)
+            require(seen == names)
+            val result = ArchiveContents(requireNotNull(manifest), sha(requireNotNull(reference)))
+            resultDelivered = true
+            return result
+        } finally {
+            // The archive reader needs only the digest after comparing both
+            // binary entries; do not leave a full ECU image for GC to reclaim.
+            reference?.fill(0)
+            if (!resultDelivered) manifest?.fill(0)
         }
-        require(seen == names)
-        return ArchiveContents(requireNotNull(manifest), sha(requireNotNull(reference)))
     }
 
     /** Check the real staged archive against the independent capture, not its own assertions. */

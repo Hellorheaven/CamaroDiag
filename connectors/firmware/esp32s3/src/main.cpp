@@ -1,13 +1,8 @@
 #include <Arduino.h>
+#include "cd_product_version.h"
 
-// The USB discovery protocol version is independent of the product release.
-// Keep old host discovery compatible while embedding the actual built release.
-#if __has_include("cd_release_version.generated.h")
-#include "cd_release_version.generated.h"
-#endif
-#ifndef CD_RELEASE_VERSION
-#define CD_RELEASE_VERSION "development"
-#endif
+// The USB discovery identity and embedded release metadata share the exact
+// product version generated from the repository's version.properties.
 static const char releaseIdentity[] = "CamaroDiag release " CD_RELEASE_VERSION;
 static inline void retainReleaseIdentity() {
     // Read every byte through a volatile-qualified view. Merely passing the
@@ -93,7 +88,7 @@ static DiscoveryParser parser;
 static void respond(DiscoveryParser::Result result) {
   using R = DiscoveryParser::Result;
   switch (result) {
-    case R::Ping: Serial.println("PONG CamaroDiagConnectors 0.1.0"); break;
+    case R::Ping: Serial.println("PONG CamaroDiagConnectors " CD_RELEASE_VERSION); break;
     case R::Caps: Serial.println("CAPS hs_can=disabled sw_can=disabled eeprom_read=disabled eeprom_write=disabled ecu_flash=disabled j2534=disabled"); break;
     case R::Status: Serial.println("STATUS mode=prototype write=disabled"); break;
     case R::Unsupported: Serial.println("ERR UNSUPPORTED"); break;

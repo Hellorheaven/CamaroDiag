@@ -17,6 +17,27 @@ object MileageAuditEngine {
 
     /** A disconnected adapter is not a simulation; neither can produce actual mileage.
      * Return null only for an available physical standard diagnostic channel. */
+    enum class StandardVinStatus { SELECTION_MISSING, ECU_UNVERIFIED, MISMATCH, MATCHED }
+
+    /** Strict admission for an already corroborated physical standard VIN.
+     * A value can be attributed only to the selected, valid vehicle identity. */
+    fun standardVinStatus(selectedVin: String?, verifiedEcuVin: String?): StandardVinStatus {
+        fun valid(value: String?): String? = value?.trim()?.uppercase(java.util.Locale.ROOT)
+            ?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
+        val selected = valid(selectedVin) ?: return StandardVinStatus.SELECTION_MISSING
+        val observed = valid(verifiedEcuVin) ?: return StandardVinStatus.ECU_UNVERIFIED
+        return if (selected == observed) StandardVinStatus.MATCHED else StandardVinStatus.MISMATCH
+    }
+
+    /** Project an audit for the selected vehicle without modifying its captured evidence or time. */
+    fun forSelectedVehicle(selectedVin: String?, report: MileageAuditReport): MileageAuditReport {
+        if (standardVinStatus(selectedVin, report.vin) == StandardVinStatus.MATCHED) return report
+        if (report.readings.none { it.usableKmValue != null } && !report.hasDiscrepancy &&
+            report.maxDeltaKm == 0.0) return report
+        return evaluate(report.vin, report.readings.map { it.copy(confidence = ConfidenceLevel.UNAVAILABLE) })
+            .copy(timestamp = report.timestamp)
+    }
+
     fun unavailableStandardReading(simulationActive: Boolean, standardAvailable: Boolean,
         bridgeConnected: Boolean): MileageSourceReading? = when {
         simulationActive -> MileageSourceReading(
@@ -57,16 +78,47 @@ object MileageAuditEngine {
 
     enum class RouteAvailability { AVAILABLE, DISCONNECTED, SIMULATION, HARDWARE_UNSUPPORTED, RECONFIGURE_BRIDGE }
     enum class RouteEvidence { NOT_OBSERVED, RESPONSE_OBSERVED, VIN_MATCHED, VIN_RECHECKED, IDENTITY_CONFLICT }
+    enum class RouteAttemptOutcome { IN_PROGRESS, COMPLETE, TIMEOUT, UNAVAILABLE, IDENTITY_UNVERIFIED,
+        IDENTITY_CONFLICT, CANCELLED, TRANSPORT_ERROR, INCOMPLETE }
+    data class RouteAttemptSummary(val vin:String,val route:Route,val startedAtMs:Long,
+        val outcome:RouteAttemptOutcome,val stopReason:String?,val identityOnly:Boolean,
+        val unsupportedDids:Int)
     data class RouteInventoryEntry(val route:Route,val availability:RouteAvailability,
         val evidence:RouteEvidence,val captureStartedAtMs:Long?,val observedVin:String?,
         val positiveDids:Int,val candidateDids:Int,val remainingDids:Int,
-        val measurementStartedAtMs:Long?=null)
+        val measurementStartedAtMs:Long?=null,
+        val lastAttempt:RouteAttemptSummary?=null)
+
+    /** Status of an attempted read is not proof of a physical ECU reply.
+     * Keep a timeout or software refusal visible without replacing historical evidence. */
+    fun summarizeRouteAttempt(pass:Exploration,running:Boolean=false):RouteAttemptSummary {
+        val reason=pass.stopReason
+        val outcome=when {
+            pass.identityConflict->RouteAttemptOutcome.IDENTITY_CONFLICT
+            running && !pass.completed && reason==null->RouteAttemptOutcome.IN_PROGRESS
+            reason=="CANCELLED"->RouteAttemptOutcome.CANCELLED
+            reason in setOf("UNSUPPORTED_HARDWARE","NO_PHYSICAL_CONNECTION","ROUTE_RECONFIGURATION_REQUIRED")->RouteAttemptOutcome.UNAVAILABLE
+            reason?.contains("TIMEOUT")==true->RouteAttemptOutcome.TIMEOUT
+            reason?.contains("TRANSPORT_ERROR")==true->RouteAttemptOutcome.TRANSPORT_ERROR
+            reason?.contains("VIN_UNVERIFIED")==true->RouteAttemptOutcome.IDENTITY_UNVERIFIED
+            pass.completed && pass.vinRechecked->RouteAttemptOutcome.COMPLETE
+            pass.completed->RouteAttemptOutcome.IDENTITY_UNVERIFIED
+            else->RouteAttemptOutcome.INCOMPLETE
+        }
+        val unsupported=pass.attempts.filter {
+            it.did in pass.plan.dids && it.status==ReplyStatus.NEGATIVE_7F &&
+                it.nrc==0x31 && corroboratedAttempt(it)!=null
+        }.map { it.did }.distinct().size
+        return RouteAttemptSummary(pass.plan.vin,pass.plan.route,pass.startedAtMs,outcome,reason,
+            pass.plan.identityOnly,unsupported)
+    }
 
     /** Separate the current connector capability from historical ECU evidence.
      * A route label or a previously responding module never proves that the
      * currently attached hardware supports the corresponding bus. */
     fun routeInventory(vin:String,history:List<Exploration>,
-        availability:Map<Route,RouteAvailability>):List<RouteInventoryEntry> {
+        availability:Map<Route,RouteAvailability>,
+        recentAttempts:Map<Route,RouteAttemptSummary> = emptyMap()):List<RouteInventoryEntry> {
         val scoped=history.filter { it.plan.valid && it.plan.vin==vin }
         return Route.entries.map { route->
             // A software-only refusal is not a newer ECU observation.
@@ -77,6 +129,13 @@ object MileageAuditEngine {
                     pass.attempts.any { it.rawHex!=null || it.wireEvidence!=null })
             }
             val last=actual.maxByOrNull { it.startedAtMs }
+            val historicalAttempt=scoped.filter { it.plan.route==route }.maxByOrNull { it.startedAtMs }
+                ?.let { summarizeRouteAttempt(it) }
+            val recent=recentAttempts[route]?.takeIf { it.vin==vin && it.route==route }
+            // Prefer a live attempt at equal timestamps; historical captures
+            // never turn an active read into a terminal outcome.
+            val latestAttempt=if(recent!=null && (historicalAttempt==null ||
+                recent.startedAtMs>=historicalAttempt.startedAtMs))recent else historicalAttempt
             val measurement=actual.filterNot { it.plan.identityOnly }.maxByOrNull { it.startedAtMs }
             val evidence=when {
                 last==null->RouteEvidence.NOT_OBSERVED
@@ -94,7 +153,7 @@ object MileageAuditEngine {
                         .map { it.did }.distinct().size
                 }?:0,
                 measurement?.capture?.observations?.size?:0,measurement?.remainingDids?.size?:0,
-                measurement?.startedAtMs)
+                measurement?.startedAtMs,latestAttempt)
         }
     }
 
@@ -104,7 +163,7 @@ object MileageAuditEngine {
     data class ParameterObservation(val route:Route,val bus:Bus,val requestId:Int,
         val responseId:Int,val did:Int,val responseHex:String)
     data class OdometerCapture(val vin:String,val timestampMs:Long,val displayedKm:Double,
-        val observations:List<ParameterObservation>)
+        val observations:List<ParameterObservation>,val vinRechecked:Boolean=false)
     enum class CandidateScale(val kmPerCount:Double) {
         KM(1.0), TENTH_KM(0.1), HUNDREDTH_KM(0.01), KM_DIV_64(1.0/64),
         MILES(1.609344), TENTH_MILE(0.1609344), HUNDREDTH_MILE(0.01609344)
@@ -112,7 +171,8 @@ object MileageAuditEngine {
     data class Candidate(val route:Route,val did:Int,val width:Int,val scale:CandidateScale,
         val beforeRaw:Long,val afterRaw:Long,val beforeKm:Double,val afterKm:Double,
         val displayDeltaKm:Double,val decodedDeltaKm:Double,val maxAbsoluteErrorKm:Double,
-        val beforeTimestampMs:Long?=null,val afterTimestampMs:Long?=null) {
+        val beforeTimestampMs:Long?=null,val afterTimestampMs:Long?=null,
+        val vinRecheckedAtBothCaptures:Boolean=false) {
         // Correlation is not a manufacturer definition, nor proof of physical
         // origin or independent nonvolatile storage. Never promote to HIGH.
         val independentStorageVerified get()=false
@@ -168,7 +228,7 @@ object MileageAuditEngine {
                     kotlin.math.abs(y-after.displayedKm))
                 if(error>toleranceKm||kotlin.math.abs(change-delta)>toleranceKm)null
                 else Candidate(key.route,key.did,a.width,scale,a.value,b.value,x,y,delta,change,error,
-                    before.timestampMs,after.timestampMs)
+                    before.timestampMs,after.timestampMs,before.vinRechecked&&after.vinRechecked)
             }
         }.sortedWith(compareBy<Candidate> { it.maxAbsoluteErrorKm }.thenBy { it.route.ordinal }
             .thenBy { it.did }.thenBy { it.scale.ordinal })
@@ -214,7 +274,7 @@ object MileageAuditEngine {
                 it.status=="POSITIVE" && vinFromContext(it)!=plan.vin }||
             attempts.any { it.did==0xF190&&it.status==ReplyStatus.POSITIVE_62&&vinFromAttempt(it)!=plan.vin }
         val capture get()=OdometerCapture(plan.vin,startedAtMs,plan.displayedKm,
-            candidateObservations(this))
+            candidateObservations(this),vinRechecked)
         val remainingDids get():List<Int> {
             val groups=attempts.groupBy { it.did }
             return plan.dids.filter { terminalAttempt(groups[it].orEmpty())==null }
@@ -390,7 +450,10 @@ object MileageAuditEngine {
             !hours.definitionReference.isNullOrBlank()&&hours.hours.isFinite()&&hours.hours>0)
             (km/hours.hours).takeIf { it.isFinite() } else null
     fun candidateConversions(attempt:Attempt):Map<CandidateScale,Double> {
-        if(attempt.status!=ReplyStatus.POSITIVE_62||attempt.byteLength !in 3..4)return emptyMap()
+        // Even a standalone hypothesis needs a consistent raw ECU reply.
+        // Unlike the pass-aware overload, this cannot prove retry or VIN context.
+        if(attempt.status!=ReplyStatus.POSITIVE_62||attempt.byteLength !in 3..4||
+            corroboratedAttempt(attempt)==null)return emptyMap()
         val raw=attempt.unsignedBe?:return emptyMap()
         if(raw<0||raw>=(if(attempt.byteLength==3)0xFFFFFFL else 0xFFFFFFFFL))return emptyMap()
         return CandidateScale.entries.associateWith { raw*it.kmPerCount }
@@ -744,7 +807,7 @@ object MileageAuditEngine {
 
     // A single row model feeds CSV and JSONL. Keep the entire pass identity,
     // including unsupported routes, cancelled passes and raw fault records.
-    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales,fault_history_requested,identity_only,comparison_outcome,comparison_review_before_width".split(',')
+    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales,fault_history_requested,identity_only,comparison_outcome,comparison_review_before_width,comparison_vin_rechecked".split(',')
     private fun exportRows(report:Exploration,history:List<Exploration>):List<List<Any?>> {
         val p=report.plan
         val comparisons=reviewHistory(history,report).associateBy { it.did }
@@ -795,7 +858,8 @@ object MileageAuditEngine {
             val candidates=review?.candidates.orEmpty()
             values+listOf(index+1,review?.beforeTimestampMs,review?.beforeRaw,review?.afterRaw,
                 review?.displayDeltaKm,candidates.takeIf { it.isNotEmpty() }?.joinToString("|"){it.scale.name},
-                p.includeFaultHistory,p.identityOnly,review?.outcome?.name,review?.beforeWidth)
+                p.includeFaultHistory,p.identityOnly,review?.outcome?.name,review?.beforeWidth,
+                candidates.takeIf{it.isNotEmpty()}?.all{it.vinRecheckedAtBothCaptures})
         }
     }
     fun explorationCsv(report:Exploration):String=explorationsCsv(listOf(report))
@@ -855,6 +919,11 @@ object MileageAuditEngine {
                     "measurement_timestamp_ms" to entry.measurementStartedAtMs,
                     "positive_dids" to entry.positiveDids,"candidate_dids" to entry.candidateDids,
                     "remaining_dids" to entry.remainingDids,
+                    "last_attempt_timestamp_ms" to entry.lastAttempt?.startedAtMs,
+                    "last_attempt_outcome" to entry.lastAttempt?.outcome?.name,
+                    "last_attempt_stop_reason" to entry.lastAttempt?.stopReason,
+                    "last_attempt_identity_only" to entry.lastAttempt?.identityOnly,
+                    "last_attempt_unsupported_dids" to entry.lastAttempt?.unsupportedDids,
                     "independent_storage_verified" to false))
             }+"]}"
     }
@@ -872,10 +941,7 @@ object MileageAuditEngine {
     }
 
     fun evaluate(vin: String, readings: List<MileageSourceReading>): MileageAuditReport {
-        val valid = readings.filter { reading ->
-            reading.confidence != ConfidenceLevel.UNAVAILABLE &&
-                reading.kmValue?.let { it.isFinite() && it >= 0.0 } == true
-        }
+        val valid = readings.filter { it.usableKmValue != null }
 
         val eligible = valid.filter {
             !it.profileEvidenceReference.isNullOrBlank() &&

@@ -59,7 +59,7 @@ class ProfiledUdsModuleInventoryTest {
         assertEquals(3, missing.size)
         assertTrue(missing.all {
             it.status == ProfiledUdsModuleInventory.Status.PROFILE_REQUIRED
-                && it.identity == null && !it.programmingAuthorized
+                && it.identity == null && it.identityCapture == null && !it.programmingAuthorized
         })
         val ambiguous = ProfiledUdsModuleInventory.scan(
             vehicle, listOf(profile(), profile()), open, moduleIds = listOf("BCM"))
@@ -111,11 +111,13 @@ class ProfiledUdsModuleInventoryTest {
         val invalid = ProfiledUdsModuleInventory.scan(
             vehicle, listOf(rejected), { opened++; Frames() }, listOf("BCM"))
         assertEquals(ProfiledUdsModuleInventory.Status.PROFILE_REQUIRED, invalid.single().status)
+        assertNull(invalid.single().identityCapture)
         assertEquals(0, opened)
         val noResponse = ProfiledUdsModuleInventory.scan(
             vehicle, listOf(profile()), { opened++; Frames() }, listOf("BCM"))
         assertEquals(ProfiledUdsModuleInventory.Status.IDENTITY_UNVERIFIED,
             noResponse.single().status)
+        assertNull(noResponse.single().identityCapture)
         assertEquals(1, opened)
         assertFalse(noResponse.single().hardwareConfirmed)
     }
@@ -140,6 +142,15 @@ class ProfiledUdsModuleInventoryTest {
         assertEquals(ProfiledUdsModuleInventory.Status.IDENTIFIED_READ_ONLY,
             result[0].status)
         assertEquals(vehicle.vin, result[0].identity?.vin)
+        val capture = result[0].identityCapture
+        assertEquals("test-bcm-profile", capture?.profileId)
+        assertEquals("BCM", capture?.moduleId)
+        assertEquals(0x7A0, capture?.requestCanId)
+        assertEquals(0x7A8, capture?.responseCanId)
+        assertEquals(vehicle.vin, capture?.identity?.vin)
+        assertEquals("HW1", capture?.identity?.hardwarePartNumber)
+        assertEquals("CAL1", capture?.identity?.calibrationId)
+        assertEquals("A1B2", capture?.identity?.calibrationVerificationNumber)
         assertFalse(result[0].hardwareConfirmed)
         assertFalse(result[0].programmingAuthorized)
         assertEquals(ProfiledUdsModuleInventory.Status.PROFILE_REQUIRED,

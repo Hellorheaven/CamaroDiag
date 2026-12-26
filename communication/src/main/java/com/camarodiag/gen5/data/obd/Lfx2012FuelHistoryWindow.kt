@@ -8,10 +8,12 @@ package com.camarodiag.gen5.data.obd
  */
 class Lfx2012FuelHistoryWindow {
     private val samples = ArrayDeque<Lfx2012FuelSessionHistory.Sample>()
+    private var reference: Lfx2012FuelSessionHistory.Sample? = null
 
     @Synchronized
     fun clear() {
         samples.clear()
+        reference = null
     }
 
     @Synchronized
@@ -19,24 +21,86 @@ class Lfx2012FuelHistoryWindow {
         identity: Lfx2012FuelSessionHistory.SessionIdentity,
         snapshot: Lfx2012FuelReadOnly.Snapshot
     ): Lfx2012FuelSessionHistory.Report {
-        val sample = Lfx2012FuelSessionHistory.Sample(identity, snapshot)
+        // Detach nested readings before admission; callers may reuse their
+        // mutable acquisition buffer. Snapshot.copy also revalidates PID order.
+        val sample = Lfx2012FuelSessionHistory.Sample(identity, snapshot.copy(
+            readings = snapshot.readings.toList(), operatingContext = snapshot.operatingContext.toList(),
+            rawResponses = snapshot.rawResponses.toMap(), rawContextResponses = snapshot.rawContextResponses.toMap()
+        ))
         if (samples.isNotEmpty() &&
             (samples.last().identity != identity ||
                 samples.last().snapshot.observedAtUtcMillis >= snapshot.observedAtUtcMillis)
         ) {
             samples.clear()
+            reference = null
         }
         if (samples.size == Lfx2012FuelSessionHistory.MAX_SNAPSHOTS) {
             samples.removeFirst()
         }
         samples.addLast(sample)
-        return Lfx2012FuelSessionHistory.summarize(samples.toList())
+        return requireNotNull(reportOrNull())
+    }
+
+    private fun detached(sample:Lfx2012FuelSessionHistory.Sample)=sample.copy(
+        snapshot=sample.snapshot.copy(readings=sample.snapshot.readings.toList(),
+            operatingContext=sample.snapshot.operatingContext.toList(),
+            rawResponses=sample.snapshot.rawResponses.toMap(),
+            rawContextResponses=sample.snapshot.rawContextResponses.toMap()))
+
+    @Synchronized
+    fun copySamples(): List<Lfx2012FuelSessionHistory.Sample> = samples.map(::detached)
+
+    /** Separate export of the exact selected reference and latest verified
+     * survey. Does not insert an evicted reference into the rolling history. */
+    @Synchronized
+    fun copyPinnedPair():List<Lfx2012FuelSessionHistory.Sample> {
+        val before=reference?:return emptyList()
+        val after=samples.lastOrNull()?:return emptyList()
+        if(Lfx2012FuelSessionHistory.compareEndpoints(before,after)==null)return emptyList()
+        return listOf(detached(before),detached(after))
+    }
+
+    /** Pin exactly the displayed, latest, physically verified survey. A
+     * missing or stale observation cannot replace a previously pinned one. */
+    @Synchronized
+    fun pinLatest(expectedIdentity:Lfx2012FuelSessionHistory.SessionIdentity,
+        expectedTimestamp:Long):Lfx2012FuelSessionHistory.Report? {
+        val latest=samples.lastOrNull()?:return null
+        if(latest.identity!=expectedIdentity||latest.snapshot.observedAtUtcMillis!=expectedTimestamp||
+            expectedIdentity.responder==null||latest.snapshot.verifiedVin!=expectedIdentity.vin||
+            latest.snapshot.verifiedResponder!=expectedIdentity.responder||
+            !latest.snapshot.hasReportedFuelData)return null
+        reference=latest
+        return reportOrNull()
     }
 
     @Synchronized
-    fun copySamples(): List<Lfx2012FuelSessionHistory.Sample> = samples.toList()
+    fun clearReference():Lfx2012FuelSessionHistory.Report? {
+        reference=null
+        return reportOrNull()
+    }
+
+    /** Clear only the reference belonging to the exact observation still
+     * displayed by the caller. A delayed UI action must not clear a reference
+     * created by a newer sample/session after the action was enabled. */
+    @Synchronized
+    fun clearReference(
+        expectedIdentity: Lfx2012FuelSessionHistory.SessionIdentity,
+        expectedTimestamp: Long
+    ): Lfx2012FuelSessionHistory.Report? {
+        val latest = samples.lastOrNull() ?: return null
+        if (latest.identity != expectedIdentity ||
+            latest.snapshot.observedAtUtcMillis != expectedTimestamp) return null
+        reference = null
+        return reportOrNull()
+    }
 
     @Synchronized
-    fun reportOrNull(): Lfx2012FuelSessionHistory.Report? =
-        if (samples.isEmpty()) null else Lfx2012FuelSessionHistory.summarize(samples.toList())
+    fun reportOrNull(): Lfx2012FuelSessionHistory.Report? {
+        val latest=samples.lastOrNull()?:return null
+        val report=Lfx2012FuelSessionHistory.summarize(samples.toList())
+        val pinned=reference?:return report
+        return report.copy(pinnedReferenceAtUtcMillis=pinned.snapshot.observedAtUtcMillis,
+            pinnedEndpoints=Lfx2012FuelSessionHistory.compareEndpoints(pinned,latest))
+    }
 }

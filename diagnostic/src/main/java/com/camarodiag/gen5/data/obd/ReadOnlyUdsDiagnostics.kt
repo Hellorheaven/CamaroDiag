@@ -28,29 +28,67 @@ interface RawCanFrameTransport {
 
 /** Complete UDS payload transport. The provider may perform ISO-TP itself (e.g. STPX). */
 interface UdsPayloadTransport {
+    /** Physical CAN endpoint metadata when the provider can expose it. */
+    val physicalRequestCanId: Int? get() = null
+    val physicalResponseCanId: Int? get() = null
+    val physicalCanIdExtended: Boolean? get() = null
+    /**
+     * Generic UDS exchange is read-only on physical transports. Any state-changing
+     * request must use a dedicated operator path with explicit, current consent.
+     */
     suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray
     /** Read-only evidence path: transports may return a complete but invalid application PDU
      * for the diagnostic caller to classify. Never bypass physical responder or framing checks. */
     suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray = exchange(payload, timeoutMs)
+    // Explicit, independently negotiated legacy GM 23 route. Do not fall
+    // back to generic UDS ALFI or the existing mileage observer.
+    val supportsE39CalibrationRead: Boolean get() = false
+    suspend fun observeE39CalibrationRead(payload: ByteArray, expectedVin: String, timeoutMs: Long): ByteArray =
+        throw UnsupportedOperationException("Legacy GM calibration read is unavailable on this transport.")
+    val supportsE39BootPartRead: Boolean get() = false
+    suspend fun observeE39BootPartRead(expectedVin: String, timeoutMs: Long): ByteArray =
+        throw UnsupportedOperationException("GM boot part observation is unavailable on this transport.")
+    /** Physical send-without-response is reserved for suppressed TesterPresent (3E 80). */
     suspend fun sendOnly(payload: ByteArray, timeoutMs: Long)
 }
 
 /** Adapts a raw Classical CAN provider to complete UDS payload exchanges using ISO-TP. */
 class IsoTpUdsPayloadTransport(
     transport: RawCanFrameTransport,
-    requestCanId: Int,
-    responseCanId: Int,
-    extendedCanId: Boolean = false
+    private val requestCanId: Int,
+    private val responseCanId: Int,
+    private val extendedCanId: Boolean = false
 ) : UdsPayloadTransport {
     private val channel = IsoTpChannel(transport, requestCanId, responseCanId, extendedCanId)
-    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
-        channel.exchange(payload, timeoutMs)
+    override val physicalRequestCanId: Int get() = requestCanId
+    override val physicalResponseCanId: Int get() = responseCanId
+    override val physicalCanIdExtended: Boolean get() = extendedCanId
+    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require(ReadOnlyUdsPayloadPolicy.allowsUnscopedExchange(payload)) {
+            "Generic ISO-TP UDS exchange is read-only; state-changing services require a qualified operator route."
+        }
+        return channel.exchange(payload, timeoutMs)
+    }
     override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
         require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
         return channel.observeRead(payload, timeoutMs)
     }
-    override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) =
+    override val supportsE39CalibrationRead = !extendedCanId && requestCanId==0x7E0 && responseCanId==0x7E8
+    override suspend fun observeE39CalibrationRead(payload: ByteArray, expectedVin: String, timeoutMs: Long): ByteArray {
+        require(supportsE39CalibrationRead && E39CalibrationReadTrace.matchesRequest(payload))
+        return channel.observeRead(payload, timeoutMs)
+    }
+    override val supportsE39BootPartRead get() = supportsE39CalibrationRead
+    override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray {
+        require(supportsE39BootPartRead && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+        return channel.observeRead(E39BootProgrammingTrace.bootPartRequest(),timeoutMs)
+    }
+    override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) {
+        require(ReadOnlyUdsPayloadPolicy.allowsSendOnly(payload)) {
+            "ISO-TP send-only is reserved for suppressed TesterPresent."
+        }
         channel.sendOnly(payload, timeoutMs)
+    }
 }
 
 class IsoTpException(message: String) : IllegalStateException(message)
@@ -63,6 +101,16 @@ internal class IsoTpChannel(
     private val extendedCanId: Boolean = false,
     private val clock: () -> Long = System::nanoTime
 ) {
+    init {
+        val maximumId = if (extendedCanId) 0x1FFFFFFF else 0x7FF
+        require(requestCanId in 0..maximumId && responseCanId in 0..maximumId) {
+            "ISO-TP CAN identifiers do not match the selected standard or extended format."
+        }
+        require(requestCanId != responseCanId) {
+            "ISO-TP request and response identifiers must be distinct."
+        }
+    }
+
     suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
         require(timeoutMs in 1..30_000L) { "ISO-TP timeout must be bounded." }
         require(payload.isNotEmpty()) { "ISO-TP payload cannot be empty." }
@@ -305,19 +353,30 @@ class UdsNegativeResponseException(
  * ReadDTCInformation (0x19/0x02) are exposed. It has no session-change,
  * security-access, actuator, memory-write or download API.
  */
-class UdsReadOnlyClient(
-    transport: RawCanFrameTransport,
-    requestCanId: Int,
-    responseCanId: Int,
-    extendedCanId: Boolean = false,
-    private val timeoutMs: Long = 3000L
+class UdsReadOnlyClient private constructor(
+    private val channel: UdsPayloadTransport?,
+    private val timeoutMs: Long,
+    private val delegatedClient: UdsClient?
 ) {
-    private val channel = IsoTpChannel(transport, requestCanId, responseCanId, extendedCanId)
+    constructor(channel: UdsPayloadTransport, timeoutMs: Long = 3000L) : this(channel, timeoutMs, null)
+    constructor(client: UdsClient, timeoutMs: Long = 3000L) : this(null, timeoutMs, client)
+    constructor(
+        transport: RawCanFrameTransport,
+        requestCanId: Int,
+        responseCanId: Int,
+        extendedCanId: Boolean = false,
+        timeoutMs: Long = 3000L
+    ) : this(IsoTpUdsPayloadTransport(transport, requestCanId, responseCanId, extendedCanId), timeoutMs, null)
+
+    init {
+        require(timeoutMs in 1..30_000L) { "UDS timeout must be between 1 and 30000 ms." }
+    }
 
     suspend fun readDataByIdentifier(did: Int): ByteArray {
         require(did in 0..0xFFFF) { "DID must be a 16-bit value." }
         val request = byteArrayOf(0x22, (did shr 8).toByte(), did.toByte())
-        val response = channel.exchange(request, timeoutMs)
+        delegatedClient?.let { return it.readDataByIdentifier(did, timeoutMs) }
+        val response = requireNotNull(channel).exchange(request, timeoutMs)
         verifyPositiveResponse(response, 0x22)
         require(response.size >= 3) { "UDS ReadDataByIdentifier response is incomplete." }
         val returnedDid = ((response[1].toInt() and 0xFF) shl 8) or (response[2].toInt() and 0xFF)
@@ -339,7 +398,8 @@ class UdsReadOnlyClient(
 
     suspend fun readDtcInformation(statusMask: Int = 0xFF): ByteArray {
         require(statusMask in 0..0xFF) { "DTC status mask must be one byte." }
-        val response = channel.exchange(byteArrayOf(0x19, 0x02, statusMask.toByte()), timeoutMs)
+        delegatedClient?.let { return it.readDtcInformation(0x02, byteArrayOf(statusMask.toByte()), timeoutMs) }
+        val response = requireNotNull(channel).exchange(byteArrayOf(0x19, 0x02, statusMask.toByte()), timeoutMs)
         verifyPositiveResponse(response, 0x19)
         require(response.size >= 3 && (response[1].toInt() and 0xFF) == 0x02) {
             "UDS ReadDTCInformation response did not echo subfunction 0x02."
@@ -429,14 +489,11 @@ data class DocumentedUdsReadProfile(
     val verifiedVin: String,
     val evidenceReference: String
 ) {
-    private fun unverifiedIdentityLabel(value: String?): Boolean {
-        val text = value?.trim()?.lowercase(Locale.ROOT).orEmpty()
-        if (text.isBlank() || text in setOf("unknown", "n/a", "none", "null",
-                "pending", "tbd", "test", "simulated", "invalid", "no data",
-                "not supported", "-", "0", "ff")) return true
-        val bytes = text.removePrefix("0x").replace(Regex("[\\s:_-]"), "")
-        return bytes.isNotEmpty() && (bytes.all { it == '0' } || bytes.all { it == 'f' })
-    }
+    // Share the same placeholder/canonical-token policy used by FlexFuel
+    // evidence and transaction definitions; identity admission must not be
+    // weaker than the downstream qualification gate.
+    private fun unverifiedIdentityLabel(value: String?): Boolean =
+        !FlexFuelObdParameterPlan.hasCanonicalIdentityToken(value)
 
     fun compatibilityDefinitionIssues(vehicle: VehicleProfile): List<String> = buildList {
         if (profileId.isBlank()) add("Profile ID is missing.")
@@ -475,7 +532,9 @@ data class DocumentedUdsReadProfile(
         if (identityDids.map { it.did }.distinct().size != identityDids.size) {
             add("Identity DID definitions must not repeat a DID.")
         }
-        if (evidenceReference.isBlank()) add("A traceable service-information reference is required.")
+        if (!FlexFuelObdParameterPlan.hasCanonicalIdentityToken(evidenceReference)) {
+            add("A traceable, non-placeholder service-information reference is required.")
+        }
     }
 
     fun compatibilityIssues(vehicle: VehicleProfile, identity: UdsEcuIdentity): List<String> = buildList {
@@ -515,8 +574,17 @@ data class DocumentedUdsReadProfile(
 class ProfiledUdsReadSession private constructor(
     val profile: DocumentedUdsReadProfile,
     val identity: UdsEcuIdentity,
-    private val client: UdsReadOnlyClient
+    private val client: UdsReadOnlyClient,
+    rawIdentity: Map<UdsIdentityField, ByteArray>
 ) {
+    /**
+     * Immutable fingerprint assembled only after every identity DID was read
+     * and checked against this exact profile in this session. The original
+     * response bytes remain attached separately from decoded identity labels.
+     */
+    val identityCapture: ProfiledUdsIdentityCapture =
+        ProfiledUdsIdentityCapture.from(profile, identity, rawIdentity)
+
     suspend fun readDid(did: Int): ByteArray {
         require(profile.allowsDid(did)) {
             "DID 0x" + did.toString(16).uppercase(Locale.ROOT) + " is not in this profile's read-only allowlist."
@@ -535,6 +603,58 @@ class ProfiledUdsReadSession private constructor(
         readDtcReport(statusMask).records.map { it.toDiagnosticDtc(profile.moduleId) }
 
     companion object {
+        suspend fun open(
+            client: UdsClient,
+            vehicle: VehicleProfile,
+            profile: DocumentedUdsReadProfile,
+            timeoutMs: Long = 3000L
+        ): ProfiledUdsReadSession {
+            require(timeoutMs in 1..30_000L) {
+                "UDS ECU identification timeout must be between 1 and 30000 ms."
+            }
+            val approved = profile.copy(
+                readableDids = profile.readableDids.toSet(),
+                identityDids = profile.identityDids.toList()
+            )
+            val issuesBeforeReading = approved.compatibilityDefinitionIssues(vehicle)
+            require(issuesBeforeReading.isEmpty()) {
+                "UDS read profile rejected: " + issuesBeforeReading.joinToString("; ")
+            }
+            require(client.physicalRequestCanId == approved.requestCanId &&
+                client.physicalResponseCanId == approved.responseCanId &&
+                client.physicalCanIdExtended == approved.extendedCanId) {
+                "Reserved UDS client does not expose the exact physical endpoint required by this profile."
+            }
+            val readClient = UdsReadOnlyClient(client, minOf(timeoutMs, client.maxRequestTimeoutMs))
+            return createSession(approved, readClient, vehicle)
+        }
+
+        suspend fun open(
+            payloadTransport: UdsPayloadTransport,
+            vehicle: VehicleProfile,
+            profile: DocumentedUdsReadProfile,
+            timeoutMs: Long = 3000L
+        ): ProfiledUdsReadSession {
+            require(timeoutMs in 1..30_000L) {
+                "UDS ECU identification timeout must be between 1 and 30000 ms."
+            }
+            val approved = profile.copy(
+                readableDids = profile.readableDids.toSet(),
+                identityDids = profile.identityDids.toList()
+            )
+            val issuesBeforeReading = approved.compatibilityDefinitionIssues(vehicle)
+            require(issuesBeforeReading.isEmpty()) {
+                "UDS read profile rejected: " + issuesBeforeReading.joinToString("; ")
+            }
+            require(payloadTransport.physicalRequestCanId == approved.requestCanId &&
+                payloadTransport.physicalResponseCanId == approved.responseCanId &&
+                payloadTransport.physicalCanIdExtended == approved.extendedCanId) {
+                "UDS payload transport does not expose the exact physical endpoint required by this profile."
+            }
+            val client = UdsReadOnlyClient(payloadTransport, timeoutMs)
+            return createSession(approved, client, vehicle)
+        }
+
         suspend fun open(
             transport: RawCanFrameTransport,
             vehicle: VehicleProfile,
@@ -561,6 +681,19 @@ class ProfiledUdsReadSession private constructor(
                 extendedCanId = approved.extendedCanId,
                 timeoutMs = timeoutMs
             )
+            return createSession(approved, client, vehicle)
+        }
+
+        /**
+         * Shared identity-capture path for raw CAN, payload transports and an
+         * already-reserved connector UdsClient. Keeping decoding and profile
+         * comparison in one place prevents transport overloads drifting apart.
+         */
+        private suspend fun createSession(
+            approved: DocumentedUdsReadProfile,
+            client: UdsReadOnlyClient,
+            vehicle: VehicleProfile
+        ): ProfiledUdsReadSession {
             val rawIdentity = approved.identityDids.associate { definition ->
                 definition.field to client.readDataByIdentifier(definition.did)
             }
@@ -588,7 +721,7 @@ class ProfiledUdsReadSession private constructor(
             require(issues.isEmpty()) {
                 "UDS module identity rejected: " + issues.joinToString("; ")
             }
-            return ProfiledUdsReadSession(approved, identity, client)
+            return ProfiledUdsReadSession(approved, identity, client, rawIdentity)
         }
 
         private fun decodeIdentity(
@@ -618,3 +751,59 @@ data class UdsEcuIdentity(
     val calibrationVerificationNumber: String?,
     val vin: String?
 )
+
+/**
+ * Immutable provenance envelope for the six identity values read by one
+ * ProfiledUdsReadSession. It records the profile endpoint; it does not by
+ * itself claim that the underlying transport was physical.
+ */
+class ProfiledUdsIdentityCapture internal constructor(
+    val profileId: String,
+    val moduleId: String,
+    val generation: CamaroGeneration,
+    val modelYears: IntRange,
+    val engineRpo: String,
+    val controllerFamily: String,
+    val requestCanId: Int,
+    val responseCanId: Int,
+    val extendedCanId: Boolean,
+    val verifiedVin: String,
+    val evidenceReference: String,
+    val identity: UdsEcuIdentity,
+    rawIdentity: Map<UdsIdentityField, ByteArray>
+) {
+    private val rawIdentitySnapshot: Map<UdsIdentityField, ByteArray> =
+        java.util.Collections.unmodifiableMap(rawIdentity.mapValues { it.value.copyOf() })
+
+    /**
+     * Original response data bytes keyed by the documented identity field.
+     * Each access returns fresh arrays so callers cannot mutate the capture.
+     * These bytes are observations, not decoded OEM facts or write authority.
+     */
+    val rawIdentity: Map<UdsIdentityField, ByteArray>
+        get() = java.util.Collections.unmodifiableMap(
+            rawIdentitySnapshot.mapValues { it.value.copyOf() }
+        )
+
+    internal companion object {
+        fun from(
+            profile: DocumentedUdsReadProfile,
+            identity: UdsEcuIdentity,
+            rawIdentity: Map<UdsIdentityField, ByteArray>
+        ) = ProfiledUdsIdentityCapture(
+            profileId = profile.profileId,
+            moduleId = profile.moduleId,
+            generation = profile.generation,
+            modelYears = profile.modelYears,
+            engineRpo = profile.engineRpo,
+            controllerFamily = profile.controllerFamily,
+            requestCanId = profile.requestCanId,
+            responseCanId = profile.responseCanId,
+            extendedCanId = profile.extendedCanId,
+            verifiedVin = profile.verifiedVin,
+            evidenceReference = profile.evidenceReference,
+            identity = identity,
+            rawIdentity = rawIdentity
+        )
+    }
+}

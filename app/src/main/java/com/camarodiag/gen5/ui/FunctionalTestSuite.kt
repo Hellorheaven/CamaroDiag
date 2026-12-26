@@ -208,6 +208,83 @@ object FunctionalTestPlanner {
         return connectorRows + moduleRows + services
     }
 
+    /** Included in the existing Run All report, even when hardware is absent. */
+    fun releaseReadChecks(): List<FunctionalTestCheck> = listOf(
+        Triple("odometer", "Physical odometer PID A6", "Odomètre physique PID A6"),
+        Triple("flex-identity", "LFX 2012 physical Mode 09 fingerprint", "Empreinte physique Mode 09 LFX 2012"),
+        Triple("flex-os", "LFX 2012 physical GMLAN OS identity", "Identification OS physique GMLAN LFX 2012"),
+        Triple("flex-archive", "Local FlexFuel archive integrity", "Intégrité de l'archive FlexFuel locale"),
+        Triple("flex-layout", "Experimental archived E39 layout observations", "Observations expérimentales des structures E39 archivées"),
+        Triple("flex-targeted-parameter", "FlexFuel first-write safety qualification (no ECU write)", "Qualification de sécurité du premier essai FlexFuel (sans écriture ECU)"),
+        Triple("flex-fuel", "LFX 2012 verified fuel survey", "Relevé carburant LFX 2012 vérifié"),
+        Triple("flex-ethanol", "LFX ethanol content reply (PID 52)", "LFX : teneur en éthanol déclarée (PID 52)"),
+        Triple("flex-fuel-type", "LFX recognized fuel type (PID 51)", "LFX : type de carburant reconnu (PID 51)"),
+        Triple("flex-trims", "LFX all four fuel trim replies", "LFX : quatre corrections carburant"),
+        Triple("flex-context", "LFX operating context replies", "LFX : paramètres de fonctionnement moteur"),
+        Triple("can-passive", "CAN passive capture and restoration", "Capture CAN passive et restauration"),
+        Triple("bcm", "Pilotage physical BCM identification", "Pilotage : identification physique BCM"),
+        Triple("hvac-controls", "Physical HVAC controls and readback", "Pilotage HVAC physique et relecture"),
+        Triple("backup-integrity", "Existing ECU backup evidence integrity", "Intégrité des preuves de sauvegarde ECU existantes"),
+        Triple("recovery", "ECU write / recovery qualification", "Qualification écriture / récupération ECU"),
+        Triple("ia-head", "AI signed release access", "IA : accès à la release signée"),
+        Triple("ia-cache", "AI authenticated local cache", "IA : cache local authentifié"),
+        Triple("ia-documentary", "AI documentary query (no observed DTC)", "IA : recherche documentaire (aucun DTC relevé)"),
+        Triple("ia-model", "AI on-device model availability", "IA : disponibilité du modèle local"),
+        Triple("ia-draft", "AI on-device documentary draft", "IA : synthèse documentaire locale"),
+        Triple("ia-ranking", "AI on-device evidence ranking", "IA : classement local des pistes documentaires"),
+        Triple("ia-community-access", "AI community service (read only)", "IA : accès au service communautaire (lecture seule)"),
+        Triple("ia-community-reviews", "AI community review page", "IA : liste des contributions (lecture seule)")
+    ).map { (id,en,fr) ->
+        FunctionalTestCheck("release:$id","release",en,fr,FunctionalTestOutcome.NOT_TESTED,
+            when (id) {
+                "flex-targeted-parameter" -> "Qualification only: Run All never sends an ECU write. A same-value/no-op write is not presumed harmless. The first physical write remains blocked until an exact OEM/OS parameter and route prove no actuator command or unintended persistent effect, with verified restoration, independent readback and recovery."
+                "hvac-controls" -> "HVAC buttons and command engine exist; exact OEM actuator profile and live transport not qualified."
+                else -> "No verified result in this campaign; compatible hardware and safe procedure required."
+            },
+            when (id) {
+                "flex-targeted-parameter" -> "Qualification uniquement : « Tout exécuter » n'envoie jamais d'écriture ECU. Une écriture de la valeur déjà présente (« no-op ») n'est pas présumée inoffensive. Le premier essai physique reste bloqué tant qu'un paramètre et une voie OEM/OS exacts ne prouvent pas l'absence de commande d'actionneur ou d'effet persistant indésirable, avec restauration vérifiée, relecture indépendante et procédure de récupération."
+                "hvac-controls" -> "Boutons HVAC et moteur de commande présents ; profil OEM exact et transport physique non qualifiés."
+                else -> "Aucun résultat vérifié dans cette campagne ; matériel compatible et procédure sûre requis."
+            })
+    }
+
+    /** Independent results from the SAME physically attributed fuel survey.
+     * No additional ECU requests; a partial survey cannot pass the other rows. */
+    internal fun flexFuelSignalChecks(
+        sample: com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.Snapshot,
+        expectedVin: String
+    ): List<FunctionalTestCheck> {
+        val verified = sample.verifiedVin == expectedVin && sample.verifiedResponder != null
+        val rows = releaseReadChecks().associateBy { it.key }
+        fun result(id: String, valid: Boolean, en: String, fr: String): FunctionalTestCheck =
+            rows.getValue("release:$id").copy(
+                outcome = if (verified && valid) FunctionalTestOutcome.PASSED else FunctionalTestOutcome.NOT_TESTED,
+                detailEn = if (verified) en else "Physical VIN / responder not verified.",
+                detailFr = if (verified) fr else "VIN / répondant physique non vérifié.")
+        val ethanol = sample.reading(com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.ETHANOL)
+        val type = sample.fuelType
+        val trims = sample.readings.filter { it.pid != com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly.ETHANOL }
+        val reportedTrims = trims.count { it.raw != null }
+        val reportedContext = sample.operatingContext.count { it.raw != null }
+        val contextSize = com.camarodiag.gen5.data.obd.LfxFuelOperatingContext.PIDS.size
+        val typeRecognized = type?.isEthanolBlend == true
+        val typeDetailEn = "PID 51: ${type?.availability ?: "NOT_REQUESTED"}, raw=${type?.raw}, code=${type?.mnemonic}, ethanol blend=${type?.isEthanolBlend == true}"
+        val typeDetailFr = "PID 51 : ${type?.availability ?: "NON_DEMANDE"}, brut=${type?.raw}, code=${type?.mnemonic}, mélange éthanol=${type?.isEthanolBlend == true}"
+        return listOf(
+            result("flex-ethanol", ethanol.raw != null,
+                "PID 52: ${ethanol.availability}, raw=${ethanol.raw}, percent=${ethanol.percent}; sensor not established.",
+                "PID 52 : ${ethanol.availability}, brut=${ethanol.raw}, pourcentage=${ethanol.percent} ; capteur non confirmé."),
+            result("flex-fuel-type", typeRecognized,
+                "$typeDetailEn; activation not established.", "$typeDetailFr ; activation non confirmée."),
+            result("flex-trims", reportedTrims == trims.size,
+                "$reportedTrims/${trims.size} reported; ${trims.joinToString { "%02X=%s".format(java.util.Locale.ROOT,it.pid,it.availability) }}.",
+                "$reportedTrims/${trims.size} relevées ; ${trims.joinToString { "%02X=%s".format(java.util.Locale.ROOT,it.pid,it.availability) }}."),
+            result("flex-context", reportedContext == contextSize,
+                "$reportedContext/$contextSize reported; sequential readings.",
+                "$reportedContext/$contextSize relevés ; lectures successives.")
+        )
+    }
+
     fun doIpChecks(): List<FunctionalTestCheck> = listOf(
         Triple("discovery", "UDP gateway identification", "Identification passerelle UDP"),
         Triple("status", "Gateway status", "État de la passerelle"),

@@ -2,6 +2,7 @@
 // The maintenance secret never leaves the runner. Only its domain-specific
 // public recipient key is needed by the sender.
 const crypto = require('node:crypto');
+const {decryptGcm} = require('./authenticated-decryption.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -44,10 +45,8 @@ function open(bytes,master) {
   if(bytes.length<77||bytes.length>max+76||!bytes.subarray(0,4).equals(prefix))throw Error('format');
   const key=session(recipient(master),decode(bytes.subarray(4,48)));
   try {
-    const cipher=crypto.createDecipheriv('aes-256-gcm',key,bytes.subarray(48,60));
-    cipher.setAAD(bytes.subarray(0,60));
-    cipher.setAuthTag(bytes.subarray(-16));
-    return Buffer.concat([cipher.update(bytes.subarray(60,-16)),cipher.final()]);
+    return decryptGcm(key,bytes.subarray(48,60),bytes.subarray(0,60),
+      bytes.subarray(60,-16),bytes.subarray(-16));
   } finally {key.fill(0);}
 }
 function valid(name) {

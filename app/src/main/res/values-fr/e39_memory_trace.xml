@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gm_trace_e39_memory_23">23 · Fenêtre de calibration E39 (référence)</string>
+    <string name="gm_trace_e39_memory_63">63 · Réponse de calibration E39 (référence)</string>
+    <string name="gm_trace_e39_memory_value">E39 / 12648907 · paramètre éditeur %1$d · adresse de référence 0x%2$s · valeur brute non signée %3$s</string>
+    <string name="gm_trace_e39_memory_warning">Adresse et longueur capturées conformes à l’enveloppe de référence. OS du véhicule, correspondance mémoire et unité physique non confirmés. Aucune autorisation d’écriture.</string>
+</resources>

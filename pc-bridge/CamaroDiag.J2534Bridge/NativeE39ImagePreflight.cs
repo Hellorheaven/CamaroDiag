@@ -56,9 +56,23 @@ internal static class NativeE39ImagePreflight
             after.OsIdentifier != expectedLiveOsId)
             throw new UnauthorizedAccessException(
                 "Image OS identifiers do not match the live ECU operating-system ID.");
-        if (!before.Segments.SequenceEqual(after.Segments) ||
-            !original.AsSpan(NativeE39ImageInspector.MasterChecksumTable, 0x10A).SequenceEqual(
-                modified.AsSpan(NativeE39ImageInspector.MasterChecksumTable, 0x10A)))
+        // OS image mode may update the two validated OS checksum words,
+        // but never the OS identifier, range pointers or other table bytes.
+        static bool IsOsChecksumWord(int address) =>
+            address >= NativeE39ImageInspector.MasterChecksumTable &&
+            address < NativeE39ImageInspector.MasterChecksumTable + 2 ||
+            address >= NativeE39ImageInspector.MasterChecksumTable + 0x20 &&
+            address < NativeE39ImageInspector.MasterChecksumTable + 0x22;
+        var table = NativeE39ImageInspector.MasterChecksumTable;
+        var tableChanged = false;
+        for (var address = table; address < table + 0x10A; address++)
+        {
+            if (original[address] == modified[address]) continue;
+            if (!calibrationOnly && IsOsChecksumWord(address)) continue;
+            tableChanged = true;
+            break;
+        }
+        if (!before.Segments.SequenceEqual(after.Segments) || tableChanged)
             throw new UnauthorizedAccessException(
                 "The checksum table or segment boundaries differ from the original firmware.");
         if (!original.AsSpan(0, NativeE39ImageInspector.ProtectedBootBytes).SequenceEqual(
@@ -80,7 +94,8 @@ internal static class NativeE39ImagePreflight
              address < NativeE39ImageInspector.ImageBytes; address++)
         {
             if (original[address] == modified[address]) continue;
-            if (!allowed.Any(s => address >= s.Start && address <= s.EndInclusive))
+            if (!allowed.Any(s => address >= s.Start && address <= s.EndInclusive) &&
+                (calibrationOnly || !IsOsChecksumWord(address)))
                 throw new UnauthorizedAccessException(
                     $"Modification is outside {(calibrationOnly ? "calibration" : "known E39 image")} regions: 0x{address:X6}.");
         }

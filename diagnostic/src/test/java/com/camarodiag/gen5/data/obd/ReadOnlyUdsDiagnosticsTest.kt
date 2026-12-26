@@ -28,6 +28,78 @@ class ReadOnlyUdsDiagnosticsTest {
     }
 
     @Test
+    fun genericIsoTpTransportAllowsReadOnlyExchangeButRejectsWritesBeforeCanTraffic() = runBlocking {
+        val raw = FakeCanTransport(
+            listOf(CanFrame(0x7E8, byteArrayOf(0x04, 0x62, 0xF1.toByte(), 0x90.toByte(), 0x01)))
+        )
+        val transport = IsoTpUdsPayloadTransport(raw, 0x7E0, 0x7E8)
+        assertArrayEquals(
+            byteArrayOf(0x62, 0xF1.toByte(), 0x90.toByte(), 0x01),
+            transport.exchange(byteArrayOf(0x22, 0xF1.toByte(), 0x90.toByte()), 1000)
+        )
+        val writes = listOf(
+            byteArrayOf(0x2E, 0x12, 0x34, 0x56),
+            byteArrayOf(0x3B, 0x01, 0x00),
+            byteArrayOf(0x14, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()),
+            byteArrayOf(0x31, 0x01, 0x12, 0x34)
+        )
+        val before = raw.sent.size
+        for (payload in writes) {
+            assertTrue(runCatching { transport.exchange(payload, 1000) }.isFailure)
+        }
+        assertEquals("Rejected state-changing requests must not add CAN frames", before, raw.sent.size)
+    }
+
+    @Test
+    fun genericIsoTpTransportRejectsUnscopedMemoryReadBeforeCanTraffic() = runBlocking {
+        val raw = FakeCanTransport()
+        val transport = IsoTpUdsPayloadTransport(raw, 0x7E0, 0x7E8)
+        val memoryRead = byteArrayOf(0x23, 0x24, 0, 0, 0x10, 0, 0, 0x20)
+        assertTrue(runCatching { transport.exchange(memoryRead, 1000) }.isFailure)
+        assertTrue("Unscoped memory reads must not reach raw CAN", raw.sent.isEmpty())
+    }
+
+    @Test
+    fun genericIsoTpSendOnlyIsLimitedToSuppressedTesterPresent() = runBlocking {
+        val raw = FakeCanTransport()
+        val transport = IsoTpUdsPayloadTransport(raw, 0x7E0, 0x7E8)
+        transport.sendOnly(byteArrayOf(0x3E, 0x80.toByte()), 1000)
+        val sent = raw.sent.size
+        assertTrue(runCatching {
+            transport.sendOnly(byteArrayOf(0x2E, 0x12, 0x34, 0x56), 1000)
+        }.isFailure)
+        assertEquals(sent, raw.sent.size)
+    }
+
+    @Test
+    fun isoTpPayloadTransportExposesTheExactPhysicalEndpoint() {
+        val standard = IsoTpUdsPayloadTransport(FakeCanTransport(), 0x7E0, 0x7E8)
+        assertEquals(0x7E0, standard.physicalRequestCanId)
+        assertEquals(0x7E8, standard.physicalResponseCanId)
+        assertEquals(false, standard.physicalCanIdExtended)
+
+        val extended = IsoTpUdsPayloadTransport(
+            FakeCanTransport(), 0x18DA10F1, 0x18DAF110, extendedCanId = true
+        )
+        assertEquals(0x18DA10F1, extended.physicalRequestCanId)
+        assertEquals(0x18DAF110, extended.physicalResponseCanId)
+        assertEquals(true, extended.physicalCanIdExtended)
+    }
+
+    @Test
+    fun rejectsInvalidEndpointIdsBeforeAnyPhysicalCanTraffic() {
+        assertTrue(runCatching {
+            IsoTpUdsPayloadTransport(FakeCanTransport(), 0x800, 0x7E8)
+        }.isFailure)
+        assertTrue(runCatching {
+            IsoTpUdsPayloadTransport(FakeCanTransport(), 0x7E0, 0x20000000, extendedCanId = true)
+        }.isFailure)
+        assertTrue(runCatching {
+            IsoTpUdsPayloadTransport(FakeCanTransport(), 0x7E0, 0x7E0)
+        }.isFailure)
+    }
+
+    @Test
     fun sendsReadDataByIdentifierAsIsoTpSingleFrame() = runBlocking {
         val transport = FakeCanTransport(
             listOf(CanFrame(0x7E8, byteArrayOf(0x05, 0x62, 0x12, 0x34, 0x55, 0x66)))

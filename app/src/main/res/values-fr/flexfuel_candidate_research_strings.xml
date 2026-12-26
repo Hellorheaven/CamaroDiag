@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flexfuel_candidate_research_title">Recherche FlexFuel déjà réalisée — LFX 2012 E39</string>
+    <string name="flexfuel_candidate_research_summary">OS de référence %1$d : %2$d champs candidats couvrant %3$d positions d’octets dans le fichier.</string>
+    <string name="flexfuel_candidate_os_matches">L’OS lu sur le calculateur correspond à la référence, mais cela ne valide ni le sens des champs ni leurs effets.</string>
+    <string name="flexfuel_candidate_os_differs">L’OS lu sur le calculateur diffère de la référence. Les positions candidates ne doivent pas être extrapolées à cet OS.</string>
+    <string name="flexfuel_candidate_os_unverified">L’OS du calculateur réel n’a pas été confirmé physiquement ; les positions restent documentaires.</string>
+    <string name="flexfuel_candidate_evidence_warning">Les libellés GDS2, les noms de paramètres d’outils et les 15 octets candidats des BIN sont des preuves distinctes. Il manque une calibration avant/après confirmée, les checksums, la sauvegarde et la récupération.</string>
+    <string name="flexfuel_candidate_show_positions">Afficher les positions de fichier étudiées</string>
+    <string name="flexfuel_candidate_hide_positions">Masquer les positions de fichier</string>
+    <string name="flexfuel_candidate_offsets_not_acts">Positions dans les fichiers BIN privés uniquement : ni adresses ECU, ni fonctions vérifiées des octets, ni commandes diagnostiques, ni autorisation de flashage.</string>
+</resources>

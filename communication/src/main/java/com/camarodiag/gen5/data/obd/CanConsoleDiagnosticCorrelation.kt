@@ -88,7 +88,8 @@ class CanConsoleDiagnosticCorrelation(
         if (response.isEmpty()) return null
         val negative = response.size == 3 &&
             (response[0].toInt() and 0xFF) == 0x7F &&
-            (response[1].toInt() and 0xFF) == service
+            (response[1].toInt() and 0xFF) == service &&
+            (response[2].toInt() and 0xFF) != 0
         val positive = (response[0].toInt() and 0xFF) == service + 0x40 &&
             matchesPositiveEcho(service, response)
         if (!negative && !positive) return null
@@ -100,6 +101,23 @@ class CanConsoleDiagnosticCorrelation(
     }
 
     private fun matchesPositiveEcho(service: Int, response: ByteArray): Boolean {
+        // WriteDataByIdentifier acknowledgements echo the identifier only.
+        // Parameter bytes are never echoed and an ACK is not a readback.
+        if (service == 0x2E) {
+            return requestPayload.size >= 4 && response.size == 3 &&
+                response[1] == requestPayload[1] && response[2] == requestPayload[2]
+        }
+        if (service == 0x3B) {
+            return requestPayload.size >= 3 && response.size == 2 &&
+                response[1] == requestPayload[1]
+        }
+        if (service == 0x31) {
+            // RoutineControl echoes the subfunction and routine ID.
+            // Routine option bytes and the returned status record can differ.
+            return requestPayload.size >= 4 && response.size >= 4 &&
+                (response[1].toInt() and 0x7F) == (requestPayload[1].toInt() and 0x7F) &&
+                response[2] == requestPayload[2] && response[3] == requestPayload[3]
+        }
         if (requestPayload.size == 1) return true
         // UDS ReadDTCInformation subfunctions 01/02 answer with the ECU's
         // statusAvailabilityMask, NOT an echo of the request's statusMask.

@@ -190,16 +190,45 @@ object CanMonitorCompletionPolicy {
  * adapter's small command-response buffer and CR/LF split across USB/BLE reads.
  * A late adapter error must never be disguised as a successful capture.
  */
-class CanMonitorErrorTracker {
+class CanMonitorErrorTracker(private val monitorCommand: String = "ATMA") {
     private val framer = CanConsoleStreamFramer()
+    private val terminalStatusLines = setOf("CAN ERROR", "BUS ERROR", "BUFFER FULL",
+        "NO DATA", "UNABLE TO CONNECT", "STOPPED", "ERROR")
     private var failed = false
+    private val initialReply = StringBuilder()
+    private var initialReplyOverflow = false
+    var explicitlyRefused: Boolean = false
+        private set
 
+    /** A question mark cannot occur in a valid hexadecimal CAN frame.
+     * Some ELM clones send it without either a newline or the final prompt.
+     * Do not wait for an unbounded monitor to finish before noticing it. */
     fun append(chunk: String) {
+        if (!initialReplyOverflow && initialReply.length + chunk.length <= 256)
+            initialReply.append(chunk)
+        else initialReplyOverflow = true
+        if ('?' in chunk) failed = true
+        // Re-evaluate on every fragment: a bare '?' can be followed by
+        // mixed traffic. Keep the capture failed, but do not permanently
+        // revoke capability based on an incomplete or overflowing prefix.
+        explicitlyRefused = !initialReplyOverflow && '?' in initialReply &&
+            ElmObdSessionProfile.monitorCommandExplicitlyRejected(
+                initialReply.toString(), monitorCommand)
         val batch = framer.append(chunk)
         // Unknown discarded monitor content cannot justify a valid capture.
         if (batch.discardedLines > 0) failed = true
         observe(batch.completeLines)
+        // Some clones also omit the final CR/prompt after a terminal error.
+        // Match only the entire short pending status; valid CAN payloads
+        // cannot contain these non-hexadecimal words.
+        if (!failed) {
+            val pending = framer.pendingShortLine()?.trim()?.removeSuffix(">")?.trim()
+                ?.uppercase(java.util.Locale.ROOT)
+            if (pending in terminalStatusLines) failed = true
+        }
     }
+
+    fun hasFailure(): Boolean = failed
 
     fun hasFailureAtEnd(): Boolean {
         val trailing = framer.drainTrailing()
@@ -210,8 +239,14 @@ class CanMonitorErrorTracker {
 
     private fun observe(lines: String) {
         if (failed || lines.isEmpty()) return
-        failed = CanConsoleRecordParser.parse(lines)
-            .any { it.direction == "SYSTEM" && !it.succeeded }
+        // Physical CAN records contain only hexadecimal payloads. The same
+        // normalized adapter-error policy used by the console is sufficient
+        // here: avoid allocating decoded frames, formatted hex and a list
+        // for every chunk merely to detect a terminal transport error.
+        failed = lines.lineSequence().any { raw ->
+            val line = raw.trim().removeSuffix(">").trim()
+            line.isNotEmpty() && CanConsoleAdapterReplyPolicy.isFailure(line)
+        }
     }
 }
 

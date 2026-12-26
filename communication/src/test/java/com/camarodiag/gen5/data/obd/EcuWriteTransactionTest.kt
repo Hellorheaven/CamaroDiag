@@ -129,6 +129,48 @@ class EcuWriteTransactionTest {
     private fun journal(records: MutableList<EcuWriteTransaction.Record>) =
         EcuWriteTransaction.Journal { records += it }
 
+    @Test fun physicalProgrammingRechecksOneClaimedConsentBeforeEveryEraseAndWrite() = runBlocking {
+        val device = FakeDriver(original, expectedIdentity)
+        val approval = EcuWriteConsentFlow.approval(
+            EcuWriteConsentFlow.Step.CONFIRMATION, true, true
+        )!!
+        assertTrue(approval.claimForOperation())
+        var checks = 0
+        val result = EcuWriteExecutionEngine(
+            device, EcuWriteTransaction.Journal {},
+            EcuWriteTransaction.PowerMonitor { true },
+            beforeDestructiveCommand = {
+                EcuWriteConsentFlow.requireCurrentForTransmit(approval) {
+                    checks++
+                    true
+                }
+            }
+        ).run(request())
+        assertEquals(EcuWriteTransaction.Status.COMPLETED, result.status)
+        assertEquals(device.eraseCalls + device.writeCalls, checks)
+        assertTrue(checks > 1)
+    }
+
+    @Test fun staleOrUnclaimedConsentStopsProgrammingBeforeFirstErase() = runBlocking {
+        for (claim in listOf(false, true)) {
+            val device = FakeDriver(original, expectedIdentity)
+            val approval = EcuWriteConsentFlow.approval(
+                EcuWriteConsentFlow.Step.CONFIRMATION, true, true
+            )!!
+            if (claim) assertTrue(approval.claimForOperation())
+            val result = EcuWriteExecutionEngine(
+                device, EcuWriteTransaction.Journal {},
+                EcuWriteTransaction.PowerMonitor { true },
+                beforeDestructiveCommand = {
+                    EcuWriteConsentFlow.requireCurrentForTransmit(approval) { false }
+                }
+            ).run(request())
+            assertEquals(EcuWriteTransaction.Status.STOPPED_REQUIRES_ASSESSMENT, result.status)
+            assertEquals(0, device.eraseCalls)
+            assertEquals(0, device.writeCalls)
+        }
+    }
+
     @Test fun concurrentEnginesOnOneDriverNeverInterleaveOrErase() = runBlocking {
         val shared = FakeDriver(original, expectedIdentity)
         val entered = CompletableDeferred<Unit>()

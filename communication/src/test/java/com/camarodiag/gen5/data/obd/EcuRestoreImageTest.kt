@@ -138,6 +138,15 @@ class EcuRestoreImageTest {
         }.isFailure)
     }
 
+    @Test fun regionImageOwnsAnIndependentCopyOfItsInputBuffer() {
+        val source = byteArrayOf(1, 2, 3, 4)
+        val image = EcuRestoreImage.RegionImage(
+            EcuRestoreImage.MemoryRegion(region, 0x1000, 4), source
+        )
+        source.fill(0)
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), image.bytes())
+    }
+
     @Test fun directImageCannotClaimMoreOrFewerBytesThanItsPhysicalRegion() {
         val geometry = EcuRestoreImage.MemoryRegion(region, 0x1000, 4)
         assertTrue(runCatching {

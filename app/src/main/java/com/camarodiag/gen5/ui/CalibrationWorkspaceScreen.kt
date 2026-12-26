@@ -82,8 +82,10 @@ import com.camarodiag.gen5.data.obd.J2534BridgePairingCodeFormat
 import com.camarodiag.gen5.data.obd.Lfx2012ControllerReferences
 import com.camarodiag.gen5.data.obd.Lfx2012FlexFuelPreflight
 import com.camarodiag.gen5.data.obd.Lfx2012FuelReadOnly
+import com.camarodiag.gen5.data.obd.Lfx2012IdentityComparison
 import com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory
 import com.camarodiag.gen5.data.obd.Lfx2012ProgrammingAudit
+import com.camarodiag.gen5.data.obd.FlexFuelObdParameterPlan
 import com.camarodiag.gen5.data.obd.EcuBenchExpertPlan
 import com.camarodiag.gen5.data.obd.CamaroDiagConnectorWiringGuide
 import com.camarodiag.gen5.data.obd.EcuBackupManifest
@@ -103,6 +105,8 @@ sealed interface ArchiveVerification {
     data class Verified(val manifest: EcuBackupManifest.Manifest) : ArchiveVerification
 }
 
+enum class FlexFuelVatFailureReason { INTERRUPTED, UNRESOLVED_RESPONSE }
+
 data class CalibrationWorkspaceState(
     val isReading: Boolean = false,
     val isGmlanReading: Boolean = false,
@@ -111,9 +115,23 @@ data class CalibrationWorkspaceState(
     val fuelHistoryCount: Int = 0,
     val fuelHistorySummary: Lfx2012FuelSessionHistory.Report? = null,
     val fuelSnapshotError: String = "",
+    /** True only when the user explicitly stopped the current read. */
+    val fuelSnapshotCancelled: Boolean = false,
+    val fuelIdentityCurrent: Lfx2012IdentityComparison.Capture? = null,
+    val fuelIdentityBaseline: Lfx2012IdentityComparison.Capture? = null,
+    val fuelOsIdentityCurrent: Lfx2012IdentityComparison.OperatingSystemCapture? = null,
+    val fuelOsIdentityBaseline: Lfx2012IdentityComparison.OperatingSystemCapture? = null,
     val gmlanIdentity: GmlanIdentityEvidence? = null,
     val gmlanIdentityFailed: Boolean = false,
+    val flexFuelVatRead: com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Report? = null,
+    val flexFuelVatReadFailed: Boolean = false,
+    /** Failure belongs to the latest attempt, never inferred from a retained older report. */
+    val flexFuelVatFailureReason: FlexFuelVatFailureReason? = null,
     val ecuVinResponse: String = "",
+    /** Mode 09 VIN actually attributed to the physical ECM responder 7E8,
+     * not merely an anonymous VIN or an unrelated ECU answering PID 00.
+     * Invalidated on each vehicle or adapter context transition. */
+    val physicalEcmVinMode09Matched: Boolean = false,
     /** Origin of the captured identity; never infer origin from the CURRENT adapter state. */
     val ecuIdentityFromSimulation: Boolean = false,
     val vinComparison: VehicleVinComparison? = null,
@@ -282,12 +300,25 @@ fun CalibrationWorkspaceScreen(
     vehicleLabel: String,
     ecmType: String,
     isConnected: Boolean,
+    canReadIdentification: Boolean,
+    canReadGmlanIdentification: Boolean,
+    canExportEcuIdentity: Boolean,
+    fuelSurveyAvailable: Boolean,
+    canExportFuelHistory: Boolean,
+    canExportFuelComparison: Boolean,
     canReadEnhancedUds: Boolean,
     availableUdsReadProfiles: (String, String) -> Set<Int>,
     onReadIdentification: () -> Unit,
     onReadGmlanIdentification: () -> Unit,
     onReadLfx2012FuelSnapshot: () -> Unit,
+    onStopLfx2012FuelSnapshot: () -> Unit,
     onExportLfx2012FuelHistory: () -> Unit,
+    onPinFuelReference: (() -> Unit)? = null,
+    onClearFuelReference: (() -> Unit)? = null,
+    canPinFuelReference: Boolean = false,
+    canClearFuelReference: Boolean = false,
+    onExportFuelComparison: (() -> Unit)? = null,
+    fuelModelAccountUid:String?=null,
     onExportIdentification: () -> Unit,
     onCreateVehicleFromEcuVin: (String) -> Unit,
     onSyncVehicleVinFromEcu: (String) -> Unit,
@@ -551,7 +582,8 @@ fun CalibrationWorkspaceScreen(
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.cal_doip_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
                     val idle = !consoleBusy && !state.doIpReading && !state.isUdsReading && !state.isObdbSignalReading &&
-                        !state.isJ2534MemoryCapturing
+                        !state.isJ2534MemoryCapturing && !state.isReading && !state.isGmlanReading &&
+                        !state.isFuelSnapshotReading
                     OutlinedTextField(doIpHost, { doIpHost = it.trim().take(64) },
                         enabled = idle, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.cal_doip_host)) })
@@ -1250,320 +1282,17 @@ fun CalibrationWorkspaceScreen(
         }
         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
             item(key = "lfx") {
-                val unavailable = stringResource(R.string.obd_not_available)
-                val recognizedEcuName = state.ecuNameResponse.trim()
-                    .takeIf { it != unavailable && Lfx2012ControllerReferences.hasCandidateE39FamilyLabel(it) }
-                val reportedCalibrationId = state.calibrationIdResponse.trim()
-                    .takeIf { it.isNotBlank() && it != unavailable }
-                val completeReadOnlyFingerprint =
-                    Lfx2012ControllerReferences.hasCompleteReadOnlyFingerprint(
-                        Lfx2012ControllerReferences.ObservedIdentity(
-                            ecuName = recognizedEcuName,
-                            calibrationIds = listOf(state.calibrationIdResponse),
-                            calibrationVerificationNumbers = listOf(state.cvnResponse),
-                            simulated = state.ecuIdentityFromSimulation
-                        )
-                    )
-                val responderAttribution =
-                    Lfx2012ControllerReferences.classifyResponderAttribution(state.respondingEcuAddresses)
-                val ecuVin = state.ecuVinResponse.trim().uppercase()
-                    .takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
-                val evidence = Lfx2012FlexFuelPreflight.Evidence(
-                    controllerId = recognizedEcuName,
-                    firmwareId = reportedCalibrationId,
-                    verifiedFirmware = false,
-                    originalBackupVerified = false,
-                    recoveryVerified = false
-                )
-                val missing = Lfx2012FlexFuelPreflight.missingPreconditions(
-                    vehicle = Lfx2012FlexFuelPreflight.Vehicle(
-                        modelYear = vehicle.modelYear,
-                        engineCode = vehicle.engine.rpo,
-                        generation = 5,
-                        selectedVin = vehicle.vin,
-                        ecuVin = ecuVin
-                    ),
-                    evidence = evidence
-                )
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.flexfuel_lfx2012_title),
-                            color = CamaroAmber, fontWeight = FontWeight.Bold)
-
-                        // Independent SAE fuel survey, never an ECU flash/
-                        // FlexFuel activation command. Values are only from
-                        // the physical ELM/STN or J2534 channel selected.
-                        OutlinedButton(
-                            onClick = onReadLfx2012FuelSnapshot,
-                            enabled = (isConnected || state.isJ2534BridgeConnected) &&
-                                !state.isFuelSnapshotReading
-                        ) {
-                            Text(stringResource(R.string.flexfuel_lfx2012_read_fuel))
-                        }
-                        val ethanolHistory = state.fuelHistorySummary?.readings
-                            ?.firstOrNull { it.pid == Lfx2012FuelReadOnly.ETHANOL }
-                        if (ethanolHistory != null &&
-                            ethanolHistory.reportedCount > 0 &&
-                            ethanolHistory.minimum != null &&
-                            ethanolHistory.maximum != null
-                        ) {
-                            Text(
-                                stringResource(
-                                    R.string.flexfuel_lfx2012_history_range,
-                                    ethanolHistory.reportedCount,
-                                    requireNotNull(ethanolHistory.minimum),
-                                    requireNotNull(ethanolHistory.maximum)
-                                ),
-                                color = TextMuted, fontSize = 11.sp
-                            )
-                        }
-                        if (ethanolHistory != null && ethanolHistory.reportedCount > 0 &&
-                            ethanolHistory.currentSnapshotPercent == null
-                        ) {
-                            Text(
-                                stringResource(R.string.flexfuel_lfx2012_ethanol_no_current_measurement),
-                                color = WarnRed, fontSize = 11.sp
-                            )
-                        }
-                        state.fuelHistorySummary?.readings
-                            ?.filter { it.pid != Lfx2012FuelReadOnly.ETHANOL &&
-                                it.reportedCount > 0 &&
-                                it.minimum != null && it.maximum != null }
-                            ?.forEach { reading ->
-                                val label = when (reading.pid) {
-                                    Lfx2012FuelReadOnly.STFT_BANK_1 ->
-                                        R.string.flexfuel_lfx2012_pid_stft_b1
-                                    Lfx2012FuelReadOnly.LTFT_BANK_1 ->
-                                        R.string.flexfuel_lfx2012_pid_ltft_b1
-                                    Lfx2012FuelReadOnly.STFT_BANK_2 ->
-                                        R.string.flexfuel_lfx2012_pid_stft_b2
-                                    else -> R.string.flexfuel_lfx2012_pid_ltft_b2
-                                }
-                                Text(
-                                    stringResource(
-                                        R.string.flexfuel_lfx2012_history_trim_range,
-                                        stringResource(label), reading.reportedCount,
-                                        requireNotNull(reading.minimum),
-                                        requireNotNull(reading.maximum)
-                                    ),
-                                    color = TextMuted, fontSize = 11.sp
-                                )
-                            }
-                        if (state.fuelHistoryCount > 0) {
-                            OutlinedButton(
-                                onClick = onExportLfx2012FuelHistory,
-                                enabled = !state.isFuelSnapshotReading
-                            ) {
-                                Text(stringResource(
-                                    R.string.flexfuel_lfx2012_export_history,
-                                    state.fuelHistoryCount
-                                ))
-                            }
-                        }
-                        if (state.isFuelSnapshotReading) {
-                            CircularProgressIndicator()
-                            Text(stringResource(R.string.flexfuel_lfx2012_reading_fuel),
-                                color = TextMuted, fontSize = 11.sp)
-                        }
-                        val fuelSnapshot = state.fuelReadOnlySnapshot
-                        if (fuelSnapshot != null) {
-                            val source = if (fuelSnapshot.source == Lfx2012FuelReadOnly.Source.J2534)
-                                stringResource(R.string.flexfuel_lfx2012_source_j2534)
-                            else stringResource(R.string.flexfuel_lfx2012_source_elm)
-                            Text(
-                                stringResource(
-                                    R.string.flexfuel_lfx2012_observed_source, source,
-                                    java.text.DateFormat.getDateTimeInstance()
-                                        .format(java.util.Date(fuelSnapshot.observedAtUtcMillis))
-                                ),
-                                color = TextMuted, fontSize = 11.sp
-                            )
-                            fuelSnapshot.readings.forEach { reading ->
-                                val label = when (reading.pid) {
-                                    Lfx2012FuelReadOnly.ETHANOL ->
-                                        R.string.flexfuel_lfx2012_pid_ethanol
-                                    Lfx2012FuelReadOnly.STFT_BANK_1 ->
-                                        R.string.flexfuel_lfx2012_pid_stft_b1
-                                    Lfx2012FuelReadOnly.LTFT_BANK_1 ->
-                                        R.string.flexfuel_lfx2012_pid_ltft_b1
-                                    Lfx2012FuelReadOnly.STFT_BANK_2 ->
-                                        R.string.flexfuel_lfx2012_pid_stft_b2
-                                    else -> R.string.flexfuel_lfx2012_pid_ltft_b2
-                                }
-                                val value = reading.percent
-                                val reported = when {
-                                    reading.availability == Lfx2012FuelReadOnly.Availability.REPORTED &&
-                                        value != null ->
-                                        stringResource(R.string.flexfuel_lfx2012_reported_percent, value)
-                                    reading.availability == Lfx2012FuelReadOnly.Availability.UNSUPPORTED ->
-                                        stringResource(R.string.flexfuel_lfx2012_pid_unsupported)
-                                    else -> stringResource(R.string.flexfuel_lfx2012_pid_no_response)
-                                }
-                                Text(
-                                    stringResource(label) + ": " + reported,
-                                    color = TextPrimary, fontSize = 12.sp
-                                )
-                            }
-                            val physicalVinMatched = !state.ecuIdentityFromSimulation &&
-                                state.vinComparison?.matches == true &&
-                                state.ecuVinResponse.trim().uppercase() == vehicle.vin.trim().uppercase() &&
-                                vehicle.vin.isNotBlank()
-                            if (!physicalVinMatched) {
-                                Text(stringResource(R.string.flexfuel_lfx2012_vin_unverified),
-                                    color = WarnRed, fontSize = 11.sp)
-                            }
-                            Text(stringResource(R.string.flexfuel_lfx2012_observation_warning),
-                                color = CamaroAmber, fontSize = 11.sp)
-                            Text(stringResource(R.string.flexfuel_lfx2012_continuous_telemetry),
-                                color = TextMuted, fontSize = 11.sp)
-                        }
-                        if (state.fuelSnapshotError.isNotBlank()) {
-                            Text(
-                                stringResource(R.string.flexfuel_lfx2012_fuel_failed) +
-                                    " " + state.fuelSnapshotError,
-                                color = WarnRed, fontSize = 11.sp
-                            )
-                        }
-                        Lfx2012ControllerReferences.servicePartGroups.forEach { group ->
-                            Text(stringResource(R.string.flexfuel_lfx2012_parts,
-                                Lfx2012ControllerReferences.controllerFamily, group.servicePart,
-                                group.replaces.joinToString(", ")),
-                                color = TextPrimary, fontSize = 12.sp)
-                            Text(group.exampleLabel, color = TextMuted, fontSize = 11.sp)
-                            group.catalogBootFile?.let { bootFile ->
-                                Text(stringResource(R.string.flexfuel_lfx2012_boot, bootFile),
-                                    color = TextMuted, fontSize = 11.sp)
-                            }
-                        }
-                        var labelQuery by remember { mutableStateOf("") }
-                        OutlinedTextField(
-                            value = labelQuery,
-                            onValueChange = { labelQuery = it },
-                            label = { Text("Serv# / GM P/N / BCC") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (labelQuery.isNotBlank()) {
-                            val matching = Lfx2012ControllerReferences.findLabels(labelQuery)
-                            if (matching.isEmpty()) Text(unavailable, color = TextMuted, fontSize = 11.sp)
-                            matching.forEach { label ->
-                                Text("Serv# ${label.serviceNumber} · GM P/N ${label.partNumber} · BCC ${label.bcc}",
-                                    color = TextPrimary, fontSize = 12.sp)
-                            }
-                        }
-                        Text(stringResource(R.string.flexfuel_lfx2012_parts_warning),
-                            color = TextMuted, fontSize = 11.sp)
-                        Text(stringResource(R.string.flexfuel_lfx2012_calid_label,
-                            reportedCalibrationId ?: unavailable),
-                            color = TextMuted, fontSize = 11.sp)
-                        if (state.ecuIdentityFromSimulation) {
-                            Text(
-                                stringResource(R.string.flexfuel_lfx2012_simulation_warning),
-                                color = WarnRed,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        if (!completeReadOnlyFingerprint) {
-                            Text(stringResource(R.string.flexfuel_lfx2012_fingerprint_incomplete),
-                                color = WarnRed, fontSize = 11.sp)
-                        }
-                        if (state.respondingEcuAddresses.isNotEmpty() || completeReadOnlyFingerprint) {
-                            val responderNotice = when (responderAttribution) {
-                                Lfx2012ControllerReferences.ResponderAttribution.NO_VALID_CAN_ADDRESS ->
-                                    R.string.flexfuel_lfx2012_responder_unknown
-                                Lfx2012ControllerReferences.ResponderAttribution.SINGLE_ADDRESS_OBSERVED ->
-                                    R.string.flexfuel_lfx2012_responder_single
-                                Lfx2012ControllerReferences.ResponderAttribution.MULTIPLE_ADDRESSES_OBSERVED ->
-                                    R.string.flexfuel_lfx2012_responder_multiple
-                            }
-                            Text(
-                                stringResource(responderNotice),
-                                color = if (responderAttribution ==
-                                    Lfx2012ControllerReferences.ResponderAttribution.SINGLE_ADDRESS_OBSERVED)
-                                    TextMuted else WarnRed,
-                                fontSize = 11.sp
-                            )
-                        }
-                        Text(stringResource(R.string.flexfuel_lfx2012_checks),
-                            color = CamaroAmber, fontWeight = FontWeight.SemiBold)
-                        missing.forEach { missingRequirement ->
-                            val labelId = when (missingRequirement) {
-                                Lfx2012FlexFuelPreflight.Status.VEHICLE_NOT_SELECTED ->
-                                    R.string.flexfuel_preflight_vehicle_missing
-                                Lfx2012FlexFuelPreflight.Status.WRONG_VEHICLE ->
-                                    R.string.flexfuel_preflight_wrong_vehicle
-                                Lfx2012FlexFuelPreflight.Status.VIN_MISMATCH ->
-                                    R.string.flexfuel_preflight_vin
-                                Lfx2012FlexFuelPreflight.Status.ECU_IDENTITY_MISSING ->
-                                    R.string.flexfuel_preflight_ecu
-                                Lfx2012FlexFuelPreflight.Status.ECU_IDENTITY_UNVERIFIED ->
-                                    R.string.flexfuel_preflight_ecu_unverified
-                                Lfx2012FlexFuelPreflight.Status.FIRMWARE_NOT_VERIFIED ->
-                                    R.string.flexfuel_preflight_firmware
-                                Lfx2012FlexFuelPreflight.Status.ORIGINAL_BACKUP_MISSING ->
-                                    R.string.flexfuel_preflight_backup
-                                Lfx2012FlexFuelPreflight.Status.RECOVERY_NOT_VERIFIED ->
-                                    R.string.flexfuel_preflight_recovery
-                                Lfx2012FlexFuelPreflight.Status.WRITE_NOT_VALIDATED ->
-                                    R.string.flexfuel_preflight_write
-                            }
-                            Text("• " + stringResource(labelId),
-                                color = WarnRed, fontSize = 11.sp)
-                        }
-                        val audit = Lfx2012ProgrammingAudit.review(
-                            before = Lfx2012ProgrammingAudit.Snapshot(
-                                vin = ecuVin,
-                                ecuName = recognizedEcuName,
-                                calibrationIds = state.calibrationIdResponse.lines()
-                                    .filter(String::isNotBlank),
-                                verificationNumbers = state.cvnResponse.lines()
-                                    .filter(String::isNotBlank),
-                                dtcs = null,
-                                voltage = null,
-                                communicationConfirmed = state.respondingEcuAddresses.isNotEmpty(),
-                                functionalCheckPassed = null,
-                                oemRelearnReviewed = false,
-                                capturedAtUtcMillis = 0L
-                            ),
-                            after = null
-                        )
-                        Text(stringResource(R.string.flexfuel_lfx2012_audit_title),
-                            color = CamaroAmber, fontWeight = FontWeight.Bold)
-                        Text(
-                            stringResource(
-                                R.string.flexfuel_lfx2012_audit_summary,
-                                audit.before.count {
-                                    it.status == Lfx2012ProgrammingAudit.CheckStatus.OBSERVED
-                                },
-                                audit.before.size
-                            ),
-                            color = TextMuted, fontSize = 11.sp
-                        )
-                        Text(stringResource(R.string.flexfuel_lfx2012_audit_post_not_performed),
-                            color = WarnRed, fontSize = 11.sp)
-                        // Text(
-                            // stringResource(R.string.flexfuel_lfx2012_readonly_testing_notice),
-                            // color = TextMuted,
-                            // fontSize = 11.sp
-                        // )
-                        OutlinedButton(
-                            onClick = onReadIdentification,
-                            enabled = (isConnected || state.isJ2534BridgeConnected) && !state.isReading,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.cal_read_ecu_ids))
-                        }
-                        OutlinedButton(
-                            onClick = onExportIdentification,
-                            enabled = state.canExportIdentification,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.flexfuel_lfx2012_export_fingerprint))
-                        }
-                    }
-                }
+                Lfx2012FlexFuelCard(state, vehicle, isConnected, canReadIdentification, canExportEcuIdentity, onReadIdentification,
+                    onExportIdentification, onReadLfx2012FuelSnapshot, onStopLfx2012FuelSnapshot,
+                    onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading ||
+                        state.isReading || state.isGmlanReading || state.isFuelSnapshotReading ||
+                        state.isJ2534MemoryCapturing,
+                    fuelSurveyAvailable = fuelSurveyAvailable,
+                    canExportFuelHistory = canExportFuelHistory,
+                    canExportFuelComparison = canExportFuelComparison,
+                    onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference,
+                    canPinFuelReference=canPinFuelReference,canClearFuelReference=canClearFuelReference,
+                    onExportFuelComparison=onExportFuelComparison,fuelModelAccountUid=fuelModelAccountUid)
             }
         }
         item(key = "coverage") {
@@ -1620,13 +1349,31 @@ fun CalibrationWorkspaceScreen(
                         Text(stringResource(R.string.cal_ecu_identification),
                             color = TextPrimary, fontWeight = FontWeight.Bold)
                     }
+                    if (vehicle.engine.rpo.equals("LFX", ignoreCase = true) &&
+                        vehicle.modelYear in FlexFuelObdParameterPlan.supportedModelYears
+                    ) {
+                        // Identity qualification covers 2012-2015; the live
+                        // fuel-PID survey below remains separately restricted
+                        // to its documented 2012 implementation.
+                        FlexFuelObdParameterStatusPanel(
+                            state = state,
+                            selectedVin = vehicle.vin,
+                            modelYear = vehicle.modelYear
+                        )
+                        HorizontalDivider(color = TextMuted.copy(alpha = .25f))
+                    }
                     // Text(
                         // stringResource(R.string.cal_obd_mode09_explanation),
                         // color = TextMuted, fontSize = 12.sp
                     // )
                     Button(
                         onClick = onReadIdentification,
-                        enabled = (isConnected || state.isJ2534BridgeConnected) && !state.isReading,
+                        enabled = canReadIdentification &&
+                            (isConnected || state.isJ2534BridgeConnected) &&
+                            !consoleBusy && !state.isUdsReading && !state.doIpReading &&
+                            !state.doIpGatewayReading && !state.isObdbSignalReading &&
+                            !state.isReading && !state.isGmlanReading &&
+                            !state.isFuelSnapshotReading && !state.isJ2534MemoryCapturing,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (state.isReading) CircularProgressIndicator()
@@ -1763,8 +1510,10 @@ fun CalibrationWorkspaceScreen(
                             if (state.isJ2534BridgeConnected) {
                                 OutlinedButton(
                                     onClick = onReadGmlanIdentification,
-                                    enabled = !state.isGmlanReading && !state.isJ2534MemoryCapturing &&
-                                        !state.isReading && !state.isUdsReading,
+                                    enabled = canReadGmlanIdentification &&
+                                        !state.isGmlanReading && !state.isJ2534MemoryCapturing &&
+                                        !state.isReading && !state.isFuelSnapshotReading &&
+                                        !state.isUdsReading && !state.doIpReading,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     if (state.isGmlanReading) CircularProgressIndicator()
@@ -1794,7 +1543,7 @@ fun CalibrationWorkspaceScreen(
                                         color = CamaroAmber, fontSize = 11.sp)
                                     OutlinedButton(
                                         onClick = onExportIdentification,
-                                        enabled = state.canExportIdentification,
+                                        enabled = canExportEcuIdentity && state.canExportIdentification,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(stringResource(R.string.flexfuel_lfx2012_export_fingerprint))
@@ -1900,7 +1649,9 @@ fun CalibrationWorkspaceScreen(
                                 },
                                 enabled = state.isJ2534BridgeConnected &&
                                     state.isJ2534MemoryReadAvailable &&
-                                    !state.isJ2534MemoryCapturing &&
+                                    !state.isJ2534MemoryCapturing && !state.isReading &&
+                                    !state.isGmlanReading && !state.isFuelSnapshotReading &&
+                                    !state.isUdsReading && !state.doIpReading &&
                                     vehicle.vin.uppercase().matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
                                     memoryAddress != null && memoryBytes != null &&
                                     memoryBytes in 1..(4 * 1024 * 1024) &&
@@ -1937,7 +1688,9 @@ fun CalibrationWorkspaceScreen(
                     Button(
                         onClick = { onReadUdsDid(udsRequestCanId, udsResponseCanId, udsDid, udsCanProtocol) },
                         enabled = canReadEnhancedUds && profileAvailable && !state.isUdsReading &&
-                            !state.doIpReading && !state.isObdbSignalReading && canIdsMatchProfile && udsDid.length == 4 &&
+                            !state.doIpReading && !state.isObdbSignalReading && !state.isReading &&
+                            !state.isGmlanReading && !state.isFuelSnapshotReading &&
+                            !state.isJ2534MemoryCapturing && canIdsMatchProfile && udsDid.length == 4 &&
                             udsCanProtocol in setOf("33", "34", "35", "36", "63", "64"),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1952,7 +1705,9 @@ fun CalibrationWorkspaceScreen(
                     OutlinedButton(
                         onClick = { onReadUdsDtcs(udsRequestCanId, udsResponseCanId, udsCanProtocol) },
                         enabled = canReadEnhancedUds && profileAvailable && !state.isUdsReading &&
-                            !state.doIpReading && !state.isObdbSignalReading && canIdsMatchProfile &&
+                            !state.doIpReading && !state.isObdbSignalReading && !state.isReading &&
+                            !state.isGmlanReading && !state.isFuelSnapshotReading &&
+                            !state.isJ2534MemoryCapturing && canIdsMatchProfile &&
                             udsCanProtocol in setOf("33", "34", "35", "36", "63", "64"),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -2174,6 +1929,8 @@ fun CalibrationWorkspaceScreen(
                     }
                     state.canTraceReport?.let { report ->
                         HorizontalDivider(color = TextMuted.copy(alpha = .25f))
+                        CanTraceControlEvidencePanel(report)
+                        GmlanTraceReviewPanel(report)
                         Text(report.sourceName, color = TextPrimary, fontWeight = FontWeight.SemiBold)
                         Text(
                             stringResource(R.string.cal_trace_can_ids, report.observedCanIds.joinToString { "0x" + it.toString(16).uppercase() }),
@@ -2259,6 +2016,7 @@ fun CalibrationWorkspaceScreen(
                         stringResource(R.string.cal_import_supported_formats),
                         color = TextMuted, fontSize = 11.sp
                     )
+                    GdsCalibrationHistoryPanel()
                     OutlinedButton(
                         onClick = onVerifyEcuBackup,
                         enabled = state.archiveVerification != ArchiveVerification.Reading,
@@ -3008,4 +2766,508 @@ private fun PhysicalRecoveryPanel(state: CalibrationWorkspaceState, defaultVin: 
         }
     }
     PhysicalRecoveryHistoryPanel(identity, accountUid, state, onInspectHistory, onExportHistory)
+}
+
+
+/** Shared by the dedicated FlexFuel tab and the calibration workspace. */
+@Composable
+internal fun Lfx2012FlexFuelCard(
+    state: CalibrationWorkspaceState,
+    vehicle: VehicleProfile,
+    isConnected: Boolean,
+    canReadIdentification: Boolean = false,
+    canExportEcuIdentity: Boolean = false,
+    onReadIdentification: () -> Unit,
+    onExportIdentification: () -> Unit,
+    onReadLfx2012FuelSnapshot: () -> Unit,
+    onStopLfx2012FuelSnapshot: () -> Unit,
+    onExportLfx2012FuelHistory: () -> Unit,
+    busy: Boolean = false,
+    fuelSurveyAvailable: Boolean,
+    canExportFuelHistory: Boolean,
+    canExportFuelComparison: Boolean,
+    onPinFuelReference: (() -> Unit)? = null,
+    onClearFuelReference: (() -> Unit)? = null,
+    canPinFuelReference: Boolean = false,
+    canClearFuelReference: Boolean = false,
+    onExportFuelComparison: (() -> Unit)? = null,
+    fuelModelAccountUid:String?=null
+) {
+    val french=androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language=="fr"
+    val profileMatches = Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vehicle.vin)
+    val unavailable = stringResource(R.string.obd_not_available)
+    val expectedVin=vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+    val primaryCapture=state.fuelIdentityCurrent?.takeIf {
+        profileMatches && it.vin==expectedVin && !state.ecuIdentityFromSimulation &&
+            state.physicalEcmVinMode09Matched &&
+            (isConnected || state.isJ2534BridgeConnected) && !state.isReading
+    }
+    val recognizedEcuName=primaryCapture?.ecuName
+        ?.takeIf { Lfx2012ControllerReferences.hasCandidateE39FamilyLabel(it) }
+    val reportedCalibrationId = state.calibrationIdResponse.trim()
+        .takeIf { it.isNotBlank() && it != unavailable }
+    val completeReadOnlyFingerprint=primaryCapture!=null &&
+        Lfx2012ControllerReferences.hasCompleteReadOnlyFingerprint(
+            Lfx2012ControllerReferences.ObservedIdentity(
+                ecuName=recognizedEcuName,
+                calibrationIds=primaryCapture.calibrationIds,
+                calibrationVerificationNumbers=primaryCapture.cvns
+            )
+        )
+    val responderAttribution =
+        Lfx2012ControllerReferences.classifyResponderAttribution(state.respondingEcuAddresses)
+    val ecuVin=primaryCapture?.vin
+    val evidence = Lfx2012FlexFuelPreflight.Evidence(
+        controllerId = recognizedEcuName,
+        firmwareId = primaryCapture?.calibrationIds?.joinToString("\n"),
+        verifiedFirmware = false,
+        originalBackupVerified = false,
+        recoveryVerified = false
+    )
+    val missing = Lfx2012FlexFuelPreflight.missingPreconditions(
+        vehicle = Lfx2012FlexFuelPreflight.Vehicle(
+            modelYear = vehicle.modelYear,
+            engineCode = vehicle.engine.rpo,
+            generation = 5,
+            selectedVin = vehicle.vin,
+            ecuVin = ecuVin
+        ),
+        evidence = evidence
+    )
+    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.flexfuel_lfx2012_title),
+                color = CamaroAmber, fontWeight = FontWeight.Bold)
+
+            // Independent SAE fuel survey, never an ECU flash/
+            // FlexFuel activation command. Values are only from
+            // the physical ELM/STN or J2534 channel selected.
+            if (!profileMatches) Text(stringResource(R.string.flexfuel_lfx2012_profile_required),
+                color = CamaroAmber, fontSize = 12.sp)
+            if (!fuelSurveyAvailable) Text(stringResource(R.string.flexfuel_lfx2012_channel_required),
+                color = TextMuted, fontSize = 12.sp)
+            OutlinedButton(
+                onClick = onReadLfx2012FuelSnapshot,
+                enabled = canReadIdentification && profileMatches && fuelSurveyAvailable && !busy &&
+                    !state.isFuelSnapshotReading && !state.isReading
+            ) {
+                Text(stringResource(R.string.flexfuel_lfx2012_read_fuel))
+            }
+            // All fuel observations shown by this card must belong to the selected
+            // vehicle. Keep same-vehicle history visible, but never label it current
+            // after a failed read, a disconnect or a changed responder.
+            val history = state.fuelHistorySummary?.takeIf {
+                profileMatches && it.session.vin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+            }
+            val fuelSnapshot = state.fuelReadOnlySnapshot?.takeIf { sample ->
+                history != null && sample.verifiedVin == history.session.vin &&
+                    sample.verifiedResponder != null && sample.verifiedResponder == history.session.responder &&
+                    sample.observedAtUtcMillis == history.endedAtUtcMillis &&
+                    sample.source == history.session.source
+            }
+            val freshSample = fuelSnapshot?.takeIf {
+                isConnected && fuelSurveyAvailable && !state.isFuelSnapshotReading &&
+                    state.fuelSnapshotError.isBlank()
+            }
+            val ethanolHistory = history?.readings
+                ?.firstOrNull { it.pid == Lfx2012FuelReadOnly.ETHANOL }
+            if (ethanolHistory != null &&
+                ethanolHistory.reportedCount > 0 &&
+                ethanolHistory.minimum != null &&
+                ethanolHistory.maximum != null
+            ) {
+                Text(
+                    stringResource(
+                        R.string.flexfuel_lfx2012_history_range,
+                        ethanolHistory.reportedCount,
+                        requireNotNull(ethanolHistory.minimum),
+                        requireNotNull(ethanolHistory.maximum)
+                    ),
+                    color = TextMuted, fontSize = 11.sp
+                )
+            }
+            if (ethanolHistory != null && ethanolHistory.reportedCount > 0 &&
+                (ethanolHistory.currentSnapshotPercent == null || freshSample == null)
+            ) {
+                Text(
+                    stringResource(R.string.flexfuel_lfx2012_ethanol_no_current_measurement),
+                    color = WarnRed, fontSize = 11.sp
+                )
+            }
+            history?.readings
+                ?.filter { it.pid != Lfx2012FuelReadOnly.ETHANOL &&
+                    it.reportedCount > 0 &&
+                    it.minimum != null && it.maximum != null }
+                ?.forEach { reading ->
+                    val label = when (reading.pid) {
+                        Lfx2012FuelReadOnly.STFT_BANK_1 ->
+                            R.string.flexfuel_lfx2012_pid_stft_b1
+                        Lfx2012FuelReadOnly.LTFT_BANK_1 ->
+                            R.string.flexfuel_lfx2012_pid_ltft_b1
+                        Lfx2012FuelReadOnly.STFT_BANK_2 ->
+                            R.string.flexfuel_lfx2012_pid_stft_b2
+                        else -> R.string.flexfuel_lfx2012_pid_ltft_b2
+                    }
+                    Text(
+                        stringResource(
+                            R.string.flexfuel_lfx2012_history_trim_range,
+                            stringResource(label), reading.reportedCount,
+                            requireNotNull(reading.minimum),
+                            requireNotNull(reading.maximum)
+                        ),
+                        color = TextMuted, fontSize = 11.sp
+                    )
+                }
+            if(history!=null&&onPinFuelReference!=null){
+                Text(stringResource(R.string.flexfuel_lfx2012_reference_title),fontWeight=FontWeight.Bold)
+                val pinned=history.pinnedReferenceAtUtcMillis
+                if(pinned!=null){
+                    Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(pinned)),
+                        fontSize=12.sp,color=TextMuted)
+                    Text(stringResource(R.string.flexfuel_lfx2012_reference_description),
+                        fontSize=11.sp,color=TextMuted)
+                }
+                var replace by remember(vehicle,pinned,freshSample?.observedAtUtcMillis){mutableStateOf(false)}
+                OutlinedButton(enabled=!busy&&canPinFuelReference&&freshSample?.hasReportedFuelData==true&&
+                    freshSample?.observedAtUtcMillis!=pinned,onClick={
+                    if(pinned==null)onPinFuelReference()else replace=true
+                },modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(if(pinned==null) R.string.flexfuel_lfx2012_reference_pin_current else R.string.flexfuel_lfx2012_reference_replace))
+                }
+                if(replace)AlertDialog(onDismissRequest={replace=false},
+                    title={Text(stringResource(R.string.flexfuel_lfx2012_reference_replace_title))},
+                    text={Text(stringResource(R.string.flexfuel_lfx2012_reference_replace_body))},
+                    confirmButton={TextButton(
+                        enabled=!busy && canPinFuelReference && freshSample?.hasReportedFuelData==true &&
+                            freshSample?.observedAtUtcMillis!=pinned && !state.isFuelSnapshotReading,
+                        onClick={replace=false;onPinFuelReference()}){
+                        Text(stringResource(R.string.flexfuel_lfx2012_reference_replace_confirm))
+                    }},dismissButton={TextButton(onClick={replace=false}){Text(stringResource(R.string.flexfuel_lfx2012_reference_cancel))}})
+                if(pinned!=null&&onClearFuelReference!=null){
+                    TextButton(onClick=onClearFuelReference,
+                        enabled=!busy&&canClearFuelReference&&!state.isFuelSnapshotReading){
+                        Text(stringResource(R.string.flexfuel_lfx2012_reference_clear))
+                    }
+                    if(history.pinnedEndpoints==null)Text(stringResource(R.string.flexfuel_lfx2012_reference_compare_hint),fontSize=12.sp,color=TextMuted)
+                    if(onExportFuelComparison!=null)OutlinedButton(
+                        onClick=onExportFuelComparison,
+                        enabled=canExportFuelComparison&&!busy&&history.pinnedEndpoints?.afterAtUtcMillis?.let{freshSample?.observedAtUtcMillis==it}==true,
+                        modifier=Modifier.fillMaxWidth()){
+                        Text(stringResource(R.string.flexfuel_lfx2012_reference_export_comparison))
+                    }
+                }
+            }
+            val comparison=if(history?.pinnedReferenceAtUtcMillis!=null)history.pinnedEndpoints else history?.endpoints
+            comparison?.let {
+                // A failed/cancelled or ongoing read does not become a fresh endpoint.
+                if(freshSample?.observedAtUtcMillis==it.afterAtUtcMillis){
+                    LfxFuelEndpointComparison(it)
+                    if(!busy&&!fuelModelAccountUid.isNullOrBlank()){
+                        com.camarodiag.gen5.knowledge.KnowledgeFuelComparisonReview(it,fuelModelAccountUid,french)
+                    }
+                }
+            }
+            history?.pairedEvidence?.let { evidence ->
+                FlexFuelEvidencePanel(evidence, current = freshSample != null)
+            }
+            if (history != null && history.count > 0) {
+                OutlinedButton(
+                    onClick = onExportLfx2012FuelHistory,
+                    enabled = canExportFuelHistory && !state.isFuelSnapshotReading
+                ) {
+                    Text(stringResource(
+                        R.string.flexfuel_lfx2012_export_history,
+                        history.count
+                    ))
+                }
+            }
+            if (state.isFuelSnapshotReading) {
+                CircularProgressIndicator()
+                Text(stringResource(R.string.flexfuel_lfx2012_reading_fuel),
+                    color = TextMuted, fontSize = 11.sp)
+                OutlinedButton(onClick = onStopLfx2012FuelSnapshot,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.can_sniffer_stop))
+                }
+            }
+            if (fuelSnapshot != null) {
+                if (state.fuelSnapshotError.isNotBlank())
+                    Text(stringResource(R.string.flexfuel_lfx2012_retained_sample),
+                        color = CamaroAmber, fontSize = 12.sp)
+                else if (freshSample == null)
+                    Text(stringResource(R.string.flexfuel_paired_not_current),
+                        color = CamaroAmber, fontSize = 12.sp)
+                val source = if (fuelSnapshot.source == Lfx2012FuelReadOnly.Source.J2534)
+                    stringResource(R.string.flexfuel_lfx2012_source_j2534)
+                else stringResource(R.string.flexfuel_lfx2012_source_elm)
+                Text(
+                    stringResource(
+                        R.string.flexfuel_lfx2012_observed_source, source,
+                        java.text.DateFormat.getDateTimeInstance()
+                            .format(java.util.Date(fuelSnapshot.observedAtUtcMillis))
+                    ),
+                    color = TextMuted, fontSize = 11.sp
+                )
+                fuelSnapshot.readings.forEach { reading ->
+                    val label = when (reading.pid) {
+                        Lfx2012FuelReadOnly.ETHANOL ->
+                            R.string.flexfuel_lfx2012_pid_ethanol
+                        Lfx2012FuelReadOnly.STFT_BANK_1 ->
+                            R.string.flexfuel_lfx2012_pid_stft_b1
+                        Lfx2012FuelReadOnly.LTFT_BANK_1 ->
+                            R.string.flexfuel_lfx2012_pid_ltft_b1
+                        Lfx2012FuelReadOnly.STFT_BANK_2 ->
+                            R.string.flexfuel_lfx2012_pid_stft_b2
+                        else -> R.string.flexfuel_lfx2012_pid_ltft_b2
+                    }
+                    val value = reading.percent
+                    val reported = when {
+                        reading.availability == Lfx2012FuelReadOnly.Availability.REPORTED &&
+                            value != null ->
+                            stringResource(R.string.flexfuel_lfx2012_reported_percent, value)
+                        reading.availability == Lfx2012FuelReadOnly.Availability.UNSUPPORTED ->
+                            stringResource(R.string.flexfuel_lfx2012_pid_unsupported)
+                        else -> stringResource(R.string.flexfuel_lfx2012_pid_no_response)
+                    }
+                    Text(
+                        stringResource(label) + ": " + reported,
+                        color = TextPrimary, fontSize = 12.sp
+                    )
+                }
+                fuelSnapshot.fuelType?.let { type ->
+                    val value = when (type.availability) {
+                        Lfx2012FuelReadOnly.Availability.UNSUPPORTED ->
+                            stringResource(R.string.flexfuel_lfx2012_pid_unsupported)
+                        Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE ->
+                            stringResource(R.string.flexfuel_lfx2012_pid_no_response)
+                        Lfx2012FuelReadOnly.Availability.REPORTED -> {
+                            val code = requireNotNull(type.raw)
+                            val label = stringResource(flexFuelTypeLabelRes(code))
+                            "$label (0x${"%02X".format(java.util.Locale.ROOT, code)})"
+                        }
+                    }
+                    Text(stringResource(R.string.flexfuel_fueltype_reported, value),
+                        color = TextPrimary, fontSize = 12.sp)
+                    Text(stringResource(R.string.flexfuel_fueltype_notice), color = TextMuted, fontSize = 11.sp)
+                }
+                val physicalVinMatched = fuelSnapshot.verifiedVin == vehicle.vin.trim().uppercase(java.util.Locale.ROOT) &&
+                    fuelSnapshot.verifiedResponder != null
+                fuelSnapshot.verifiedResponder?.let { responder ->
+                    Text(stringResource(R.string.flexfuel_lfx2012_can_rx, responder), color = TextMuted, fontSize = 11.sp)
+                }
+                if (!physicalVinMatched) {
+                    Text(stringResource(R.string.flexfuel_lfx2012_vin_unverified),
+                        color = WarnRed, fontSize = 11.sp)
+                }
+                FlexFuelOperatingContextPanel(fuelSnapshot.operatingContext,
+                    current = freshSample != null)
+                Text(stringResource(R.string.flexfuel_lfx2012_observation_warning),
+                    color = CamaroAmber, fontSize = 11.sp)
+                Text(stringResource(R.string.flexfuel_lfx2012_continuous_telemetry),
+                    color = TextMuted, fontSize = 11.sp)
+            }
+            if (state.fuelSnapshotCancelled) {
+                Text(stringResource(R.string.flexfuel_lfx2012_cancelled),
+                    color = TextMuted, fontSize = 11.sp)
+            } else if (state.fuelSnapshotError.isNotBlank()) {
+                Text(
+                    stringResource(R.string.flexfuel_lfx2012_fuel_failed) +
+                        " " + state.fuelSnapshotError,
+                    color = WarnRed, fontSize = 11.sp
+                )
+            }
+            Lfx2012ControllerReferences.servicePartGroups.forEach { group ->
+                Text(stringResource(R.string.flexfuel_lfx2012_parts,
+                    Lfx2012ControllerReferences.controllerFamily, group.servicePart,
+                    group.replaces.joinToString(", ")),
+                    color = TextPrimary, fontSize = 12.sp)
+                Text(group.exampleLabel, color = TextMuted, fontSize = 11.sp)
+                group.catalogBootFile?.let { bootFile ->
+                    Text(stringResource(R.string.flexfuel_lfx2012_boot, bootFile),
+                        color = TextMuted, fontSize = 11.sp)
+                }
+            }
+            var labelQuery by remember(vehicle.vin, vehicle.modelYear, vehicle.engine) { mutableStateOf("") }
+            OutlinedTextField(
+                value = labelQuery,
+                onValueChange = { labelQuery = it },
+                label = { Text(stringResource(R.string.flexfuel_lfx2012_part_lookup_label)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (labelQuery.isNotBlank()) {
+                val matching = Lfx2012ControllerReferences.findLabels(labelQuery)
+                if (matching.isEmpty()) Text(unavailable, color = TextMuted, fontSize = 11.sp)
+                matching.forEach { label ->
+                    Text(stringResource(R.string.flexfuel_lfx2012_part_lookup_result, label.serviceNumber, label.partNumber, label.bcc),
+                        color = TextPrimary, fontSize = 12.sp)
+                }
+            }
+            Text(stringResource(R.string.flexfuel_lfx2012_parts_warning),
+                color = TextMuted, fontSize = 11.sp)
+            Text(stringResource(R.string.flexfuel_lfx2012_calid_label,
+                reportedCalibrationId ?: unavailable),
+                color = TextMuted, fontSize = 11.sp)
+            if (state.ecuIdentityFromSimulation) {
+                Text(
+                    stringResource(R.string.flexfuel_lfx2012_simulation_warning),
+                    color = WarnRed,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (primaryCapture==null && state.hasMode09Identification) {
+                Text(stringResource(R.string.flexfuel_lfx2012_aggregate_identity_warning),
+                    color=WarnRed,fontSize=11.sp)
+            }
+            if (!completeReadOnlyFingerprint) {
+                Text(stringResource(R.string.flexfuel_lfx2012_fingerprint_incomplete),
+                    color = WarnRed, fontSize = 11.sp)
+            }
+            primaryCapture?.let { capture ->
+                Text(stringResource(R.string.flexfuel_lfx2012_identity_capture_source, capture.responder,
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis))),fontSize=11.sp,color=TextMuted)
+                Text(stringResource(R.string.flexfuel_lfx2012_identity_calid, capture.calibrationIds.joinToString(", ")),fontSize=12.sp)
+                Text(stringResource(R.string.flexfuel_lfx2012_identity_cvn, capture.cvns.joinToString(", ")),fontSize=12.sp)
+            }
+            if (state.respondingEcuAddresses.isNotEmpty() || completeReadOnlyFingerprint) {
+                val responderNotice = when (responderAttribution) {
+                    Lfx2012ControllerReferences.ResponderAttribution.NO_VALID_CAN_ADDRESS ->
+                        R.string.flexfuel_lfx2012_responder_unknown
+                    Lfx2012ControllerReferences.ResponderAttribution.SINGLE_ADDRESS_OBSERVED ->
+                        R.string.flexfuel_lfx2012_responder_single
+                    Lfx2012ControllerReferences.ResponderAttribution.MULTIPLE_ADDRESSES_OBSERVED ->
+                        R.string.flexfuel_lfx2012_responder_multiple
+                }
+                Text(
+                    stringResource(responderNotice),
+                    color = if (responderAttribution ==
+                        Lfx2012ControllerReferences.ResponderAttribution.SINGLE_ADDRESS_OBSERVED)
+                        TextMuted else WarnRed,
+                    fontSize = 11.sp
+                )
+            }
+            Text(stringResource(R.string.flexfuel_lfx2012_checks),
+                color = CamaroAmber, fontWeight = FontWeight.SemiBold)
+            missing.forEach { missingRequirement ->
+                val labelId = when (missingRequirement) {
+                    Lfx2012FlexFuelPreflight.Status.VEHICLE_NOT_SELECTED ->
+                        R.string.flexfuel_preflight_vehicle_missing
+                    Lfx2012FlexFuelPreflight.Status.WRONG_VEHICLE ->
+                        R.string.flexfuel_preflight_wrong_vehicle
+                    Lfx2012FlexFuelPreflight.Status.VIN_MISMATCH ->
+                        R.string.flexfuel_preflight_vin
+                    Lfx2012FlexFuelPreflight.Status.ECU_IDENTITY_MISSING ->
+                        R.string.flexfuel_preflight_ecu
+                    Lfx2012FlexFuelPreflight.Status.ECU_IDENTITY_UNVERIFIED ->
+                        R.string.flexfuel_preflight_ecu_unverified
+                    Lfx2012FlexFuelPreflight.Status.FIRMWARE_NOT_VERIFIED ->
+                        R.string.flexfuel_preflight_firmware
+                    Lfx2012FlexFuelPreflight.Status.ORIGINAL_BACKUP_MISSING ->
+                        R.string.flexfuel_preflight_backup
+                    Lfx2012FlexFuelPreflight.Status.RECOVERY_NOT_VERIFIED ->
+                        R.string.flexfuel_preflight_recovery
+                    Lfx2012FlexFuelPreflight.Status.WRITE_NOT_VALIDATED ->
+                        R.string.flexfuel_preflight_write
+                }
+                Text("• " + stringResource(labelId),
+                    color = WarnRed, fontSize = 11.sp)
+            }
+            val audit=Lfx2012ProgrammingAudit.reviewPrimaryIdentity(primaryCapture,expectedVin)
+            Text(stringResource(R.string.flexfuel_lfx2012_audit_title),
+                color = CamaroAmber, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(
+                    R.string.flexfuel_lfx2012_audit_summary,
+                    audit.before.count {
+                        it.status == Lfx2012ProgrammingAudit.CheckStatus.OBSERVED
+                    },
+                    audit.before.size
+                ),
+                color = TextMuted, fontSize = 11.sp
+            )
+            Text(stringResource(R.string.flexfuel_lfx2012_audit_post_not_performed),
+                color = WarnRed, fontSize = 11.sp)
+            // Text(
+                // stringResource(R.string.flexfuel_lfx2012_readonly_testing_notice),
+                // color = TextMuted,
+                // fontSize = 11.sp
+            // )
+            OutlinedButton(
+                onClick = onReadIdentification,
+                enabled = canReadIdentification && (isConnected || state.isJ2534BridgeConnected) &&
+                    !busy && !state.isReading && !state.isFuelSnapshotReading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.cal_read_ecu_ids))
+            }
+            OutlinedButton(
+                onClick = onExportIdentification,
+                enabled = canExportEcuIdentity && state.canExportIdentification,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.flexfuel_lfx2012_export_fingerprint))
+            }
+        }
+    }
+}
+
+
+/** Exact first/latest retained survey in one physical session, not a calibration verdict. */
+@Composable
+private fun LfxFuelEndpointComparison(comparison:com.camarodiag.gen5.data.obd.Lfx2012FuelSessionHistory.EndpointComparison) {
+    var expanded by remember(comparison.beforeAtUtcMillis) { mutableStateOf(false) }
+    OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()) {
+        Text(stringResource(if(expanded)R.string.flexfuel_endpoint_hide else R.string.flexfuel_endpoint_show))
+    }
+    if(!expanded)return
+    val date=java.text.DateFormat.getDateTimeInstance()
+    Text(stringResource(R.string.flexfuel_endpoint_dates,
+        date.format(java.util.Date(comparison.beforeAtUtcMillis)),
+        date.format(java.util.Date(comparison.afterAtUtcMillis))),fontSize=11.sp,color=TextMuted)
+    for(row in comparison.readings) {
+        val label=when(row.pid) {
+            Lfx2012FuelReadOnly.ETHANOL->R.string.flexfuel_lfx2012_pid_ethanol
+            Lfx2012FuelReadOnly.STFT_BANK_1->R.string.flexfuel_lfx2012_pid_stft_b1
+            Lfx2012FuelReadOnly.LTFT_BANK_1->R.string.flexfuel_lfx2012_pid_ltft_b1
+            Lfx2012FuelReadOnly.STFT_BANK_2->R.string.flexfuel_lfx2012_pid_stft_b2
+            else->R.string.flexfuel_lfx2012_pid_ltft_b2
+        }
+        val before=lfxEndpointValue(row.before)
+        val after=lfxEndpointValue(row.after)
+        Text(stringResource(label)+": "+before+" → "+after,fontSize=12.sp,color=TextPrimary)
+        row.deltaPercentagePoints?.let { delta->
+            Text(stringResource(R.string.flexfuel_endpoint_delta,delta),fontSize=11.sp,color=TextMuted)
+        }
+    }
+    val beforeType=lfxEndpointFuelType(comparison.beforeFuelType)
+    val afterType=lfxEndpointFuelType(comparison.afterFuelType)
+    Text(stringResource(R.string.flexfuel_lfx2012_endpoint_fuel_type,beforeType,afterType),fontSize=12.sp,color=TextPrimary)
+    if(comparison.operatingContext.isNotEmpty()){
+        HorizontalDivider()
+        Text(stringResource(R.string.flexfuel_context_endpoint_title),fontWeight=FontWeight.Bold)
+        for(row in comparison.operatingContext){
+            Text(fuelContextTitle(row.pid)+": "+fuelContextValue(row.before)+" → "+fuelContextValue(row.after),
+                fontSize=12.sp,color=TextPrimary)
+        }
+        Text(stringResource(R.string.flexfuel_context_endpoint_notice),fontSize=11.sp,color=CamaroAmber)
+    }
+    Text(stringResource(R.string.flexfuel_endpoint_notice),fontSize=11.sp,color=CamaroAmber)
+}
+
+@Composable
+private fun lfxEndpointValue(row:Lfx2012FuelReadOnly.Reading):String = when(row.availability) {
+    Lfx2012FuelReadOnly.Availability.REPORTED->stringResource(R.string.flexfuel_lfx2012_reported_percent,requireNotNull(row.percent))
+    Lfx2012FuelReadOnly.Availability.UNSUPPORTED->stringResource(R.string.flexfuel_lfx2012_pid_unsupported)
+    Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE->stringResource(R.string.flexfuel_lfx2012_pid_no_response)
+}
+
+@Composable
+private fun lfxEndpointFuelType(row:Lfx2012FuelReadOnly.FuelTypeReading?):String = when(row?.availability) {
+    Lfx2012FuelReadOnly.Availability.REPORTED->stringResource(flexFuelTypeLabelRes(requireNotNull(row.raw)))+
+        stringResource(R.string.flexfuel_lfx2012_fueltype_code_suffix,requireNotNull(row.raw))
+    Lfx2012FuelReadOnly.Availability.UNSUPPORTED->stringResource(R.string.flexfuel_lfx2012_pid_unsupported)
+    Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE->stringResource(R.string.flexfuel_lfx2012_pid_no_response)
+    null->stringResource(R.string.obd_not_available)
 }

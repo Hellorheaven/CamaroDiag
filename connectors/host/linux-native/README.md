@@ -13,9 +13,7 @@ make
 ./camarodiag-native --help
 ~~~
 
-Le même code C++20 est prévu pour sur ARM et x64; **aucun paquet .deb ni binaire
-précompilé n'est encore livré**. L'utilisation ne requiert pas d'interpréteur
-Python ni de dépendance pyserial.
+Le même code C++20 est construit nativement pour les architectures Linux ciblées (amd64, arm64 et armhf) dans le workflow de release. Le paquet `.deb` de livraison est construit depuis le commit exact de la release ; le workflow vérifie son architecture, sa version, ses dépendances et le contenu installé avant de le joindre à la release. La présence d'un paquet ne constitue pas une qualification du transport ni des fonctions ECU. L'utilisation ne requiert pas d'interpréteur Python ni de dépendance pyserial.
 
 ## Commandes déjà implémentées
 
@@ -115,13 +113,10 @@ puis construire nativement sur l'architecture ciblée :
 sudo apt install build-essential libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev dpkg-dev
 make
 make deb
-# Fichier local : out/camarodiag-native-j1979_0.1.0_<arch>.deb
+# Fichier local : out/camarodiag-native-j1979_2.1.2_<arch>.deb
 ```
 
-Le paquet ne comporte qu'un exécutable C++20 natif et de la documentation. Les
-dépendances `libc` / `libcrypto` sont calculées sur le système cible par
-`dpkg-shlibdeps`. Il s'agit du **pont SAE J1979 partiel**, pas encore de
-l'interface graphique ni du paquet de livraison définitif.
+Le paquet CLI local ne comporte qu'un exécutable C++20 natif et de la documentation. Les dépendances des bibliothèques partagées sont calculées sur le système cible par `dpkg-shlibdeps`. Le workflow de release construit le paquet graphique `camarodiag-native-j1979-desktop` : il contient l'exécutable CLI, l'interface Qt, le lanceur `.desktop` et les mêmes dépendances calculées. Le paquet graphique remplace le paquet CLI autonome (les deux paquets sont déclarés en conflit car ils installent les mêmes chemins). Le paquet livré reste un **pont SAE J1979 partiel** ; il ne signifie pas que tous les protocoles, transports ou fonctions ECU sont qualifiés.
 
 ## SAE J1979 SocketCAN / ISO-TP directement en C++20 (sans Python)
 
@@ -1047,7 +1042,7 @@ Vérification hors ligne du rapport CU/5 Linux et du journal CM/1. Le code 7 sig
 
 ### Linux Release updates
 
-`camarodiag-native --check-updates release 0.1.0 desktop` selects only a newer official package for the compiled Debian architecture and product. `camarodiag-native --download-update release 0.1.0 desktop 2.0.48 NEW.deb` rechecks the exact selected version, verifies length and GitHub SHA-256, and saves a new file without overwrite. Install separately with the normal Debian package manager and system permissions. No automatic root execution. Debug remains unavailable pending protected owner distribution. GitHub metadata integrity does not constitute an independent publisher signature.
+`camarodiag-native --check-updates release 2.1.2 desktop` selects only a newer official package for the compiled Debian architecture and product. `camarodiag-native --download-update release 2.1.2 desktop 2.1.3 NEW.deb` rechecks the exact selected version, verifies length and GitHub SHA-256, and saves a new file without overwrite. Install separately with the normal Debian package manager and system permissions. No automatic root execution. Debug remains unavailable pending protected owner distribution. GitHub metadata integrity does not constitute an independent publisher signature.
 
 ### Linux Debug distribution
 
@@ -1391,3 +1386,78 @@ Les réponses étrangères, les requêtes de mutation et les trames malformées 
 Le fichier de sortie doit être nouveau. Les pages de disponibilité, DTC et déclencheurs
 Mode 02 utilisent désormais les décodeurs communs aux scans CAN et au rejeu historique.
 La suppression du module Python reste subordonnée à la clôture de ses consommateurs.
+
+## Analyse FlexFuel inter-OS (locale)
+
+```sh
+./camarodiag-native --inspect-flexfuel-cross-os reference-2012.bin candidat-2013.bin
+```
+
+Sous Windows, la même commande est disponible dans CamaroDiag.J2534Bridge.exe.
+La référence est reconnue d'après les marqueurs cohérents de l'OS 12648907 ;
+le second OS appartient au catalogue étudié (12655008, 12644447 ou 12654753).
+Les fichiers complets et courts de 160 octets sont acceptés si leurs
+marqueurs sont reconnus. L'ordre des deux fichiers est libre. Les trois
+longueurs d'ancrage (16, 32, 64 octets) doivent identifier une position
+unique commune avant de rapporter les champs candidats. Les résultats
+sont des positions de fichier et des compteurs d'égalité, jamais des
+identifiants OBD, valeurs de calibration authentifiées ou preuves d'activation.
+
+L'onglet FlexFuel inter-OS de l'interface Qt lance cette même commande locale
+sans shell ; il permet de sélectionner deux fichiers et d'annuler l'analyse.
+Aucun adaptateur, VIN, réseau ou écriture de fichier n'est nécessaire.
+Tests natifs et UI intégrés aux recettes existantes, non encore exécutés.
+
+L'historique GDS2 candidat accepte également un second corps de 92 octets :
+
+```sh
+./camarodiag-native --inspect-gds-calibration-history per-slot be DATA_HEX SECOND_DATA_HEX
+```
+
+L'onglet Historique ECU / GMLAN propose le même choix en interface graphique.
+Le format et l'ordre des octets restent explicitement sélectionnés ;
+la comparaison ne constitue pas une chronologie ECU vérifiée.
+
+## Lecture locale FlexFuel — candidats VAT, OS 12648907
+
+```sh
+./camarodiag-native probe-gmlan-identity --interface can0 --tx 7E0 --rx 7E8 --vin VIN_REEL_17_CARACTERES --output flexfuel-local.json --confirm-physical-channel --flexfuel-candidates
+```
+
+Le nom d'interface et le VIN sont à remplacer par les valeurs réelles. L'interface SocketCAN doit déjà être configurée sur le réseau physique sélectionné. Confirmation interactive requise, sortie privée créée sans écrasement. Mode exclusif des failure records. Identité stable avant/après, lectures 22 limitées à 20A3/4D04. Aucun balayage, changement de session ou service d'écriture. Le reçu contient des informations privées et ne doit pas être publié. Même méthode que le pont Windows, sans supposer la sémantique ni l'activation FlexFuel. Validation physique groupée en attente.
+
+## Analyse locale des définitions GDS2/VAT (ECM et HVAC)
+
+```
+./camarodiag-native --inspect-vat-numeric "deliverable_GM Global v2026.06.06.zip"
+./camarodiag-native --inspect-vat-numeric vatbin.bin
+```
+
+Cette commande hors ligne ouvre uniquement le membre exact `BinaryFile/vatbin.bin` (maximum 512 Mio) et contrôle sa longueur et son CRC32 si ZIP. Le fichier temporaire privé est supprimé à la fermeture. Le JSON local joint les objets 16924/17297 par clé et libellé exacts, les tableaux 17283/17276, et les parents de contrôle 16982 du même module/libellé. Les positions et scalaires sont des candidats documentaires, **pas** des identifiants DID/CPID qualifiés. Aucun envoi ECU. Extraction ciblée, pas de validation VAT complète ni de CRC des autres membres. Ne pas publier les tuples OEM ou les archives. Sortie bornée (2 048 lignes, 4 096 parents au total), indicateur de troncature explicite. Recette groupée en attente.
+
+## Transactions OEM ciblées FlexFuel et HVAC (état 2.1.2)
+
+Les points d'entrée natifs internes `cd::qualified::run_physical_parameter` et `run_physical_actuator` ouvrent un socket ISO-TP dédié, sur la route compilée. Le débit réel configuré est contrôlé avec netlink; seuls les profils CAN deux fils 33/34/35/36 sont admis, pas le SW-CAN non qualifié. Ils refusent avant l'ouverture toute identité sans profil OEM unique; les catalogues sont actuellement vides. Les décodeurs d'identité, d'admission et d'effet doivent être qualifiés pour la variante exacte et ne reçoivent qu'un lecteur DID borné. Aucun chargement de profil depuis le corpus/JSON, aucune nouvelle commande de mutation CLI ni opcode réseau.
+
+Écriture ciblée: comparaison de l'original, identité et état physique frais, sauvegarde JSON privée à destination absolue nouvelle, réservée avant ouverture véhicule, mode 0600, fsync et relecture via ReservedOutput, une seule tentative de transmission et relecture indépendante. Pilotage: admission indépendante, réponse positive corrélée strictement au CPID, observation bornée, restitution uniquement sur la connexion d'origine si tentative réelle d'émission. Aucun reflash, aucune supposition sur un DID/CPID. La réservation locale n'est pas une garantie contre un autre outil physique branché ni un watchdog matériel; un pilote bloqué peut retarder la restitution. Les profils constructeur, décodeurs applicables, UI et recette physique restent à livrer/valider. Aucun test intermédiaire exécuté.
+
+### Utilisation graphique VAT / FlexFuel
+
+Onglet **VAT / FlexFuel** : choisir une archive GM ZIP ou VATBIN et lancer l'analyse hors ligne (processus enfant natif, annulation et sortie bornée). Dans le catalogue des opérations, choisir **GM / Chevrolet — Lire les candidats FlexFuel VAT**, renseigner l'interface SocketCAN, le VIN attendu et une nouvelle destination JSON. Confirmer localement après le message du moteur. La paire 7E0/7E8 est imposée, le débit réel 500 kbit/s est vérifié. Le rapport documentaire distingue également deux groupes de chaînes de modules portant le même nom grâce à `moduleStringPosition`; un parent de contrôle ne se propage pas à l'autre groupe. Les candidats 20A3 et 4D04 ne sont interrogés que pour l'OS 12648907. Aucun résultat n'autorise une écriture et aucun profil de commande OEM n'est activé. Pas de validation sur véhicule à ce stade.
+
+### Inspection et capture passive CAN / SW-CAN
+
+Dans le catalogue graphique : **CAN — État du contrôleur et débit**, puis **CAN / SW-CAN — Capture passive CSV**. La première opération lit les attributs du noyau, sans ouvrir de canal de diagnostic. Elle distingue CAN physique, interface virtuelle, état actif, mode écoute seule et débit observé. Un débit nominal de 33 333 bit/s est un indice de configuration, pas une identification du transceiver.
+
+Pour la capture, sélectionner le matériel déjà raccordé et configuré en écoute seule par son pilote. Le moteur contrôle le type de lien, l'index, l'état ERROR-ACTIVE, le mode écoute seule (sans loopback) et le débit, avant ouverture puis pendant la capture. Il n'effectue aucune reconfiguration ni émission de trame ou réveil. Durée de 100 à 60 000 ms, maximum 10 000 trames classiques; débits 33 333, 250 000 et 500 000 bit/s. Nouvelle destination CSV privée obligatoire; aucun écrasement.
+
+```sh
+camarodiag-native --inspect-socketcan-link --interface can0
+camarodiag-native --capture-socketcan-passive --interface can0 --baud 33333 --duration-ms 10000 --output NEW.csv
+```
+
+Importer le CSV dans l'analyseur de traces Android. Les horodatages noyau sont ramenés au premier paquet, les formats 11/29 bits et le bus sont conservés, la direction reste UNKNOWN. Les commentaires indiquent le résultat, les pertes de socket observées, les trames locales/remote/error écartées; ils ne constituent pas une preuve d'exhaustivité. Aucun appariement GDS2 automatique ou autorisation ECU. L'arrêt coopératif conserve un fichier local si la publication aboutit; un échec peut laisser un fichier vide ou partiel.
+
+Le chemin actif des transactions ciblées exige désormais un contrôleur réellement actif, ni loopback ni écoute seule, avec état et débit confirmés par rtnetlink. Le SW-CAN ciblé n'est pas encore qualifié : il faut une preuve indépendante de l'adaptateur/transceiver monofilaire, de son mode électrique, de la route ECU et des commandes OEM. Ne pas brancher un simple transceiver CAN différentiel comme s'il était J2411.
+
+Références : [documentation SocketCAN du noyau](https://docs.kernel.org/networking/can.html), [configuration neoVI FIRE 2 (débit SW-CAN 33333)](https://guide.intrepidcs.com/docs/neoVI-FIRE2/Device-Configuration.html), [convertisseur monofilaire PCAN-AU5790](https://www.peak-system.com/products/hardware/couplers-converters/pcan-au5790/). Ces références ne certifient pas un adaptateur effectivement présent. Source et fixtures intégrées; compilation et recette groupées restent à effectuer.

@@ -6,7 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CamaroDiagConnectorBinaryDiscoveryTest {
-    private val ping = "PONG CamaroDiagConnectors 0.1.0"
+    private val ping = "PONG CamaroDiagConnectors 2.1.2"
     private val caps = "CAPS hs_can=disabled sw_can=disabled eeprom_read=disabled eeprom_write=disabled ecu_flash=disabled j2534=disabled"
     private val status = "STATUS mode=prototype write=disabled"
 

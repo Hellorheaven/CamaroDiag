@@ -113,6 +113,13 @@ class DtcCatalogRegistryTest {
         listOf("P0008", "P0009", "P000A", "P000B", "P000C", "P000D", "P0013", "P0017", "P0018", "P0019", "P0020", "P0021", "P0023", "P0024", "P0030", "P0036", "P0050", "P0053", "P0054", "P0056", "P0059", "P0060").forEach { code ->
             assertNotNull("Missing generic SAE description for $code", DtcCatalogRegistry.genericDescription(code))
         }
+        listOf("P0131", "P0133", "P0135", "P0201", "P0206", "P0443",
+            "P0449", "P0452", "P0456").forEach { code ->
+            val description = DtcCatalogRegistry.genericDescription(code)
+            assertNotNull("Missing description for $code", description)
+            assertTrue(description!!.second.isNotBlank())
+        }
+        assertTrue(DtcCatalogRegistry.genericDescription("P0203")!!.second.contains("cylindre 3"))
         assertNotNull(DtcCatalogRegistry.genericDescription("P0308"))
         assertEquals(null, DtcCatalogRegistry.genericDescription("B1234"))
     }

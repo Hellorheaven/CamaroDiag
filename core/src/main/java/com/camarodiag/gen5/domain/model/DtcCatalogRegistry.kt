@@ -217,6 +217,32 @@ object DtcCatalogRegistry {
      * never be displayed as proof of a GM-specific failure mechanism.
      */
     val saeGenericDescriptions: Map<String, Pair<String, String>> = mapOf(
+        // Standard circuit descriptions: NHTSA MC-10073696-2280 and
+        // SB-10062541-7690 (oxygen), SB-10072627-3639 (EVAP).
+        // Injector numbering: GM bulletin 25-NA-095, MC-11019465-0001.
+        "P0130" to ("Bank 1 sensor 1 oxygen sensor circuit fault" to "Défaut du circuit de sonde à oxygène (banc 1, sonde 1)"),
+        "P0131" to ("Bank 1 sensor 1 oxygen sensor signal low" to "Signal de sonde à oxygène trop faible (banc 1, sonde 1)"),
+        "P0132" to ("Bank 1 sensor 1 oxygen sensor signal high" to "Signal de sonde à oxygène trop élevé (banc 1, sonde 1)"),
+        "P0133" to ("Bank 1 sensor 1 oxygen sensor slow response" to "Réponse lente de la sonde à oxygène (banc 1, sonde 1)"),
+        "P0134" to ("Bank 1 sensor 1 oxygen sensor no activity" to "Absence d’activité de la sonde à oxygène (banc 1, sonde 1)"),
+        "P0135" to ("Bank 1 sensor 1 oxygen sensor heater circuit fault" to "Défaut du circuit de chauffage de sonde à oxygène (banc 1, sonde 1)"),
+        "P0201" to ("Cylinder 1 fuel injector control circuit fault" to "Défaut du circuit de commande de l’injecteur du cylindre 1"),
+        "P0202" to ("Cylinder 2 fuel injector control circuit fault" to "Défaut du circuit de commande de l’injecteur du cylindre 2"),
+        "P0203" to ("Cylinder 3 fuel injector control circuit fault" to "Défaut du circuit de commande de l’injecteur du cylindre 3"),
+        "P0204" to ("Cylinder 4 fuel injector control circuit fault" to "Défaut du circuit de commande de l’injecteur du cylindre 4"),
+        "P0205" to ("Cylinder 5 fuel injector control circuit fault" to "Défaut du circuit de commande de l’injecteur du cylindre 5"),
+        "P0206" to ("Cylinder 6 fuel injector control circuit fault" to "Défaut du circuit de commande de l’injecteur du cylindre 6"),
+        "P0440" to ("Evaporative emissions system fault" to "Défaut du circuit de récupération des vapeurs de carburant (EVAP)"),
+        "P0441" to ("Incorrect evaporative purge flow" to "Débit de purge des vapeurs de carburant incorrect (EVAP)"),
+        "P0443" to ("Evaporative purge control circuit fault" to "Défaut du circuit de commande de purge EVAP"),
+        "P0444" to ("Open evaporative purge control circuit" to "Circuit de commande de purge EVAP ouvert"),
+        "P0445" to ("Shorted evaporative purge control circuit" to "Court-circuit du circuit de commande de purge EVAP"),
+        "P0449" to ("Evaporative vent valve control circuit fault" to "Défaut du circuit de commande de l’électrovanne de mise à l’air EVAP"),
+        "P0452" to ("Evaporative pressure sensor signal low" to "Signal du capteur de pression EVAP trop faible"),
+        "P0453" to ("Evaporative pressure sensor signal high" to "Signal du capteur de pression EVAP trop élevé"),
+        "P0456" to ("Very small evaporative system leak detected" to "Très petite fuite détectée dans le circuit EVAP"),
+        "P0458" to ("Evaporative purge valve circuit signal low" to "Signal du circuit de commande de purge EVAP trop faible"),
+        "P0459" to ("Evaporative purge valve circuit signal high" to "Signal du circuit de commande de purge EVAP trop élevé"),
         "P0008" to ("Engine position system performance (Bank 1)" to "Performance du système de position moteur (banc 1)"),
         "P0009" to ("Engine position system performance (Bank 2)" to "Performance du système de position moteur (banc 2)"),
         "P000A" to ("A Camshaft Position Slow Response (Bank 1)" to "Réponse lente de l'arbre à cames d'admission (banc 1)"),

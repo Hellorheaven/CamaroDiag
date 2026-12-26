@@ -45,7 +45,7 @@ class UpdatesScreenFirmwareAvailabilityTest {
 
     @Test fun firstInstallUsesExistingOwnerRoleAndUpdateDoesNotRequireIt() {
         val rom = File("src/main/java/com/camarodiag/gen5/ui/FirmwareRomInspectionCard.kt").readText()
-        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val vm = File("src/main/java/com/camarodiag/gen5/ui/FirmwareUpdatesViewModel.kt").readText()
         val card = rom.substringAfter("internal fun FirmwareUsbUpdateCard")
         assertTrue(navigation.contains("item {\n                        FirmwareUsbUpdateCard("))
         assertTrue(card.contains("if(ownerTestsAllowed)"))

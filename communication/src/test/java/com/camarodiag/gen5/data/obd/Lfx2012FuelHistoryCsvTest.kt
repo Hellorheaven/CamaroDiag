@@ -9,7 +9,7 @@ import org.junit.Test
 class Lfx2012FuelHistoryCsvTest {
     private val pids = Lfx2012FuelReadOnly.PIDS
     private val identity = Lfx2012FuelSessionHistory.SessionIdentity(
-        "1G1FA1RXXR0123456", "session-1", Lfx2012FuelReadOnly.Source.J2534
+        "1G1FA1RXXR0123456", "session-1", Lfx2012FuelReadOnly.Source.J2534, "7E8"
     )
 
     private fun sample(
@@ -27,7 +27,8 @@ class Lfx2012FuelHistoryCsvTest {
             }
         }
         return Lfx2012FuelSessionHistory.Sample(
-            identity, Lfx2012FuelReadOnly.inspect(survey, bytes, time)
+            identity, Lfx2012FuelReadOnly.inspect(survey, bytes, time).copy(
+                verifiedVin = identity.vin, verifiedResponder = identity.responder)
         )
     }
 
@@ -80,6 +81,19 @@ class Lfx2012FuelHistoryCsvTest {
         }.isFailure)
     }
 
+
+    @Test fun csvRejectsOversizedHistoryBeforeReadingAnySampleOrWritingHeader() {
+        val oversized = object : AbstractList<Lfx2012FuelSessionHistory.Sample>() {
+            override val size = Lfx2012FuelSessionHistory.MAX_SNAPSHOTS + 1
+            override fun get(index: Int): Lfx2012FuelSessionHistory.Sample =
+                error("Oversized history must not be accessed")
+        }
+        val output = StringWriter()
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            Lfx2012FuelHistoryCsv.export(oversized, output)
+        }
+        assertEquals("", output.toString())
+    }
 
     @Test fun csvExportsValidatedSnapshotWhenCallerClearsOrMutatesHistoryDuringWrite() {
         val mutableReadings = sample(100, 0).snapshot.readings.toMutableList()

@@ -34,15 +34,52 @@ class StnUdsPayloadTransport(
         }
     }
 
-    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
-        exchangeInternal(payload, timeoutMs, observation = false)
+    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require(ReadOnlyUdsPayloadPolicy.allowsUnscopedExchange(payload)) {
+            "Generic STN UDS exchange is read-only; state-changing services require the qualified operator route."
+        }
+        return exchangeInternal(payload, timeoutMs, observation = false)
+    }
+
+    /** Internal state-changing route; callers must supply the live operator-consent guard. */
+    internal suspend fun exchangeOperator(
+        payload: ByteArray,
+        timeoutMs: Long,
+        approval: EcuWriteConsentFlow.Approval,
+        isOperatorContextCurrent: () -> Boolean
+    ): ByteArray {
+        require(payload.isNotEmpty() && payload.size <= 4095)
+        return exchangeInternal(
+            payload, timeoutMs, observation = false,
+            beforeTransmit = {
+                EcuWriteConsentFlow.requireCurrentForTransmit(approval, isOperatorContextCurrent)
+            }
+        )
+    }
 
     override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
         require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
         return exchangeInternal(payload, timeoutMs, observation = true)
     }
 
-    private suspend fun exchangeInternal(payload: ByteArray, timeoutMs: Long, observation: Boolean): ByteArray = mutex.withLock {
+    override val supportsE39CalibrationRead = requestCanId==0x7E0 && responseCanId==0x7E8 && protocolNumber==33
+    override suspend fun observeE39CalibrationRead(payload: ByteArray, expectedVin: String, timeoutMs: Long): ByteArray {
+        require(supportsE39CalibrationRead && E39CalibrationReadTrace.matchesRequest(payload))
+        return exchangeInternal(payload, timeoutMs, observation = true)
+    }
+
+    override val supportsE39BootPartRead get() = supportsE39CalibrationRead
+    override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray {
+        require(supportsE39BootPartRead && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+        return exchangeInternal(E39BootProgrammingTrace.bootPartRequest(),timeoutMs,observation=true)
+    }
+
+    private suspend fun exchangeInternal(
+        payload: ByteArray,
+        timeoutMs: Long,
+        observation: Boolean,
+        beforeTransmit: (() -> Unit)? = null
+    ): ByteArray = mutex.withLock {
         require(payload.isNotEmpty() && payload.size <= 4095)
         val deadline = if (observation) DiagnosticReadDeadline(timeoutMs) else null
         suspend fun commandWithinBudget(command: String, timeout: Long): String =
@@ -50,6 +87,7 @@ class StnUdsPayloadTransport(
         ensureConfigured(timeoutMs, ::commandWithinBudget)
         val remaining = deadline?.remainingMs() ?: timeoutMs
         val command = "STPX h:${formatId(requestCanId)}, d:${payload.toHex()}, t:${remaining.coerceIn(1L, 65535L)}, r:1"
+        beforeTransmit?.invoke()
         val output = sendCommand(command, remaining)
         var response = try {
             parseResponse(output, responseCanId)
@@ -78,11 +116,13 @@ class StnUdsPayloadTransport(
     }
 
     override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) = mutex.withLock {
-        require(payload.isNotEmpty() && payload.size <= 4095)
+        require(payload.contentEquals(byteArrayOf(0x3E, 0x80.toByte()))) {
+            "STN send-only is reserved for suppressed TesterPresent; ECU mutations require the qualified operator route."
+        }
         ensureConfigured(timeoutMs)
         val command = "STPX h:${formatId(requestCanId)}, d:${payload.toHex()}, t:${timeoutMs.coerceIn(1L, 65535L)}, r:0"
         val result = sendCommand(command, timeoutMs)
-        check(result.lines().any { it.trim().equals("OK", ignoreCase = true) }) {
+        check(CanConsoleAdapterRestorationPolicy.accepted(result)) {
             "STN did not acknowledge the UDS no-response transmission: $result"
         }
     }
@@ -133,7 +173,7 @@ class StnUdsPayloadTransport(
     }
 
     private fun requireOk(response: String, operation: String) {
-        require(response.replace('\r', '\n').lines().any { it.trim().equals("OK", ignoreCase = true) }) {
+        require(CanConsoleAdapterRestorationPolicy.accepted(response)) {
             "STN adapter failed to $operation: $response"
         }
     }
@@ -142,12 +182,12 @@ class StnUdsPayloadTransport(
         val requestSid = requestedService.toInt() and 0xFF
         val positiveSid = (requestSid + 0x40) and 0xFF
         return (response.isNotEmpty() && (response[0].toInt() and 0xFF) == positiveSid) ||
-            (response.size >= 3 && (response[0].toInt() and 0xFF) == 0x7F &&
+            (response.size == 3 && (response[0].toInt() and 0xFF) == 0x7F &&
                 response[1] == requestedService)
     }
 
     private fun isResponsePending(response: ByteArray, requestedService: Byte): Boolean =
-        response.size >= 3 &&
+        response.size == 3 &&
             (response[0].toInt() and 0xFF) == 0x7F &&
             (response[1] == requestedService) &&
             (response[2].toInt() and 0xFF) == 0x78
@@ -165,7 +205,7 @@ class StnUdsPayloadTransport(
             "STOPPED", "UNABLE TO CONNECT", "RX ERROR", "DATA ERROR", "LV RESET")
         require(output.lineSequence().none { line ->
             val clean = line.trim()
-            clean == "?" || errors.any { clean.contains(it, ignoreCase = true) }
+            clean.contains('?') || errors.any { clean.contains(it, ignoreCase = true) }
         }) { "STN adapter reported a failed diagnostic exchange." }
         val buffer = ArrayList<Byte>()
         var accepting = false

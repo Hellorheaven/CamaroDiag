@@ -63,6 +63,7 @@ class CanConsoleDiagnosticCorrelationTest {
     @Test fun negativeResponseMustMatchServiceAndSession() {
         val correlation = CanConsoleDiagnosticCorrelation(frame("7E0 03 22 F1 90"))
         assertNull(correlation.accept(frame("7E8 03 7F 19 31"), 1))
+        assertNull(correlation.accept(frame("7E8 03 7F 22 00"), 1))
         assertArrayEquals(byteArrayOf(0x7F, 0x22, 0x31),
             correlation.accept(frame("7E8 03 7F 22 31"), 2))
         assertNull(correlation.accept(frame("7E8 03 62 F1 90"), 3))
@@ -200,6 +201,39 @@ class CanConsoleDiagnosticCorrelationTest {
         assertNull(correlation.accept(frame("7E8 04 62 F1 91 01"), 1))
         assertArrayEquals(byteArrayOf(0x62, 0xF1.toByte(), 0x90.toByte(), 0x01),
             correlation.accept(frame("7E8 04 62 F1 90 01"), 2))
+    }
+
+    @Test fun writeAcknowledgementsEchoOnlyTheExactIdentifier() {
+        val uds = CanConsoleDiagnosticCorrelation(frame("7E0 05 2E 12 34 00 01"))
+        assertNull(uds.accept(frame("7E8 03 6E 12 35"), 1))
+        assertNull(uds.accept(frame("7E8 04 6E 12 34 01"), 2))
+        assertArrayEquals(byteArrayOf(0x6E, 0x12, 0x34),
+            uds.accept(frame("7E8 03 6E 12 34"), 3))
+
+        val gm = CanConsoleDiagnosticCorrelation(frame("7E0 03 3B A1 01"))
+        assertNull(gm.accept(frame("7E9 02 7B A1"), 1))
+        assertNull(gm.accept(frame("7E8 02 7B A2"), 2))
+        assertNull(gm.accept(frame("7E8 03 7B A1 01"), 3))
+        assertArrayEquals(byteArrayOf(0x7B, 0xA1.toByte()),
+            gm.accept(frame("7E8 02 7B A1"), 4))
+    }
+
+    @Test fun routineControlMatchesIdentifierWithoutRequiringOptionEcho() {
+        val correlation = CanConsoleDiagnosticCorrelation(frame("7E0 05 31 01 12 34 55"))
+        assertNull(correlation.accept(frame("7E8 05 71 02 12 34 99"), 1))
+        assertNull(correlation.accept(frame("7E8 05 71 01 12 35 99"), 2))
+        assertNull(correlation.accept(frame("7E8 03 71 01 12"), 3))
+        assertArrayEquals(byteArrayOf(0x71, 0x01, 0x12, 0x34, 0x99.toByte()),
+            correlation.accept(frame("7E8 05 71 01 12 34 99"), 4))
+        val malformed = CanConsoleDiagnosticCorrelation(frame("7E0 01 31"))
+        assertNull(malformed.accept(frame("7E8 04 71 01 12 34"), 1))
+    }
+
+    @Test fun malformedWriteRequestCannotAcquireAcknowledgement() {
+        val uds = CanConsoleDiagnosticCorrelation(frame("7E0 01 2E"))
+        assertNull(uds.accept(frame("7E8 03 6E 12 34"), 1))
+        val gm = CanConsoleDiagnosticCorrelation(frame("7E0 02 3B A1"))
+        assertNull(gm.accept(frame("7E8 02 7B A1"), 1))
     }
 
     @Test fun unknownOrFunctionalPhysicalContextCannotAcquireOtherEcu() {

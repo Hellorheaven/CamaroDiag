@@ -54,14 +54,21 @@ object Lfx2012FlexFuelPreflight {
         val problems = mutableListOf<Status>()
         val selectedVin = vehicle.selectedVin?.trim()?.uppercase(java.util.Locale.ROOT)
         val ecuVin = vehicle.ecuVin?.trim()?.uppercase(java.util.Locale.ROOT)
-        // The 10th VIN character C identifies model year 2012.
-        if (!isVin(selectedVin) || !isVin(ecuVin) || selectedVin != ecuVin ||
-            selectedVin?.getOrNull(9) != 'C'
+        // A matching VIN alone does not identify the intended Camaro.
+        // Share the read-only admission rule rather than accepting any 2012 VIN.
+        if (selectedVin != ecuVin ||
+            !Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engineCode.trim(), selectedVin)
         ) problems += Status.VIN_MISMATCH
         if (evidence.controllerId.isNullOrBlank() || evidence.firmwareId.isNullOrBlank()) {
             problems += Status.ECU_IDENTITY_MISSING
         }
-        if (isPlaceholderIdentity(evidence.controllerId) || isPlaceholderIdentity(evidence.firmwareId)) {
+        val family = Lfx2012ControllerReferences.assessFamily(evidence.controllerId)
+        if (!Lfx2012ControllerReferences.isMeaningfulIdentifier(evidence.controllerId) ||
+            !Lfx2012ControllerReferences.hasMeaningfulComponent(evidence.firmwareId.orEmpty()) ||
+            family.finding in setOf(
+                Lfx2012ControllerReferences.FamilyFinding.E39A_CANDIDATE,
+                Lfx2012ControllerReferences.FamilyFinding.AMBIGUOUS
+            )) {
             problems += Status.ECU_IDENTITY_UNVERIFIED
         }
         return problems
@@ -89,26 +96,4 @@ object Lfx2012FlexFuelPreflight {
     /** No ECU writes are supported until a separately validated implementation exists. */
     fun canWriteCalibration(vehicle: Vehicle?, evidence: Evidence): Boolean =
         missingPreconditions(vehicle, evidence).isEmpty()
-
-    private fun isPlaceholderIdentity(value: String?): Boolean {
-        val normalized = value?.trim()?.lowercase().orEmpty()
-        if (normalized.isEmpty() || normalized == "n/a" ||
-            normalized == "none" || normalized == "null" || normalized == "-"
-        ) return true
-        val placeholders = Regex(
-            "(?:^|[^a-z0-9])(?:unknown|demo|sample|simulated|simulation|mock|fake|placeholder|invalid|" +
-                "not available|not supported|unavailable|no data|no response|" +
-                "pending|tbd|test|error|stopped)(?:$|[^a-z0-9])"
-        )
-        if (placeholders.containsMatchIn(normalized)) return true
-        // Some ELM responses include a 0x prefix, spaces or separators.
-        // Remove them before checking for missing data filled with 00 or FF.
-        val bytes = normalized.removePrefix("0x").replace(Regex("[\\s:_-]"), "")
-        return bytes.isEmpty() || bytes.all { it == '0' } || bytes.all { it == 'f' }
-    }
-
-    private fun isVin(value: String?): Boolean =
-        value != null && value.length == 17 && value.all {
-            it in 'A'..'Z' && it != 'I' && it != 'O' && it != 'Q' || it in '0'..'9'
-        }
 }

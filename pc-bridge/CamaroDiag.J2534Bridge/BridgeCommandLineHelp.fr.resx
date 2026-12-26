@@ -9,6 +9,13 @@ Lancer sans argument pour ouvrir l'interface graphique.
 
 Utilisation :
   CamaroDiag.J2534Bridge.exe --help
+  CamaroDiag.J2534Bridge.exe --knowledge-compare REFERENCE CANDIDATE (fichiers locaux uniquement)
+  CamaroDiag.J2534Bridge.exe --knowledge-key-status
+  CamaroDiag.J2534Bridge.exe --knowledge-head
+  CamaroDiag.J2534Bridge.exe --knowledge-inspect
+  CamaroDiag.J2534Bridge.exe --knowledge-sync
+  CamaroDiag.J2534Bridge.exe --knowledge-status
+  CamaroDiag.J2534Bridge.exe --knowledge-query DTC|FLEXFUEL|PID:01:52 [--vehicle MAKE MODEL YEAR ENGINE] [--en]
   CamaroDiag.J2534Bridge.exe --list-ports
   CamaroDiag.J2534Bridge.exe --self-test
   CamaroDiag.J2534Bridge.exe --probe-drivers
@@ -29,6 +36,12 @@ Utilisation :
   CamaroDiag.J2534Bridge.exe scan-can --adapter-index 0 --protocol 33 --tx 7E0 --rx 7E8 --confirm-physical-channel --output can-scan.json
   CamaroDiag.J2534Bridge.exe --compare-j1979-dpf-reports 7E0 7E8 DOCUMENTED_VIN first.json second.json comparison.json
   CamaroDiag.J2534Bridge.exe --assess-j1979-gm-dpf WORKSHEET.json (évaluation JSON hors ligne sur la sortie standard)
+  CamaroDiag.J2534Bridge.exe --inspect-gmlan-envelope tx|rx DATA_HEX
+  Examiner un message applicatif assemblé hors ligne ; enveloppes candidates, aucun appariement ni accès ECU.
+  CamaroDiag.J2534Bridge.exe --inspect-flexfuel-cross-os FIRST_BIN SECOND_BIN
+  Ancrages structurels inter-OS locaux ; aucune écriture ECU ni définition de paramètre vérifiée.
+  CamaroDiag.J2534Bridge.exe --inspect-gds-calibration-history per-slot|global be|le DATA_HEX [SECOND_DATA_HEX]
+  Aperçu candidat hors ligne de 92 octets de données exactement ; aucune requête ECU ni format validé.
   CamaroDiag.J2534Bridge.exe --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM
   Contrôle SCR conditionnel sur deux PDU PID 88 de 15 octets en hexadécimal majuscule, supposés issus du même ECU et ordonnés. Aucun accès adaptateur ; contexte non authentifié.
   Rejeu hors ligne de scans CAN JSON Windows/Linux ou Android physique sélectionné, PDU assemblés. VIN et identifiants CAN indépendants requis. Adresse TX Android déduite ; débit CAN non attesté. Aucun accès adaptateur.

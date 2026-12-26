@@ -106,6 +106,52 @@ internal static class NativeGmlanIdentificationSelfTests
             NativeGmlanIdentification.DecodeResponse(0x90, [0x5A, 0xC1, 0x01]));
         checks++;
 
+        var calls = new List<byte>();
+        byte[] Exchange(byte did, byte[] c1)
+        {
+            calls.Add(did);
+            return did switch
+            {
+                0x90 => vinReply,
+                0xC1 => c1,
+                0xC9 => [0x5A, 0xC9, 0, 0xC1, 0x3D, 0x3D],
+                _ => throw new InvalidOperationException("Unexpected identifier")
+            };
+        }
+        var direct = NativeGmlanIdentification.Read(did => Exchange(did, osReply), false);
+        Assert(direct.OsDid == 0xC1 && calls.SequenceEqual(new byte[] { 0x90, 0xC1 }),
+            "Do not request C9 after successful C1");
+        calls.Clear();
+        var optional = NativeGmlanIdentification.Read(did => Exchange(did, unused), false);
+        Assert(optional.OsDid == 0xC9 && calls.SequenceEqual(new byte[] { 0x90, 0xC1, 0xC9 }),
+            "Only explicit unsupported C1 triggers C9");
+        calls.Clear();
+        Reject<TimeoutException>(() => NativeGmlanIdentification.Read(did =>
+        {
+            calls.Add(did);
+            if (did == 0x90) return vinReply;
+            throw new TimeoutException("Synthetic transport silence");
+        }, false));
+        Assert(calls.SequenceEqual(new byte[] { 0x90, 0xC1 }), "Silence is not a fabricated unsupported NRC");
+        calls.Clear();
+        Reject<InvalidDataException>(() => NativeGmlanIdentification.Read(did =>
+        {
+            calls.Add(did);
+            return [0x5A, 0x90, 0x00];
+        }, false));
+        Assert(calls.SequenceEqual(new byte[] { 0x90 }), "Malformed VIN stops before OS reads");
+        foreach (var invalid in new byte[] { 0x00, 0x78 })
+        {
+            calls.Clear();
+            Reject<InvalidDataException>(() => NativeGmlanIdentification.Read(did =>
+                Exchange(did, [0x7F, 0x1A, invalid]), false));
+            Assert(calls.SequenceEqual(new byte[] { 0x90, 0xC1 }), "Invalid terminal NRC stops fallback");
+        }
+        calls.Clear();
+        Reject<IOException>(() => NativeGmlanIdentification.Read(did =>
+            Exchange(did, [0x7F, 0x1A, 0x33]), false));
+        Assert(calls.SequenceEqual(new byte[] { 0x90, 0xC1 }), "Denied response stops fallback");
+
         Console.WriteLine($"PASS: {checks} native read-only GMLAN identity self-tests.");
         return checks;
     }

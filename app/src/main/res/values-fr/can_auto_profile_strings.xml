@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="can_auto_profile">Détection automatique du CAN</string>
+    <string name="can_auto_profile_failed">Détection automatique non concluante. Vérifiez que le véhicule est réveillé ou choisissez manuellement une connexion CAN compatible.</string>
+    <string name="can_auto_profile_waiting">Vérification du trafic CAN…</string>
+    <string name="can_auto_profile_confirmed">Profil CAN confirmé par les trames reçues.</string>
+    <string name="can_auto_profile_retry">Utiliser la détection automatique</string>
+</resources>

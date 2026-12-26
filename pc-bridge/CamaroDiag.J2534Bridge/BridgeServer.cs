@@ -197,6 +197,8 @@ internal sealed class BridgeServer
                             readOnly = true, // Legacy exchange remains diagnostic only.
                             rawUdsConsoleAvailable = true, // Paired, explicit operator raw route.
                             mileageObservationAvailable = true, // Exact read-only request shapes.
+                            e39CalibrationReadAvailable = device.IsE39CalibrationReadRoute,
+                            e39BootPartReadAvailable = device.IsE39CalibrationReadRoute,
                             scopedPhysicalMemoryRead = device.IsMemoryReadEnabled,
                             // The actual Windows read allowlist is the sole authority for
                             // region identity, session and memory boundaries. Android
@@ -279,6 +281,49 @@ internal sealed class BridgeServer
                         var timeout = root.TryGetProperty("timeoutMs", out var timeoutElement) ? timeoutElement.GetInt32() : 3000;
                         var response = await Task.Run(() => device.Exchange(payload, timeout), cancellationToken);
                         await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, payloadHex = Convert.ToHexString(response) }));
+                        break;
+                    }
+                    case "observeE39BootPartRead":
+                    {
+                        var expectedVin=root.GetProperty("expectedVin").GetString()!;
+                        var timeout=root.GetProperty("timeoutMs").GetInt32();
+                        try
+                        {
+                            var response=await Task.Run(()=>device.ObserveE39BootPartRead(expectedVin,timeout,cancellationToken),cancellationToken);
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new {ok=true,payloadHex=Convert.ToHexString(response)}));
+                            if(NativeE39BootPartRead.Classify(response).status is not ("POSITIVE" or "NEGATIVE"))return;
+                        }
+                        catch(TimeoutException)
+                        {
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new {
+                                ok=false,error="E39 boot part read deadline exceeded.",
+                                sessionTerminated=true,observationTimeout=true
+                            }));
+                            return;
+                        }
+                        break;
+                    }
+                    case "observeE39CalibrationRead":
+                    {
+                        var payload = ParseHexPayload(root);
+                        var expectedVin = root.GetProperty("expectedVin").GetString()!;
+                        var timeout = root.GetProperty("timeoutMs").GetInt32();
+                        try
+                        {
+                            var response=await Task.Run(()=>device.ObserveE39CalibrationRead(payload,expectedVin,
+                                timeout,cancellationToken),cancellationToken);
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new {ok=true,payloadHex=Convert.ToHexString(response)}));
+                            var field=NativeE39CalibrationRead.Fields.Single(f=>payload.AsSpan().SequenceEqual(NativeE39CalibrationRead.Request(f)));
+                            if(NativeE39CalibrationRead.Classify(field,response).status is not ("POSITIVE" or "NEGATIVE")) return;
+                        }
+                        catch(TimeoutException)
+                        {
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new {
+                                ok=false,error="E39 calibration read deadline exceeded.",
+                                sessionTerminated=true,observationTimeout=true
+                            }));
+                            return;
+                        }
                         break;
                     }
                     case "observeMileageRead":
@@ -491,6 +536,8 @@ internal sealed class BridgeServer
                 "warningAcknowledged", "writeConfirmed"],
             "exchange" or "sendOnly" => ["token", "op", "payloadHex"],
             "observeMileageRead" => ["token", "op", "payloadHex", "timeoutMs"],
+            "observeE39CalibrationRead" => ["token","op","payloadHex","timeoutMs","expectedVin"],
+            "observeE39BootPartRead" => ["token","op","timeoutMs","expectedVin"],
             "exchangeRaw" or "sendRaw" => ["token", "op", "payloadHex",
                 "warningAcknowledged", "writeConfirmed"],
             _ => []
@@ -514,7 +561,7 @@ internal sealed class BridgeServer
                 return false;
             switch (field.Name)
             {
-                case "token" or "op" or "requestCanId" or "responseCanId" or "payloadHex":
+                case "token" or "op" or "requestCanId" or "responseCanId" or "payloadHex" or "expectedVin":
                     if (field.Value.ValueKind != JsonValueKind.String) return false;
                     break;
                 case "can29Bit" or "confirmed" or "warningAcknowledged" or "writeConfirmed":

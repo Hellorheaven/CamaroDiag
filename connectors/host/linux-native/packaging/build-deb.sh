@@ -19,7 +19,14 @@ command -v dpkg-shlibdeps >/dev/null 2>&1 || {
     exit 2
 }
 arch=$(dpkg --print-architecture)
-version=${CAMARODIAG_PACKAGE_VERSION:-0.1.0}
+repo_root=$(cd ../../.. && pwd)
+version_prefix=$(sed -n 's/^VERSION_PREFIX=//p' "$repo_root/version.properties" | head -n 1 | tr -d '\015')
+version_patch=$(sed -n 's/^VERSION_PATCH=//p' "$repo_root/version.properties" | head -n 1 | tr -d '\015')
+version="$version_prefix.$version_patch"
+if [ -n "${CAMARODIAG_PACKAGE_VERSION:-}" ] && [ "$CAMARODIAG_PACKAGE_VERSION" != "$version" ]; then
+    echo "Requested package version does not match version.properties ($version)." >&2
+    exit 2
+fi
 printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || { echo 'Invalid package version.' >&2; exit 2; }
 name=camarodiag-native-j1979
 if [ -n "$desktop" ]; then
@@ -39,6 +46,8 @@ ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-evap"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-live-native"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-legacy-mutation"
 install -m 0644 README.md "$root/usr/share/doc/$name/README.md"
+# The native libzstd1 Debian package carries its own BSD license notices.
+# dpkg-shlibdeps records the dependency; apt installs it automatically.
 if [ -n "$desktop" ]; then
     install -m 0755 "$desktop" "$root/usr/bin/camarodiag-j1979-desktop"
     mkdir -p "$root/usr/share/applications"

@@ -28,6 +28,8 @@ Value parse(std::string_view,std::size_t max_bytes=4*1024*1024);
 // Explicit compatibility path for reports containing measured decimals.
 // Integer-only catalogue and authorization parsers keep their old policy.
 Value parse_report(std::string_view,std::size_t max_bytes=4*1024*1024);
+// Dedicated bounded envelope parser; ordinary report limits are unchanged.
+Value parse_knowledge_cache(std::string_view);
 void fields(const Value&,std::initializer_list<std::string_view> required,
     std::initializer_list<std::string_view> optional={});
 std::string quote(std::string_view);

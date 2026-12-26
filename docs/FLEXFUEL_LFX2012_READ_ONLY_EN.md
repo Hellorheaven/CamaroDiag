@@ -28,10 +28,14 @@ The CSV includes the selected VIN, session identifier, read source, timestamps, 
 
 Changing vehicles or connections, or starting a nonchronological series, resets the current history. Only observations still held in memory are exported. This is not durable telemetry recording or continuous automatic acquisition.
 
-**Qualification**: compilation and physical hardware testing of this export path remain pending on the current PR. These statistics do not establish FlexFuel activation.
+**Release validation**: compilation, automated checks and physical hardware validation are intentionally grouped at the CamaroDiag 2.1.2 release gate; no intermediate test/build is run during development. These statistics do not establish FlexFuel activation.
 
 ## What it does not prove
 
 A plausible ethanol reading does not establish a fitted physical ethanol sensor, enabled FlexFuel calibration, E85 compatibility, or valid ECU map. STFT/LTFT fuel trims are not ethanol measurements. Catalog ECU service part numbers do not identify the installed firmware.
 
 **This operation does not enable E85, write any ECU value, change calibration maps or restore firmware.** A physical vehicle/hardware validation is needed before claiming such compatibility.
+
+## Release functional tests
+
+The existing Run All button performs one physical fuel survey when the selected vehicle and connection are compatible. The report separates the overall survey, ethanol reply (PID 52), recognized fuel type (PID 51), all four STFT/LTFT replies and all four operating context replies (fuel system status, load, coolant temperature and RPM). Missing results remain NOT_TESTED; one PID reply does not qualify the others. A physically reported 0% is a valid observation, but does not confirm the sensor or FlexFuel activation. No additional pre-release physical test is required.

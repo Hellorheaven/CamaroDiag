@@ -112,8 +112,18 @@ struct SimulatorTest{
         gui.start();
         require(gui.server_.isListening(),"CDPT listener not started");
         QTcpSocket fourth;connectClient(gui,fourth);
-        send(fourth,"HELLO\rOPEN\rCONNECT 6 11 500000\rFILTER 000007E8\rWRITE 000007DF 010C\rREAD\r");
-        require(readPrompts(fourth,6)=="OK CDPT/1 SYNTHETIC ISO15765\r>OK\r>OK\r>OK\r>OK\r>OK 000007E8 410C1F40\r>","CDPT dispatch");
+        send(fourth,"HELLO\rOPEN\rCONNECT 6 11 500000\rFILTER 000007E8\rWRITE 000007DF 010C\rREAD\r"
+            "WRITE 000007E0 22F1A0\rREAD\r"
+            "WRITE 000007E0 2EF1A05AA5\rREAD\r"
+            "WRITE 000007E0 22F1A0\rREAD\r"
+            "WRITE 000007E0 2EF1A00000\rREAD\r"
+            "WRITE 000007E0 22F1A0\rREAD\r");
+        require(readPrompts(fourth,16)=="OK CDPT/1 SYNTHETIC ISO15765\r>OK\r>OK\r>OK\r>OK\r>OK 000007E8 410C1F40\r>"
+            "OK\r>OK 000007E8 62F1A00000\r>"
+            "OK\r>OK 000007E8 6EF1A0\r>"
+            "OK\r>OK 000007E8 62F1A05AA5\r>"
+            "OK\r>OK 000007E8 6EF1A0\r>"
+            "OK\r>OK 000007E8 62F1A00000\r>","CDPT read/write/readback/restore over Qt TCP");
         gui.stop();
         require(saved(cdpt).contains("\"interface\":\"J2534\""),"CDPT capture identity");
         require(until([&]{return fourth.state()==QAbstractSocket::UnconnectedState;}),"CDPT session closed");

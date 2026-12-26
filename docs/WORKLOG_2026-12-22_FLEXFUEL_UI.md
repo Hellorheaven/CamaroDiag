@@ -1,0 +1,2167 @@
+# CamaroDiag 2.1.2 — 22 décembre 2026 — interface FlexFuel FR/EN
+
+## Chantier en cours
+
+Poursuite du chantier fonctionnel FlexFuel #52 sur la branche existante `chore/unified-ci` / PR #139. Cette évolution concerne la cohérence de l'interface et de ses preuves ; elle ne constitue ni une clôture du chantier FlexFuel ni une qualification de programmation ECU.
+
+## Résultat développé
+
+- Le panneau d'audit d'identité FlexFuel LFX 2012 utilise désormais des ressources Android pour ses messages FR/EN : route GMLAN, disponibilité des lectures, relevés VAT 20A3/4D04, identité avant/après, DID C0, lecture mémoire, familles E39/E39A, rapprochement CAL ID/CVN/OS et provenance documentaire.
+- Les libellés, avertissements et résultats dynamiques de ce panneau ne dépendent plus d'une sélection manuelle de langue ni de chaînes FR/EN codées en dur. La locale Android choisit la ressource.
+- Le panneau de recommandation du capteur éthanol utilise également des ressources FR/EN pour les références, le périmètre fournisseur, les limites de compatibilité, les liens et l'avertissement de sécurité avant achat.
+- La ligne du panneau de contexte moteur utilise une ressource formatée FR/EN au lieu d'une concaténation codée en dur.
+- Les tests de non-régression contrôlent dynamiquement la présence des ressources de chaque panneau dans les deux langues et la parité des paramètres de format. Ils vérifient aussi l'absence de prose IHM codée en dur dans les trois panneaux et l'absence de clés XML dupliquées.
+
+## Fichiers concernés
+
+- `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`
+- `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelSensorRecommendationPanel.kt`
+- `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelOperatingContextPanel.kt`
+- `app/src/main/res/values/flexfuel_identity_audit_strings.xml`
+- `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`
+- `app/src/main/res/values/flexfuel_sensor_strings.xml`
+- `app/src/main/res/values-fr/flexfuel_sensor_strings.xml`
+- `app/src/test/java/com/camarodiag/gen5/ui/FlexFuelSnapshotWiringTest.kt`
+
+## Contrôles effectués
+
+- Relecture statique des trois panneaux et des quatre fichiers de ressources.
+- Vérification automatisée par lecture des sources GitHub : 100 clés référencées par les trois panneaux, aucune clé manquante en anglais ou en français, aucun écart de paramètres de format entre les deux locales.
+- Le panneau identité conserve seulement les termes techniques `LFX`, `CALID` et `CVN` comme littéraux ; les textes utilisateur sont externalisés.
+- Les tests de parité sont ajoutés mais **pas exécutés**. Aucun Gradle, compilation Android, CI, campagne release ou essai physique n'a été lancé.
+
+## Limites fonctionnelles inchangées
+
+- Les observations GMLAN 20A3 / 4D04 et les lectures mémoire restent des preuves de lecture, pas une sémantique complète de paramètre ni une preuve d'activation.
+- L'état FlexFuel actif/inactif reste indéterminé tant qu'une preuve qualifiée n'existe pas.
+- Aucun profil de programmation E39/E39A OS 12648907 n'est ajouté ; aucune écriture, activation, désactivation, flash ou restauration physique n'est autorisée par ce travail.
+- La comparaison binaire reste une analyse hors véhicule ; aucune valeur de fichier n'est transformée en DID ou adresse runtime.
+
+## Git et suite
+
+- HEAD du code de l'interface : `bfb8650ae1a788f1ba9a91e7f338bcc7cb458fd9` ; contrôles de non-régression complémentaires ajoutés ensuite sur la même branche.
+- PR #139 : ouverte, brouillon, non fusionnée.
+- Branches simultanées : `main` et `chore/unified-ci` uniquement.
+- Aucun tag, merge, release, changement Firebase ou modification du dépôt Knowledge.
+- Suite du chantier : poursuivre les critères fonctionnels FlexFuel 2.1.2 à partir des preuves et contrats déjà présents ; ne pas déclarer l'activation réelle terminée sans définition OEM et qualification matérielle exactes.
+
+
+## 2026-12-22 — interruption during an ECU parameter write
+
+Continuation of the existing FlexFuel transaction work (no new numbered micro-lot).
+
+- In `FlexFuelObdParameterTransaction`, cancellation after crossing the physical write boundary is no longer propagated as an ordinary cancellation with no transaction context. It now throws `WriteInterruptedException`, still a `CancellationException`, carrying `Outcome.WRITE_OUTCOME_UNKNOWN` and the durable facts known at interruption: write attempted, original backup persisted, and whether a positive write acknowledgement had already arrived.
+- The exception explicitly warns callers not to retry automatically. This matters when a transport cancellation occurs after ECU receipt, and when cancellation interrupts the subsequent readback. The transaction still performs no automatic rollback or retry.
+- Added regression coverage for both interruption windows: after the synthetic ECU has applied the write but before the transport returns its acknowledgement, and during the final readback after a positive acknowledgement. Both cases assert one write only and preserve the unknown outcome; the second retains the acknowledgement fact.
+- Commits: `58702321d677658a7276452f10d245edcd6c00d4` (transaction outcome), `bf1d0b2bc557a5d4e8eb8b5a999dce2f12e7b125` (retain acknowledgement state), `32733ebb82cc711b50c56e207a30774419990630` (regression cases).
+- Review status: source changes inspected after commit. Automated tests, Android build, grouped in-app Functional Tests campaign, adapter/vehicle tests, and physical ECU validation were NOT run.
+- This is transaction-safety hardening only. It does not create an OEM FlexFuel parameter definition, does not qualify E39/E39A write identifiers, and does not authorize or perform a vehicle write. The synthetic fixtures remain test-only.
+- Functional validation remains grouped in the application's **Tests fonctionnels** page, to be run with the vehicle/adapter connected as agreed. No merge or release; PR #139 remains draft.
+
+
+## 2026-12-22 — revue du premier essai physique contrôlé depuis Tests fonctionnels
+
+- Règle de validation confirmée : les essais fonctionnels véhicule restent regroupés dans la page **Tests fonctionnels** de l'application, une fois l'adaptateur et le véhicule connectés. Aucun lancement de tests unitaires/build à chaque commit ni recette physique simulée.
+- Revue du parcours SAE J1979 Mode 08 EVAP existant (ElmJ1979EvapTest) : il cible explicitement l'ECM principal sur CAN (requête/réponse 7E0/7E8 pour protocoles 6/8, ou adresses physiques 29 bits pour 7/9), vérifie le VIN physique, l'annonce du TID 01, puis exige vitesse nulle et régime nul avant la commande. Il conserve les échanges bruts, n'effectue aucun retry et classe une perte de réponse après transmission comme incertaine.
+- Ce parcours est le candidat logiciel le plus circonscrit déjà présent pour un premier essai de commande physique. Il s'agit d'une commande temporaire de test d'actionneur EVAP SAE J1979 Mode 08, **pas** d'une écriture de calibration ou d'une modification persistante de paramètre. Un ACK ne prouve pas l'achèvement du moniteur EVAP et la commande ne peut pas être qualifiée de « sans aucun risque » : compatibilité réelle du véhicule, procédure constructeur, état du système et validation physique restent requis.
+- L'effacement Mode 04 n'est pas retenu comme premier essai : il modifie l'état des défauts et des moniteurs et n'apporte pas de bénéfice de sécurité.
+- Le test ciblé FlexFuel reste bloqué à juste titre : aucun paramètre OEM exact, route d'écriture E39/E39A OS 12648907, procédure de restauration et preuve de readback n'ont été qualifiés. Aucun identifiant HP Tuners n'est utilisé comme DID.
+- **Aucune commande physique n'a été envoyée.** La campagne groupée de la page Tests fonctionnels n'a pas été lancée ; aucun test/build local n'a été exécuté dans cette revue.
+- Aucun changement de code, commit, fusion ou release dans cette revue. PR #139 reste brouillon/non fusionnée. Cette entrée documente les capacités déjà présentes et ne les présente pas comme une nouvelle implémentation.
+
+
+## 2026-12-22 — séparation explicite entre campagne Run All et premier essai d'écriture FlexFuel
+
+- La ligne FlexFuel de `releaseReadChecks()` est désormais libellée comme une **qualification de sécurité uniquement**, et non comme une écriture/relecture à exécuter par la campagne générale.
+- Le détail affiché en anglais et en français précise explicitement que **Run All n'envoie jamais d'écriture ECU**. Le premier essai physique reste bloqué jusqu'à qualification du paramètre OEM/OS exact, de l'absence d'actionnement/effet persistant indésirable, de la restauration, de la relecture indépendante et de la récupération.
+- Ajout de régressions statiques vérifiant le libellé « qualification uniquement », l'interdiction d'écriture dans la ligne de campagne et l'absence de tout appel à `FlexFuelObdParameterTransaction`, `writeDataByIdentifier`, `writeGmlanDataByIdentifier`, `restore()` ou `execute()` dans le corps de `runFunctionalTests()`, et l'absence de la clé `release:flex-targeted-parameter` dans cette campagne. Tests ajoutés, non exécutés.
+- Aucun ordre ECU, test physique, build ou test automatisé exécuté. Les essais physiques restent lancés uniquement depuis la page **Tests fonctionnels**, véhicule et adaptateur connectés.
+
+## 2026-12-22 — clarification de la commande temporaire EVAP Mode 08
+
+- Mise à jour des libellés anglais et français de la page **Tests fonctionnels** : le parcours EVAP est maintenant décrit comme une commande temporaire unique SAE J1979 Mode 08 adressée à l'ECM principal physique, et non comme une écriture de calibration ou un changement persistant.
+- L'avertissement de consentement précise désormais qu'un composant EVAP peut être actionné, que la commande ne réalise/ne valide pas le test de fuite, que la procédure constructeur doit être vérifiée pour le véhicule exact et que la perte de réponse laisse un résultat incertain sans nouvelle tentative automatique.
+- Aucun protocole, identifiant, précondition technique ou comportement de transmission n'a été modifié. Aucun ordre physique n'a été envoyé.
+- Contrôle effectué : les deux chaînes ciblées ont été remplacées dans les ressources EN/FR. Compilation, tests automatisés et campagne physique non exécutés ; validation fonctionnelle à faire dans la page **Tests fonctionnels** avec l'adaptateur et le véhicule.
+
+
+## 2026-12-22 — sémantique EVAP conservée dans le rapport exporté
+
+- Le rapport JSON de la campagne EVAP Mode 08 expose maintenant explicitement `commandSemantics=TEMPORARY_MODE08_ACTUATION_REQUEST`, `calibrationWritePerformed=false` et `persistentSettingChangePerformed=false`.
+- L'avertissement exporté précise qu'un composant EVAP peut être actionné, qu'un ACK ne prouve ni la fin du test de fuite ni la fin du moniteur, et qu'aucune nouvelle tentative automatique ne doit être faite après un résultat incertain.
+- Il s'agit d'une clarification additive du rapport ; la commande, ses conditions d'exécution et le protocole n'ont pas été changés. Aucun ordre physique envoyé.
+- Vérification statique de la zone modifiée effectuée par relecture du code source. Compilation et tests non exécutés ; campagne véhicule toujours réservée à la page **Tests fonctionnels**.
+
+
+## 2026-12-22 — restauration explicite d'un paramètre ECU ciblé
+
+- Ajout de `FlexFuelObdParameterTransaction.restore(...)` : restauration explicite d'une valeur antérieure, via une nouvelle transaction complète et une approbation distincte. Ce n'est pas un rollback automatique.
+- La restauration réutilise les gardes déjà présentes : valeur de destination dans l'allow-list exacte du profil, identité ECU et connexion physique revalidées, lecture de la valeur courante, sauvegarde durable de cette valeur, contrôle du consentement juste avant transmission, une seule écriture puis relecture.
+- Si la restauration n'est pas autorisée par l'allow-list, elle est refusée avant toute lecture ou écriture. Si le résultat est incertain, aucune nouvelle tentative automatique n'est effectuée.
+- Ajout de tests synthétiques pour la restauration confirmée et le refus d'une valeur non autorisée. Ces tests sont des tests de code sur transport simulé, pas des essais véhicule ; ils n'ont pas été exécutés dans cette session.
+- Aucun profil OEM E39/E39A réel n'est ajouté : aucun premier essai physique n'est donc déclaré prêt. Il faudra encore une définition OEM exacte et une procédure de restauration documentée et validée pour le paramètre choisi. Aucun ordre physique envoyé.
+- Les essais physiques restent exclusivement dans la page **Tests fonctionnels** de l'application, véhicule et adaptateur connectés.
+
+- Complément de traçabilité : le résultat de transaction distingue maintenant `APPLY` et `RESTORE`. Le marqueur `RESTORE` est conservé également lorsqu'une interruption survient après la frontière d'écriture et que le résultat doit rester classé inconnu. Les tests synthétiques vérifient le marqueur en cas de restauration confirmée et de refus. Aucun essai véhicule n'a été exécuté.
+- Test supplémentaire : interruption de la restauration après émission de la commande ; le résultat conserve le type `RESTORE`, reste `WRITE_OUTCOME_UNKNOWN` et n'autorise aucune relance automatique.
+
+
+## 2026-12-22 — verrou de qualification du premier essai d'écriture
+
+- Le moteur `FlexFuelObdParameterTransaction.execute` refuse désormais toute écriture si la définition OEM/OS ne transporte pas une qualification complète du premier essai.
+- Les cinq preuves obligatoires sont : absence d'actionnement ou d'effet persistant, restauration vérifiée, méthode d'écriture OEM vérifiée, relecture indépendante vérifiée et procédure de récupération vérifiée. Une simple référence de fichier BIN, un numéro HP Tuners ou un DID supposé ne satisfait pas ce verrou.
+- Le refus intervient avant toute communication ECU. Une qualification absente ou incomplète ne peut donc pas produire de trame de lecture ou d'écriture via cette transaction.
+- Deux tests synthétiques ajoutés : qualification absente et qualification incomplète, avec vérification de zéro échange ECU. Les tests de transaction existants utilisent une qualification de fixture explicitement synthétique ; cela ne qualifie aucun véhicule.
+- Le statut de la page « Tests fonctionnels » précise maintenant les conditions bloquantes du premier essai. Les tests physiques restent à exécuter depuis cette page, véhicule connecté, et n'ont pas été lancés ici.
+- Aucun profil de production E39/E39A n'est qualifié à ce stade. Aucune écriture physique n'est autorisée par ces changements.
+
+
+## 2026-12-22 — qualification liée à la cible exacte
+
+- Renforcement du verrou ajouté précédemment : les cinq preuves de sécurité ne sont plus seulement des booléens génériques. La qualification porte maintenant l'identité ECU complète, le numéro de paramètre éditeur, l'identifiant d'écriture, la famille de service et la révision de procédure.
+- `isCompleteFor(definition)` compare ces éléments à la définition réellement demandée. Une preuve valable pour ECM 20220 / DID 0xA2 ne peut pas autoriser ECM 201 / DID 0xA1, ni une autre identité E39/E39A.
+- Ajout d'un test synthétique de non-transfert de qualification entre deux paramètres. La qualification de fixture reste explicitement artificielle et ne qualifie aucun véhicule.
+- Le premier essai réel reste bloqué : les sources de recherche confirment une programmation de zone de calibration E39 2012, mais ne fournissent pas de procédure OEM d'écriture individuelle sûre et réversible sur OS 12648907. Un « no-op » n'est pas assimilé à une opération sans risque : l'écriture peut tout de même provoquer une programmation ou un effet non réversible.
+- Aucun test physique ni aucune commande ECU n'ont été exécutés. Les tests fonctionnels physiques restent exclusivement lancés depuis la page « Tests fonctionnels » lorsque le véhicule et l'interface sont connectés. Les tests JUnit ajoutés sont à intégrer à la campagne logicielle groupée, pas exécutés à chaque commit.
+
+
+## 2026-12-22 — qualification de sécurité propagée jusqu'au statut FlexFuel
+
+- Renforcement du contrat documentaire `FlexFuelObdParameterPlan` : même avec identité, méthode OEM, paramètre ciblé, sauvegarde, récupération et readback renseignés, le plan reste bloqué tant que deux preuves supplémentaires manquent : absence d'actionnement/effet persistant et relecture indépendante.
+- Nouveau statut `MISSING_FIRST_WRITE_SAFETY_QUALIFICATION`, affiché dans le panneau FlexFuel avec textes anglais/français. Le statut « prêt pour revue qualifiée » ne peut être atteint que si ces critères sont présents ; cela ne constitue toujours pas une autorisation d'écriture.
+- Tests synthétiques ajoutés pour les preuves absentes, indépendantes et les effets secondaires. Ils vérifient que l'ancien jeu de prérequis ne suffit plus.
+- Le verrou d'exécution dans `FlexFuelObdParameterTransaction` reste plus strict : qualification liée à l'identité ECU, au numéro de paramètre, au DID, au service et à la révision de procédure exacte.
+- Contrôles effectués dans les sources GitHub : branche, références de statut, branche UI, ressources EN/FR et présence des tests relues. **Aucune compilation ni exécution Gradle/JUnit n'a été effectuée** ; aucun essai physique n'a été lancé.
+- Les tests véhicule restent exclusivement dans la page **Tests fonctionnels**, avec adaptateur et véhicule connectés. Aucun candidat de première écriture E39/E39A n'est qualifié à ce jour ; aucune écriture physique autorisée ou envoyée.
+
+
+- Durcissement complémentaire du contrat de qualification d'écriture : les preuves sont désormais liées à la référence documentaire exacte, à l'identité complète du calculateur, au numéro d'éditeur, au DID de lecture, au DID d'écriture, au service et à la révision de procédure. Une qualification issue d'un autre profil ou d'une autre route ne peut pas être réutilisée.
+- Test synthétique ajouté pour les substitutions de référence, DID de lecture, DID d'écriture, numéro de paramètre et OS. Les tests restent non exécutés ; aucune validation matérielle n'a été tentée.
+
+## 2026-12-22 — cohérence des fixtures de qualification DID de lecture
+
+- Relecture croisée du contrat `FirstWriteQualification` et de ses tests : le moteur exige bien que la preuve soit liée au DID de lecture exact, au DID d'écriture, à l'identité, au numéro d'éditeur, au service et à la référence documentaire.
+- Deux fixtures synthétiques de tests ne renseignaient pas le nouveau champ `qualifiedReadDid` alors que la fixture principale le faisait. Elles sont maintenant alignées sur le DID de lecture synthétique `0x1234` ; le test de non-réutilisation continue de vérifier explicitement qu'un autre DID de lecture invalide la qualification.
+- Correction de cohérence source/tests uniquement. Tests non exécutés, compilation non exécutée, aucune campagne véhicule et aucune écriture ECU. La première écriture réelle reste bloquée tant qu'un paramètre OEM/OS sûr et restaurable n'est pas prouvé.
+
+- Complément UI Tests fonctionnels : le texte de qualification précise maintenant qu'une écriture de la valeur déjà présente (« no-op ») n'est pas présumée inoffensive. Cela évite de choisir artificiellement un premier essai en écrivant la même valeur pour contourner l'absence de preuve OEM. « Tout exécuter » reste strictement sans écriture ECU.
+
+## 2026-12-22 — non-opération si la valeur demandée est déjà présente
+
+- Ajout d'une régression ciblée sur le chemin `NO_CHANGE` de `FlexFuelObdParameterTransaction.execute`.
+- Quand la valeur relue correspond déjà à la valeur demandée, la transaction doit s'arrêter avant la sauvegarde et avant toute commande d'écriture. Le test vérifie le résultat `NO_CHANGE`, `writeAttempted=false`, aucune sauvegarde persistée, aucune trame GMLAN `0x3B` ni UDS `0x2E`, et conservation de la valeur initiale.
+- Ce contrôle empêche de transformer un contrôle de valeur identique en écriture inutile. Il ne qualifie pas un premier paramètre réel et ne remplace pas les preuves OEM/OS. Test ajouté mais non exécuté ; aucun build ni essai véhicule lancé.
+
+## 2026-12-22 — refus d'une écriture dont la valeur d'origine n'est pas restaurable
+
+- Revue de sécurité du chemin APPLY : la transaction vérifiait que la valeur cible appartenait à l'allow-list, mais ne vérifiait pas que la valeur d'origine relue y appartenait aussi avant de programmer.
+- Correction : la valeur d'origine examinée et la valeur cible doivent toutes deux appartenir à l'allow-list exacte du profil avant le moindre échange ECU. Une valeur d'origine hors liste est refusée avant lecture physique, sauvegarde ou écriture ; la restauration explicite ne pourra donc pas être promise à tort.
+- Régression synthétique ajoutée : valeur initiale hors allow-list => `REFUSED`, zéro échange ECU, aucune sauvegarde, aucune écriture. Un second test vérifie que la valeur déjà présente donne `NO_CHANGE` sans sauvegarde ni trame d'écriture.
+- Tests ajoutés, non exécutés. Aucun build, aucun test véhicule, aucune écriture ECU. Le candidat réel E39/E39A reste non qualifié ; la page **Tests fonctionnels** reste le seul point d'entrée de validation physique.
+
+
+## 2026-12-22 — entrée dédiée au premier essai d’écriture sur émulateur ECU
+
+- Ajout dans la page **Tests fonctionnels** d'une carte et d'un bouton autonomes « Premier essai d’écriture — banc émulateur ECU uniquement ». Ce contrôle est visuellement séparé de « Tout exécuter » et ne transmet aucune commande.
+- Le bouton ouvre un avertissement dédié. Il précise que le simulateur OBD Android actuel est strictement en lecture seule et refuse les commandes de programmation ; il ne charge pas le firmware utilisateur et ne constitue pas un émulateur de programmation ECU.
+- Le premier essai reste bloqué tant que le transport vers l'émulateur chargé avec le firmware, l'identité ECU exacte, un paramètre OEM qualifié, la relecture indépendante et la restauration vérifiée ne sont pas raccordés. Aucun fallback vers le véhicule physique et aucun appel à Run All.
+- Textes externalisés en anglais et français. Régression statique ajoutée pour l'existence de l'entrée dédiée, sa séparation de Run All et l'absence de second bouton Run All.
+- **Non réalisé dans cette modification :** raccordement au protocole du logiciel/boîtier d'émulation externe et transmission d'une écriture réelle vers son firmware. Il faut identifier son interface de communication avant d'implémenter ce transport ; aucune commande n'a été envoyée.
+- Aucun test automatisé, build Android, test fonctionnel applicatif ni test matériel exécuté. Les tests fonctionnels véhicule restent à lancer uniquement depuis la page de l'application, une fois l'adaptateur et le véhicule connectés. Pour le premier essai d'écriture, la cible prévue est l'émulateur firmware, pas le véhicule.
+
+
+## 2026-12-22 — correction du parcours du premier essai
+
+- Retrait du caractère bloquant du bouton dédié : il reste cliquable indépendamment de l'état de la campagne générale. L'ouverture présente l'espace de travail du premier essai, sans lancer de commande.
+- Remplacement du libellé « bloqué » par une description honnête de l'état du raccordement : le simulateur Android existant est en lecture seule ; l'interface et le protocole de l'émulateur firmware doivent encore être intégrés.
+- Le bouton reste distinct de « Tout exécuter » et n'appelle aucune campagne véhicule.
+- Régression statique ajustée pour vérifier que l'entrée dédiée ne dépend pas de `state.running`.
+- Aucun test automatisé/build/essai physique exécuté.
+
+
+## 2026-12-22 — banc logiciel isolé pour le premier essai d’écriture FlexFuel
+
+- Ajout de `FlexFuelWriteSandbox`, un bac à sable déterministe en mémoire : valeur synthétique binaire, pré-image obligatoire, refus si la valeur a changé, arrêt sans écriture si la valeur est déjà identique, une seule transition par appel et relecture immédiate.
+- La restauration est une opération distincte, explicite et relue ; elle apparaît comme une seconde écriture synthétique dans le journal d'audit.
+- Isolation structurelle : le sandbox n'expose aucun `UdsClient`, adaptateur, socket, identifiant CAN/DID, service diagnostic, accès firmware ou point d'injection vers un transport physique. Ce n'est pas un profil OEM, pas un test ECU et pas une preuve de compatibilité E39/E39A.
+- Ajout de cinq tests JUnit : première transition + readback, pré-image modifiée refusée, valeur identique sans écriture, restauration distincte, absence de surface transport véhicule.
+- Tests ajoutés mais non exécutés ; compilation non exécutée. Aucun test physique, aucune commande véhicule et aucune écriture ECU. La campagne physique reste exclusivement dans la page **Tests fonctionnels**, véhicule et adaptateur connectés.
+- Commits : `8155c34cd8652e7473cd2ae04bfed2de064a9c99` (sandbox), `1b8538b68654d2bfe353041bf65a11200ab88fb2` (tests).
+
+
+- Intégration dans la page **Tests fonctionnels** : le bouton dédié ouvre maintenant le bac à sable interactif ; l'opérateur peut effectuer une transition synthétique DISABLED → ENABLED, observer le compteur et le journal, puis lancer une restauration séparée. Les actions restent indépendantes de Run All et des campagnes véhicule.
+- Correction des descriptions EN/FR : l'écran indique désormais explicitement que le banc est uniquement en mémoire, que le réglage n'est pas OEM, et qu'aucune trame CAN/UDS, commande adaptateur ou écriture ECU n'est envoyée. L'interface d'émulateur externe n'est pas encore intégrée.
+- Tests de non-régression UI ajustés pour vérifier les actions apply/restore et leur séparation du Run All. Tests non exécutés.
+- Commits UI : `45c8ee698793723aea912c10e5182a9413002fa3`, `d6dad517836efcf5bbdfd642128e9725ddc4fe9b`, `c9132597a4ce43ae4e92bf456ed8cbd530f28083`, `5d49fd3f5fc97fa01b20e6706063a37098e0a4b2`, `5f512ac48ea620668cec1648ab4147b36c892b85`.
+
+
+## 2026-12-22 — premier scénario d'écriture logiciel depuis Tests fonctionnels
+
+- Le bouton dédié ne se limite plus à ouvrir une boîte de dialogue : il lance FirstWriteBench.run() et affiche les résultats étape par étape dans la page Tests fonctionnels, indépendamment de « Tout exécuter ».
+- Le simulateur CDPT/1 J2534 interne implémente maintenant le DID fictif F1A0 : lecture UDS 22 et écriture UDS 2E sur deux octets de RAM volatile. L'écriture n'est acceptée que sur l'adresse physique de l'ECM synthétique, jamais en adressage fonctionnel/broadcast.
+- Le scénario lit 0000, écrit 5AA5, effectue une relecture indépendante, restaure 0000, vérifie la restauration par une nouvelle lecture, puis ferme la session.
+- Aucun flash, aucune calibration, aucun actionneur, aucun ECU physique et aucun émulateur externe chargé avec un firmware ne sont sollicités. Il s'agit d'un banc logiciel contrôlé, pas encore du test sur émulateur externe demandé.
+- Régressions ajoutées pour la séquence complète, l'adressage physique uniquement et la restauration.
+- Build Android et tests automatisés non exécutés dans cette session distante ; aucun résultat n'est déclaré validé sur appareil.
+
+## 2026-12-22 — dossier de blocage du premier essai physique
+
+- Création de `docs/FLEXFUEL_FIRST_PHYSICAL_WRITE_BLOCKER.md` : comportement actuel, raisons du blocage, identifiants candidats non qualifiés, éléments OEM/OS manquants et étapes exactes pour débloquer le premier essai.
+- Clarification essentielle : le banc en mémoire ajouté précédemment est une répétition logicielle seulement ; il ne valide ni l'émulateur externe chargé du firmware, ni une écriture sur le Camaro.
+- Aucun paramètre, DID ou service arbitraire n'est choisi. Aucun essai physique et aucune écriture ECU exécutés.
+- Commit : `2bf33a83d732e572a8a4f008ed540ffa134f2ea6`.
+
+
+## 2026-12-22 — exécution réelle du bouton « Premier essai » dans Tests fonctionnels
+
+- Le bouton de la page **Tests fonctionnels** appelait `MainViewModel.runFirstWriteBench()`, mais l'implémentation `FirstWriteBench` n'existait pas dans l'arbre source. Ajout de l'objet manquant et raccordement effectif au bac à sable `FlexFuelWriteSandbox`.
+- Le bouton exécute maintenant quatre contrôles en mémoire et affiche leurs résultats : transition synthétique unique avec relecture, restauration explicite vers la valeur initiale immuable, demande identique sans écriture, absence de méthodes de transport véhicule.
+- Renforcement du sandbox : une seule écriture aller par session ; restauration limitée à la valeur initiale capturée à la création ; session clôturée après restauration ; aucune seconde écriture aller possible dans la même session.
+- Ajout de tests de régression pour la machine d'état du sandbox et pour le runner utilisé par l'écran.
+- Important : cette action ne nécessite pas de véhicule branché, car elle n'émet aucune communication. Elle ne constitue pas le premier essai d'écriture sur l'émulateur firmware ni sur l'ECU. Les essais physiques continuent exclusivement depuis **Tests fonctionnels** avec véhicule et adaptateur connectés, après qualification.
+- Tests ajoutés mais non exécutés ; compilation non exécutée ; aucun essai physique ni écriture ECU.
+- Commits : `58412d2beaf594d46db71124b22d15b1a593c988`, `9fd9c7aa282ca33dc8314843d000091968cbfda9`, `ae5b5d92a097023e233be206df2059aa7631ddb2`, `dcd026d151ef7c2cd69f61012b24192d84e5c3da`, `382f3afe1e75f01cbdfa18c450fc06ef756d8c2b`.
+
+
+- Le runner `FirstWriteBench.run()` est maintenant implémenté dans le package UI appelé par `MainViewModel.runFirstWriteBench()` et le callback de `FunctionalTestsScreen`. Il renvoie quatre résultats structurés affichés par la page : transition, restauration, no-op et isolation transport.
+- Libellés FR/EN revus : le bouton annonce une répétition logicielle isolée, pas un essai sur émulateur firmware ou sur véhicule. Il précise explicitement qu'aucun adaptateur ni calculateur n'est contacté.
+- Le sandbox est désormais strictement à usage unique : une seule transition aller, restauration uniquement vers la valeur immuable capturée, puis clôture. Un deuxième essai aller dans la même session est refusé.
+- Tests ajoutés : 7 tests sandbox et 1 test du runner. Non exécutés dans cette session.
+
+
+## 2026-12-22 — essai UDS sur le moteur du simulateur ECU de l'application
+
+- Remplacement du runner purement mémoire par un scénario utilisant directement `OwnerElmFixture`, le moteur ELM/UDS déjà utilisé par le service **Owner OBD Simulator**.
+- Ajout d'un unique DID de laboratoire fictif `F200`, octet unique, stocké uniquement dans la RAM de l'instance du simulateur. Il n'est ni un DID OEM, ni un paramètre FlexFuel, ni un emplacement EEPROM/NVM. Une nouvelle instance repart à zéro.
+- Le runner de la page **Tests fonctionnels** effectue maintenant la séquence protocolaire simulée : sélection CAN classique et adressage physique de l'ECM simulé, lecture `22 F2 00`, écriture `2E F2 00 01`, lecture indépendante, restauration `2E F2 00 00`, puis nouvelle lecture. Il vérifie également le refus d'un DID arbitraire, d'une valeur non autorisée et de l'adressage fonctionnel.
+- L'implémentation respecte les défauts de communication injectés dans le simulateur. Le chemin n'ajoute aucune commande au transport physique.
+- Tests ajoutés au fixture pour l'aller/retour, le refus des autres DID/valeurs/adressages et l'absence de persistance entre deux instances. Test du runner UI actualisé. Tests non exécutés et compilation non exécutée.
+- Limite explicitement conservée : cela valide le chemin UDS d'écriture de l'émulateur intégré de CamaroDiag, pas une écriture dans un émulateur externe chargé avec un BIN OEM et encore moins dans l'ECU du Camaro. Aucun DID OEM sûr n'est établi pour le LFX/E39/E39A ; aucune écriture véhicule ne doit être tentée sur la base de F200.
+
+
+- Réduction supplémentaire de la surface du banc : le DID fictif F200 n'est admis que sur le profil simulé CAN classique 11 bits / 500 kbit/s, avec en-tête physique simulé exact `7E0`. Les profils CAN 29 bits, 250 kbit/s, K-Line et l'adressage fonctionnel sont refusés. Test de régression ajouté.
+- Le runner de la page utilise l'implémentation du simulateur de l'application et non la classe sandbox précédente. Il ne se connecte toutefois pas à un émulateur externe chargé d'un BIN OEM.
+
+
+- Ajout d'une admission explicite au simulateur pour le DID de laboratoire : si `labAdmission=false`, l'écriture renvoie un refus UDS `7F 2E 22` et la lecture confirme que l'octet n'a pas changé. Test de régression ajouté. Le runner dédié utilise l'admission synthétique par défaut uniquement dans son instance locale.
+
+
+## 2026-12-22 — lot complet banc UDS simulé, admission fermée par défaut
+
+- Séparation stricte entre `labAdmission` (lecture des fixtures de recherche) et `labWriteAdmission` (autorisation d'écriture du seul octet fictif F200). La nouvelle autorisation d'écriture vaut **false par défaut**. Lire un DID de laboratoire ne donne donc jamais implicitement le droit d'écrire.
+- Le runner de la page **Tests fonctionnels** ouvre explicitement l'admission uniquement dans ses instances locales jetables ; aucun paramètre d'admission n'est transmis au transport véhicule.
+- Extension du runner en scénario complet à six contrôles : écriture UDS + relecture distincte, restauration + relecture, refus par défaut avec NRC 0x22, isolation des erreurs de communication, allowlist DID/valeurs/adressages/profils CAN, et volatilité entre instances.
+- Ajout de tests de régression couvrant l'admission séparée, le refus par défaut, NO DATA/BUS ERROR/UNABLE TO CONNECT sans mutation, le CAN étendu et le profil CAN 250 kbit/s refusés, ainsi que l'état initial d'une nouvelle instance.
+- Le bouton de la page **Tests fonctionnels** reste le point d'entrée de ce scénario local ; il ne démarre pas `Run All`, n'ouvre pas l'adaptateur et ne lance aucune campagne physique.
+- Tests et compilation toujours non exécutés dans cet environnement. Les contrôles sont ajoutés au code mais leur statut d'exécution n'est pas revendiqué. Aucun essai véhicule.
+
+- Relecture statique du runner après extension : correction du littéral Kotlin de séparation CR afin d'éviter une erreur de compilation. Contrôle du texte source et des six clés de résultats effectué ; aucune compilation n'a été exécutée.
+
+
+## 2026-12-22 — intégration bout en bout du banc UDS via le serveur TCP loopback de l'application
+
+- Remplacement de l'appel direct à `OwnerElmFixture.exchange()` dans le runner par un scénario client/serveur TCP sur `127.0.0.1`, en démarrant le vrai `OwnerObdSimulator` de l'application sur un port éphémère.
+- Le runner envoie désormais les commandes ELM via le socket accepté par le serveur, et lit les réponses jusqu'au prompt ELM. Le moteur ELM/UDS de production du simulateur traite les commandes dans son chemin normal ; ce n'est plus un appel direct au fixture.
+- Les scénarios sont séparés en sessions jetables : cycle écriture/relecture/restauration, refus d'écriture par défaut, injection de trois erreurs de communication, contrôle des DID/valeurs/adressages/profils, et nouvelle instance vierge.
+- L'admission d'écriture est activée uniquement par `updateParameters()` sur l'instance loopback après connexion du client. L'instance démarre avec `labWriteAdmission=false`. Aucun transport Bluetooth/Wi-Fi/J2534 ou adaptateur véhicule n'est sélectionné par le runner.
+- Les captures natives du simulateur sont contrôlées : entête `SYNTHETIC_LOOPBACK_ONLY`, événements RX_COMMAND/TX_INTENT, trames d'écriture/restauration et paramètres d'admission. Les contrôles d'erreur inspectent les octets capturés (hexadécimal), pas des chaînes non présentes dans le journal.
+- La page **Tests fonctionnels** conserve son bouton dédié, isolé de Run All et des campagnes véhicule. Les libellés FR/EN précisent maintenant que le test passe par le serveur TCP local et conserve une preuve TX/RX.
+- Test unitaire du runner actualisé pour exiger six contrôles PASS et la preuve d'exécution par boucle locale. Tests non exécutés et compilation non exécutée dans cette session.
+- Aucun test physique, aucune commande envoyée à un adaptateur, aucun DID OEM modifié. F200 reste un registre synthétique RAM volatil, sans correspondance avec le calculateur LFX/E39/E39A.
+
+- Complément d'intégration UI : exécution du banc déplacée sur `Dispatchers.IO`, bouton désactivé pendant le scénario, indicateur de progression, nettoyage des anciens résultats au redémarrage et message d'erreur localisé FR/EN. L'interface Compose ne réalise plus les échanges socket sur le thread principal.
+- Durcissement du cycle de vie du client loopback : fermeture du socket même si la connexion ou la préparation ELM échoue avant la création de la session.
+- Les six contrôles retournent désormais un détail d'échec explicite si une réponse ou une preuve attendue manque, au lieu d'afficher le texte de succès en cas de résultat négatif.
+- La coroutine UI propage désormais correctement `CancellationException` au lieu de la traiter comme une panne ordinaire ; le nettoyage de l'état de progression reste dans `finally`.
+- Ajustement de la formulation FR/EN de l'écran : il indique que le journal TX/RX du serveur est vérifié pendant le scénario, sans laisser entendre que la capture est automatiquement exportée ou conservée après la session.
+
+
+## 2026-12-22 — banc loopback : diagnostic exploitable des échecs
+
+- Reprise du lot de banc d'écriture synthétique TCP, sans toucher au transport véhicule ni aux profils OEM.
+- Les commandes du client de test sont désormais limitées à des tokens ASCII alphanumériques ; les réponses sont bornées à 4 096 caractères et les erreurs distinguent fermeture de socket, délai d'attente, réponse vide, rejet de configuration et capture indisponible.
+- Les six scénarios renvoient maintenant leur diagnostic concret : réponses réellement observées, relectures, état de restauration et présence/absence des éléments de capture. Les erreurs d'exécution ne sont plus réduites à un échec générique.
+- La première transaction et sa restauration restent séparées en deux contrôles visibles, même si elles partagent la même session synthétique ; un échec global ne peut pas produire un PASS partiel.
+- Les tests de non-régression vérifient l'ordre des six contrôles, leur groupe, leurs détails FR/EN et les points fonctionnels clés.
+- Vérification effectuée : relecture du code écrit et contrôle des contenus GitHub après chaque mise à jour. **Aucune compilation, aucun test automatisé, aucune CI et aucun essai véhicule n'ont été exécutés.**
+- Limite inchangée : la capture est exportée depuis le simulateur pendant le scénario pour vérification, mais n'est pas encore remise à l'utilisateur comme fichier durable. Ce banc ne valide ni un firmware OEM ni une écriture ECU réelle.
+- Git : branche existante `chore/unified-ci`, PR #139 conservée en brouillon ; aucune branche supplémentaire, aucun changement Firebase.
+
+
+### Correction de la granularité des résultats écriture / restauration
+
+- Le résultat de l'écriture initiale et celui de la restauration sont maintenant calculés séparément. Un échec pendant la restauration ne rétrograde plus artificiellement une écriture déjà confirmée par sa relecture indépendante.
+- Si la session s'interrompt après une écriture confirmée mais avant la restauration, le banc conserve le PASS de l'écriture et marque la restauration en échec avec le diagnostic d'interruption ; il n'invente pas une restauration réussie.
+- La preuve de capture de la trame d'écriture est contrôlée après l'écriture ; la preuve de la trame de restauration est contrôlée après la restauration.
+- Source et journal relus après commit. Tests non exécutés ; comportement à confirmer dans la page **Tests fonctionnels** lors de la recette applicative.
+
+
+## 2026-12-22 — extension du banc loopback aux pannes de liaison
+
+- Extension du runner appelé depuis **Tests fonctionnels** : deux scénarios supplémentaires exercent maintenant les pannes de liaison déjà prises en charge par le serveur de simulation, sans transport physique.
+- **Silence / délai dépassé :** le serveur capture la commande puis l'abandonne sans réponse (RX_DROPPED). Le client doit obtenir un SocketTimeoutException ; le banc rétablit ensuite la liaison dans la même session et relit le DID fictif pour confirmer que l'octet est resté à 00.
+- **Déconnexion injectée :** le serveur capture la demande puis injecte CLIENT_DISCONNECT_INJECTED avant le traitement de la fixture. Le contrôle exige la fermeture du socket, la preuve de la demande et l'absence d'accusé UDS positif d'écriture dans la capture.
+- Le résultat visible passe de six à huit contrôles : cycle écriture/relecture, restauration, refus par défaut, erreurs de réponse, silence de liaison, déconnexion de liaison, allowlist/adressage, durée de vie volatile.
+- Le test JUnit du runner vérifie maintenant les huit clés dans l'ordre, leur statut PASS, le groupe, les libellés de diagnostic et la présence des nouveaux cas de panne.
+- Les deux nouveaux scénarios sont isolés dans des instances loopback jetables et restent hors de **Run All** et de toute campagne physique. F200 reste un octet fictif en RAM ; aucune commande adaptateur, aucun DID OEM et aucune écriture véhicule ne sont impliqués.
+- Vérification effectuée dans cette session : lecture des sources avant modification, mise à jour des deux fichiers Kotlin et relecture des changements sur GitHub. **Compilation, tests JUnit, CI et tests sur appareil non exécutés** ; aucun résultat d'exécution n'est revendiqué.
+- Git : branche existante chore/unified-ci, PR #139 conservée en brouillon ; aucune branche supplémentaire, aucun changement Firebase.
+
+
+### Extension du banc aux pertes de liaison
+
+- Deux scénarios supplémentaires sont raccordés au vrai serveur TCP local : abandon silencieux d'une requête avec expiration du délai côté client, et déconnexion forcée avant dispatch de la commande UDS.
+- Pour le scénario silencieux, le banc exige une exception `SocketTimeoutException`, une relecture ultérieure de la valeur initiale et les événements de capture `RX_DROPPED` / compteur de requêtes abandonnées.
+- Pour la déconnexion, il exige la fermeture observée côté client, la capture de la requête entrante, l'événement de déconnexion injectée et l'absence d'accusé positif `6E F200`. Le serveur ne doit donc pas avoir traité l'écriture.
+- Le test de campagne vérifie maintenant huit contrôles ordonnés. Ces cas restent intégralement synthétiques et ne passent jamais par un adaptateur véhicule.
+- Contrôle statique : les deux scénarios existent dans `FirstWriteBench.run()` et les clés/libellés attendus sont présents dans le test. Aucune exécution JUnit/Gradle ni CI n'a été effectuée.
+
+
+## 2026-12-22 — détails observés visibles après réussite du banc
+
+- Les lignes PASS du banc ne se limitent plus à une phrase générique : elles affichent maintenant aussi les observations réellement relevées pendant l'exécution (réponses ELM, relectures, type d'exception attendu et contrôles de capture).
+- Les détails techniques sont ajoutés en complément du texte FR/EN, sans remplacer les libellés localisés. Les échecs conservent leur diagnostic concret.
+- Le test JUnit vérifie explicitement que les scénarios silence et déconnexion exposent respectivement le timeout observé et l'absence d'accusé UDS positif.
+- Contrôle de cohérence des sources GitHub effectué. Tests et compilation non exécutés ; pas de validation d'exécution revendiquée.
+
+
+## 2026-12-22 — timeout après traitement : résultat d'écriture ambigu
+
+- Ajout d'un neuvième scénario au banc loopback : le simulateur traite une écriture UDS synthétique puis retarde volontairement son accusé positif au-delà du timeout client (2,5 s contre 2 s).
+- Le client constate d'abord SocketTimeoutException, récupère ensuite l'accusé retardé sans renvoyer la commande, puis effectue une lecture 0x22 indépendante. Le résultat attendu confirme que la valeur est déjà passée à 01.
+- Le contrôle vérifie aussi la capture TX_DELAY_MS et l'accusé positif retardé. Il démontre explicitement qu'un timeout côté client ne prouve pas l'absence d'application de l'écriture ; aucune relance automatique n'est effectuée.
+- Refactorisation du lecteur de prompt ELM pour permettre de récupérer une réponse tardive déjà présente dans le flux sans envoyer une nouvelle commande et sans confondre l'accusé avec la réponse d'une lecture ultérieure. La récupération utilise une fenêtre bornée de 5 s après le timeout initial de 2 s afin d'éviter une course d'ordonnancement tout en empêchant une attente infinie.
+- Le test JUnit attend maintenant neuf résultats dans l'ordre et contrôle les éléments clés du scénario d'issue ambiguë.
+- Ce cas est strictement synthétique et loopback. Il n'autorise aucune stratégie de retry sur un ECU réel ; une transaction physique dont l'accusé est perdu doit rester en état d'issue inconnue jusqu'à une lecture de réconciliation OEM sûre.
+- Sources mises à jour et relues sur GitHub. Tests, compilation, CI et essai sur appareil non exécutés.
+
+
+## 2026-12-22 — activation de la validation complète sur les Pull Requests
+
+- Analyse du dépôt : le workflow `.github/workflows/pr-unit-tests.yml` était uniquement déclaré avec `workflow_call`. Il était appelé par le workflow de release, mais aucun workflow ne le déclenchait sur les événements Pull Request.
+- Conséquence : les commits de la PR #139 ne produisaient pas de runs CI associés, même si la recette complète existait déjà. L'absence de check n'était donc pas un résultat de test, mais une absence de déclencheur.
+- Ajout de `.github/workflows/pull-request-validation.yml` : déclenchement sur ouverture, synchronisation, réouverture et sortie du brouillon ; possibilité de lancer manuellement la même campagne ; appel du workflow complet existant.
+- La validation inclut les tests unitaires Android, couverture FR/EN, lint, compilation APK et instrumentation sur API 29 à 36, compilation/self-tests du bridge Windows, tests natifs Linux et connecteurs. Les simulateurs de laboratoire facultatifs restent désactivés par défaut et activables manuellement.
+- Concurrence configurée sans annulation d'une campagne déjà démarrée ; permissions limitées à la lecture du contenu. Aucun secret Firebase ou accès d'écriture GitHub ajouté.
+- Le nouveau workflow est poussé sur la branche de la PR. Il doit maintenant être déclenché par GitHub Actions ; aucun résultat de run n'est encore revendiqué dans cette session.
+
+
+### Renforcement de la preuve de l'accusé UDS retardé
+
+- Le scénario de timeout ambigu ne se contente plus de trouver les octets de l'accusé dans le journal global.
+- Ajout d'une corrélation ordonnée : recherche du TX_INTENT correspondant à l'accusé positif 6E F200, puis exigence d'un événement TX_STREAM_WRITTEN avant la requête RX_COMMAND suivante.
+- Le contrôle distingue ainsi la réponse préparée par le simulateur de son écriture effective dans le flux TCP local. Cela reste une preuve locale de sortie socket, pas un accusé de réception applicatif du client ni une preuve ECU.
+- Le test JUnit exige maintenant ackStreamWritten=true en plus du timeout, de l'accusé retardé et de la relecture 62 F200 01.
+
+
+## 2026-12-22 — corrections de compilation révélées par la première CI PR
+
+- Les premiers jobs de validation ont révélé deux défauts indépendants dans la lecture de la version produit :
+  - MSBuild utilisait des ancres de fin de ligne qui ne toléraient pas le caractère CR des fichiers CRLF sur Windows. Les deux expressions de lecture VERSION_PREFIX et VERSION_PATCH acceptent maintenant un CR optionnel.
+  - Le Makefile Linux utilisait un dollar final dans une expression passée à `$(shell ...)` sans l'échapper pour GNU Make. Make interprétait ce dollar comme une référence de variable et la commande shell recevait une quote incomplète. Le dollar final de l'expression régulière est maintenant doublé pour être transmis littéralement au shell.
+- Les deux corrections sont appliquées aux fichiers communs du build ; aucune version de produit ni donnée de configuration Firebase n'a été modifiée.
+- La première CI a également validé `verify-pr95-readonly.ps1` et le job `native-ecu-debug`. Les jobs Windows bridge, Windows discovery et Linux native parser ont échoué sur les erreurs de version/Makefile ci-dessus. Les autres jobs étaient encore en cours au relevé.
+- Une nouvelle exécution est attendue sur le HEAD corrigé ; les corrections ne sont pas déclarées validées avant les résultats de cette nouvelle campagne.
+
+
+## 2026-12-22 — deuxième vague de corrections après lecture des logs CI
+
+- Analyse des logs complets de la première campagne :
+  - Android échouait avant les tests, à la compilation des ressources : le hint anglais du banc contenait deux apostrophes ASCII non échappées. Reformulation sans apostrophes pour lever l'ambiguïté du parseur AAPT.
+  - Les jobs de packaging Linux ARM64/AMD64 copient uniquement `connectors/` dans un répertoire temporaire, alors que le Makefile lit `../../../version.properties`. Le staging copie maintenant aussi le fichier de version canonique à la racine temporaire.
+  - Les erreurs Windows MSBuild et le parsing Makefile restent corrigés dans les commits précédents.
+- Les erreurs Android/Linux observées provenaient de la configuration de build et du packaging de la CI ; elles ne démontrent pas un échec du code UDS du banc. Le banc n'a pas encore été exécuté par JUnit tant que la compilation des ressources échoue.
+- Correctifs poussés : ressource Android anglaise, staging du workflow connecteurs Linux. Une nouvelle campagne doit confirmer les résultats sur le HEAD actualisé.
+
+
+## 2026-12-22 — correction du contrôle d'identité du firmware du pont Windows
+
+- La nouvelle CI a franchi la compilation .NET du bridge, mais son auto-test a révélé que le contrôle « Mismatched firmware commit rejected » était mensonger : `SelectConnectorImage` vérifiait seulement que `target_commitish` avait la forme d'un SHA-1, sans le comparer au commit du tag attendu.
+- Le sélecteur exige maintenant un `expectedCommit` et compare exactement le `target_commitish` du release avec ce commit.
+- Avant de sélectionner le binaire, le téléchargeur résout le tag officiel `v<version installée>` via l'API Git refs, exige le nom de ref exact, un objet de type commit et un SHA-1 de 40 caractères hexadécimaux. Les tags annotés ou métadonnées incohérentes échouent fermés.
+- Le pipeline de release crée déjà un tag léger directement sur `github.sha` et fixe `target_commitish` au même SHA ; le contrôle est donc aligné sur le contrat de publication existant.
+- Le test de bridge utilise désormais le commit attendu distinct du champ testé : un `target_commitish` différent doit réellement être rejeté.
+- Aucun firmware n'a été téléchargé ou flashé pendant ce travail. La validation attend le nouvel auto-test Windows dans la prochaine exécution CI.
+
+
+### Correction AAPT complémentaire — ressources françaises
+
+- La campagne suivante a confirmé que la ressource anglaise était corrigée, mais a révélé deux apostrophes ASCII non échappées dans les ressources françaises du même lot (`functional_first_write_bench_description` et `functional_first_write_bench_result_title`).
+- Remplacement par les apostrophes typographiques françaises dans ces deux valeurs. Le reste des libellés et les identifiants de ressources restent inchangés.
+- Les tests Android n'avaient pas encore atteint l'exécution JUnit : l'échec survenait à `mergeDebugResources`. La correction attend une nouvelle compilation AAPT.
+
+
+### Correction du build natif Linux — sortie de version
+
+- Les logs Linux AMD64/ARM64 ont dépassé le parsing de version et la préparation du paquet, puis ont révélé une erreur C++ dans `main.cpp` : concaténation directe de deux littéraux/pointeurs `const char[]` pour `--version`.
+- Remplacement par un appel formaté `printf("CamaroDiag %s\n", CAMARODIAG_VERSION)`, compatible C++20 et sans allocation temporaire.
+- Les erreurs de version/Makefile précédentes ne masquaient donc pas uniquement un problème de configuration : la compilation native comporte aussi ce défaut latent. Le nouveau HEAD doit confirmer la correction par les jobs Linux.
+
+
+- Vérification locale isolée des deux corrections portables : le fragment GNU Make avec le dollar final échappé valide bien `2.1.2`, l'expression régulière MSBuild normalisée accepte un fichier CRLF, et un petit programme C++20 compilé avec `-Wall -Wextra -Werror` affiche correctement `CamaroDiag 2.1.2`. Le SDK .NET et l'environnement Android complets ne sont pas disponibles dans ce conteneur ; la CI reste la validation de référence.
+
+
+## 2026-12-22 — corrélation stricte des preuves TX/RX du banc UDS
+
+- Le banc premier essai ne se contente plus de repérer une intention de réponse dans la capture : chaque scénario d'écriture/restauration corrèle la commande ELM exacte (RX_COMMAND), l'intention de réponse UDS (TX_INTENT) et l'événement TX_STREAM_WRITTEN correspondant avant la commande suivante.
+- Le refus par défaut exige désormais la preuve de transmission locale du NRC 0x22 et de la relecture indépendante de la valeur inchangée.
+- Le scénario d'erreurs de transport exige la preuve de la relecture après les erreurs injectées ; les événements NO DATA / BUS ERROR / UNABLE TO CONNECT restent également contrôlés.
+- Le timeout avec ACK retardé utilise la même corrélation commande/réponse que les autres scénarios. Cela évite qu'un événement TX d'une autre commande valide artificiellement le test.
+- Les assertions JUnit vérifient les nouveaux critères de capture pour écriture, restauration, refus par défaut et erreurs de transport.
+- Limite explicitement conservée : TX_STREAM_WRITTEN prouve seulement que le serveur local a terminé son écriture dans le flux socket. Cela ne prouve ni réception par le client, ni ACK applicatif, ni comportement d'un ECU.
+- Aucun adaptateur, véhicule ou calculateur utilisé ; aucun test physique exécuté. Les tests restent regroupés dans la page Tests fonctionnels pour la validation de release convenue.
+
+
+- Couverture supplémentaire du parseur de capture : cas positif avec séquence complète, refus si la commande ou la réponse ne correspond pas, refus si seule l'intention TX existe, et refus si l'événement de fin d'écriture précède la réponse. Le helper est exposé uniquement au module de test (visibilité internal), sans nouvelle API applicative.
+
+
+- Durcissement final de la corrélation : la requête RX doit maintenant correspondre exactement à la commande ASCII suivie du terminateur CR, et la recherche de fin de flux s'arrête aussi devant une nouvelle intention TX. Les fixtures couvrent les commandes intercalées et les intentions de réponse concurrentes, pour empêcher qu'un événement de transmission étranger valide la mauvaise commande.
+
+
+## 2026-12-22 — maîtrise de la file CI des Pull Requests
+
+- Analyse des exécutions GitHub Actions : le workflow PR conservait les anciennes campagnes en cours (cancel-in-progress=false) tout en mettant les validations du dernier commit en attente. Le job Linux ARMv7 peut durer nettement plus longtemps que les autres architectures ; il retardait donc la validation du code le plus récent.
+- Le workflow PR annule maintenant les campagnes devenues obsolètes lorsqu'un nouveau commit arrive sur la même PR. Le job de compilation/packaging Linux multi-architecture reçoit en plus une limite de 45 minutes, afin qu'une émulation ARM bloquée ne monopolise pas indéfiniment la file.
+- La CI est un contrôle automatisé de build et de tests logiciels ; elle ne remplace pas la campagne de tests fonctionnels dans l'application, et ne déclenche aucun essai ECU physique.
+
+## 2026-12-22 — réparation groupée des échecs de compilation Android et Linux
+
+- La CI du commit 52d3183 a révélé une erreur de dépendance de module : le module `diagnostic` utilisait `EcuWriteConsentFlow`, mais cette classe vivait dans `communication`, qui dépend déjà de `diagnostic`. Déplacement de l'unique contrat de consentement vers `diagnostic` (même package/API), puis suppression de l'ancienne définition pour éviter les doublons. `communication` consomme maintenant le contrat depuis sa dépendance existante vers `diagnostic` ; les appelants Android conservent le même nom qualifié et les mêmes règles OK puis Oui.
+- `IsoTpUdsPayloadTransport` exposait ses identifiants physiques par des getters qui capturaient des paramètres de constructeur non propriétés. Ceux-ci sont désormais des propriétés privées immuables, ce qui corrige les références Kotlin non résolues signalées par la CI.
+- Ajout de tests de régression couvrant l'exposition des IDs physiques standard 11 bits et étendus 29 bits, ainsi que le rejet des identifiants hors plage.
+- Le job Linux compilait aussi le même affichage de version défectueux dans l'interface Qt que celui corrigé précédemment dans le CLI. Remplacement de la concaténation illégale de chaînes C par `printf` avec format explicite.
+- La CI précédente avait aussi signalé le même échec de compilation pour AMD64 et ARM64. Ces correctifs portent sur les sources communes ; la validation doit encore confirmer les trois architectures.
+- Aucun test ECU physique et aucune écriture de calculateur. Le consentement double reste inchangé et obligatoire uniquement pour les opérations mutantes ; les lectures diagnostiques restent sans consentement.
+- Durcissement complémentaire de l'ISO-TP : les identifiants TX/RX sont contrôlés dès la construction du canal selon le format 11/29 bits et doivent être distincts. Le test vérifie aussi le rejet d'un couple TX/RX identique, avant tout trafic CAN.
+- Le contrat de consentement et ses tests unitaires résident maintenant dans `diagnostic`, leur module propriétaire. La dépendance `communication -> diagnostic` est déclarée `api` car les signatures publiques du bridge/transport exposent `EcuWriteConsentFlow.Approval` ; les consommateurs obtiennent ainsi le type via le contrat Gradle transitif, sans devoir connaître une dépendance d'implémentation cachée.
+- Le test `EcuWriteConsentFlowTest` a été déplacé avec le contrat : les règles warning/OK puis confirmation Oui, invalidation de génération et revalidation juste avant transmission sont désormais testées dans le module qui porte le code.
+
+## 2026-12-22 — affichage exhaustif des blocages de qualification FlexFuel
+
+- Développement groupé du contrat de qualification et de son affichage : `FlexFuelObdParameterPlan.missingRequirements` renvoie maintenant la liste complète et ordonnée des prérequis encore absents, au lieu de masquer tous les blocages derrière le premier statut rencontré.
+- Les catégories restent distinctes : identité physique ECU/VIN/OS, service OEM ciblé, profil de programmation calibration lorsqu'un outil documente seulement une écriture de zone, définition de relecture, sauvegarde/récupération, puis preuve d'absence d'actionnement/effet persistant et relecture indépendante.
+- `FlexFuelObdParameterStatusPanel` affiche toutes les raisons bloquantes simultanément. Cela évite de faire croire qu'il ne reste qu'une seule étape alors que plusieurs preuves manquent. Les textes FR/EN existants sont réutilisés ; aucun protocole ou identifiant n'est inventé.
+- Le résultat `READY_FOR_QUALIFIED_REVIEW` reste une étape de revue, jamais une autorisation d'écriture. L'état réel actuel reste bloqué : aucune définition de paramètre OEM E39/E39A n'est fournie par le panneau.
+- Régressions ajoutées pour l'ordre exhaustif des blocages, le cas sans identité physique, le cas spécifique de programmation de zone calibration et le cas complet documentaire. Tests ajoutés mais non exécutés.
+- Aucun test véhicule, aucune campagne de la page **Tests fonctionnels**, aucun build ni test automatisé exécuté dans cette session. Ces essais physiques restent exclusivement lancés depuis la page **Tests fonctionnels**, véhicule et adaptateur connectés. Aucune écriture ECU envoyée.
+- Modifications commitées directement sur la branche existante `chore/unified-ci`, sans créer de branche. PR #139 reste brouillon/non fusionnée.
+
+
+- Complément de couverture : le test source du panneau vérifie également qu'il consomme la liste complète `missingRequirements` et parcourt chaque blocage ; il ne peut pas revenir silencieusement à l'ancien affichage d'un seul statut.
+
+
+## 2026-12-22 — correction du compteur de définitions OEM FlexFuel
+
+- Revue du panneau de qualification : il affichait `0/7` alors que `FlexFuelObdParameterTransaction.qualifiedEditorNumbers` est explicitement vide (`emptySet()`). Le dénominateur 7 n'était relié à aucun catalogue de sept paramètres OEM qualifiés et donnait une information trompeuse.
+- Correction complète de la chaîne de données et de l'IHM : le panneau affiche maintenant le nombre réel de définitions OEM de production qualifiées, sans dénominateur fictif. Libellés anglais et français corrigés.
+- Régression ajoutée pour vérifier que le panneau transmet uniquement le nombre réel, que le catalogue de production reste explicitement vide à ce stade et que les deux ressources n'attendent plus un second argument.
+- Cela confirme le statut actuel sans ambiguïté : **0 définition OEM de production qualifiée**. Le moteur de transaction et ses fixtures de test ne constituent pas une définition OEM applicable au véhicule.
+- Tests ajoutés mais non exécutés ; compilation/build non exécutés. Aucun test physique, aucune commande ECU, aucune écriture. Les essais physiques restent exclusivement dans la page **Tests fonctionnels**, véhicule et adaptateur connectés.
+
+
+## 2026-12-22 — consentement d'écriture à usage unique par opération
+
+- Revue du cycle de vie du consentement : un objet `Approval` pouvait être réutilisé après une première mutation, tant que la connexion et le contexte restaient identiques. Les revalidations répétées étaient nécessaires pendant une opération (file d'attente, configuration adaptateur, frontière TX), mais elles ne devaient pas autoriser une seconde opération distincte.
+- Ajout d'une prise de possession atomique `claimForOperation()` : un consentement OK + Oui ne peut être affecté qu'à une seule opération mutante. Les contrôles de contexte restent réévaluables plusieurs fois pendant cette même opération ; un consentement non revendiqué ou déjà consommé est refusé à la frontière de transmission.
+- Raccordement des entrées de mutation physiques : effacement DTC J2534/ELM, recettes EVAP/effacement, mutations legacy, trame CAN brute, contrôle GMLAN qualifié, transaction FlexFuel qualifiée et commandes UDS opérateur J2534. Le lot DoIP revendique également le consentement avant de lancer sa séquence de commandes.
+- Ajout de tests unitaires du contrat (consentement revendiqué une seule fois, refus d'un consentement non revendiqué) et d'un test de câblage qui couvre les entrées de mutation et le chemin DoIP.
+- Aucun identifiant OEM ni aucune route d'écriture véhicule ajoutés. Le catalogue de définitions OEM FlexFuel reste vide ; cette correction ne débloque donc aucune écriture FlexFuel.
+- Tests/build/CI non exécutés après ces changements. Aucun adaptateur, véhicule ou calculateur utilisé ; aucune commande ECU ni écriture physique envoyée.
+
+
+## 2026-12-22 — fermeture de la frontière de mutation J2534 et concurrence
+
+- Durcissement de la dernière frontière dans `J2534BridgeTransport` : les opérations `clearStandardObdDtcs`, `exchangeOperatorUds` et `sendOperatorUdsOnly` revalident désormais que l'autorisation a bien été revendiquée pour une opération unique, après le callback de contexte et juste avant la requête TLS vers le pont.
+- Cette vérification ne revendique pas une deuxième fois le consentement : elle valide le jeton à usage unique déjà pris par l'entrée de mutation, tout en conservant la revalidation du contexte courant.
+- Test de câblage renforcé pour inspecter le corps de chaque méthode individuellement (et non une plage de fichier trop large) et vérifier l'ordre callback de contexte puis garde finale J2534.
+- Test de concurrence ajouté : douze tentatives simultanées sur un même consentement doivent produire exactement un gagnant.
+- Aucun changement de protocole ou de commande OEM ; aucune écriture physique autorisée par ce lot. Les tests sont ajoutés mais restent à exécuter par la CI.
+
+
+- Complément de couverture : test de câblage vérifiant que la session de mutation ELM garde le contrôle de contexte autour des commandes de la recette ; test unitaire confirmant qu'une autorisation sans OK ou sans Oui ne peut jamais être revendiquée.
+- La garde de transport J2534 refuse désormais aussi un appel direct avec un objet d'autorisation non revendiqué, même si le callback fourni par l'appelant est vide. Le chemin normal revendique une seule fois à l'entrée manager, puis la couche pont vérifie le même jeton sans le consommer à nouveau.
+- La CI observée pendant cette session porte encore sur le commit `725804f`, alors que les derniers tests sont dans un commit ultérieur ; aucun résultat vert n'est donc revendiqué pour le HEAD courant.
+
+
+## 2026-12-22 — fermeture du chemin public de commande ELM
+
+- L'inventaire des méthodes de transport a révélé un point d'entrée public générique `sendAtCommand` avec callback de contexte optionnel. Même s'il est destiné à la configuration ELM/STN, il pouvait accepter un payload ECU tel que `04`, `2E...` ou `3B...` sans passer par les politiques typées et le consentement d'écriture.
+- Création de `AdapterAtCommandPolicy` : la méthode publique n'accepte désormais que des commandes AT sur une seule ligne, bornées à 64 caractères. Les payloads OBD/UDS/CAN sont refusés avant toute opération de transport et doivent passer par leurs entrées dédiées.
+- Tests ajoutés pour ATZ/ATSH/ATSP, les payloads ECU représentatifs, les commandes vides/incomplètes et les tentatives d'injection CR/LF/NUL/fin de ligne. Test de câblage vérifiant que la politique est appelée avant `sendAtCommandInternal`.
+- Aucun protocole ECU ni commande d'écriture ajoutés. Les lectures continuent à utiliser les API diagnostiques de lecture ; aucune confirmation n'est ajoutée à leur parcours.
+- CI non encore validée pour le HEAD courant ; tests ajoutés mais non exécutés localement.
+
+
+- Durcissement final de la grammaire AT : seuls les caractères ASCII alphanumériques, espaces et `@` sont acceptés après normalisation. Les séparateurs `;`, `|`, antislash, CR/LF, NUL et caractères de fin de ligne sont refusés ; cela ferme aussi les variantes d'injection par séparateur qui ne reposent pas sur un saut de ligne.
+
+
+## 2026-12-22 — limitation des API génériques J2534/STN
+
+- La revue des transports a montré que les méthodes génériques `J2534BridgeTransport.exchange` et `sendOnly` pouvaient accepter un payload arbitraire en dehors des méthodes opérateur avec consentement. Ajout d'une politique read-only pour `exchange` (sessions, lectures DID/DTC/mémoire et identité uniquement) ; les services d'état/écriture sont refusés et doivent utiliser `exchangeOperatorUds` / `sendOperatorUdsOnly`.
+- `sendOnly` J2534 est désormais limité au TesterPresent supprimant la réponse (`3E 80`), seul usage observé dans `UdsClient`.
+- Même restriction sur `StnUdsPayloadTransport.sendOnly`, avec test garantissant le refus avant toute configuration ou émission adaptateur pour les autres payloads. Le chemin STN d'écriture reste celui des wrappers qualifiés qui vérifient le consentement avant STPX.
+- Tests unitaires et tests de câblage ajoutés. À exécuter dans la campagne CI du lot ; aucune écriture physique envoyée.
+
+- Le service SessionControl générique J2534 est lui aussi limité au retour/maintien de la session par défaut (`10 01`) ; les sessions étendues/programming ne passent pas par la voie générique read-only.
+
+
+## 2026-12-22 — séparation STN lecture / écriture opérateur
+
+- Le transport STN partageait la même API publique `exchange` pour les lectures et les services de modification. Ajout de la même politique read-only générique que pour J2534 sur `exchange`, et création d'une méthode interne `exchangeOperator` qui exige un callback de garde opérateur avant le premier STPX ECU.
+- Raccordement de la méthode interne aux deux seuls parcours de mutation STN actuellement qualifiés dans le manager : action GMLAN et transaction de paramètre FlexFuel. Les callbacks revérifient le contexte physique et, pour les écritures, le consentement courant ; la garde existante au niveau de la commande STPX reste également en place.
+- Les chemins STN de lecture continuent à utiliser `exchange` read-only ; les observations dédiées conservent leurs contrôles de payload propres. `sendOnly` reste limité à TesterPresent supprimé.
+- Tests ajoutés : refus des services mutateurs avant toute commande adaptateur sur l'API générique, ordre configuration → garde → STPX sur la voie opérateur, et absence de STPX si le contexte est refusé. Test de câblage confirmant que GMLAN et FlexFuel utilisent la voie opérateur interne.
+- Aucun identifiant ou service OEM supplémentaire introduit. Aucune commande physique envoyée.
+
+
+## 2026-12-22 — garde du moteur de flash générique
+
+- Le moteur de programmation mémoire `EcuWriteTransaction.execute` disposait déjà d'une admission par registre matériel validé (registre actuellement vide), d'une sauvegarde persistante et d'un journal durable, mais son API publique ne demandait pas de consentement opérateur.
+- L'entrée publique exige maintenant un `Approval` OK + Oui et un callback de contexte courant. Elle revendique le consentement une seule fois après la préparation et la présence d'un pilote validé, puis transmet une garde au moteur.
+- Le moteur réévalue cette garde immédiatement avant chaque effacement de secteur et chaque unité d'écriture. Les lectures de préflight/readback ne consomment pas le consentement. Les tests vérifient le nombre de contrôles, le refus d'une autorisation non revendiquée et l'arrêt si le contexte est devenu obsolète avant le premier effacement.
+- Le moteur interne de test reste utilisable avec pilote synthétique et journal mémoire ; il n'est pas exposé à l'application. Aucun pilote matériel n'a été ajouté au registre et aucune écriture physique n'a été tentée.
+
+
+## 2026-12-22 — couverture du transport ISO-TP CAN générique
+
+- La politique read-only UDS a été déplacée dans le module diagnostic afin d'être partagée par les transports. Le transport ISO-TP CAN brut l'applique désormais lui aussi : `exchange` refuse les services de modification et `sendOnly` n'autorise que TesterPresent supprimé (`3E 80`).
+- Tests synthétiques ajoutés avec un faux transport CAN : lecture DID autorisée, services 0x2E/0x3B/0x14/0x31 refusés sans ajouter de trame, et send-only mutateur refusé sans émission.
+- Les voies d'écriture physiques restent les chemins opérateur qualifiés (consentement, identité, contexte et readback) ; les transports génériques ne constituent plus un raccourci d'écriture.
+
+
+- Renforcement complémentaire de la voie STN interne : `exchangeOperator` ne reçoit plus un callback arbitraire pouvant être vide ; il exige maintenant l'objet `Approval` revendiqué et le prédicat de contexte courant, puis appelle lui-même `requireCurrentForTransmit` après configuration adaptateur et avant STPX. Les chemins GMLAN et FlexFuel transmettent leur consentement et leur contexte physique/compte/véhicule.
+
+
+## 2026-12-22 — conformance de la frontière UDS ELM et pont Windows
+
+- Extension de la revue au transport ELM et au point d'entrée natif Windows. ELM possédait déjà une liste blanche lecture stricte ; ajout d'une matrice de régression couvrant les changements de session, reset, clear DTC, SecurityAccess, communication control, écritures DID/mémoire, routines, téléchargement/transfert, GMLAN write et contrôle DTC. Chaque refus doit arriver avant toute commande AT ou payload ECU.
+- Le contrat `UdsPayloadTransport` documente maintenant explicitement que `exchange` générique est read-only et que `sendOnly` est réservé à TesterPresent supprimé.
+- Le pont J2534 Windows n'acceptait déjà dans `SendOnly` que des services classés lecture par son validateur. La frontière est désormais plus étroite : uniquement `3E 80`, avec tests natifs couvrant `3E 00`, lectures, écritures et payloads vides. Cela évite qu'un client réseau authentifié utilise le mode sans réponse comme raccourci diagnostique ou de mutation.
+- Aucun protocole OEM ni DID ajouté. Aucun changement de la voie d'écriture opérateur `exchangeRaw`, qui reste distincte et exige les deux confirmations explicites. Aucun ECU/adaptateur physique utilisé.
+
+
+## 2026-12-22 — mémoire UDS réservée aux routes à portée vérifiée
+
+- La revue croisée des transports a identifié que la forme UDS `23 ReadMemoryByAddress` était autorisée par la liste read-only commune, mais que STN et ISO-TP CAN bruts ne disposent pas du même mécanisme de portée VIN/adresse que le pont J2534.
+- Ajout de `allowsUnscopedExchange` : les lectures DID/DTC restent possibles, mais `0x23` est refusé sur les transports sans admission mémoire dédiée. Le validateur de forme de base reste disponible au pont J2534, où le pilote Windows exige son profil mémoire courant et son VIN correspondant.
+- STN et ISO-TP CAN appliquent désormais cette variante non scopée avant toute configuration adaptateur ou trame CAN. Les routes E39 dédiées `observeE39CalibrationRead` / `observeE39BootPartRead` restent distinctes et conservent leurs contrôles exacts de requête et de contexte.
+- Tests ajoutés : la forme mémoire reste reconnue par le validateur de base, mais est refusée par la politique non scopée ; STN et ISO-TP prouvent le refus avant toute E/S. Aucun accès mémoire physique n'a été exécuté.
+
+
+## 2026-12-22 — lot CDPT/1 natif : premier cycle écriture / relecture / restauration sur banc
+
+- Extension du moteur C++ `CdptSession` du simulateur de banc : DID privé F1A0, scratchpad RAM volatile de deux octets, initialisé à 0000 et remis à zéro à la déconnexion/fermeture.
+- Les PDU 22F1A0 et 2EF1A0xxxx sont admis uniquement sur l'adresse physique ECM et avec filtre ECM. Les adresses fonctionnelles/broadcast et TCM sont refusées. Aucune autre écriture UDS n'est ajoutée.
+- Admission, état de faute et capacité de file sont vérifiés avant mutation. NO_DATA n'écrit pas ; BUS_ERROR refuse sans mutation. L'écriture n'est validée que par un acquittement de banc, puis par une nouvelle lecture indépendante.
+- Tests natifs CDPT couvrent CAN 11/29 bits, lecture initiale, écriture 5AA5, acquittement, relecture, restauration 0000, relecture de restauration, refus des autres cibles et absence de mutation sous fautes.
+- Tests du client DLL PassThru couvrent le même cycle sur les deux formats CAN, en passant par les appels PassThruWriteMsgs/ReadMsgs réels de la DLL virtuelle ; broadcast refusé.
+- Documentation du protocole et limites mises à jour.
+- Limite critique maintenue : CDPT/1 reste un émulateur synthétique de laboratoire, il ne charge pas de firmware OEM ou de l'émulateur ECU externe demandé dans l'issue #141. Le scénario valide l'intégration de transport virtuel PC, pas une écriture sur firmware cible. L'identifiant F1A0 ne doit jamais être repris comme DID GM.
+- Tests ajoutés mais non exécutés dans cet environnement ; compilation C++/Windows et campagne CI attendues. Aucun véhicule, VCI physique ou calculateur n'a été connecté.
+
+
+### Complément Android au lot CDPT/1 — parité de cycle de vie
+
+- Le simulateur J2534 synthétique Kotlin utilisé par le bouton « premier essai » remet lui aussi F1A0 à 0000 à DISCONNECT/CLOSE, comme le moteur C++ PC. Une régression vérifie écriture, déconnexion, reconnexion, lecture indépendante à zéro.
+- Le test de scénario Android existant continue de couvrir l'aller-retour 0000 → 5AA5 → 0000, avec acquittement, relecture et restauration.
+- La DLL Windows virtuelle exerce le même cycle par l'ABI PassThru, en CAN 11 et 29 bits. Les réponses de lecture sont contrôlées comme PDUs de cinq octets (ID de quatre octets + payload de cinq octets).
+- Révision de correction des fins de trame dans le test C++ de déconnexion et dans le test Kotlin de cycle de vie ; ces tests restent à exécuter par la CI.
+- Références de commits du lot : `1a69fd2`, `26fcd09`, `09c761e`, `d01f243`, `8402c85`.
+
+
+### Recette Qt TCP du premier essai CDPT/1
+
+- Le test d'intégration Qt `widget_transport_tests` exerce maintenant la séquence complète au travers du vrai serveur TCP de banc : HELLO, OPEN, CONNECT, FILTER, lecture initiale, écriture 5AA5, acquittement, relecture, restauration 0000 et relecture finale.
+- Il vérifie l'ordre exact des 16 réponses de commandes, sans raccourci direct vers `CdptSession`. Les tests C++ de cœur et la DLL PassThru complètent cette couverture sur les mêmes règles.
+- Cette recette reste une simulation logicielle CDPT/1 et n'émule pas un firmware OEM chargé dans un boîtier externe.
+
+
+### Garantie d'atomicité du premier essai sous saturation de file
+
+- Revue croisée Kotlin/C++ : le moteur Kotlin vérifiait la capacité de file après avoir modifié le scratchpad. Un banc saturé pouvait donc changer la RAM alors que l'appelant recevait ERR_BUFFER_FULL sans acquittement.
+- Correction : réserver la place de l'acquittement avant toute mutation, comme dans le moteur C++.
+- Tests ajoutés sur Android et CDPT natif : remplir la file à 32 réponses, tenter une écriture, vider la file puis relire F1A0 ; la valeur doit rester 0000.
+- Aucun scénario d'écriture n'est accepté sans possibilité d'acquitter et de relire son résultat.
+
+
+### Correction de transparence IHM du bouton Android
+
+- Vérification du raccordement réel dans `MainViewModel.runFirstWriteBench()` : le bouton Android appelle `FirstWriteBench.run()`, qui utilise directement `OwnerJ2534Simulator` en mémoire. Il n'ouvre pas le serveur TCP local et ne produit pas de capture réseau, contrairement à l'ancien texte d'aide FR/EN.
+- Les libellés FR/EN sont corrigés pour annoncer précisément le banc synthétique en mémoire, le DID privé F1A0 et l'absence de TCP/J2534/véhicule/firmware OEM. L'interface ne présente donc plus ce scénario local comme une validation de l'émulateur externe.
+- Le serveur TCP CDPT/1 natif et la DLL PassThru PC disposent désormais de leur propre scénario testé par CTest ; le bouton Android reste volontairement identifié comme simulation interne tant que l'interface du véritable émulateur externe n'est pas fournie.
+
+
+### Non-régression des libellés de banc Android
+
+- Test FR/EN ajouté pour empêcher le retour d'une description qui prétendrait utiliser un serveur TCP ou un firmware externe alors que le callback Android exécute le simulateur en mémoire.
+
+
+### Résultat de la première CI du lot et correction AAPT FR
+
+- Sur le SHA `c7fff33`, les tests unitaires Android ont terminé avec succès et la couverture des ressources FR/EN a réussi.
+- La compilation des ressources Android a ensuite échoué dans `values-fr/strings.xml` sur les nouvelles chaînes du banc de premier essai (erreur AAPT « Invalid unicode escape sequence »). Le lint et les builds Android aval ont donc été bloqués par cette compilation, pas par un échec des tests unitaires.
+- Le texte français a été simplifié pour éviter les séquences d'apostrophes typographiques/échappements problématiques. Correction poussée en `4553fef`.
+- CI de la révision corrigée : run `51062366262`, en attente au moment de cette note. Aucun succès de compilation n'est revendiqué avant son résultat.
+
+
+## CI failure analysis and repair — 22/12/2026
+
+- Lecture des journaux de la validation complète sur le commit `01a955e` : les builds Windows, native ECU debug, Android discovery, ESP32, STM32, native USB et les paquets Linux amd64/arm64 étaient verts ; les jobs Android unit/lint et native-parser échouaient.
+- Cause Android : la fonction `sendRawCanFrameWithStatus` utilisait `run { withContext { commandSessionMutex.withLock { ... }}}` mais ne fermait pas les deux portées externes. Le compilateur interprétait alors les méthodes suivantes comme locales, provoquant une cascade de symboles non résolus (`sendAtCommandInternal`, `sendAtCommand`) et des erreurs de types secondaires.
+- Cause C++ : le test du catalogue de firmware construisait le champ JSON `target_commitish` avec des antislashs non échappés correctement dans le littéral C++ ; correction vers le littéral JSON exact `"target_commitish":"<sha>",`.
+- Corrections ciblées appliquées avant toute nouvelle validation. Aucune règle d'accès ECU ou configuration Firebase modifiée.
+
+
+- La correction de portée Kotlin ajoute la fermeture du bloc `run` autour de l'opération CAN ; le bloc `withContext(IO)` et le verrou de session restent tous deux bornés avant la déclaration des méthodes suivantes.
+- Le littéral C++ du test catalogue produit désormais un JSON valide avec des guillemets échappés une seule fois.
+- La révision de correction doit être revalidée par une nouvelle exécution complète de CI ; le run précédent était attaché au SHA antérieur et ne peut pas valider ces changements.
+
+
+### Correction finale de portée Kotlin et parité CAN étendu
+
+- La première correction de portée a révélé une accolade devenue surnuméraire après la fermeture correcte de `run { withContext { ... }}) : l'ancienne accolade de compensation, située après `sendAtCommandInternal`, fermait désormais prématurément la classe. Elle est supprimée ; toutes les méthodes qui suivent restent membres de `BluetoothObdManager`.
+- Test Android supplémentaire du scénario F1A0 en CAN 29 bits / 500 kbit/s : filtre ECM étendu, lecture initiale, écriture 5AA5, acquittement, relecture, restauration 0000 et relecture finale ; les cibles fonctionnelle/broadcast et TCM sont refusées.
+- La couverture du premier essai Android correspond désormais aux deux formats d'adressage classiques CAN 11/29 bits déjà exercés par le moteur C++ et la DLL PassThru Windows.
+- Une nouvelle CI complète est nécessaire sur cette révision, car la précédente a mis en évidence cette accolade résiduelle.
+
+
+### Non-régression de saturation via l'API PassThru Windows
+
+- Le test de la DLL virtuelle Windows couvre maintenant le cas où les 32 emplacements de réception sont occupés : une tentative d'écriture F1A0 doit renvoyer `BufferFull` avec zéro message accepté.
+- Après vidage explicite de la file via l'IOCTL de banc, une lecture indépendante doit encore retourner `0000`. La garantie d'atomicité est donc testée au niveau du moteur Kotlin, du moteur C++ et de l'ABI PassThru réellement appelée par le client Windows.
+- Les deux formats CAN 11/29 bits sont parcourus par la boucle de test existante.
+
+
+## Correction des échecs CI — Android et catalogue firmware — 22/12/2026
+
+- Analyse des journaux du run GitHub Actions `51065747575` : le job Android échouait à la compilation, avant exécution des tests. Le test `ReadOnlyUdsPayloadPolicyTest` fermait sa classe trop tôt ; le nouveau cas de contrôle de portée mémoire se retrouvait hors classe et ne pouvait plus accéder à son helper `bytes()`. Le bloc de test est replacé dans la classe.
+- Le lint/build diagnostique révélait aussi une collision de nom entre le banc J2534 en mémoire déjà raccordé au bouton de l'application et le nouveau banc TCP loopback. Le banc TCP reçoit un nom distinct (`FirstWriteLoopbackBench`) ; le scénario existant du bouton et ses tests restent inchangés.
+- Les écrans FlexFuel transmettaient des champs de calibration et de référence fournisseur nullables à `stringResource`, qui attend des arguments non nuls. Les valeurs absentes sont maintenant affichées explicitement par un tiret, sans fabriquer de référence.
+- `FunctionalTestsScreen` utilisait `fr` sans le définir. La langue est maintenant dérivée de la configuration Compose locale, ce qui aligne les libellés de résultat avec la langue active.
+- Le test du catalogue Linux supposait à tort que deux chaînes de 40 caractères hexadécimaux minuscules différentes pouvaient être distinguées comme « bon/mauvais commit » alors qu'aucun commit de référence n'est fourni à la fonction. La règle testée est corrigée : rejet d'une longueur incorrecte et d'un SHA hexadécimal majuscule, tout en conservant la validation stricte du format 40 caractères minuscules.
+- Ces corrections sont groupées dans un seul commit afin d'éviter une succession de déclenchements CI. Elles restent à valider par le run attaché au nouveau HEAD ; aucun résultat vert n'est revendiqué à ce stade.
+
+
+## 2026-12-23 — conformance ReadMemoryByAddress et réparation du garde CI Android
+
+- Le run CI `51071157617` a confirmé que le lint, les ressources FR/EN, les APK debug/instrumentation, Windows, les connecteurs ESP32/STM32, les paquets Linux (amd64/arm64/armhf), le parser natif et le replay J1979 passaient. Le job Android restait en échec car `ReadOnlyUdsPayloadPolicyTest.kt` n'avait pas son accolade finale de classe après l'édition précédente. La cause exacte est corrigée et la classe conserve désormais tous ses cas dans sa portée.
+- La revue fonctionnelle de la même politique a révélé un défaut réel supplémentaire : `validReadMemoryShape` rejetait tout payload de moins de cinq octets, alors qu'un ALFID avec une longueur d'adresse d'un octet et une longueur de taille d'un octet produit un service `23` de quatre octets (SID + ALFID + adresse + taille). Le minimum est corrigé à quatre octets ; les longueurs déclarées restent bornées indépendamment à 1..4.
+- La matrice de tests couvre maintenant les 16 combinaisons valides d'ALFID (largeur d'adresse et de taille de 1 à 4), vérifie qu'elles restent refusées par les transports non scopés, et rejette les largeurs nulles/supérieures à quatre, les payloads tronqués et les octets surnuméraires.
+- Les chemins non scopés continuent de refuser intégralement le service `0x23`. Aucun changement d'autorisation d'écriture, de consentement, de transport opérateur, de DID FlexFuel ou de profil OEM. Aucun échange ECU physique.
+- Les tests sont ajoutés pour la validation groupée CI ; ils ne sont pas déclarés passés avant le résultat du run attaché au nouveau HEAD.
+
+- Contrôle final de la matrice ALFID : le cas de largeur 4+1 reste valide ; le cas de largeur 5+1 est utilisé pour le rejet hors plage. L'accolade fermante de la classe de test est explicitement présente. Cette correction est intégrée au même lot avant validation finale.
+
+- Vérification d'intégration avant recette : le transport STN conserve son test de refus de `0x23` avant toute E/S adaptateur ; la politique commune est appelée par le pont J2534 avec portée mémoire dédiée. La nouvelle matrice vérifie les formes autorisées au niveau du contrat commun, sans ouvrir la voie mémoire des transports non scopés.
+
+
+## 2026-12-23 — lot de cohérence transaction FlexFuel / frontière UDS générique
+
+- Analyse des rapports JUnit CI : les transactions FlexFuel synthétiques qualifiées étaient toutes refusées parce que `execute()` appelait `requireCurrentForTransmit()` sans jamais consommer le consentement par `Approval.claimForOperation()`. Le claim atomique est maintenant effectué après validation du profil et des valeurs, mais avant la première lecture ECU. Une même approbation ne peut plus démarrer une seconde transaction ; un test dédié vérifie l'absence de seconde E/S.
+- Le fixture de test UDS FlexFuel est maintenant qualifié sur son DID/service exact, comme le fixture GMLAN, afin que les scénarios de révocation et de restauration couvrent réellement les deux dialectes plutôt que d'être arrêtés prématurément par un profil volontairement incomplet.
+- Les tests UDS génériques ont été réalignés sur la frontière physique actuelle : une `UdsAccessPolicy.verified` ne rend pas le transport ISO-TP générique inscriptible. Les demandes de changement de session, d'écriture DID et le TesterPresent non supprimé sont rejetés avant toute trame CAN ; les tests ne prétendent plus que l'allowlist seule constitue un chemin opérateur qualifié.
+- Correction des attentes de trames de lecture DID : les DIDs 0x20A3 et 0x4D04 sont encodés sur deux octets (`22 20 A3`, `22 4D 04`), sans octet nul supplémentaire.
+- Correction du fixture boot-part : le NRC terminal 0x31 est émis uniquement sur la première observation ; la seconde lecture synthétique retourne la valeur prévue par le scénario, permettant de tester la vérification avant/après sans incohérence du simulateur.
+- Aucun élargissement de la politique d'écriture physique, aucun bypass ISO-TP, aucune modification Firebase. Aucun calculateur réel sollicité.
+- Les tests sont intégrés au prochain passage CI groupé ; aucun résultat n'est présumé avant exécution.
+
+
+## 2026-12-23 — Odomètre : résultat explicite même sans canal OBD standard
+
+- Correction de l'entrée automatique dans l'onglet Odomètre : elle ne dépend plus de `readAvailable`. Cette dépendance empêchait précisément l'audit de démarrer lorsqu'aucun canal OBD standard n'était disponible, laissant l'écran sans rapport ni diagnostic exploitable.
+- Le ViewModel possède déjà une branche de refus sans E/S : `MileageAuditEngine.unavailableStandardReading(...)` construit une ligne `DEMO`, `J2534` ou `NO_PHYSICAL_CONNECTION`, puis l'audit publie ce résultat. La branche ne lance ni PID ni session diagnostique. L'interface déclenche désormais aussi ce chemin.
+- Le garde d'admission, les droits Premium, les jobs concurrents et les changements de contexte restent inchangés. Quand le canal devient disponible ou que la génération de connexion change, les dépendances de l'effet permettent une nouvelle tentative.
+- Ajout d'une régression UI vérifiant que l'audit démarre sans canal standard et que le chemin indisponible ne lance aucun échange ECU. Les tests existants du moteur vérifient déjà les états DEMO / absence de connexion / pont J2534 et l'absence de valeur kilométrique.
+- Aucun DID BCM/IPC supposé, aucune lecture exploratoire automatique, aucune écriture compteur, aucune donnée véhicule personnelle ajoutée.
+
+
+## 2026-12-23 — distinction entre preuve carburant et preuve FlexFuel
+
+- Revue du parcours physique SAE J1979 de la page **Tests fonctionnels** : le contrôle global `release:flex-fuel` utilisait `Snapshot.hasReportedFuelData`. Cette propriété est volontairement vraie dès qu'une correction carburant (PID 06/07/08/09) est rapportée, même si les PID FlexFuel 51/52 ne fournissent aucune donnée.
+- Cela pouvait faire apparaître le contrôle global FlexFuel comme réussi sur la seule base des trims moteur. Les lignes détaillées restaient indépendantes, mais le statut global était trop permissif et ambigu.
+- Correction complète du contrat : ajout de `Snapshot.hasReportedFlexFuelSignal`, vrai uniquement lorsqu'une teneur en éthanol PID 52 est réellement rapportée (y compris 0 %) ou lorsqu'un type de carburant PID 51 reconnu autre que `NONE` est rapporté. Les trims restent disponibles et évalués séparément ; ils ne suffisent plus à faire réussir le contrôle FlexFuel.
+- Raccordement de `FunctionalTestsViewModel` à cette propriété pour le statut de la ligne globale. Aucun nouvel échange ECU n'est ajouté ; aucune commande d'écriture n'est introduite.
+- Régression ajoutée : trims seuls = données carburant présentes mais aucun signal FlexFuel ; PID 52 à zéro = signal rapporté ; PID 51 code ETH = signal reconnu ; PID 51 code NONE = pas de preuve FlexFuel.
+- Commits sur `chore/unified-ci` : `a64e34d334c920733f6e8c86cb64ca3d6b5d7706`, `6c038e911add5f962e990fc5697d8d4e289ae977`, `6d7840b55ccd30587e9e2f29b63f0974f2359a92`. Fichiers relus après écriture GitHub et présence du nouveau contrat vérifiée.
+- Tests automatisés, compilation Android, CI, campagne groupée depuis **Tests fonctionnels** et essai physique non exécutés dans cette session. Aucun essai ECU, merge, release ou changement Firebase.
+
+
+## 2026-12-23 — qualification stricte du type de carburant PID 51 dans le lot FlexFuel
+
+- La revue croisée du relevé SAE Mode 01, du planificateur de la campagne release et des tests a révélé un second faux positif : tout code PID 51 différent de `NONE` (y compris essence ou méthanol) était considéré comme un indice FlexFuel.
+- Correction du modèle : `FuelTypeReading.isEthanolBlend` n'accepte que les familles explicitement éthanol de la table SAE déjà présente : `ETH` (3), `BI_ETH` (11) et `HYB_ETH` (18). Les codes essence, méthanol, autres carburants, `NONE` et valeurs réservées/inconnues ne prouvent pas une capacité éthanol. Une lecture PID 52 valide, y compris 0 %, reste une preuve de mesure indépendante.
+- Correction du planificateur `flexFuelSignalChecks` : la ligne PID 51 utilise maintenant cette qualification, pas le simple critère « non NONE ». Le détail de résultat inclut l'indicateur éthanol et est localisé EN/FR. Le statut global reste rattaché à `hasReportedFlexFuelSignal`; les trims seuls ne le valident pas.
+- Régressions renforcées dans le module communication et la campagne fonctionnelle : trims seuls refusés ; PID 52 à 0 accepté comme mesure ; codes 1 (GAS) et 2 (METH) refusés ; 3 (ETH), 11 (BI_ETH) et 18 (HYB_ETH) acceptés ; code 0 (NONE) refusé ; campagne avec essence seule sans PID 52 ne passe aucun contrôle FlexFuel.
+- Commits de ce complément : `1023d4d2b83800e81cd702b1dc81b36a412570c8`, `1901353ead67e361435cb25acbe486d6b83a0dba`, `025cd16b9201b43b9265840730efa555070c139e`, `8574974d8aaca61401f80e4db3459359009bd634`.
+- Ces corrections sont intégrées sur la branche existante `chore/unified-ci` / PR #139. Aucun nouveau branchement, aucune écriture ECU, aucun changement Firebase. Tests automatisés et compilation non exécutés dans cette session ; leur exécution reste groupée avec la validation release.
+
+
+- Complément de robustesse après revue Kotlin : le getter `isEthanolBlend` traite explicitement un mnemonic absent comme `false` sans déballage nullable. Commit : `5f5e48d8f67068d51ec0b8c1bab4eba867dbc456`.
+- Dernier contrôle GitHub de ce commit : aucun workflow run ni statut CI retourné pour ce SHA ; cela ne vaut pas résultat de tests. La compilation et les tests restent à effectuer lors de la validation groupée.
+
+- Régression UI complétée : la campagne vérifie aussi le détail FR/EN affiché pour essence seule (`ethanol blend=false`) et type éthanol (`true`). Commit : `167939cccfd0a689e9279b1cba6d992a69596a0c`.
+
+
+## 2026-12-24 — identité physique visible dans le statut OBD FlexFuel
+
+- Le panneau `FlexFuelObdParameterStatusPanel` affiche maintenant les éléments d'identité effectivement observés en lecture seule : famille ECU candidate, OS ID corroboré (ou tiret si absent) et état explicite de concordance VIN.
+- Les trois libellés sont externalisés dans les ressources Android anglaises et françaises ; l'état VIN est localisé indépendamment. Cela évite de laisser l'utilisateur déduire l'identité à partir de la seule liste de prérequis bloquants.
+- La famille ECU reste présentée comme une observation candidate, et l'OS ID n'est affiché que si le VIN physique, le profil sélectionné, la session et le répondant GMLAN sont corroborés par le code existant. Aucun identifiant manquant n'est extrapolé.
+- Ajout d'un test de non-régression qui vérifie la présence des ressources dans les deux locales, leur raccordement au panneau et les gardes de corroboration VIN/session/répondant qui conditionnent l'affichage de l'OS ID.
+- Commits de cette évolution : `a692164f2b6dbde8c316e3e7f74376e308273482` (panneau), `f2ccb400e08255ee90de3628fa62e3ead898b167` (EN), `ff9f90c860adb1f1eb47787d7b292a8a1d000797` (FR), `40f420a6df035842b42c9c8b7f2b85c1ef62b3db` (première version du test), `cff5cbf36053a23d8fc813e0d3fc03827f9b75b2` (test replacé dans la classe), `2d7e27aaacf5a3cde3c8b7cd5ee559fa4ac0d2a6` (format), `a60d919510f55f47c9587b1a6387de2669fd9304` (gardes de corroboration), `62a5d04c4e39a6b9c46b07445f2e9c55ca519bc8` (journal), `7a03250179622ba5a849d5d1fe891e68380ef64d` (mise à jour des références).
+- **Validation non exécutée** : ni Gradle, ni tests unitaires, ni campagne groupée de tests fonctionnels, ni essai physique. Le test ajouté est une protection source/ressources, pas une preuve d'exécution.
+- Le blocage OEM reste inchangé : aucune définition qualifiée du service ciblé E39/E39A, du paramètre exact, de la lecture indépendante, de la sauvegarde/restauration ou de la procédure de programmation n'est introduite. Aucun write ECU n'est déclenché.
+
+
+## 2026-12-24 — consolidation des tests du statut FlexFuel
+
+- Revue du lot précédent : les assertions de rendu d'identité avaient été placées dans le test générique de campagne. Elles sont maintenant regroupées dans `FlexFuelObdParameterStatusPanelTest`, le test dédié au panneau, et le doublon a été retiré de `FunctionalTestSuiteTest`.
+- Le test dédié vérifie désormais les trois nouvelles ressources en anglais et français, leur raccordement au panneau, le filtrage E39/E39A, ainsi que les conditions physiques qui empêchent d'afficher un OS ID non corroboré : VIN physique concordant, absence d'échec GMLAN, capture présente et répondant identique.
+- Correction des littéraux Kotlin du test de source : chaînes XML et famille ECU comparées avec des chaînes Kotlin correctement échappées.
+- Commits de consolidation : `a7d3ea333034311ee63554286b7b14f57d1cf2d1` et `b7b209357f1f1f6d66c9c38616148fade6caa3bb` (correction des littéraux), `e22ef07d6230732ecacdcfb8f74c4a42c3d1c3e1` (test dédié), `78ed71a499bb447aa55376fc33f9c367c36b6177` (retrait du doublon).
+- Contrôle statique via relecture GitHub : les trois clés existent exactement une fois dans chaque locale, le panneau les utilise, et les gardes de corroboration sont présentes.
+- **Non exécuté** : compilation Kotlin/Android et tests Gradle. Le contrôle statique du contenu ne remplace pas leur exécution.
+
+
+- Complément de couverture du même lot : le test dédié inclut maintenant aussi la ressource du blocage de sécurité du premier write et vérifie que l'identité candidate ne vient pas d'une simulation, que le VIN de capture correspond au véhicule sélectionné et que l'OS ID est lié au même répondant physique. Commit test : `a704532d818bc1efba1b5d08a038d5a81601d679`.
+
+
+- Clarification IHM EN/FR : la famille est explicitement qualifiée de **candidate**, tandis que l'OS ID est présenté comme **corroboré**. Le texte ne confond donc plus un nom de contrôleur observé avec une identification OEM qualifiée. Ressources : `73187dbf764ae19de4376f9dc271136cf77d6877` (EN), `e5b0a60f746a3d93b1129d7ab2dc99eb216c7bd6` (FR).
+- La couverture du test dédié a été étendue aux formulations candidate/corroborated et aux ressources de tous les blocages ; corrections de placement et de littéraux Kotlin effectuées après relecture. Commits de test successifs : `a704532d818bc1efba1b5d08a038d5a81601d679`, `6b53b5b877a13b252d8acf1a6e2b5e3ae5bfaefb`, `00c52a63cee7f5da8741163c348b999a2ec2b487`, `5175a6ab8ac4597f327147fb9e32f1b6f0ab730d`, `9c0069047a27da001241fa8432450ba091f152ed`.
+- Contrôle statique final à refaire après cette dernière correction ; aucun test Gradle n'est déclaré exécuté.
+
+
+## 2026-12-24 — alignement identité FlexFuel entre plan documentaire et transaction physique
+
+- Revue croisée de `FlexFuelObdParameterPlan.Evidence` et de `FlexFuelObdParameterTransaction.Definition` : le plan documentaire pouvait atteindre `READY_FOR_QUALIFIED_REVIEW` avec famille ECU, OSID et VIN, alors que le moteur transactionnel compare aussi la référence matérielle, le Calibration ID et le CVN. Le feu vert documentaire était donc moins strict que l'empreinte réellement utilisée avant écriture.
+- Le modèle `Evidence` porte maintenant `hardwarePartNumber`, `calibrationId` et `calibrationVerificationNumber`. Les trois valeurs doivent être présentes et non blanches pour que l'identité soit considérée complète ; sinon le plan retourne `MISSING_ECU_IDENTITY`.
+- Les tests du plan couvrent les trois champs absents et les valeurs blanches, en plus de conserver les scénarios existants E39/E39A, LFX, OSID et VIN. Le helper de test représente désormais une empreinte complète.
+- Le document `FLEXFUEL_FIRST_PHYSICAL_WRITE_BLOCKER.md` décrit la même empreinte physique complète et explicite la parité obligatoire entre plan documentaire et moteur transactionnel.
+- Commits sur `chore/unified-ci` : `f86d8ff3cfcda71fe27c7299259746db39906c81` (contrat), `d6759ee070b4aa38eea870e60c8175e54cb80faa` (tests), `ac88e63897cf164190093cecd6243601e79ec3c2` (blocage/documentation).
+- Aucun profil OEM, DID FlexFuel ou service d'écriture n'a été inventé ou ajouté. Aucun échange ECU physique, aucune modification Firebase, aucun merge.
+- Validation d'exécution non réalisée : Gradle et les tests automatisés n'ont pas été lancés dans cette session. Les régressions sont ajoutées au prochain passage groupé de validation.
+
+
+- Complément de non-régression transactionnelle du même lot : le test de dérive d'identité pendant la relecture post-écriture couvre maintenant OSID, Hardware Part Number, Calibration ID, VIN et famille ECU. Toute dérive de ces champs rend la relecture non concluante ; le CVN reste volontairement traité à part, car il peut légitimement évoluer après une modification de calibration, comme couvert par le test existant. Commit : `229d1c00aa2e5dae953a4109126eefd8f0324665`.
+- Relecture du modèle `UdsEcuIdentity` sur la branche : les noms de propriétés utilisés par les nouveaux tests correspondent bien au modèle (`controllerFamily`, `hardwarePartNumber`, `operatingSystemId`, `calibrationId`, `calibrationVerificationNumber`, `vin`). Compilation et exécution des tests toujours non réalisées.
+
+
+- Durcissement de la même empreinte : les champs Hardware Part Number, Calibration ID et CVN doivent maintenant être canoniques (non vides, sans espaces parasites en bordure), car la comparaison transactionnelle est exacte et ne normalise pas ces identifiants. Tests négatifs ajoutés pour les valeurs préfixées/suffixées d'espaces. Commits : `f33a63beaf11e993e63089cbdce62e0aabda0014` (contrat), `72b417bfbdf65548e87bd1dd6e6af5616ef5f80c` (tests).
+
+
+- État CI observé après les derniers commits : le run PR `51555003272` a été annulé sur ses jobs Android/Windows/natifs/unitaires (connecteurs ignorés), et aucun run n'est encore associé au dernier commit documentaire `e55f470b1c2cf3ba33c1b1aed8650dbe77461b46`. Aucun résultat vert n'est revendiqué ; la validation doit être relancée en un seul passage groupé une fois le lot stabilisé.
+
+
+## 2026-12-24 — parité stricte du fingerprint physique FlexFuel
+
+- Revue de sécurité du contrat de qualification et de la définition de transaction : le plan normalisait la casse de la famille ECU et les espaces de l'OS ID, tandis que `Definition` exigeait les valeurs exactes. Un candidat pouvait donc obtenir un statut documentaire plus favorable qu'il ne pouvait satisfaire le profil transactionnel.
+- Le plan n'effectue plus cette normalisation pour les champs physiques : famille exacte `E39`/`E39A`, OS ID exact sur huit chiffres non nul. Le RPO moteur conserve sa comparaison insensible à la casse/aux espaces, car il s'agit d'une métadonnée de sélection et non d'un token du fingerprint transport.
+- Le moteur transactionnel impose maintenant des tokens non vides et canoniques (sans espaces en bordure) pour Hardware Part Number, Calibration ID et CVN. Les règles exactes de famille, OS ID et VIN restent également appliquées à la construction de la définition.
+- Tests ajoutés : plan refusant famille en minuscules/espaces et OS ID entouré d'espaces ; définition transactionnelle refusant tokens matériels/calibration manquants, blancs ou paddés, famille non canonique, OS ID invalide et VIN de longueur incorrecte. Les fixtures valides restent acceptées.
+- Commits : `3607cb57a68bc39910d0b9dfc8d50d1b494af9c3` (validation de la définition), `79c2cbca61894f3d9eed49aff7334b6093d321c9` (tests tokens), `5797ced04e8fc766a399b4ad2ec49fe0094dc087` (plan strict), `5a388153041a55a0b4015840fb0512c9ab061872` (tests plan), `912d116472c620820d14cbd17b324724b74ade25` (tests famille/OS/VIN), `1614ffc13573aa75491cadb97236595239709d72` (document blocage).
+- Le CVN est comparé à l'identité initiale avant écriture ; après écriture, le contrôle d'endpoint permet son évolution éventuelle tout en exigeant VIN, famille, hardware, OS ID et Calibration ID identiques. Ce comportement est couvert par le test existant `changedCvnAfterWriteDoesNotInvalidateOtherwiseIdenticalEndpoint`.
+- Aucun DID, profil OEM, service d'écriture ou valeur FlexFuel n'a été inventé. Aucune écriture physique, aucun changement Firebase, aucun merge. Les tests restent à exécuter en validation groupée ; aucun résultat Gradle/CI n'est revendiqué.
+
+
+- Relecture Kotlin finale du constructeur transactionnel : la validation canonique des trois tokens a été rendue autonome dans le bloc `init` (sans référence de fonction vers un membre englobant), pour éviter toute ambiguïté de résolution d'un membre privé depuis la classe imbriquée. Commit : `d00e5ba4bdca936d8dd46130ee6ff39e5d74244c`.
+- Relecture GitHub après écriture : les six fichiers du lot sont présents sur `chore/unified-ci`, avec les deux tests de parité et les deux documents mis à jour. Aucun workflow CI n'est encore retourné pour le dernier commit ; compilation et tests restent non exécutés.
+
+## 2026-12-24 — lot complet : détail des preuves physiques FlexFuel manquantes
+
+- Le panneau de qualification affichait un seul blocage générique pour l'identité ECU, alors que le plan exige six éléments distincts. Ajout de `IdentityField` et de `missingIdentityFields()` dans le plan : famille E39/E39A, OS ID huit chiffres, corroboration VIN, Hardware Part Number, Calibration ID et CVN sont maintenant listés séparément et dans un ordre stable.
+- Le calcul de `MISSING_ECU_IDENTITY` réutilise cette liste structurée, afin que le détail UI et la décision du plan partagent exactement les mêmes règles.
+- Le panneau FlexFuel affiche chaque champ absent. Les sept nouveaux libellés sont localisés EN/FR et les tests source du panneau vérifient leur raccordement et leur présence dans les bons fichiers de ressources.
+- Ajout de tests unitaires du plan : identité complète sans champ manquant, six champs absents simultanément, Hardware Part Number blanc et OS ID non canonique.
+- Revue de la provenance : le panneau actuel ne possède pas encore une capture UDS unique et immuable réunissant famille, OS ID, Hardware Part Number, Calibration ID, CVN, VIN et répondant physique. Les valeurs d'autres écrans/captures ne sont pas fusionnées artificiellement. Ce manque est décrit dans le document de blocage et reste visible à l'utilisateur.
+- Aucun DID ni service OEM inventé, aucune écriture physique, aucun changement Firebase, aucun merge. Validation Gradle/CI non exécutée dans ce lot ; aucun test n'est déclaré passé.
+
+- Finition UI du lot : suppression du message générique d'identité lorsqu'il ferait doublon avec la liste détaillée ; le garde générique reste disponible pour un mauvais millésime ou RPO. Test source ajouté pour cette règle. Relecture des assertions Kotlin de ressources corrigée. Le run GitHub Actions interrogé sur le HEAD `fe6e6a426b2ce2d35b050a364f0a40c25e7eee3c` ne retourne aucun workflow ; tests Gradle et compilation non exécutés.
+
+- Dernier durcissement du lot : les trois champs Hardware Part Number / Calibration ID / CVN sont explicitement transmis comme absents par le panneau tant qu'aucune capture `ProfiledUdsReadSession` complète n'est raccordée. Le test du panneau empêche leur remplacement par des valeurs Mode 09 ou d'un autre écran. Cela rend la cause du blocage déterministe au lieu de dépendre de valeurs par défaut implicites.
+
+- État CI réactualisé après les derniers commits du lot : run PR `51593515615` créé pour le HEAD de la branche, job `verify-revision` encore en file d'attente au dernier contrôle. Il ne s'agit pas d'un résultat vert ; attendre la fin du pipeline groupé avant de conclure sur compilation/tests.
+
+- Résultat ultérieur du run `51593515615` : `verify-revision` a terminé avec succès, mais les jobs Android unit-tests, Windows et plusieurs connecteurs ont été annulés pendant les mises à jour successives de la branche. Les jobs natifs ECU / STM32 / USB étaient encore en cours au dernier relevé. Le HEAD documentaire courant n'a pas de nouveau run associé. Aucun résultat de compilation Android ni de tests unitaires n'est donc revendiqué pour ce lot.
+
+## 2026-12-24 — lot de raccordement UDS profilé / fingerprint FlexFuel
+
+- `ProfiledUdsReadSession` expose maintenant `identityCapture`, un fingerprint immuable assemblé après lecture des six champs d'identité au cours de la même session et après validation par le profil.
+- La capture conserve le profil, module, génération, plage d'années, RPO, CAN request/response, VIN validé, référence documentaire et identité ECU décodée.
+- `ProfiledUdsModuleInventory.Result` retourne cette capture à côté de l'identité read-only, sans accorder de qualification matérielle ou d'autorisation de programmation.
+- `FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture` transforme cette capture en preuves FlexFuel seulement pour ECM / Gen5 / 2012 / LFX / E39 ou E39A, OS ID à huit chiffres, six champs concordants et VIN du véhicule sélectionné. Il rejette simulation déclarée, autre module, mauvais millésime/moteur, VIN divergent et champs incomplets.
+- Tests ajoutés : propagation des identifiants CAN et des champs au sein de la capture d'inventaire ; adaptation positive ; refus de simulation, TCM, VIN divergent, 2013, LLT et tokens incomplets/non canoniques.
+- La limite de transport est explicitée : `physicalSessionConfirmed` doit provenir d'une preuve d'origine physique externe au modèle de capture. Le modèle ne prétend pas, à lui seul, distinguer transport physique, replay ou simulation.
+- Le panneau FlexFuel n'est pas encore relié à un appelant de cet inventaire profilé ; les valeurs restent donc absentes dans l'UI. Aucun DID OEM FlexFuel n'est inventé et aucune écriture n'est activée.
+- Tests Gradle locaux non exécutés. CI groupée à contrôler après stabilisation du lot.
+- Compatibilité de l'API d'inventaire préservée : `identityCapture` est ajouté en fin de résultat pour ne pas déplacer les composants positionnels existants ; les tests vérifient qu'aucune capture n'est exposée pour un profil absent, invalide ou un ECU sans réponse.
+
+
+## 2026-12-24 — audit de fermeture du raccordement UDS profilé
+
+- Parcours vérifié sur la branche : `CalibrationViewModel.readUdsDid` utilise une session UDS générique avec un DID saisi ; `BluetoothObdManager` expose les profils de transport, mais pas de registre de définitions OEM des six DID d'identité pour ECM E39/E39A 2012 LFX.
+- Les occurrences de `DocumentedUdsReadProfile` disponibles sont le contrat diagnostic et des fixtures de tests ; aucune collection de profils de production n'est enregistrée. L'inventaire profilé ne peut donc pas encore être lancé honnêtement depuis l'application.
+- Le raccordement ne sera pas fabriqué à partir d'une simple liste de CAN IDs ou de valeurs Mode 09 : cela mélangerait des acquisitions et transformerait une capacité de transport en preuve d'identité ECU.
+- Document de blocage complété avec les constats de code, l'impact sur l'UI et les étapes nécessaires à une intégration réellement physique. `physicalSessionConfirmed` reste une assertion explicite du futur appelant et ne doit pas être forcée à vrai sans preuve de provenance du transport.
+- Aucun profil OEM, DID, VIN, OSID ou service d'écriture inventé ; aucune modification Firebase ; aucune écriture physique. Validation Gradle/CI toujours à faire en passage groupé, aucun test déclaré passé.
+
+## 2026-12-24 — lot complet : admission stricte de lecture des candidats FlexFuel VAT
+
+- La condition d'accès à la lecture des candidats VAT était intégralement enfouie dans `CalibrationViewModel` et ne disposait pas d'une matrice de tests unitaires directe. Extraction vers `FlexFuelVatCandidateReadPolicy` : la règle de production et les tests partagent maintenant un unique prédicat pur.
+- Le garde conserve toutes les exigences précédentes : Camaro Gen5 2012 LFX, Camaro physique correspondant, absence de mode démo/simulation, VIN Mode 09 attribué au répondant ECM et concordant, OSID GMLAN attendu `12648907`, VIN GMLAN identique, répondant `7E8`, absence d'échec GMLAN et profil de transport CAN standard 33 disponible.
+- La méthode ViewModel construit explicitement l'observation GMLAN depuis la capture courante ; aucune valeur n'est récupérée d'un autre écran ou d'une ancienne capture. Le prédicat ne crée pas de transport et n'envoie aucune trame.
+- Tests ajoutés : admission positive ; rejet année/moteur ; rejet démo/simulation/contexte véhicule ; rejet VIN Mode 09 absent ou divergent ; rejet GMLAN absent/en échec/OSID incorrect/VIN incorrect/répondant incorrect ; rejet des profils de transport absents ou différents.
+- Ce lot ne modifie pas les opérations de lecture elles-mêmes, n'autorise aucune écriture et ne change pas le statut du blocage OEM FlexFuel. Les tests Gradle et la CI restent à exécuter en validation groupée ; aucun résultat vert n'est revendiqué.
+
+## 2026-12-24 — durcissement de l'annulation du balayage VAT
+
+- Ajout de deux tests de séquencement à `GmlanFlexFuelCandidateReadTest` : annulation entre les deux DIDs candidats et annulation pendant les lectures mémoire bornées.
+- Les tests vérifient qu'aucune requête suivante n'est émise après invalidation du contexte, et qu'aucune seconde adresse mémoire de la liste autorisée ne part après l'annulation.
+- Le comportement testé est celui du chemin commun ELM/STN/J2534 via `UdsClient` : l'acquisition propage `CancellationException` ; le gestionnaire de transport retire la session et ne présente pas un rapport incomplet comme une qualification terminée.
+- Validation CI du commit exact contenant ces nouveaux tests non encore disponible ; les tests ne sont pas déclarés passés. La validation groupée précédemment déclenchée est suivie séparément et ne couvre pas automatiquement les commits postérieurs à son SHA.
+
+
+## 2026-12-25 — lot fonctionnel : export local des preuves VAT
+
+- Ajout de `FlexFuelVatCandidateCsv`, sérialiseur CSV qui conserve VIN, OSID, horodatage, identifiants CAN, protocole, requêtes/réponses TX/RX, statuts, données DID brutes, observations mémoire et lectures Boot Part avant/après.
+- Les champs sont échappés au format CSV (guillemets doublés, retours de ligne neutralisés) ; les valeurs brutes restent textuelles et ne reçoivent aucune interprétation FlexFuel/calibration non démontrée.
+- Ajout dans l'audit d'identité d'une action de copie CSV, directement sur le rapport associé au VIN sélectionné. Aucun envoi réseau, aucune persistance distante et aucun changement de permission ECU.
+- Le rapport historique reste exportable même après déconnexion ; le bouton est présenté avec le rapport conservé, pas uniquement pendant une session physique active.
+- Aucun test exécuté conformément à la consigne : aucun test avant le jalon 2.1.2 sans demande expresse. Aucun accès Firebase et aucune écriture ECU.
+
+
+## 2026-12-25 — extension du lot VAT : export partageable et qualification explicite
+
+- Le rapport CSV inclut maintenant une ligne de synthèse de qualification : statut d'identité finale, stabilité/changement du Boot Part, comparaison documentaire à la référence, et indicateurs explicites `permits_writing=false` / `parameter_semantics_verified=false`.
+- Les lignes mémoire conservent séparément la largeur de lecture et la valeur brute ; aucune unité ou signification fonctionnelle n'est ajoutée.
+- Ajout d'une action Android de partage natif du CSV (ACTION_SEND, type `text/csv`) en complément de la copie presse-papiers. L'utilisateur peut transmettre le rapport vers une application locale de son choix sans que CamaroDiag l'envoie lui-même.
+- Libellés anglais/français externalisés dans les ressources dédiées.
+- Aucun test, build ou CI lancé. Aucun accès Firebase, aucune écriture ECU et aucune autorisation de programmation ajoutée.
+
+
+## 2026-12-25 — finition du parcours d'export VAT
+
+- Le partage Android natif et la copie presse-papiers disposent maintenant de libellés FR/EN dédiés ; la copie affiche un retour utilisateur local.
+- Le CSV expose explicitement la projection documentaire issue du BIN de référence pour 20A3 uniquement lorsque les conditions strictes de `referenceSourceRange` sont satisfaites. La ligne est marquée `REFERENCE_HYPOTHESIS`, ou `UNAVAILABLE`, et précise que l'unité reste inconnue, qu'il ne s'agit pas d'une mesure carburant en direct et que cela n'autorise aucune écriture.
+- Les requêtes sont normalisées sans séparateurs dans les champs hexadécimaux. Les données restent locales jusqu'à une action explicite de copie ou de partage Android par l'utilisateur.
+- Aucun test, build ou CI lancé conformément à la consigne pré-2.1.2.
+
+
+## 2026-12-25 — export fichier CSV via sélecteur Android
+
+- Ajout d'un enregistrement natif du rapport VAT au moyen du sélecteur de destination Android (`CreateDocument`, MIME `text/csv`). L'utilisateur choisit lui-même l'emplacement et le nom du fichier ; aucune permission de stockage globale n'est requise.
+- Le contenu exporté est figé au lancement du sélecteur pour éviter qu'un changement de rapport pendant le dialogue n'exporte une autre acquisition. L'annulation ne crée aucun fichier ; l'échec d'ouverture/écriture et la réussite produisent un retour local distinct.
+- Le flux d'export comprend désormais trois actions explicites : copie presse-papiers, partage Android, enregistrement du fichier. Les trois partent du rapport historique correspondant au VIN affiché.
+- Aucun test, build ou CI lancé. Aucun accès Firebase, aucune donnée envoyée automatiquement et aucune écriture ECU.
+
+
+## 2026-12-25 — cohérence des identifiants CAN dans le CSV
+
+- Tous les identifiants CAN source/destination sont désormais exportés au même format hexadécimal explicite (`0x...`) dans chaque ligne du rapport, au lieu de mélanger hexadécimal et décimal selon la catégorie d'observation.
+- Aucun test/build/CI lancé.
+
+
+## 2026-12-25 — fiabilisation de l’export local des preuves VAT
+
+- L’export CSV ajoute maintenant un BOM UTF-8 pour améliorer la détection de l’encodage par les tableurs et préserver les accents dans les détails exportés.
+- Le bouton de copie ne signale plus un succès lorsque le service presse-papiers Android est indisponible : le résultat de l’opération est vérifié et un message d’échec localisé EN/FR est affiché.
+- Les parcours Enregistrer et Partager restent inchangés ; aucune donnée n’est envoyée automatiquement. L’export demeure déclenché par l’utilisateur depuis le rapport historique correspondant au VIN sélectionné.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`.
+- Aucune lecture ECU, écriture ECU, modification Firebase, compilation, build, test ou CI n’a été effectuée.
+- Prochaine étape : poursuivre l’intégration FlexFuel 2.1.2 en séparant plus explicitement dans l’interface les observations brutes, les rapprochements documentaires et les critères encore non qualifiés ; ne pas présenter une hypothèse VAT comme un paramètre activable.
+
+
+- Complément export : l’ouverture de la feuille de partage Android est maintenant protégée ; si aucune activité de partage ne peut être ouverte, l’utilisateur reçoit un retour explicite au lieu d’une fermeture inattendue. La documentation du CSV décrit désormais précisément un export cité/perte zéro, sans prétendre neutraliser les formules de tableur.
+- Fichiers complémentaires : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`.
+
+## 2026-12-25 — séparation visuelle des observations VAT et des rapprochements documentaires
+
+- Le panneau d'audit VAT distingue maintenant visuellement les données d'identité et observations capturées, les réponses ECU brutes et le rapprochement documentaire issu du BIN.
+- Les trois intitulés sont localisés EN/FR. Le libellé documentaire précise qu'il ne s'agit pas d'une mesure en direct ; les observations brutes restent présentées comme des réponses du calculateur.
+- Le changement ne modifie ni les lectures, ni les critères d'admission, ni les valeurs exportées, ni les permissions. Aucune sémantique FlexFuel ou calibration n'est déduite des observations.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`.
+- Aucun test, build, compilation, CI, accès Firebase ou échange ECU effectué.
+- Suite : poursuivre le raccordement des captures d'identité UDS profilées à l'interface uniquement lorsqu'un profil de production documenté et une provenance de transport physique vérifiable sont disponibles ; ne pas fabriquer de profil/DID pour débloquer artificiellement l'écran.
+
+## 2026-12-25 — conservation du CSV pendant le sélecteur de destination Android
+
+- Correction d'un défaut de cycle de vie dans l'export VAT : le contenu CSV en attente était mémorisé avec une clé liée au VIN sélectionné. Si l'utilisateur changeait de véhicule pendant que le sélecteur Android était ouvert, Compose réinitialisait cette valeur et le retour du sélecteur pouvait ne rien enregistrer.
+- La capture CSV reste maintenant mémorisée indépendamment du VIN courant jusqu'au retour du sélecteur. Le contenu demeure celui figé au clic sur « Enregistrer » ; un changement de sélection ne peut ni le remplacer par un autre rapport ni l'effacer avant l'écriture.
+- Aucun changement de lecture ECU, de qualification, de permission, de protocole ou de stockage distant. Aucun test, build, compilation ou CI lancé.
+
+## 2026-12-25 — gestion de l'indisponibilité du sélecteur Android CSV
+
+- Le lancement du sélecteur « Enregistrer » est maintenant protégé comme les parcours Copier et Partager. Si aucune activité système ne peut ouvrir le contrat de création de document, le CSV en attente est libéré et l'utilisateur reçoit le message d'échec localisé déjà prévu.
+- Cela évite un bouton sans retour utilisateur et évite de conserver un ancien export en mémoire après l'échec d'ouverture. Le succès et l'annulation du sélecteur conservent leur comportement existant.
+- Aucun test, build, compilation ou CI lancé ; aucune communication ECU, écriture, permission supplémentaire ou modification Firebase.
+
+## 2026-12-25 — traçabilité de la projection documentaire dans le CSV VAT
+
+- La ligne `reference_bin_projection` ne fabrique plus la requête `2220A3` et ne laisse plus la réponse vide : elle reprend maintenant les octets TX/RX de l'observation DID 0x20A3 réellement conservée dans le rapport.
+- La projection reste séparée de la ligne DID brute et garde son statut `REFERENCE_HYPOTHESIS` / `UNAVAILABLE`. Le détail indique explicitement qu'elle est dérivée de la réponse DID capturée, sans unité confirmée, sans mesure carburant directe et sans autorisation d'écriture.
+- Aucun protocole ni échange ECU modifié. Aucun test, build, compilation ou CI lancé.
+
+## 2026-12-25 — retour explicite si le CSV en attente est perdu au retour du sélecteur
+
+- Le callback du sélecteur Android affichait auparavant un résultat uniquement lorsque l'URI et le snapshot CSV étaient tous deux présents. Si Android retournait une destination après une recréation de l'écran ayant perdu l'état mémoire, aucune écriture n'avait lieu et aucun message n'était affiché.
+- Le callback traite maintenant toute URI retournée comme une tentative d'enregistrement : absence de snapshot, flux impossible à ouvrir ou écriture en échec déclenchent le message localisé d'échec. L'annulation (URI nulle) reste silencieuse.
+- Aucun changement de format CSV, d'acquisition, de qualification ou de protocole. Aucun test, build, compilation ou CI lancé.
+
+## 2026-12-25 — précision du blocage d'intégration UDS profilée
+
+- Relecture statique de `BluetoothObdManager.withSelectedUdsReadSession`, `ProfiledUdsModuleInventory.scan` et `ProfiledUdsReadSession.open` : la réservation Android remet déjà un `UdsClient` issu des routes J2534/STN/ELM, tandis que l'inventaire profilé ouvre aujourd'hui sa propre pile depuis un `RawCanFrameTransport`. Un raccordement direct serait donc incorrect s'il ouvrait une deuxième session ou contournait le verrou/epoch.
+- Le blocage dédié précise maintenant le contrat d'intégration à respecter et maintient l'absence de profil OEM de production comme prérequis distinct. Aucun DID ni profil inventé, aucun nouveau bouton ou statut de qualification exposé.
+- Aucun test, build, compilation, CI ou échange ECU effectué.
+
+## 2026-12-25 — état explicite lorsque la projection VAT est indisponible
+
+- Le panneau affichait le titre « rapprochement documentaire » sans contenu lorsque la projection 20A3 ne pouvait pas être calculée, sauf dans un seul cas particulier de référence C0 différente. L'absence pouvait être interprétée comme un oubli d'affichage.
+- Le panneau affiche maintenant soit l'intervalle documentaire disponible, soit un état neutre indiquant qu'aucune projection n'est calculable et renvoyant aux observations ECU brutes. Le message ne prétend pas attribuer une cause unique lorsque plusieurs critères peuvent manquer.
+- Le libellé spécifique limité au cas C0 a été remplacé par le message générique ; ressources EN/FR alignées. Aucune valeur ni règle d'acquisition/qualification modifiée.
+- Aucun test, build, compilation, CI ou échange ECU lancé.
+
+## 2026-12-25 — alignement de la documentation FlexFuel sur le jalon de validation 2.1.2
+
+- Les guides LFX 2012 EN/FR indiquaient que compilation et essais physiques étaient « en attente sur la PR », ce qui pouvait laisser entendre une validation intermédiaire à effectuer.
+- Les deux versions précisent maintenant que compilation, contrôles automatisés et validation physique sont regroupés au jalon de release 2.1.2, conformément au mode de développement demandé. Les limites fonctionnelles et l'absence de preuve d'activation FlexFuel restent inchangées.
+- Aucun test, build, compilation, CI ou échange ECU lancé.
+
+
+## 2026-12-25 — blocage formalisé du raccordement UDS profilé Android
+
+- Relecture des contrats réellement présents dans `diagnostic/ReadOnlyUdsDiagnostics.kt`, `diagnostic/ProfiledUdsModuleInventory.kt` et `communication/BluetoothObdManager.kt`.
+- Confirmation : `ProfiledUdsReadSession.open` consomme des trames CAN brutes via `RawCanFrameTransport`, tandis que la session Android réservée remet un `UdsClient` sur `UdsPayloadTransport`. Le STN réalise ISO-TP dans son firmware via STPX et n’expose pas les trames brutes.
+- Création de `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md` : comportement actuel, incompatibilité précise, éléments manquants, risques d’un transport parallèle et solution proposée par client UDS profilé sur PDU complet, appelé à l’intérieur de la session Android réservée.
+- Le document maintient les gardes mutex/epoch/restauration, l’attribution physique, l’usage de `observeRead` pour les observations et l’exigence d’un profil OEM sourcé. Aucun DID ou profil OEM inventé.
+- Commit : `516b04c1b3a43328a7d18b95e84b13704e0b572e`.
+- Aucun test, build, compilation, CI, échange ECU, accès Firebase ou écriture ECU.
+- Suite concrète : implémenter le client UDS en lecture seule sur `UdsPayloadTransport` et factoriser la validation d’identité sans ouvrir de transport parallèle, puis raccorder le callback à la session Android réservée.
+
+
+## 2026-12-25 — raccordement du client UDS profilé au transport Android réservé
+
+- `UdsReadOnlyClient` accepte désormais `UdsPayloadTransport` et conserve le constructeur `RawCanFrameTransport` via `IsoTpUdsPayloadTransport`.
+- `ProfiledUdsReadSession.open` ajoute une surcharge PDU complet. Elle refuse le transport si les CAN IDs physiques request/response ou le format standard/étendu ne correspondent pas exactement au profil, avant tout échange ECU.
+- `UdsClient.readOnlyPayloadTransport` expose le transport de lecture de la session pour le raccordement inter-module ; aucun service d'écriture n'est ajouté au client profilé.
+- `BluetoothObdManager.withSelectedProfiledUdsReadSession` ouvre la capture profilée à l'intérieur de `withSelectedUdsReadSession`, en réutilisant le verrou de commande, l'epoch et les mécanismes de restauration STN/J2534/ELM existants. Aucun transport parallèle n'est créé.
+- Fichiers modifiés : `diagnostic/.../ReadOnlyUdsDiagnostics.kt`, `diagnostic/.../UdsClient.kt`, `communication/.../BluetoothObdManager.kt`.
+- L'interface FlexFuel n'appelle pas encore cette API : aucun profil OEM de production sourcé n'est disponible pour autoriser une sélection. Le document `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md` a été actualisé pour distinguer le blocage de contrat désormais levé du blocage documentaire restant.
+- Aucun test, build, compilation, CI, lecture ECU, écriture ECU ou accès Firebase effectué.
+- Suite concrète : examiner les profils documentaires réellement présents et vérifier si un profil ECM 2012–2015 LFX admissible existe ; si aucun, conserver l'état non qualifié sans créer de DID.
+
+
+- Renforcement du cloisonnement inter-module : le gestionnaire transmet désormais le `UdsClient` de la session réservée à `ProfiledUdsReadSession.open(client, ...)`, et non le transport PDU sous-jacent. L'allowlist `readDids` de la session reste donc appliquée par `UdsClient.readDataByIdentifier`; la vue de transport précédemment envisagée a été retirée pour ne pas exposer une interface d'échange plus générale.
+- Recherche statique des constructions de `DocumentedUdsReadProfile` : seuls les profils synthétiques des sources de tests ont été trouvés ; aucun profil ECM de production documenté n'est présent dans le dépôt. Aucun test exécuté.
+
+
+## 2026-12-25 — précontrôle du profil avant réservation du transport UDS
+
+- `BluetoothObdManager.withSelectedProfiledUdsReadSession` valide maintenant le timeout, la famille de protocoles et la cohérence `extendedCanId`/protocole avant de réserver le connecteur.
+- Les contraintes complètes du profil (année/génération/RPO, VIN sélectionné et VIN documentaire, identifiants non-placeholder, endpoint, six champs d'identité, inclusion de chaque DID dans l'allowlist et référence traçable) sont évaluées avant toute négociation STN/J2534/ELM. Un profil invalide échoue donc sans configurer l'adaptateur ni déclencher de requête ECU.
+- La vérification des métadonnées physiques du client réservé reste dans `ProfiledUdsReadSession.open`, avant la première lecture d'identité. Le callback conserve la même session réservée et son allowlist.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Aucun profil ECM LFX de production n'a été ajouté ; aucune UI n'appelle encore ce parcours tant qu'une source OEM exploitable n'est pas disponible. Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+- Nettoyage du document de blocage : retrait des anciens prérequis désormais réalisés (client PDU, ouverture sur client réservé, validation d'identité commune). Les éléments restants sont explicitement limités au profil ECM OEM de production, à son appel conditionnel depuis l'UI FlexFuel, à la provenance physique persistée et au rattachement des observations brutes au rapport. Aucun élément non réalisé n'est marqué terminé.
+
+
+## 2026-12-25 — affichage explicite du profil OEM indisponible
+
+- Le panneau `FlexFuelObdParameterStatusPanel` indiquait les champs d'identité absents et les prérequis non satisfaits, mais ne disait pas explicitement qu'aucun profil d'identité OEM de production n'est chargé dans le produit.
+- Ajout d'un état visible, non interactif et non trompeur, en anglais et en français : le profil de production n'est pas disponible, donc l'identification UDS profilée et l'activation restent indisponibles. L'état d'identité observée et les motifs de non-qualification existants restent affichés séparément.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `app/src/main/res/values/strings.xml`, `app/src/main/res/values-fr/strings.xml`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Aucun profil, DID, service, adresse ou procédure OEM ajouté. Aucun bouton d'acquisition supplémentaire ni aucune autorisation d'écriture. Aucun test, build, compilation, CI, échange ECU ou accès Firebase.
+
+
+## 2026-12-25 — capture d'identité UDS unifiée entre transports
+
+- Les trois surcharges `ProfiledUdsReadSession.open` du client Android réservé, du transport PDU et du transport CAN brut avaient chacune leur propre bloc de lecture/décodage/comparaison des six champs d'identité.
+- Factorisation dans `createSession(approved, client, vehicle)` : lecture selon l'allowlist, décodage selon les définitions du profil, comparaison stricte au véhicule/profil, puis construction de la session et de son fingerprint sont désormais communes.
+- Les contrôles spécifiques de chaque transport restent dans leur surcharge : timeout, compatibilité du profil, métadonnées physiques exactes et construction du client de lecture. Le chemin Android continue à passer par le `UdsClient` réservé et son allowlist figée.
+- Fichier modifié : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt` ; document de blocage mis à jour.
+- Relecture statique des trois points d'entrée et du gestionnaire : aucune API d'écriture ajoutée, aucun transport parallèle, aucune nouvelle hypothèse OEM.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — extension de la qualification FlexFuel LFX aux millésimes 2012–2015
+
+- `FlexFuelObdParameterPlan.supportedModelYears` définit maintenant la plage Gen5 LFX 2012–2015. `evidenceFromProfiledUdsCapture` exige que l'année du véhicule soit dans cette plage et dans `capture.modelYears`; il ne suppose plus que 2012 doit appartenir à chaque capture.
+- `missingRequirements` n'écarte plus 2013–2015 pour la seule année modèle ; les contrôles d'identité exacts E39/E39A, OSID, VIN, HW Part Number, Calibration ID et CVN restent inchangés.
+- `FlexFuelObdParameterStatusPanel` ne force plus artificiellement `modelYear = 2012`. Il utilise `vinModelYear` uniquement si le VIN ECU est déjà corroboré physiquement au VIN sélectionné et si l'année est dans la plage prise en charge ; sinon l'année est invalide et l'état reste non qualifié.
+- Couverture source mise à jour dans `FlexFuelObdParameterPlanTest.kt` pour accepter 2013 et 2015 et refuser 2016. Les tests sont uniquement modifiés, jamais exécutés conformément à la consigne.
+- Le panneau d'inventaire HPT/BIN reste limité aux observations historiques 2012 ; aucune extrapolation de ses offsets ou paramètres vers 2013–2015. Aucun profil ECM OEM 2013–2015 ajouté.
+- Fichiers modifiés : `diagnostic/.../FlexFuelObdParameterPlan.kt`, `diagnostic/src/test/.../FlexFuelObdParameterPlanTest.kt`, `app/.../FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — inventaire UDS multi-module sur sessions physiques réservées
+
+- Refactorisation de `ProfiledUdsModuleInventory` : les chemins CAN brut et UDS payload utilisent désormais le même traitement d'admission et de classification ; ajout de `scanPayloads` pour les transports qui fournissent déjà les PDU complets, avec contrôle obligatoire des métadonnées physiques par `ProfiledUdsReadSession.open`.
+- Ajout de `scanSessions` pour consommer des sessions profilées déjà ouvertes par le gestionnaire de transport, sans contourner le verrou, l'epoch ou la restauration du connecteur.
+- Raccordement dans `BluetoothObdManager.scanSelectedProfiledUdsModules` : inventaire séquentiel des modules, chaque module avec profil unique compatible obtient sa propre session physique profilée. Les profils manquants/ambigus sont classés avant l'ouverture du connecteur ; aucune adresse ni aucun DID n'est fabriqué.
+- Les résultats restent strictement `IDENTIFIED_READ_ONLY`, `PROFILE_REQUIRED`, `IDENTITY_UNVERIFIED` ou `NOT_EQUIPPED` ; aucune qualification de flash, autorisation d'écriture ou commande ECU mutante n'est ajoutée.
+- Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ProfiledUdsModuleInventory.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- L'interface FlexFuel reste volontairement non raccordée à cet inventaire en l'absence de profils OEM de production vérifiables. Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — rejet des identifiants ECU FlexFuel factices
+
+- Revue statique de `FlexFuelObdParameterPlan` : le helper `hasCanonicalIdentityToken` acceptait jusque-là toute chaîne non vide sans espaces périphériques. Des valeurs `unknown`, `n/a`, `00000000` ou `FFFFFFFF` pouvaient donc être considérées comme Hardware Part Number, Calibration ID ou CVN présents.
+- Le helper rejette maintenant les placeholders connus, les chaînes composées uniquement de zéros ou de F, ainsi que les valeurs vides/non canoniques. Cette règle s'applique à la qualification d'une capture UDS et à l'énumération des champs d'identité manquants.
+- Fichier de régression mis à jour avec des cas `unknown`, `n/a`, `00000000` et `FFFFFFFF`; aucune exécution.
+- Fichiers modifiés : `diagnostic/.../FlexFuelObdParameterPlan.kt`, `diagnostic/src/test/.../FlexFuelObdParameterPlanTest.kt`.
+- Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+- Durcissement complémentaire : chaque session fournie au chemin `scanSessions` doit maintenant exposer un `session.profile` strictement égal au profil approuvé et figé pour le module. Une callback qui renverrait une capture d'un autre profil/VIN/endpoint ne peut pas être classée comme identification réussie ; elle devient `IDENTITY_UNVERIFIED`.
+
+
+## 2026-12-25 — raccordement réel du statut de qualification FlexFuel
+
+- Relecture du workspace et de la carte `Lfx2012FlexFuelCard` : le composable `FlexFuelObdParameterStatusPanel` existait et affichait l'absence de profil OEM, mais aucun appel n'était présent dans le parcours actif du workspace.
+- Raccordement effectué dans `CalibrationWorkspaceScreen.kt`, immédiatement après le titre de la carte FlexFuel. Le statut de qualification, les champs d'identité manquants et les prérequis bloquants sont désormais présentés dans l'interface utilisée.
+- Le panneau reste strictement informatif ; aucun bouton d'acquisition, service ECU, DID, activation ou écriture n'a été ajouté. La carte de télémétrie historique reste limitée à son périmètre LFX 2012 documenté.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit UI : `e7689d7a43cb4c669d6de6f604c2aceebfbb5331`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+- Relecture statique complémentaire après raccordement UI : suppression d'un paramètre `modelYear` inutilisé qui avait été ajouté à la signature de `FlexFuelObdParameterStatusPanel` sans être fourni par son appelant. La signature existante à deux paramètres est restaurée ; l'année corroborée reste calculée depuis `state.vinModelYear` dans le panneau. Le garde `physicalEcmVinMode09Matched` est présent dans les deux panneaux d'identité au moment de cette relecture et reste obligatoire.
+- Commits de ce lot : `a10fc24` (plage 2012–2015), `4bcb0b4` et `a2ed81c` (couverture source mise à jour), `129865b` (année VIN corroborée dans le statut), `b333e81` (documentation de portée), `6d15dc8` (journal), `ec847e5` (rejet des placeholders), `cec00e1` (cas de régression ajoutés), `d910cd5` (journal), `a8452b2` (signature UI rétablie).
+
+
+## 2026-12-25 — durcissement de la corroboration VIN ECM FlexFuel
+
+- Constat statique : plusieurs surfaces FlexFuel utilisaient `ecuIdentityFromSimulation == false`, l'égalité du VIN Mode 09 et `vinComparison.matches`, sans exiger le marqueur distinct `physicalEcmVinMode09Matched` pourtant déjà calculé par `GmlanMode09Admission.physicallyAttributedEcmVin`.
+- Ajout de cette preuve d'attribution ECM physique au panneau d'audit, au panneau de statut des paramètres, à l'affichage du fingerprint LFX et aux deux actions de mémorisation du fingerprint et de l'identité OS. Une égalité VIN seule n'est plus suffisante pour présenter/mémoriser ces observations comme corroborées.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- La portée reste celle déjà qualifiée par le code : parcours d'audit LFX 2012. Aucun élargissement non vérifié aux années 2013–2015. Le profil UDS OEM de production et le raccordement UI correspondant restent bloqués par l'absence de source documentaire constructeur vérifiable.
+- Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — extension prudente de la section FlexFuel aux LFX 2013–2015
+
+- Extension du gate de navigation du workspace à Gen5 LFX 2012–2015.
+- 2012 conserve la carte existante (historique/observations SAE explicitement limitée à son profil documenté), avec le panneau de statut de qualification maintenant raccordé.
+- 2013–2015 affichent une carte dédiée au seul statut de qualification FlexFuel. Aucune mesure SAE/PID, donnée VAT, procédure ou capacité propre à 2012 n'est extrapolée.
+- Les deux parcours partagent les mêmes gardes d'identité : VIN physique corroboré, famille E39/E39A observée, OSID lié au VIN et répondant, autres champs d'empreinte explicitement absents tant qu'ils ne sont pas capturés ensemble.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit UI : `3d952fe3459b0b787a2351a1073fd126c88542bc`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+- Document de blocage synchronisé avec cette dernière garde : le contrat multi-module précise désormais le binding strict de chaque capture à son profil approuvé, sans élargir le périmètre à l'UI tant qu'aucune définition OEM n'est disponible.
+
+
+## 2026-12-25 — conservation des réponses brutes d'identité UDS
+
+- `ProfiledUdsIdentityCapture` conserve désormais les octets exacts reçus pour chacun des six champs d'identité, séparément des chaînes décodées de `UdsEcuIdentity`.
+- Les tableaux d'octets sont copiés lors de la création de la capture et à chaque lecture de la propriété `rawIdentity`; les appelants ne peuvent donc pas modifier rétroactivement les observations retenues.
+- La factorisation précédente `createSession` fournit le même jeu d'observations aux trois transports (client Android réservé, PDU, CAN brut), après lecture selon l'allowlist et validation stricte du profil.
+- Le rapport CSV/audit FlexFuel n'expose pas encore ces octets : leur rattachement à l'export et la persistance de la provenance physique restent à faire après disponibilité d'un profil OEM de production vérifié.
+- Fichier modifié : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt`. Commit de conservation : `d3107e5aa2c96b014661e9f8f72f6e16dff3f00c`; factorisation commune : `04f18d437b30011a4105a9a837b3252f92e73975`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — fiabilisation de l'identité candidate E39/E39A sur 2013–2015
+
+- La carte de statut FlexFuel 2013–2015 ne dépend plus de `fuelIdentityCurrent`, capture rattachée au parcours d'historique LFX 2012. Elle lit le nom ECU Mode 09 courant uniquement lorsque `physicalEcmVinMode09Matched`, le VIN lu et le VIN sélectionné concordent ; seules les chaînes exactes E39/E39A sont présentées comme famille observée candidate.
+- L'OSID conserve une garde plus stricte : il n'est affiché que si le répondant GMLAN correspond au répondant de la capture d'identité associée. En l'absence de cette preuve pour les parcours 2013–2015, il reste absent plutôt que d'être rapproché d'un répondant supposé.
+- Le panneau précise toujours que le fingerprint six champs d'une session UDS profilée n'est pas disponible dans l'interface et ne qualifie ni l'ECU ni une écriture.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Aucun profil OEM, DID ou adresse ajouté ; aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — correction du périmètre UI et liaison stricte du millésime au VIN
+
+- Relecture du workspace après les modifications concurrentes : le panneau de statut est désormais réellement appelé dans la section d'identification ECU pour les véhicules LFX 2012–2015. Le gate de la carte FlexFuel historique reste donc limité à 2012 ; aucune seconde carte de statut n'est créée dans la carte de télémétrie.
+- Correction du contrat du composable : ajout du paramètre `modelYear` (défaut 2012 pour l'appel depuis la carte 2012). La qualification n'utilise ce millésime que si le VIN ECM est physiquement corroboré, si le millésime décodé du VIN est connu et égal au véhicule sélectionné, et s'il appartient à 2012–2015. Une incohérence produit un millésime invalide et bloque la qualification.
+- La carte SAE/historique reste uniquement 2012 ; les millésimes 2013–2015 ne reçoivent pas de PID, mesure ou historique extrapolé.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commits : `70d97e95e1515b2020581af8bee56e322c208bb6`, `5e6b289082eab50f44b4b1ee633bb693577f9ac5`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — validation syntaxique du VIN dans la qualification FlexFuel
+
+- Renforcement de `evidenceFromProfiledUdsCapture` : le VIN du véhicule sélectionné, le VIN décodé de la capture et le VIN documentaire du profil doivent chacun respecter le format VIN de 17 caractères avant toute création d'`Evidence`. Une capture et un véhicule portant ensemble la même chaîne arbitraire/invalide ne sont plus acceptés.
+- Ajout d'un cas source correspondant dans `FlexFuelObdParameterPlanTest.kt`. Aucun test exécuté.
+- Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlan.kt`, `diagnostic/src/test/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlanTest.kt`.
+- Commits : `39b526b` (garde VIN), `ab026d0` (couverture source).
+- Aucun build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — cohérence du fingerprint à la frontière de transaction
+
+- Revue statique de `FlexFuelObdParameterPlan` et `FlexFuelObdParameterTransaction.Definition` : le plan rejetait les valeurs placeholders dans Hardware Part Number, Calibration ID et CVN, mais le constructeur de définition transactionnelle n'exigeait que des chaînes non vides et sans espaces périphériques.
+- Le validateur canonique est maintenant partagé entre les deux couches. Une définition de transaction rejette également `unknown`, `n/a`, `not available`, `00000000`, `FFFFFFFF` et les chaînes équivalentes composées uniquement de zéros ou de F, ainsi que les valeurs vides/non canoniques.
+- Cela aligne la validation d'une capture UDS et la validation de la définition au dernier point avant qu'une transaction puisse être envisagée. Cela ne crée aucune définition OEM, ne contourne pas l'approbation opérateur et ne rend pas les écritures disponibles.
+- Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlan.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransaction.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — politique canonique commune pour les profils UDS et références de preuve
+
+- La validation des jetons dans `DocumentedUdsReadProfile` dupliquait une liste de placeholders moins complète que celle utilisée par `FlexFuelObdParameterPlan` et les définitions de transaction. Le contrôle de profil délègue maintenant à `FlexFuelObdParameterPlan.hasCanonicalIdentityToken`, de sorte que `not available`, `unavailable` et les autres placeholders sont refusés de manière cohérente.
+- Les références documentaires des profils UDS et les références de preuve des définitions de transaction utilisent la même validation : elles doivent être non vides et ne peuvent pas être un placeholder connu. Les fixtures de tests consultées restent explicitement synthétiques ; aucune n'est utilisée comme profil de production.
+- Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransaction.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commits : `b836386`, `0837c58`, `fe132df`.
+- Lecture statique uniquement ; aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — attribution OSID GMLAN au répondant Mode 09 pour 2013–2015
+
+- Revue statique du ViewModel : `readGmlanIdentification` ouvre le chemin physique uniquement après corroboration VIN et présence du répondant ECM dans Mode 09 ; la lecture GMLAN conserve son VIN et son `responseCanId`.
+- Défaut identifié dans `FlexFuelObdParameterStatusPanel` : l'OSID était aussi conditionné à `fuelIdentityCurrent`, capture historique alimentée uniquement par le parcours LFX 2012. Cela masquait à tort l'OSID GMLAN pour les véhicules 2013–2015 même lorsque le répondant était vérifié.
+- Correction : comparaison directe du `responseCanId` GMLAN avec les identifiants CAN des répondants Mode 09 courants, en plus des gardes VIN physique, absence de simulation et absence d'échec GMLAN. Aucun fallback par millésime ou OSID seul.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `116a9783a189d8761e23dd295da981b9c29f77d9`.
+- Aucun test, build, compilation, CI, lecture/écriture ECU ou accès Firebase.
+
+
+- Raffinement de sécurité immédiatement après revue de `GmlanMode09Admission` : la preuve VIN Mode 09 est attribuée spécifiquement au répondant ECM `0x7E8`. La condition d'affichage OSID exige donc désormais `responseCanId == 0x7E8` en plus de l'appartenance à la liste des répondants observés. Un OSID provenant d'un autre ECU observé ne peut pas être présenté comme celui de l'ECM.
+- Commit complémentaire : `ad34ac5dc51e5fe77de40c622fbda10c4a0161dd`.
+
+
+## 2026-12-25 — attribution stricte de l'OSID dans l'inventaire BIN/HPT
+
+- Défaut corrigé dans `FlexFuelIdentityAuditPanel` : l'OSID GMLAN transmis à `E39FlexFuelCandidateInventoryPanel` était filtré par VIN et état de lecture, sans exiger que le répondant soit l'ECM physique `0x7E8` déjà observé en Mode 09.
+- Le panneau calcule maintenant les répondants Mode 09 courants et ne transmet l'OSID à l'inventaire documentaire que si le VIN est physiquement corroboré, que la lecture GMLAN a réussi, que le VIN GMLAN concorde et que `responseCanId == 0x7E8` appartient aux répondants observés. La garde correspond au contrat du panneau de statut.
+- Cela évite qu'un OSID appartenant à un autre calculateur influence le filtrage des références BIN/HPT. L'OSID reste une observation documentaire, pas une preuve de compatibilité ni une autorisation d'écriture.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `8e12008219a62b372084adfccd2f14f6afac5d6b`. Commit documentation : `8c4b91f9f677840aff58e7d3dd683a661286f728`.
+- Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — attribution ECM physique du sous-ensemble Mode 09 exporté
+
+- Revue de `exportEcuIdentification` : le JSON exporté ajoutait `primaryMode09Evidence` si le VIN du snapshot correspondait au véhicule et si la source n'était pas simulée, sans exiger explicitement le marqueur d'attribution physique ECM Mode 09.
+- Le sous-ensemble n'est maintenant inclus que si `physicalEcmVinMode09Matched` et `vinComparison.matches` sont vrais, si le VIN capturé correspond au VIN sélectionné et si le répondant de capture est `0x7E8`. Les champs Mode 09 aplatis restent exportés séparément comme observations non attribuées ; la non-attribution CALID/CVN reste explicitement false.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `34aa6e491bdab69c6404d4d2188eda8fe3117da5`. Commit documentation : `57f107837319cdcc19923c48d77b7b8bcbb15b82`.
+- Aucun test, build, compilation, CI, échange ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — validation de la borne d'inventaire Mode 01 LFX
+
+- Revue croisée de `Lfx2012FuelReadOnly.Survey`, `inspectVerified`, `J2534StandardObd.discoverPartialSupport` et du raccordement `BluetoothObdManager.readPhysicalFuelSurvey`. La borne stockée est le premier PID non résolu (ex. `0x41`, `0x61`) et peut valoir `0x100` après la dernière page d'un espace PID sur un octet ; elle n'est pas limitée aux cinq PID de mesure.
+- Ajout d'une validation d'entrée `firstUnresolvedPid == null || firstUnresolvedPid in 1..0x100` dans `Survey`. Une valeur négative ou supérieure à la borne exclusive ne peut plus reclasser silencieusement les PIDs mesurés comme `UNSUPPORTED` ou masquer un défaut d'inventaire.
+- Le comportement des pages déjà validées est conservé ; aucune donnée de page inconnue n'est promue en mesure et aucune donnée absente n'est transformée en zéro.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `6e3fff5f80efe3bcfcc0d44e3b2c911906d2482a`. Commit documentation : `a15c10fd290ff5ea453f342ee82a7110b3272ba9`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+- Durcissement complémentaire du même contrat `Survey` : `supportedPids` doit contenir exclusivement des PID Mode 01 valides `0x01..0xFF`. Les bitmaps standard construisent ces valeurs par page ; les valeurs nulles, négatives ou supérieures à un octet sont rejetées à l'entrée au lieu d'être silencieusement conservées dans l'inventaire.
+- Commit code complémentaire : `b3b6f9c528248b8074ca24fa33f96c209e2be40a`. Commit documentation : `21d65c0cca8e65ea9143e4cab7441553e814bb08`.
+
+
+## 2026-12-25 — cohérence de la borne non résolue J2534 dans Survey
+
+- Revue croisée de `J2534StandardObd.discoverPartialSupport`, `BluetoothObdManager.readPhysicalFuelSurvey` et `Lfx2012FuelReadOnly.Survey` : la découverte J2534 conserve les bitmaps des pages valides puis expose le premier PID de la page non résolue comme borne inclusive (`support.firstUnresolvedPid + 1` après conversion de la base de page).
+- Le constructeur `Survey` rejetait déjà les PID hors espace un octet, mais permettait à un inventaire J2534 incohérent de contenir des PID annoncés à partir de la borne non résolue. Il impose maintenant `supportedPids < firstUnresolvedPid` pour la source J2534 lorsque cette borne existe.
+- La règle n'est pas appliquée à ELM : le marqueur `1` peut représenter une attribution multi-répondants incomplète et non une borne numérique de bitmap. Le chemin ELM conserve donc ses observations partielles valides.
+- Fichier code : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Fichier documentaire : `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `69ada16c40a80a51115dfb672ca3b5049a9fc471`. Commit documentation : `e9c51fb1e830778aae65840dde6576128f9053a6`.
+- Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — cohérence des octets vérifiés avec les réponses brutes FlexFuel
+
+- Revue statique de `Lfx2012FuelReadOnly.Survey` et du raccordement physique `BluetoothObdManager.readPhysicalFuelSurvey` : les octets décodés étaient conservés séparément des réponses brutes. Le constructeur exigeait une réponse non vide, mais ne comparait pas la valeur vérifiée à cette réponse exacte.
+- Correction du contrat : chaque valeur de `verifiedBytes` doit maintenant être égale au résultat du parseur partagé sur sa réponse brute et son PID. Le byte de type de carburant est également lié à sa réponse brute ; chaque valeur du contexte moteur est comparée au parseur dédié du PID correspondant.
+- Cette garde empêche de mélanger un octet issu d'une autre tentative ou réponse avec le texte brut conservé dans le même relevé. Les gardes VIN/répondant, epoch et session physique restent indépendantes et nécessaires.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `536d995b9b4082c95f0b42e136118b18a8d7ea18`. Commit documentation : `47842b4acaff909f00ad37479e3907b203c97b6a`.
+- Lecture statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite immédiate : revoir la persistance/export du relevé afin de conserver cette association réponse brute / valeur décodée et sa provenance sans promouvoir les observations non attribuées.
+
+
+## 2026-12-25 — conservation et export de la provenance brute FlexFuel
+
+- `Snapshot` conserve maintenant les réponses OBD brutes exactes des PID carburant, du PID type carburant et du contexte moteur, séparément des octets décodés. Les invariants relient chaque réponse parseable à la valeur de mesure correspondante ; une réponse invalide peut rester présente comme observation brute sans être promue en mesure.
+- `Lfx2012FuelHistoryWindow` détache les cartes brutes à l'admission et à la copie, afin qu'une mutation externe ne modifie pas un historique déjà accepté.
+- `Lfx2012FuelHistoryCsv.exportDetailed` produit le schéma `lfx-fuel-v3` avec une colonne `raw_response` distincte de `raw_hex`. Le ViewModel utilise cet export détaillé pour tous les exports, y compris les historiques simples, et non uniquement les comparaisons épinglées ou les relevés avec contexte moteur.
+- Les relevés historiques créés sans réponse brute source (ancien chemin générique `inspect`) conservent une cellule vide ; aucune trame n'est reconstruite ou inventée.
+- Fichiers modifiés : `Lfx2012FuelReadOnly.kt`, `Lfx2012FuelHistoryWindow.kt`, `Lfx2012FuelHistoryCsv.kt`, `CalibrationViewModel.kt`, document de blocage UDS et journal.
+- Commits code : `87ed004c7bd460e6d2f05fcb01a84b115b48a6c2`, `9a1177acc850142139b388f41e88f35a2fe358b6`, `89343802ffaa03567f578bb440356996349a2a99`, `80b8902d48a5eab576fe84f862c974fd8132f4c9`, `615ef43a10688985a5190a61901f19f051b2bb00`, `466f95856d8d9cfa43dba9a878269eb58e60d636`. Documentation : `28396d4283fc62f7db4f777010364a85c609b606`.
+- Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limite restante : la provenance brute est disponible pour le chemin physique `inspectVerified`. Les anciens snapshots ou snapshots hors de ce chemin ne peuvent pas récupérer une réponse source absente.
+
+
+- Précision statique après raccordement : une réponse brute parseable mais non admise dans `verifiedBytes` doit rester une observation brute et ne doit pas faire échouer le snapshot ni être promue en mesure. Les invariants comparent désormais le parseur à l'octet uniquement si un octet qualifié existe ; même règle pour le type carburant et le contexte moteur.
+- L'action UI `exportLfx2012FuelHistory` utilise désormais systématiquement `exportDetailed` ; le schéma documenté est `lfx-fuel-v3`. Les copies d'historique et d'export détachent aussi les cartes de réponses brutes.
+- Correctifs complémentaires : `90c2c203422b6c21fd8a753e44d6d788a99f18d1` (séparation observation brute/mesure qualifiée), `6e72d3f75eda285b233a0a417b140e203dd6fa42` (contrat CSV détaillé). Documentation : `743bf187c0487f4d51896a8e223b22f118504a87`.
+
+
+## 2026-12-25 — rattachement des réponses brutes à l'identité physique
+
+- Revue statique du chemin `BluetoothObdManager.readPhysicalFuelSurvey` → `Lfx2012FuelReadOnly.inspectVerified` → `Snapshot` → fenêtre/export. Le chemin de production fournit le VIN et le répondant vérifiés avant acquisition et les transporte jusqu'au snapshot.
+- Le constructeur `Snapshot` refuse désormais les réponses brutes carburant/type/contexte lorsqu'aucune identité physique vérifiée n'est présente. Il refuse aussi les réponses type carburant sans observation de type associée et les réponses contexte sans ligne de contexte correspondante. Les contrôles parseur/réponse pour les octets qualifiés restent inchangés.
+- Fichier code : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits : `c90311437e9e3255a5472b809881bb10a2fbd0e6`, `addb2ed13147c9a51a74bca32d8c465e8c1337c7`. Documentation : `72a466ecf7b4b508dd2154def3fa4998635103fe`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite : poursuivre la revue statique des frontières d'acquisition et d'export FlexFuel ; profil de production E39/E39A toujours bloqué faute de source OEM qualifiée.
+
+
+## 2026-12-25 — cohérence support PID / réponses brutes persistées
+
+- Revue statique de `Lfx2012FuelReadOnly.Snapshot`, de la fenêtre d'historique, du CSV détaillé et de `Lfx2012FuelSessionHistory`.
+- Correction : rejet des réponses brutes vides dans les champs carburant, type carburant et contexte moteur. Une réponse brute ne peut plus être attachée à un PID déclaré `UNSUPPORTED`. Les réponses brutes parseables mais non qualifiées restent possibles uniquement pour un PID qui n'est pas déclaré non supporté ; aucune promotion en mesure n'est effectuée. Les valeurs qualifiées restent comparées au parseur partagé.
+- Fichier code modifié : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits code : `dcd430fe74686fa622410038e61a3b1126b33b71`, `a33eb0209a5385acc9970ec16b429f72597ea790`. Documentation : `4636d9f67acc736b7e1c44961cec85f9a2a04a3d`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Profil E39/E39A de production non résolu ; prochaine revue : raccordement de l'identité 2012–2015 et vérification des actions exposées FlexFuel sans élargir le périmètre d'acquisition 2012 documenté.
+
+
+## 2026-12-25 — rejet des réponses vides et des contradictions de support
+
+- Revue statique supplémentaire de `Lfx2012FuelReadOnly.Snapshot`, `Lfx2012FuelHistoryWindow`, `Lfx2012FuelHistoryCsv`, `Lfx2012FuelSessionHistory` et `Lfx2012FuelEvidence`.
+- Les réponses brutes vides sont maintenant refusées ; une réponse conservée ne peut pas correspondre à un PID marqué non supporté (PID carburant, type carburant ou contexte moteur). Une réponse parseable mais non qualifiée reste une observation brute seulement si son PID n'est pas déclaré non supporté. Les valeurs qualifiées restent soumises à l'égalité avec le parseur partagé.
+- Code : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`. Commits : `dcd430fe74686fa622410038e61a3b1126b33b71`, `a33eb0209a5385acc9970ec16b429f72597ea790`. Document de blocage : `e86864f044e66f191da9edb31fc909e4121df150`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Points non résolus : absence de profil OEM E39/E39A de production ; fingerprint complet (VIN, OSID, Hardware Part Number, Calibration ID, CVN) non exposé par une même capture UDS physique qualifiée. Le périmètre de lecture PID reste explicitement distinct de l'identification E39/E39A 2012–2015.
+
+
+## 2026-12-25 — extension de l'audit d'identité FlexFuel LFX 2012–2015
+
+- Relecture du journal et du document de blocage, vérification de la branche chore/unified-ci, de son HEAD initial 863773d45f7e94164c28cc1e5da9a35808a4ff23 et de la PR #139 ouverte en brouillon.
+- Audit statique des raccordements CamaroDiagApp.kt → FlexFuelIdentityAuditPanel.kt → FlexFuelObdParameterStatusPanel.kt, de l'inventaire documentaire E39FlexFuelCandidateInventoryPanel, et des méthodes readGmlanIdentification / pinFlexFuelOperatingSystemBaseline dans CalibrationViewModel.kt.
+- Correction du périmètre UI : le panneau d'audit d'identité est affiché pour les Camaro 2012–2015 LFX ; l'année réelle est transmise au statut OBD et l'inventaire BIN/HPT reste automatiquement absent hors de son unique périmètre 2012.
+- Les relevés carburant, l'archive BIN et le panneau de connaissance restent 2012 uniquement. Le bouton de lecture VAT n'est pas exposé hors de 2012. Le message global « véhicule non qualifié » n'est plus affiché pour le cas 2013–2015 LFX où seul l'audit d'identité est proposé.
+- readGmlanIdentification ne crée une capture OS FlexFuel que si le VIN Mode 09 est corroboré sur le répondant physique ECM 0x7E8, correspond au véhicule sélectionné et décode l'année attendue ; le véhicule doit être LFX 2012–2015 et hors simulation. La mise en référence OS accepte désormais ces années tout en conservant la contrainte de pont J2534 et les autres gardes physiques.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt, CamaroDiagApp.kt, CalibrationViewModel.kt, docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md.
+- Commits code : ea644bf070704464f3178e071229d3f9d624524b, b7919130071bf3a17a881bb00bff5d99ecb33b8d, 19195278460da637aac5efe75f21903edccadfac, ddea6a9dd9996947a4a58c24512fc6fc5a34b7a8, 61f20447bfdd9757bba65cfc3fa102dee65f4448, 5165f4d8b475badbdd297f41ed533a7f0134cff5 (import explicite de la politique d'années supportées).
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites restantes : profil OEM E39/E39A de production absent ; fingerprint complet VIN/OSID/Hardware Part Number/Calibration ID/CVN toujours non exposé par une même capture UDS physique qualifiée ; lecture VAT et relevé PID toujours limités à 2012.
+
+
+## 2026-12-25 — durcissement de l'identité FlexFuel et correction de l'attribution CAN
+
+- Relecture du journal et du blocage UDS ; vérification de `chore/unified-ci`, de la PR #139 et du HEAD `013d66c5317bfa2257cd9b52e4db5d70fd947956` avant les changements.
+- Revue de `ProfiledUdsModuleInventory`, `ReadOnlyUdsDiagnostics`, `ProfiledUdsReadSession`, `ProfiledUdsIdentityCapture`, `FlexFuelObdParameterPlan`, `GmlanIdentityEvidence`, `FlexFuelObdParameterStatusPanel`, `FlexFuelIdentityAuditPanel`, `E39FlexFuelCandidateInventory` et des ressources FR/EN.
+- Correction de qualification : le nom ECU Mode 09 `E39`/`E39A` reste une étiquette candidate visible, mais n'alimente plus `Evidence.ecuFamily`. La famille matérielle reste manquante jusqu'à une capture UDS profilée complète ; aucun rapprochement du nom ECU ne peut réduire artificiellement la liste des preuves manquantes.
+- Correction de deux comparaisons de type : `GmlanIdentityEvidence.responseCanId` est une chaîne hexadécimale ; les deux panneaux convertissent désormais explicitement l'identifiant en entier avant de vérifier `0x7E8` et son appartenance aux répondants Mode 09 observés.
+- Fichiers modifiés : `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelIdentityAuditPanel.kt`, `PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`, `WORKLOG_2026-12-22_FLEXFUEL_UI.md`.
+- Commits code : `d9215750758384d87fe4756d29c09f13b16c1476` (nom ECU candidat distinct de la famille), `9e58605daf7820c64505856a7a4a2ef3b7781b5b` (normalisation CAN dans le panneau OBD), `569f313064b18984ac5cddfc56104731ced2cb35` (normalisation CAN dans le panneau d'audit).
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite : continuer la revue de la chaîne de capture profilée vers l'interface ; aucun profil OEM E39/E39A de production n'est actuellement qualifié, donc ne pas créer de lecture active sans profil documenté.
+
+
+## 2026-12-25 — alignement du bouton de référence OS sur son véritable prérequis
+
+- Revue du chemin `canReadGmlanIdentification` → `readGmlanIdentification` → `pinFlexFuelOperatingSystemBaseline` et des états `gmlanPhysicalRouteAvailable`, `canPin` et `osCurrent` dans l'interface.
+- Défaut corrigé : le bouton de mise en référence OS pouvait être activé sur une route de lecture non-J2534, alors que le ViewModel exigeait le pont J2534 et retournait silencieusement sans action. Le nouveau prédicat `canPinFlexFuelOperatingSystemBaseline()` expose les mêmes gardes que l'action ; l'UI l'utilise pour l'état `enabled`. La méthode d'action réutilise le prédicat pour éviter une divergence future.
+- Gardes conservées : licence active, absence d'acquisition concurrente/simulation, véhicule physique LFX 2012–2015, VIN Mode 09 et répondant ECM corroborés, année VIN cohérente, capture OS actuelle liée au VIN, pont J2534 connecté.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`, `CamaroDiagApp.kt`, document de blocage UDS et journal.
+- Commits code : `ccf917ea2fa3b1439b76ee296945469854ad2a3d`, `3212cf43e7edf645a2eb0310fa8795315daa186e`, `55e4bace2d62a497ef2562dec5c315ea8cd249a4`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limite restante : la lecture OSID hors pont J2534 peut être affichée comme observation physique si attribuée, mais la mise en référence persistante reste volontairement réservée au pont J2534 ; profil UDS OEM E39/E39A toujours absent.
+
+
+## 2026-12-25 — concordance du millésime VIN dans le statut FlexFuel
+
+- Dernière revue statique du panneau de statut : la corroboration physique du VIN ne vérifiait que l'égalité textuelle et le flag Mode 09, tandis que le gate de l'année décodée était appliqué séparément au seul champ `modelYear`.
+- Correction : `physicallyCorroborated` exige maintenant également un millésime décodé égal à celui du véhicule sélectionné et compris dans 2012–2015. En cas d'année inconnue/incohérente, le VIN n'est plus présenté comme preuve corroborée dans le plan FlexFuel ; le nom ECU candidat et l'OSID ne sont pas retenus dans cette preuve.
+- Fichier modifié : `FlexFuelObdParameterStatusPanel.kt`, document de blocage UDS et journal.
+- Commit code : `f3de2e119abd6104fb1d0999fde9c53891c03a71`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — format standard 11 bits du répondant ECM
+
+- Durcissement de l'attribution GMLAN dans les deux panneaux : l'identifiant réponse doit être de trois caractères hexadécimaux, puis convertir en `0x7E8` et correspondre au répondant Mode 09 courant. Cela écarte une représentation 29 bits de même valeur numérique sur le chemin standard 7E0→7E8.
+- Fichiers modifiés : `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelIdentityAuditPanel.kt`, document de blocage et journal.
+- Commits code : `4f42d65c93e51db55b01c06905febbf0bf53089c`, `ff77073527769f732c68d57f04dbca5163eff440`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — séparation du périmètre OSID 2012–2015 et des relevés PID 2012
+
+- Relecture du journal et du blocage UDS ; vérification du HEAD initial `dab3d630c897ce912c3afe24d38c368628ce19d1`, de la branche `chore/unified-ci` et de la PR #139 (ouverte, brouillon, base `main`).
+- Analyse statique de `Lfx2012IdentityComparison.captureOperatingSystem`, `Lfx2012FuelReadOnly.isTargetProfile`, `CalibrationViewModel.readGmlanIdentification`, `isLfxFlexFuelIdentityVehicle`, `canReadGmlanIdentification`, `GmlanIdentityEvidence` et des panneaux d'audit.
+- Défaut corrigé : la capture OSID utilisait encore le prédicat `isTargetProfile(2012, ...)`, strictement réservé aux relevés PID carburant 2012. Les Camaro LFX 2013–2015 ne pouvaient donc jamais obtenir de capture OSID épinglable malgré le chemin GMLAN étendu.
+- Nouvelle admission OSID indépendante : génération Gen5, années 2012–2015, RPO LFX, VIN Camaro valide et décodé au même millésime, VIN de l'observation GMLAN identique, répondant standard ECM `7E8`, observation read-only non flash-qualified. Les relevés PID carburant restent limités à 2012.
+- Le ViewModel transmet maintenant le millésime et le RPO sélectionnés à la capture OSID ; son prédicat de véhicule FlexFuel vérifie également la génération et le millésime VIN.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012IdentityComparison.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, ce document et le journal.
+- Commits code : `962dd762a6de28da57fe90e0f5620c29b329ad00`, `c4dbe9f43197e2248f2215557c59bb091b936da8`, `d4f2bdb5f274bd488a3757dac924a2c73df59d6f`, `032445c12199c88173497b724667d4bd12772bd4`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites restantes : pas de profil OEM de production E39/E39A, donc pas de capture UDS complète VIN/OSID/Hardware Part Number/Calibration ID/CVN par un profil documentaire réel. La capture OSID indépendante ne qualifie ni famille ECU, ni compatibilité FlexFuel, ni service d'écriture.
+
+
+### Précision statique — maintien des captures GMLAN génériques
+
+- Revue du test source existant `Lfx2012IdentityComparisonTest.kt` (lecture uniquement, aucun lancement) : le comparateur générique doit continuer à accepter une capture `18DAF110` afin de démontrer que deux répondants différents sont incomparables. Le filtre `7E8` a donc été déplacé vers le flux ViewModel FlexFuel LFX 2012–2015, où la preuve Mode 09 exige déjà `7E8` ; le garde est aussi répété dans `canPinFlexFuelOperatingSystemBaseline`.
+- `captureOperatingSystem` conserve les deux formats primaires pour les usages génériques. La qualification spécifique FlexFuel n'enregistre et n'épingle que l'observation `7E8` correspondante.
+- Commits complémentaires : `3b8bce8042158b7bf9e01d00b4411f0964892c83`, `a921812d48f84c136764fb87502293ce2adc3228`.
+
+## 2026-12-25 — alignement des actions de référence d'identité sur leurs gardes réelles
+
+- Revue statique du parcours FlexFuelIdentityAuditPanel → CalibrationViewModel pour les actions de mise en référence de l'identité ECU et de lecture des candidats VAT.
+- Défaut relevé : le bouton de mise en référence d'identité pouvait être présenté comme disponible sur la seule base de l'identité physique visible, alors que le ViewModel exige également une licence Premium, le profil LFX 2012 ciblé, la disponibilité du relevé physique et l'absence de toute acquisition concurrente/simulation. L'interface possède maintenant un état dédié identityBaselinePinAvailable, alimenté par canPinFlexFuelIdentityBaseline() ; le ViewModel réutilise le même prédicat au moment de l'action.
+- Le prédicat canReadFlexFuelVatCandidates() inclut désormais le prérequis de licence Premium déjà appliqué par readFlexFuelVatCandidates(). Le bouton VAT ne peut donc plus paraître disponible puis ne rien faire en cas de licence insuffisante. Les gardes de VIN, OSID, répondant, millésime et profil UDS restent inchangées.
+- Fichiers modifiés dans ce lot : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt, app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt. Le paramètre UI identityBaselinePinAvailable et son utilisation dans FlexFuelIdentityAuditPanel.kt étaient présents dans la branche au moment du raccordement ; ils sont maintenant alimentés par le ViewModel réel.
+- Commits de ce lot : bd5b54a740c26eb0c61aecc959312d79380d734c (prédicats et gardes ViewModel), f0cd4bcf328ccc1360c50d8e94990a90462b75e2 (raccordement Compose).
+- Lecture statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite : poursuivre la comparaison systématique des états enabled des actions FlexFuel avec leurs gardes ViewModel, puis examiner le raccordement de capture profilée sans inventer de profil OEM E39/E39A.
+
+
+### Admission des captures UDS pour le futur raccordement FlexFuel
+
+- Revue de `FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture` et de `ProfiledUdsIdentityCapture` : le convertisseur d'identité ne vérifiait pas lui-même l'endpoint physique alors que le statut FlexFuel repose sur le VIN Mode 09 du répondant ECM standard `7E8`.
+- Correction : rejet des captures hors endpoint standard exact `0x7E0 → 0x7E8`, des CAN étendus, d'un VIN non Camaro ou dont le millésime décodé diffère du véhicule, d'un RPO non LFX (après normalisation) et d'une référence documentaire placeholder. Les six champs de fingerprint restent exigés dans la même capture profilée.
+- Fichier modifié : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterPlan.kt`.
+- Commits : `4f1951ca8e50f9b7b986e459265d8a780d585598`, `cae5e3709769d7721c316dd4b21e9ec3841deb17`.
+- Limite : aucun profil de production E39/E39A n'est encore fourni, donc le convertisseur ne peut pas être raccordé à une lecture physique réelle sans fabriquer des définitions OEM.
+
+
+## 2026-12-25 — alignement des actions d'identité FlexFuel sur leurs prérequis réels
+
+- Revue statique des actions exposées dans `FlexFuelIdentityAuditPanel` et de leurs gardes ViewModel : lecture GMLAN, lecture VAT, épinglage d'identité et épinglage OS.
+- Défaut corrigé dans l'interface : le bouton d'épinglage de l'identité VIN/CALID/CVN reposait sur un garde générique `physicalMatch && !acquisitionBusy`, moins strict que l'action ViewModel. Le panneau reçoit maintenant `identityBaselinePinAvailable`, alimenté par `canPinFlexFuelIdentityBaseline()`, qui reprend les conditions réelles de licence, route physique, VIN/ECM corroborés, cible LFX 2012 et absence de simulation/acquisition concurrente. Le bouton n'apparaît donc plus activable lorsque l'action aurait retourné sans effet.
+- Les boutons de lecture GMLAN et VAT utilisent un garde distinct `canStartPhysicalRead`, afin de ne pas confondre admission de lecture et autorisation d'épinglage. Les prédicats ViewModel GMLAN/VAT tiennent désormais compte de la licence Premium ; le prédicat VAT prend également en compte le blocage de campagne fonctionnelle. Les actions continuent de revalider leurs gardes avant et pendant l'acquisition.
+- Fichiers modifiés : `FlexFuelIdentityAuditPanel.kt`, `CalibrationViewModel.kt`, `CamaroDiagApp.kt`. Commits de ce lot identifiés : `6c13877a72090764e0b9a5264c09278557d6c603` (panneau), `422f9a2bc1522feeff6bf26f1e0a9048203ebf8b` (prédicats ViewModel) ; le raccordement Compose est présent sur la branche.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites inchangées : aucune définition OEM de production E39/E39A qualifiée ; pas de fingerprint complet provenant d'une même capture UDS physique profilée. Les lectures VAT restent des observations brutes de candidats, jamais une mesure d'éthanol ni une activation.
+
+
+## 2026-12-25 — admission exclusive des acquisitions d'identité et VAT
+
+- Revue statique des gardes ViewModel de `readGmlanIdentification()` et `readFlexFuelVatCandidates()`, en regard de l'état d'acquisition exposé par le panneau d'audit.
+- Défaut corrigé : les deux actions refusaient déjà une autre lecture GMLAN et la campagne fonctionnelle, mais pouvaient être appelées directement pendant une lecture Mode 09, un relevé carburant ou une capture mémoire J2534 en cours. L'interface désactivait ces boutons, mais le ViewModel ne répétait pas tous ces prérequis. Les deux actions vérifient maintenant également `isReading`, `isFuelSnapshotReading` et `isJ2534MemoryCapturing` avant de réserver l'état GMLAN et de lancer le transport.
+- Aucun DID, service, protocole, périmètre d'année ou ordre ECU ajouté. La lecture VAT reste strictement read-only et son admission existante inchangée.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commit : `cf2af6d757e61c530454d6c51369b4c1bf0d5d7b`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite : poursuivre la revue statique des actions exposées du panneau FlexFuel et de leurs gardes ViewModel ; profil OEM E39/E39A de production et capture UDS complète restent non résolus.
+
+
+## 2026-12-25 — millésime VIN requis avant les actions de l'audit FlexFuel
+
+- Revue croisée de `FlexFuelIdentityAuditPanel.physicalMatch`, `FlexFuelObdParameterStatusPanel.physicallyCorroborated` et des prédicats ViewModel GMLAN/VAT.
+- Défaut : le panneau d'audit permettait de lancer la lecture GMLAN et de rattacher l'OSID au VIN Mode 09 sans vérifier que le millésime VIN décodé correspondait à l'année sélectionnée ; le panneau de statut OBD appliquait déjà cette condition.
+- Correction : `physicalMatch` exige maintenant un millésime décodé égal à `modelYear` et inclus dans `FlexFuelObdParameterPlan.supportedModelYears`. Les actions de lecture et les rapprochements documentaires du panneau ne démarrent plus avec une identité VIN d'année inconnue ou incohérente.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`.
+- Commit code : `de72683913bf78a5ab292cc656531c7917b83284` ; commit documentaire : `16e8f68cfe1f37d08fb8b5e6377bac2ad1863088`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite : poursuivre l'audit des gardes d'actions et de la provenance de l'identité, puis mettre à jour le journal après chaque lot fonctionnel.
+
+
+### Sérialisation des acquisitions GMLAN et VAT
+
+- La revue du HEAD courant confirme un durcissement complémentaire de `readFlexFuelVatCandidates` et `readGmlanIdentification` : chaque action capture l'état avant lecture et refuse le démarrage lorsqu'une lecture GMLAN, une lecture Mode 09, un relevé carburant ou une capture mémoire J2534 est déjà en cours. Cela évite de lancer deux acquisitions concurrentes sur le même contexte de diagnostic.
+- Commit observé sur la branche : `cf2af6d757e61c530454d6c51369b4c1bf0d5d7b` (`fix(flexfuel): serialize identity and VAT acquisitions`). Revue statique du diff uniquement ; aucun test ou build.
+- Ce verrou complète les prédicats UI et ViewModel consignés ci-dessus. Il ne constitue pas un profil OEM UDS et ne modifie pas les limites d'identification E39/E39A.
+
+
+## 2026-12-25 — preuve Mode 09 obligatoire avant lecture GMLAN sur J2534
+
+- Revue de la différence entre le transport J2534 et l'attribution physique du calculateur dans `canReadGmlanIdentification()` / `readGmlanIdentification()`.
+- Défaut corrigé : la branche J2534 retournait « disponible » avant de vérifier le VIN Mode 09, le millésime décodé et le répondant ECM. L'interface imposait séparément la corroboration VIN, mais l'action ViewModel pouvait être appelée sans cette preuve. Le prédicat commun exige désormais, pour J2534 comme pour la route UDS profilée, un VIN Mode 09 physique égal au véhicule, une comparaison VIN concordante, le millésime VIN cohérent et le répondant standard 7E8 observé. L'action revalide ce prédicat avant toute lecture.
+- J2534 reste un moyen de transport et n'est jamais considéré comme une preuve d'identité ECU. Aucun profil, DID ou service OEM ajouté.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commit : `b1fd25768cf051871e6bc117139e1d054145d818`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+### Nettoyage du garde VIN physique du panneau d'audit
+
+- La revue des actions UI après les derniers commits a trouvé plusieurs répétitions identiques du contrôle `modelYear` dans `physicalMatch` (ajouts successifs de la même condition). Le bloc a été ramené à une seule vérification de millésime pris en charge et de concordance avec le millésime VIN, sans modifier les autres conditions d'attribution physique.
+- Fichier : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
+- Commit : `5bab3b5209c760f44e1716388ca6a998fa84b333`.
+- Lecture statique uniquement ; aucun test, build, compilation ou CI.
+
+
+## 2026-12-25 — preuve Mode 09 obligatoire avant lecture GMLAN sur J2534
+
+- Revue de la différence entre le transport J2534 et l'attribution physique du calculateur dans `canReadGmlanIdentification()` / `readGmlanIdentification()`.
+- Défaut corrigé : la branche J2534 retournait « disponible » avant de vérifier le VIN Mode 09, le millésime décodé et le répondant ECM. L'interface imposait séparément la corroboration VIN, mais l'action ViewModel pouvait être appelée sans cette preuve. Le prédicat commun exige désormais, pour J2534 comme pour la route UDS profilée, un VIN Mode 09 physique égal au véhicule, une comparaison VIN concordante, le millésime VIN cohérent et le répondant standard 7E8 observé. L'action revalide ce prédicat avant toute lecture.
+- J2534 reste un moyen de transport et n'est jamais considéré comme une preuve d'identité ECU. Aucun profil, DID ou service OEM ajouté.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commit : `b1fd25768cf051871e6bc117139e1d054145d818`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+### Consolidation du correctif d'attribution VIN/OSID
+
+- Une modification concurrente avait introduit une seconde fois le même contrôle d'année VIN dans `FlexFuelIdentityAuditPanel`. La condition a été ramenée à une seule vérification par le commit `5bab3b5209c760f44e1716388ca6a998fa84b333` ; le comportement final conserve les deux exigences (année prise en charge et année décodée concordante).
+- Le doublon d'import de `FlexFuelObdParameterPlan` apparu lors du raccordement a été supprimé dans le commit `675f5f3bf6552321aa15542d75e34167caf03698`. L'import final est unique.
+- Aucun test, build, compilation ou CI.
+
+
+### Clarification visuelle de l'OSID GMLAN non attribué
+
+- La revue des éléments visibles a relevé que le panneau affichait tout OSID GMLAN dont le VIN correspondait sous le libellé générique « GM operating system ID », même si son répondant CAN n'était pas celui du VIN Mode 09 ECM corroboré. L'observation brute reste visible, mais le libellé devient explicitement « observé, répondant non rattaché à l'ECM physique » tant que l'attribution 7E8 n'est pas établie. La couleur d'accent est réservée à l'observation attribuée.
+- Raccordement effectué dans `FlexFuelIdentityAuditPanel.kt`, ressources EN `values/gmlan_strings.xml` et FR `values-fr/gmlan_strings.xml`.
+- Commits : `cbf33d47184971ef337f1f59be248fbb73596ff5`, `1e6aa7b3380be0c8b2ee35e46326d10b90fc0788`, `fbb20bff286dbf296ad410f9a3664d83c5eb3750`.
+- Aucun test, build, compilation ou CI.
+
+## 2026-12-25 — disponibilité des actions de référence carburant
+
+- Revue du bouton de mise en référence carburant dans Lfx2012FlexFuelCard et des gardes de pinLfx2012FuelReference / clearLfx2012FuelReference dans CalibrationViewModel.
+- Défaut : le bouton pouvait être actif avec une mesure visible mais une licence absente, une lecture en cours/échouée, un contexte de session différent, un VIN ou répondant différent, ou une référence déjà épinglée. L'interface ne reflétait qu'une partie des prérequis du ViewModel.
+- Ajout de canPinLfx2012FuelReference() et canClearLfx2012FuelReference(), réutilisés par les actions elles-mêmes. L'état est raccordé à Lfx2012FlexFuelCard ; le bouton Retain/Replace exige maintenant le prédicat complet et le bouton Clear exige son propre prédicat. La boîte de confirmation conserve le recontrôle au clic final.
+- Fichiers : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt, app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt, app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt.
+- Commits : 01a51cd7047ff908dac550fe295bc5d107668625 (gardes ViewModel), 82f67b79152475f6bdd4fd3e92a34f53c6fbb78a (boutons carte), 89f5a4a0593b17fe1934e1b56e5aadcd3bdf3f18 (raccordement UI).
+- Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — raccordement des prédicats de référence carburant aux deux entrées UI
+
+- Revue statique des deux points d'entrée de `Lfx2012FlexFuelCard` : onglet FlexFuel dédié et écran Calibration. Le correctif précédent avait ajouté les prédicats `canPinFuelReference` / `canClearFuelReference` au composant carte, mais le raccordement des paramètres nommés était incomplet : arguments dupliqués dans l'appel dédié et absence des deux arguments dans l'appel de l'écran Calibration.
+- Correction : l'onglet dédié et l'écran Calibration transmettent chacun `viewModel.canPinLfx2012FuelReference()` et `viewModel.canClearLfx2012FuelReference()`. `CalibrationWorkspaceScreen` relaie les valeurs à `Lfx2012FlexFuelCard`. Les boutons Retain/Replace/Clear utilisent donc les prédicats réels aux deux emplacements ; les actions ViewModel revalident toujours les prérequis au clic.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt`.
+- Commits : `535f2ee847a1fd6d8b36366f49bec8cdb409d2fb` (paramètres de la carte et relais Calibration), `ecbb55c26fcd557a4eaebd3bf2c90f3947089ddd` (premier raccordement des appels), `77b4ecad426e3cf77cb694de594c7d7c2d78c6f8` (déduplication et raccordement final des deux entrées).
+- Contrôle statique après modification : deux appels UI, chacun avec exactement un prédicat Pin et un prédicat Clear ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — garde LFX dédiée et normalisation des preuves VIN
+
+- Revue croisée du garde de lecture GMLAN, du garde d'épinglage d'identité, du panneau d'audit et de `Lfx2012FuelReadOnly.isTargetProfile`.
+- Défaut de périmètre corrigé : le prédicat de disponibilité GMLAN reposait sur la présence d'un VIN physique corroboré et d'un transport, sans imposer lui-même que le véhicule sélectionné soit une Camaro Gen5 LFX 2012–2015. Le prédicat commun exige maintenant `isLfxFlexFuelIdentityVehicle`, ce qui empêche un appel direct de la fonction dédiée FlexFuel hors de son périmètre, y compris via J2534.
+- Le prédicat d'épinglage de l'identité carburant vérifie désormais également le millésime VIN corroboré, le répondant Mode 09 standard 7E8, la normalisation VIN et l'absence d'épinglage identique. Le panneau et l'épinglage OS normalisent la comparaison VIN sans relâcher les exigences de correspondance.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`. Commits : `41e8f03a7f6778216ec987930ef404231416592f`, `e2fa9339afb69a064140a23a219854b64edd690e`, `4d8f4f9a5ee03cf4b1044654cc20b5703b5a5a55`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites inchangées : la lecture de carburant PID et l'épinglage de son fingerprint restent strictement 2012 LFX ; aucun profil OEM E39/E39A de production n'est qualifié. Les observations OSID/VAT ne constituent ni mesure d'éthanol ni autorisation d'écriture.
+
+
+## 2026-12-25 — gardes d'effacement des références d'identité FlexFuel
+
+- Revue des actions de suppression des références d'identité VIN/CALID/CVN et OSID dans `FlexFuelIdentityAuditPanel` et `CalibrationViewModel`.
+- Défaut corrigé : les boutons Clear étaient désactivés pendant les acquisitions dans l'interface, mais les méthodes ViewModel pouvaient être appelées directement sans recontrôler l'état d'acquisition. Ajout de `canClearFlexFuelIdentityBaseline()` et `canClearFlexFuelOperatingSystemBaseline()`; les actions réutilisent leurs prédicats et les boutons reçoivent désormais ces mêmes disponibilités depuis `CamaroDiagApp`.
+- L'effacement local reste possible sans licence Premium lorsqu'aucune acquisition n'est active ; il n'est pas assimilé à une opération ECU et ne touche aucune donnée véhicule distante. Il est refusé si aucune référence n'existe ou si une acquisition est en cours.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`, `CamaroDiagApp.kt`.
+- Commits : `2d257b1d5647a7d2acd46e21d513bdc64129be12`, `ef746fd0f35bc0e5c0331f36c04822f65a636cca`, `e66657c8005814a493aee6f57a53d8de1ce96d5e`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — désactivation du bouton Mode 09 pendant les acquisitions concurrentes
+
+- Revue du bouton de lecture d'identification ECU dans la section véhicule de `CalibrationWorkspaceScreen`. Le ViewModel refusait déjà la lecture Mode 09 pendant une lecture UDS/DoIP, une lecture d'identité, GMLAN, un relevé carburant ou une capture mémoire J2534 ; le bouton ne reflétait qu'une partie de ces états et pouvait donc rester visuellement actif sans effet.
+- Le bouton exige maintenant une connexion physique/J2534 et l'absence de `consoleBusy`, UDS, DoIP, Mode 09, GMLAN, relevé carburant et capture mémoire J2534. Les gardes du ViewModel restent la seconde ligne de défense.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`. Commit : `c1668ad887585bcf30c25804e502a8c8a9e5249f`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+### Conservation du rapport VAT pendant le sélecteur d'export
+
+- Revue du chemin d'export CSV VAT dans `FlexFuelIdentityAuditPanel` : le rapport est correctement figé avant ouverture du sélecteur SAF, mais son instantané était conservé avec `remember` uniquement. Une recréation de l'activité pendant que le sélecteur système est ouvert pouvait donc perdre le CSV en attente alors que le résultat du sélecteur revenait ensuite.
+- Correction : `pendingVatCsv` utilise maintenant `rememberSaveable`, afin de restaurer l'instantané texte lors d'une recréation d'activité et de permettre au callback du sélecteur de terminer l'écriture du rapport initial, même si le véhicule ou l'écran a changé entre-temps.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`. Commit : `25fd261206659f6f4ca3fa229be66198da41a2d0`.
+- Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limite : si l'utilisateur annule le sélecteur, aucun fichier n'est créé et l'instantané est libéré au retour du callback ; aucun contenu VAT n'est envoyé automatiquement.
+
+
+## 2026-12-25 — sérialisation complète des acquisitions FlexFuel et des canaux UDS/DoIP
+
+- Revue croisée des entrées d'acquisition dans `CalibrationViewModel`, de la carte LFX partagée entre l'onglet FlexFuel et l'écran Calibration, et du panneau d'audit E39/E39A.
+- Défaut corrigé : la lecture du snapshot carburant 2012 ne refusait pas explicitement une lecture GMLAN, une capture mémoire J2534, une lecture UDS ou une session DoIP déjà active. Les gardes de démarrage de `readLfx2012FuelSnapshot`, `readFlexFuelIdentification` et `readCalibrationIdentification` vérifient maintenant ces états en plus des autres acquisitions concurrentes.
+- Les actions GMLAN et VAT ont été alignées sur les mêmes états de contention UDS/DoIP. La carte LFX dans l'écran Calibration transmet maintenant un état `busy` couvrant toutes les acquisitions d'identité, carburant, UDS, DoIP et mémoire J2534. Le bouton GMLAN de l'écran Calibration tient également compte d'une session DoIP active.
+- Le panneau d'audit inclut directement les états UDS et DoIP dans son verrou local, sans dépendre uniquement du booléen transmis par son parent. L'onglet FlexFuel agrège également les acquisitions d'identité Mode 09, GMLAN, carburant et mémoire J2534 dans son état occupé.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `CamaroDiagApp.kt`, `CalibrationWorkspaceScreen.kt`, `FlexFuelIdentityAuditPanel.kt`.
+- Commits : `d5086c40b751f7f7836b01adeac56b163e5c29ee`, `acf589450393f33098e53e3b5ef7c8ea70717a64`, `418c7d2a15c5dd51febc0d9531472e51678fbb64`, `ddf6c2fca5e448d0a8ba6a800dc292baa186045d`, `bf83a86ac8f652361bb5f464ad43959ef8c722c5`, `b1b4875edaed57ef2a1d4d2f49f5788b9b14dc4f`.
+- Lecture statique uniquement : aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites inchangées : le verrou d'admission n'ajoute aucun DID/profil OEM ; aucun profil E39/E39A de production n'est qualifié. Les lectures VAT/OSID restent des observations, pas une mesure d'éthanol ni une activation.
+
+
+## 2026-12-25 — revalidation des actions d'épinglage et d'effacement dans les dialogues FlexFuel
+
+- Audit statique complémentaire des actions d'épinglage/effacement dans `FlexFuelIdentityAuditPanel` et du dialogue de remplacement de référence carburant dans `CalibrationWorkspaceScreen`.
+- Défaut corrigé dans le panneau d'identité : les quatre actions locales OSID et fingerprint VIN/CALID/CVN ne tenaient pas compte du verrou global `busy` transmis par l'écran (campagne fonctionnelle, acquisition diagnostique, balayage OBD, audit kilométrique, moniteur CAN/DoIP, lectures UDS/DoIP). Elles reprennent maintenant `!busy` en plus de leurs prédicats ViewModel dédiés. Cela évite de laisser ces actions activables pendant une autre opération diagnostique, sans confondre l'effacement local avec une commande ECU.
+- Défaut corrigé dans le dialogue de remplacement de la référence carburant : le bouton de confirmation restait actif après l'ouverture du dialogue même si le contexte d'acquisition ou la mesure avait changé. Il revalide maintenant `!busy`, `canPinFuelReference`, la présence d'une mesure rapportée, l'identifiant temporel différent de la référence et l'absence de lecture carburant en cours. Le ViewModel conserve son propre contrôle au clic.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`.
+- Commits : `4e9361e97da88464f5ae0485c060c8865e29540f`, `fa46ef1843928c7431b1c4f3381941c6451e3741`.
+- Lecture statique des conditions et raccordements uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites restantes : profil OEM E39/E39A de production et capture UDS complète VIN/OSID/Hardware Part Number/Calibration ID/CVN toujours absents. Aucune hypothèse VAT ne devient une mesure ou une activation.
+
+
+## 2026-12-25 — propagation du délai de lecture dans les sessions UDS profilées
+
+- Revue statique de `ProfiledUdsReadSession.open(UdsClient, ...)`, `UdsReadOnlyClient` et du client UDS délégué dans `UdsClient.kt`.
+- Défaut corrigé : la surcharge de session Android acceptait un `timeoutMs` explicite, mais construisait son lecteur délégué avec le délai par défaut de 3 000 ms. Le délai demandé n'était donc pas propagé aux lectures DID d'identité ; la configuration pouvait diverger silencieusement entre la session réservée et son lecteur.
+- `UdsReadOnlyClient` transmet maintenant son budget borné à la lecture DID déléguée. `UdsClient` vérifie que ce délai reste dans le budget maximal configuré sur le transport et applique ce délai à l'échange UDS. La session profilée utilise le minimum entre le délai demandé et le budget réel du client sous-jacent : elle peut raccourcir l'attente, mais ne peut pas prolonger artificiellement le timeout du transport.
+- Aucun changement de DID, d'adresse, de profil OEM, de format d'identité ou de capacité d'écriture. La voie reste strictement en lecture seule ; aucun transport parallèle n'est créé.
+- Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/UdsClient.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt`.
+- Commits : `f7cc5302112662bfb5fb98f00935150877be8873`, `7290bdd127188ef4fcbd100bacabee99acf1bd6f`, `29b89ab975050490cd1b829255b6668f015ba193`, `441d6d7485c007a14a5e9861e3ff9bd8466e5d85`.
+- Relecture statique uniquement après publication des modifications. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Blocages inchangés : aucun profil OEM E39/E39A de production sourcé pour LFX 2012–2015 ; aucune capture UDS physique complète raccordée à l'interface tant que ce profil n'existe pas. La prochaine tâche doit poursuivre la traçabilité/provenance de session et la qualification de l'acquisition sans fabriquer de DID ni de profil.
+
+
+### Verrouillage symétrique des lectures mémoire J2534, UDS et DoIP
+
+- La revue des chemins inverses a montré que la capture mémoire J2534 et certains contrôles UDS/DoIP pouvaient encore être présentés comme disponibles pendant une acquisition FlexFuel, même si les gardes FlexFuel avaient été renforcés.
+- `captureJ2534Memory` refuse désormais de démarrer pendant une lecture Mode 09, GMLAN, carburant, UDS, DoIP ou signal OBD-B, en plus de sa propre capture et du blocage de campagne.
+- Les champs et boutons DoIP, UDS DID/DTC et capture mémoire J2534 de `CalibrationWorkspaceScreen` reflètent maintenant les mêmes états de contention. Les opérations mémoire restent read-only et leur politique d'accès existante n'est pas modifiée.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `CalibrationWorkspaceScreen.kt`. Commits : `8a0a9ce107e5412265b29b6aea0a889f91bcab6a`, `b7f4f9c112ec3c79336f173b16711102340c4751`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+### Précision sur la référence du capteur éthanol LFX
+
+- Revue documentaire du catalogue capteurs affiché dans `FlexFuelSensorRecommendationPanel` et `FlexFuelSensorCatalog`, avec comparaison de la fiche du kit DSX 2012–2015 Camaro LFX et du catalogue d'applications officiel Continental.
+- Constat : DSX indique que son kit LFX comprend un capteur GM Flex Fuel d'origine, mais ne publie pas son numéro de pièce. Le catalogue Continental associe bien SE1004S à GM 13577429, mais sa liste d'applications publiée ne cite pas la Camaro LFX 2012–2015. La référence était déjà marquée « candidate » et non confirmée ; le texte UI a été précisé pour dire explicitement qu'il ne s'agit pas d'une compatibilité de kit vérifiée.
+- Ressources modifiées : `app/src/main/res/values/flexfuel_sensor_strings.xml` et `app/src/main/res/values-fr/flexfuel_sensor_strings.xml`. Commits : `9bc697e60d9667ed710fe6f67f526e62a64bbc19`, `df08adef005e482f8ee81b5e9b4ef801f05f7983`.
+- Sources documentaires : fiche fournisseur DSX (kit Camaro LFX) et catalogue officiel Continental « OE Flex Fuel Sensors Application Coverage » (SE1004S / 13577429, applications publiées). Ces sources ne permettent pas d'attribuer le 13577429 au kit DSX ni de certifier son montage sur le LFX.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — exclusion des acquisitions DoIP/OBD concurrentes dans les gardes FlexFuel
+
+- Revue croisée des entrées ViewModel de relevé PID carburant 2012, lecture d'identité GMLAN et lecture de candidats VAT. Les états `doIpGatewayReading` et `isObdbSignalReading` étaient bloqués par l'interface globale mais absents de plusieurs gardes ViewModel ; un appel direct ou un événement différé pouvait donc démarrer une acquisition FlexFuel pendant ces opérations.
+- Les prédicats de disponibilité GMLAN/VAT et les méthodes d'acquisition GMLAN/VAT refusent maintenant également ces deux états. Le relevé physique carburant 2012 applique les mêmes gardes. Les prédicats d'effacement des références d'identité VIN/CALID/CVN et OSID refusent aussi l'effacement pendant UDS, DoIP, découverte de passerelle DoIP ou acquisition de signaux OBD.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commits : `c124a50f4cacbeb118c328ac3700d67ab76a4d3a` (effacement) et `4b722789db9475f76be97d17720c7912473dc7c4` (admission des acquisitions).
+- Lecture statique des états et raccordements uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Les lectures restent bornées aux politiques et transports déjà définis ; aucun DID, service, profil ou comportement OEM n'a été ajouté.
+
+
+### Extension du budget profilé aux lectures DTC
+
+- La même divergence de délai concernait les lectures DTC exposées par `ProfiledUdsReadSession` : elles passaient par le client délégué avec son délai par défaut, au lieu du budget borné de la session.
+- Ajout d'une surcharge interne de lecture DTC avec délai explicite, validation contre le budget maximal configuré sur le client et propagation par `UdsReadOnlyClient`. Les chemins DID d'identité et DTC respectent maintenant le même budget profilé borné.
+- Fichiers : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/UdsClient.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt`.
+- Commits : `63c2e26005b2bc8c03a8c583639bfec6918eb84f`, `75e4143305780888c6d2895c11b40dd03e1a44ac`.
+- Relecture statique uniquement ; aucun test, build, compilation, CI ou communication ECU.
+
+
+## 2026-12-25 — disponibilité réelle du bouton de lecture d'identité ECU
+
+- Audit du bouton `Lire les identifiants ECU` dans `Lfx2012FlexFuelCard`, partagé entre l'onglet FlexFuel et l'écran Calibration. Le bouton reposait sur la connexion et les indicateurs busy, mais ne reflétait pas le contrôle Premium et le blocage de campagne de `readCalibrationIdentification` / `readFlexFuelIdentification`. Il pouvait donc être visuellement actif alors que l'action ViewModel retournait immédiatement.
+- Ajout dans `CalibrationViewModel` d'un prédicat commun `canStartCalibrationIdentityRead()`, exposé via `canReadCalibrationIdentification()` et `canReadFlexFuelIdentification()`. Il vérifie licence Premium, campagne non bloquée, absence de lecture Mode 09/GMLAN/carburant/J2534/UDS/DoIP et disponibilité d'un canal OBD ou d'un pont J2534.
+- Raccordement du prédicat correspondant aux deux entrées UI : onglet FlexFuel dédié et écran Calibration. Le composant partagé désactive désormais le bouton tant que le prédicat ViewModel n'autorise pas réellement l'action ; il conserve en plus ses vérifications de connexion et d'état local.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `CalibrationWorkspaceScreen.kt`, `CamaroDiagApp.kt`.
+- Commits : `4cfce8aa9b986445091a1e22c1fd4a92b35a92e5`, `a86e57241803cadf21517c5c28591d85b2f75eab`, `734a397e849e67fe8a8f90133ddb46e0ce1c5e54`.
+- Contrôle statique des deux appels et du paramètre transmis uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Limites restantes : le prédicat indique seulement si une lecture d'identité peut démarrer ; il ne qualifie pas E39/E39A et n'autorise aucune écriture. Profil OEM de production et capture UDS complète toujours manquants.
+
+
+### Références carburant — cohérence des actions locales avec les acquisitions
+
+- Extension du même audit aux actions Retain/Replace/Clear de la référence carburant LFX 2012. Les prédicats ViewModel Pin et Clear vérifient maintenant aussi les acquisitions Mode 09, GMLAN, capture mémoire J2534, UDS, DoIP, découverte DoIP et signaux OBD, en plus du relevé carburant. L'interface FlexFuel les désactivait déjà via `fuelBusy`; les actions ViewModel sont désormais cohérentes pour les appels directs et événements différés.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`. Commit : `acd2917e595275870417459a43cfdf74f4539014`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+### Disponibilité du bouton d'export des identifiants ECU
+
+- L'audit du bouton d'export du fingerprint ECU a révélé une divergence : l'interface se basait uniquement sur `state.canExportIdentification`, alors que l'action `exportEcuIdentification` exige aussi une licence Premium et un compte authentifié. En l'absence de licence/session, le bouton pouvait rester actif puis l'action retourner sans export.
+- Ajout de `canExportEcuIdentification()` dans le ViewModel, qui exige Premium, UID de compte non vide et observation exportable. L'action revalide maintenant également l'UID non vide. Le prédicat est raccordé à la carte LFX partagée dans l'onglet FlexFuel et l'écran Calibration ; l'export reste un rapport d'identification en lecture seule, jamais un backup mémoire ni une autorisation d'écriture.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `CalibrationWorkspaceScreen.kt`, `CamaroDiagApp.kt`. Commits : `a412e55034d808e8fd31d93ef487f8d3483f8f24`, `0f0c8090cbab46f4fdd8dc199bfd1a7bc822bb10`, `3c300bbea1c0bca029ccc2ce37d75b654f2518d2`.
+- Vérification statique du prédicat et des deux raccordements UI uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — correction de la description du banc synthétique de premier essai
+
+- Relecture croisée de `FirstWriteBench.kt`, du raccordement `FunctionalTestsScreen.kt` → `CamaroDiagApp.kt` et des ressources EN/FR.
+- Le bouton de la page **Tests fonctionnels** exécute `FirstWriteLoopbackBench` sur un `OwnerObdSimulator` local via `127.0.0.1` et un socket TCP de boucle locale ; il ne se connecte ni à un émulateur firmware externe, ni à un adaptateur, ni à un véhicule.
+- Les ressources EN/FR indiquaient à tort un DID `F1A0`, une valeur `5AA5` et l'absence de serveur TCP. Le scénario réellement codé utilise le DID fictif temporaire `F200`, écrit l'octet RAM `01`, relit puis restaure `00`, via le serveur TCP local.
+- Correction des descriptions et avertissements EN/FR pour correspondre au transport local, au DID et aux valeurs réellement utilisés, tout en distinguant explicitement l'absence de serveur TCP externe et de toute communication physique.
+- Aucun code de transport ECU, profil OEM, service ou comportement d'écriture physique modifié. Aucun test, build, CI, communication ECU ou essai physique exécuté.
+- Le banc reste une répétition logicielle synthétique ; l'intégration à un émulateur firmware externe demeure distincte et non réalisée faute de protocole/interface externe documenté.
+
+
+## 2026-12-25 — raccordement du bouton au véritable banc de boucle locale
+
+- L'inspection statique du chemin UI `FunctionalTestsScreen` → `CamaroDiagApp` → `MainViewModel` → `FirstWriteBench.kt` a révélé un appel résiduel à `FirstWriteBench.run()`, alors que l'objet effectivement défini et implémenté dans le fichier est `FirstWriteLoopbackBench`.
+- Correction du point d'entrée `MainViewModel.runFirstWriteBench()` pour appeler `FirstWriteLoopbackBench.run()`. Le bouton existant est ainsi raccordé au nom réel de l'implémentation et non à un objet inexistant.
+- Aucun changement au scénario synthétique, aux commandes, aux protections d'écriture ou au transport physique. Ce banc demeure exclusivement un simulateur TCP de boucle locale, sans émulateur firmware externe ni véhicule.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`, présent journal.
+- Vérification statique des déclarations et références uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- À confirmer lors de la validation groupée 2.1.2 : compilation/intégration et exécution réelle du bouton. La session ne revendique pas cette validation.
+
+
+## 2026-12-25 — verrou de session du compte pour l'export d'identité ECU
+
+- Revue du parcours d'export JSON depuis les deux écrans LFX, du prédicat ViewModel jusqu'à la publication du fichier.
+- Défaut corrigé : le bouton et l'action d'export vérifiaient la présence d'un UID local et le niveau Premium, mais ne confirmaient pas que cet UID correspondait encore à la session Firebase Auth actuellement ouverte. En cas de désynchronisation temporaire entre l'état de compte propagé à l'application et la session Auth active, l'export pouvait rester présenté comme disponible ou poursuivre son travail avec un contexte de compte périmé.
+- Le prédicat canExportEcuIdentification() et le garde current() de l'export exigent maintenant canResumeExport(accountGeneration, owner), qui vérifie simultanément la génération de session et l'UID du compte Auth actif. Le contrôle est répété avant la construction/publication du rapport via le garde existant beforePublish.
+- Le périmètre reste un export local d'identifiants en lecture seule. Aucun appel réseau, changement de configuration Firebase, lecture ECU, écriture ECU ou modification de licence n'est ajouté.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt et présent journal.
+- Vérification statique des gardes et de leur usage uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- État : export mieux verrouillé contre un changement/décalage de compte ; le profil OEM E39/E39A et la qualification FlexFuel restent distincts et non terminés. Validation logicielle groupée réservée au jalon 2.1.2.
+
+
+## 2026-12-25 — alignement du bouton d'export GMLAN sur le verrou de compte
+
+- Inspection du second bouton d'export situé dans la carte GMLAN/J2534 de l'écran Calibration. Contrairement au bouton d'export situé dans le panneau d'audit LFX, celui-ci utilisait uniquement `state.canExportIdentification` et ignorait le prédicat de compte/licence `canExportEcuIdentity` pourtant fourni par le ViewModel.
+- Correction de l'état `enabled` pour exiger simultanément le prédicat de compte/licence et la disponibilité de l'observation. Le callback conserve son garde de sélection du dossier et le ViewModel revalide la session active avant de publier le rapport.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`.
+- Contrôle statique du paramètre transmis depuis `CamaroDiagApp` et des deux conditions du bouton uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- État : les deux boutons d'export visibles dans Calibration utilisent désormais le même verrou de disponibilité. L'export reste un rapport d'identification en lecture seule ; la qualification OEM E39/E39A et la validation physique restent incomplètes.
+
+
+## 2026-12-25 — cohérence des verrous de lecture d'identité
+
+- Audit croisé du prédicat partagé `canStartCalibrationIdentityRead()` et des gardes d'entrée de `readFlexFuelIdentification()` / `readCalibrationIdentification()`.
+- Défaut corrigé : les acquisitions de découverte DoIP (`doIpGatewayReading`) et de signaux OBDb (`isObdbSignalReading`) n'étaient pas incluses dans les gardes de disponibilité/entrée de lecture d'identité. Le bouton pouvait donc être annoncé disponible ou lancer une acquisition concurrente pendant ces opérations, alors que les autres chemins GMLAN et captures protègent déjà ces états.
+- Ajout des deux états occupés au prédicat commun et aux deux gardes d'entrée ; les lectures FlexFuel et Calibration refusent maintenant de démarrer tant qu'une de ces opérations est active.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique des trois chemins d'entrée uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- État : disponibilité et exécution des lectures d'identité mieux synchronisées avec les acquisitions DoIP/OBDb ; la validation de comportement reste réservée au jalon 2.1.2.
+
+
+### Raccordement du bouton de lecture d'identité à son prédicat ViewModel
+
+- La revue du même parcours a montré que le bouton principal de lecture d'identifiants dans Calibration recevait `canReadIdentification`, mais ne l'utilisait pas dans son état `enabled`. Il se basait sur une liste locale d'états occupés, différente du garde ViewModel, ce qui pouvait afficher une action disponible alors que le ViewModel la refusait.
+- Le bouton exige maintenant le prédicat ViewModel `canReadIdentification` en plus des conditions locales de connexion/console, et bloque explicitement la découverte DoIP et la lecture de signaux OBDb.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`.
+- Contrôle statique du paramètre transmis depuis `CamaroDiagApp`, du prédicat partagé et du bouton uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+
+
+
+## 2026-12-25 — alignement des actions de mémorisation des références d'identité
+
+- Revue croisée des actions locales de mémorisation des références VIN/CALID/CVN et OSID avec leurs actions de suppression et les acquisitions actives.
+- Défaut corrigé : les prédicats `canPinFlexFuelIdentityBaseline()` et `canPinFlexFuelOperatingSystemBaseline()` ne bloquaient pas les lectures UDS, DoIP, découverte de passerelle DoIP et signaux OBDb. Les actions de suppression appliquaient déjà ces exclusions ; un appel direct ou un événement différé pouvait donc mémoriser une référence pendant une acquisition concurrente.
+- Les deux prédicats de mémorisation exigent maintenant l'absence des mêmes états occupés. Les méthodes d'action continuent de revalider leur prédicat immédiatement avant la mise à jour locale.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique : comparaison des gardes Pin/Clear et vérification des deux prédicats raccordés. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : les actions de mémorisation et de suppression des deux références d'identité partagent désormais les exclusions UDS/DoIP/OBDb. La qualification OEM E39/E39A et la validation physique restent incomplètes.
+
+
+
+## 2026-12-25 — publication atomique des références d'identité FlexFuel
+
+- Revue du chemin d'action « Retenir » après l'alignement des prédicats Pin/Clear : la validation du prédicat et la publication de la référence étaient deux opérations distinctes. Une nouvelle observation ou un changement de contexte pouvait s'intercaler entre la lecture de l'identité et la mise à jour de la référence.
+- Correction de `pinFlexFuelIdentityBaseline()` et `pinFlexFuelOperatingSystemBaseline()` : capture préalable du véhicule, de la génération de compte et de la génération de connexion ; la mise à jour atomique du StateFlow revalide ensuite l'identité observée, la référence précédente, l'état d'inactivité, l'attribution physique VIN/ECM 7E8, l'absence de simulation, la licence et le contexte courant.
+- Une observation remplacée, une acquisition concurrente ou un changement de véhicule/compte/connexion empêche maintenant la mémorisation de la référence. Les références restent locales et comparatives ; elles ne qualifient ni le firmware ni une autorisation d'écriture.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, présent journal.
+- Contrôle statique : comparaison des conditions d'admission initiales et des conditions revalidées dans les deux mises à jour atomiques. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : la mémorisation VIN/CALID/CVN et OSID refuse les observations périmées au moment de publier la référence. Qualification OEM E39/E39A, profils d'activation et validation physique restent incomplets.
+
+
+
+## 2026-12-25 — suppression conditionnelle des références d'identité FlexFuel
+
+- Extension de la protection atomique aux actions « Supprimer la référence » VIN/CALID/CVN et OSID. Le contrôle initial de disponibilité ne suffisait pas à empêcher un événement différé de supprimer une référence qui aurait été remplacée entre-temps.
+- Les deux actions capturent maintenant la référence visée puis ne l'effacent dans le StateFlow que si cette même référence est encore présente et si aucune acquisition d'identité, carburant, mémoire J2534, UDS, DoIP, découverte DoIP ou OBDb n'est active.
+- Le comportement UI reste inchangé ; les suppressions locales ne touchent ni les archives BIN ni les observations brutes. Aucun droit d'écriture ECU n'est impliqué.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, présent journal.
+- Contrôle statique : les deux actions Pin atomiques et les deux actions Clear conditionnelles utilisent maintenant une vérification au moment de la mutation. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : cycle Retenir/Remplacer/Supprimer des deux références protégé contre les actions différées et les acquisitions concurrentes ; la validation physique et la qualification OEM E39/E39A restent à effectuer.
+
+
+## 2026-12-25 — correction des gardes internes des acquisitions GMLAN et VAT
+
+- Relecture des prédicats d'admission et des fonctions `readGmlanIdentification()` / `readFlexFuelVatCandidates()`.
+- Défaut bloquant : après avoir positionné `isGmlanReading=true`, les deux opérations rappelaient leur prédicat public, lequel refuse par conception toute lecture déjà en cours. Les gardes internes annulaient donc leur propre acquisition avant ou pendant l'échange.
+- Séparation explicite entre admission UI (`allowOwnRead=false`) et continuation de l'opération propriétaire (`allowOwnRead=true`). La continuation exige que l'état occupé soit bien actif pour cette opération, tout en conservant les exclusions de toutes les autres acquisitions, la licence, le contexte véhicule, l'identité Mode 09, l'absence de simulation et les capacités transport.
+- Les appels UI et les contrôles avant démarrage restent inchangés ; seuls les contrôles internes après réservation utilisent le prédicat de continuation. Aucun DID, service, profil OEM, ordre ECU ou comportement de qualification n'est modifié.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt` et présent journal.
+- Vérification statique des chemins d'admission/continuation uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- État : défaut logiciel des gardes internes corrigé dans le code source ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et l'activation réelle restent non établies.
+
+
+## 2026-12-25 — invalidation complète des acquisitions GMLAN / VAT
+
+- Revue du cycle d'annulation de `gmlanIdentityJob` et de ses appels d'invalidation.
+- Défaut : `invalidateGmlanIdentity()` augmentait la génération et annulait le job, mais ne libérait pas `isGmlanReading` et ne supprimait pas les observations physiques liées à la session invalidée. Le `finally` des jobs ne pouvait pas corriger cela, car son garde `current()` devient faux précisément lors de l'invalidation.
+- Correction : l'invalidation libère maintenant immédiatement l'état occupé et efface les observations GMLAN, VAT et OSID courant ainsi que leurs états d'échec. Les références comparatives explicitement épinglées ne sont pas modifiées.
+- Cette remise à zéro évite de bloquer durablement les actions de lecture après un changement de contexte et empêche de présenter comme actuelles des observations issues d'une connexion/identité invalidée. L'annulation reste générationnée ; aucun résultat tardif de l'ancien job ne peut être publié par ses gardes existants.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt` et présent journal.
+- Contrôle statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : cycle logiciel d'invalidation et nettoyage de l'observation courante corrigé ; la validation intégrée reste réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent en attente.
+
+
+
+## 2026-12-25 — audit du nettoyage d'identité aux transitions de transport
+
+- Relecture du point central `ConnectionViewModel.nextConnectionGeneration()` et de ses appelants. Ce point de transition incrémente la génération, invalide déjà les acquisitions Mode 09, GMLAN/VAT et mémoire J2534, invalide les lectures UDS/DoIP, puis efface les observations courantes avant le changement de transport.
+- Les chemins `MainViewModel.reportConnectionLoss()`, `disconnectSelectedAdapter()`, la connexion J2534 de remplacement et les autres transitions d'adaptateur passent par ce point central. Les appels d'invalidation supplémentaires initialement envisagés dans ces méthodes ont été retirés afin de ne pas incrémenter inutilement les générations ni annuler deux fois les mêmes jobs.
+- Renforcement conservé dans `CalibrationViewModel.invalidateCalibrationIdentity()` : la méthode libère elle-même `isReading`, efface VIN, CALID, CVN, attribution ECM, comparaison VIN et observations courantes lorsque son job est invalidé. Les références comparatives explicitement épinglées sont conservées.
+- Fichiers modifiés dans le lot final : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt` et présent journal. Les fichiers `MainViewModel.kt` et `ConnectionViewModel.kt` ne conservent aucune invalidation redondante.
+- Contrôle statique : lecture du point central et de ses appels sur les transitions de connexion/déconnexion, puis inspection des gardes de publication Mode 09 et GMLAN/VAT. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+- État : nettoyage des preuves d'identité rattaché à la génération de transport et renforcé dans l'invalidation Mode 09 ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent en attente.
+
+
+
+## 2026-12-25 — alignement des gardes FlexFuel avec les transitions J2534
+
+- Défaut : les prédicats FlexFuel Mode 09, GMLAN et VAT ainsi que les gardes des actions de lecture ne tenaient pas compte de `isJ2534BridgeConnecting`. Une lecture pouvait donc être présentée comme disponible pendant la négociation d'un nouveau transport J2534. Le panneau local omettait aussi les états DoIP passerelle et OBDb dans son calcul visuel `acquisitionBusy`, alors que le ViewModel les refusait.
+- Correction : ajout de l'état de connexion J2534 aux prédicats d'admission partagés et aux gardes d'action Mode 09, GMLAN et VAT. Le même état bloque la mémorisation d'une référence FlexFuel pendant la transition.
+- Correction UI : le panneau FlexFuel tient désormais compte de la connexion J2534, de la lecture DoIP passerelle et de l'acquisition OBDb avant d'activer les commandes de lecture.
+- Aucun protocole, DID, paramètre OEM, profil de programmation ou droit d'écriture n'a été ajouté. Aucune lecture ECU réelle, écriture, test, build, compilation, CI ou accès Firebase n'a été exécuté.
+- État : admission des acquisitions et disponibilité visuelle mieux alignées sur l'état réel du transport ; validation intégrée réservée au jalon 2.1.2. Qualification OEM E39/E39A et validation physique restent en attente.
+
+
+
+- Complément de cohérence UI : le panneau FlexFuel exige aussi que le VIN observé passe la même admission Camaro spécifique que le ViewModel et que le responder Mode 09 7E8 soit présent. Cela évite d'afficher la lecture GMLAN comme disponible si le ViewModel la refuserait faute d'attribution physique ECM.
+
+
+
+- Extension du même verrou au relevé carburant LFX 2012 : le démarrage du relevé, l'action de mémorisation de référence et la suppression de référence refusent désormais une transition J2534 en cours. Le verrou `fuelBusy` du tab FlexFuel inclut également cette transition ainsi que DoIP passerelle et OBDb ; les deux cartes du tab affichent donc le même état d'occupation.
+
+
+
+## 2026-12-25 — réévaluation du raccordement UDS profilé FlexFuel
+
+- Relecture du point d'intégration de `ProfiledUdsReadSession` dans `BluetoothObdManager`. Le chemin `withSelectedProfiledUdsReadSession()` réutilise le `UdsClient` déjà réservé par `withSelectedUdsReadSession()` et `scanSelectedProfiledUdsModules()` le raccorde à `ProfiledUdsModuleInventory.scanSessions()`. Le blocage de transport RawCanFrameTransport décrit dans le relevé historique n'est donc plus actuel.
+- Le raccordement UI/ ViewModel reste incomplet, mais ne doit pas être activé sans profil OEM de production E39/E39A 2012 LFX contenant les six DID d'identité exacts et leurs sources documentaires. Aucun profil de test ni DID saisi manuellement ne doit être promu.
+- Mise à jour de `docs/FLEXFUEL_FIRST_PHYSICAL_WRITE_BLOCKER.md` pour distinguer le blocage de transport résolu du blocage OEM toujours actif.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase exécuté.
+
+
+## 2026-12-25 — invalidation autonome du relevé carburant LFX
+
+- Défaut de cohérence : `clearFuelAcquisition()` incrémentait la génération, annulait le job et vidait l'historique, mais ne libérait pas lui-même `isFuelSnapshotReading` et ne supprimait pas le snapshot courant ni son résumé. Les appelants principaux compensaient en réinitialisant séparément le StateFlow dans `MainViewModel`, ce qui répartissait une seule transition d'invalidation entre deux propriétaires.
+- Correction : `CalibrationViewModel.clearFuelAcquisition()` possède maintenant l'invalidation complète : nouvelle génération, annulation du job, purge de l'historique et remise à zéro atomique de l'état de lecture, du snapshot courant, du compteur, du résumé et de l'erreur.
+- `MainViewModel.invalidateFuelHistoryForConnectionChange()` délègue désormais cette transition au propriétaire de l'acquisition au lieu de dupliquer la remise à zéro. Les autres nettoyages de contexte conservent leurs réinitialisations globales déjà nécessaires.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt` et présent journal.
+- Contrôle statique : vérification des deux appelants de `clearFuelAcquisition()`, de l'ordre génération/annulation/purge/publication et de l'absence de réinitialisation concurrente du même relevé dans le délégataire. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : l'invalidation du relevé carburant LFX est désormais autonome dans son ViewModel ; la validation intégrée reste réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent en attente.
+
+
+## 2026-12-25 — verrouillage des références d'identité pendant la connexion J2534
+
+- Relecture des quatre actions de référence FlexFuel (retenir/supprimer VIN-CALID-CVN et OSID) et de leurs mutations atomiques dans `CalibrationViewModel`.
+- Défaut corrigé : les prédicats publics de suppression des références, le prédicat de mémorisation OSID et plusieurs revalidations au moment de la mutation ne tenaient pas compte de `isJ2534BridgeConnecting`. Une action différée pouvait donc modifier une référence pendant la négociation d'un nouveau transport, même si les gardes d'autres acquisitions étaient déjà actives.
+- Ajout du même verrou de transition J2534 aux prédicats et aux contrôles atomiques des quatre actions. La mémorisation/suppression ne peut plus être publiée tant que la connexion J2534 est en cours ; les références déjà épinglées restent comparatives et locales.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Vérification statique uniquement : relecture des sept gardes ajoutées dans les quatre actions. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : le verrou de transition J2534 est maintenant cohérent entre disponibilité UI et mutation atomique pour les références FlexFuel VIN/CALID/CVN et OSID. La qualification OEM E39/E39A et la validation physique restent incomplètes.
+- Commit code : `611bbfe380574dee4c6f008389b93b8b30561474`. La branche a ensuite avancé de deux commits supplémentaires ; les gardes sont toujours présentes dans le fichier à la tête actuelle.
+
+
+## 2026-12-25 — publication protégée des références carburant LFX
+
+- Audit du cycle Retenir/Supprimer de la référence de relevé carburant LFX 2012, après centralisation de l'invalidation de session.
+- Défaut corrigé : les actions appelaient `fuelHistory.pinLatest()` ou `clearReference()`, puis publiaient le résumé dans le StateFlow sans revérifier le contexte. Un événement différé pouvait donc republier un résumé d'une session après un changement de connexion, de véhicule ou de compte ayant déjà vidé l'historique.
+- Les deux actions capturent maintenant l'échantillon/résumé, le véhicule et les générations compte/connexion/acquisition. La publication StateFlow est conditionnée à la persistance du même contexte et des mêmes observations, ainsi qu'à l'absence d'acquisition ou de transition transport. Une invalidation intervenue entre l'action et sa publication empêche donc l'affichage du résultat ancien.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique : relecture des gardes de contexte avant mutation et avant publication pour les deux actions. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : publication des références LFX protégée contre les événements différés après invalidation ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent incomplètes.
+
+
+## 2026-12-25 — revalidation complète des gardes de référence carburant
+
+- Complément à la correction de publication protégée : les mutations différées de référence LFX revalident maintenant aussi les acquisitions Mode 09 et GMLAN dans leur état courant, et la référence carburant est liée au profil d'accès de la session capturée.
+- Défaut corrigé : les prédicats initiaux bloquaient Mode 09/GMLAN, mais les gardes atomiques des callbacks ne répétaient pas ces deux exclusions. Le contrôle de contexte de la référence à mémoriser ne vérifiait pas non plus un changement de profil d'accès sans changement de compte/connexion.
+- Les actions Retenir et Supprimer vérifient maintenant le même ensemble d'états occupés au moment de publier, et le profil d'accès reste identique entre capture et publication. L'admission de la lecture physique et les données de l'historique ne sont pas modifiées.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique : comparaison des gardes initiales et des gardes de mutation, relecture des deux actions et des champs de génération capturés. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : cycle Retenir/Supprimer LFX cohérent avec les acquisitions concurrentes et le profil de session ; validation intégrée réservée au jalon 2.1.2. La qualification OEM E39/E39A et la validation physique restent incomplètes.
+
+
+## 2026-12-25 — suppression de référence liée à l'observation affichée
+
+- Audit du parcours de suppression de la référence carburant LFX après protection des publications différées.
+- Défaut corrigé : `clearLfx2012FuelReference()` vérifiait le contexte avant mutation, mais appelait ensuite `clearReference()` sans identité attendue. Une action UI différée pouvait donc effacer une référence nouvellement créée après remplacement du dernier échantillon, malgré l'invalidation de la session d'origine.
+- `Lfx2012FuelHistoryWindow` expose maintenant une variante synchronisée de `clearReference` qui exige l'identité de session et l'horodatage exacts de l'observation encore en tête. Le ViewModel ne l'appelle qu'avec le résumé et le snapshot actuellement affichés ; il revalide aussi leur présence et leur égalité avant publication. Le prédicat UI désactive l'action si aucun couple observation/résumé n'existe.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelHistoryWindow.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique : lecture des signatures et du chemin UI→ViewModel→historique synchronisé ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : la suppression ne peut plus effacer une référence appartenant à une observation plus récente que celle qui a activé l'action. Validation intégrée toujours réservée au jalon 2.1.2.
+- Commits : `865eb97d75fa4dfe239df91662942fdfde5c46b6` (historique), `dfdf1fa6d0e38f94c9dd57272176a24c2b4d5f0c` (ViewModel).
+
+
+## 2026-12-25 — exclusion du mode démonstration pendant toute la transaction carburant
+
+- Relecture du parcours complet `readLfx2012FuelSnapshot()` : l'admission initiale déléguait correctement à `isPhysicalFuelSurveyAvailable()`, qui refuse simulation et démonstration, et le transport réévaluait ses conditions physiques pendant les échanges.
+- Défaut de défense en profondeur : le prédicat de génération `current()` du ViewModel ne revalidait pas explicitement `isDemoMode` après le démarrage de l'acquisition ; le même oubli existait dans la garde de publication d'export. Le gestionnaire de transport refuse déjà les opérations de démonstration, mais l'état applicatif doit aussi invalider les callbacks et exports différés si ce contexte change.
+- Correction : `!obdManager.isDemoMode` est désormais requis dans les gardes de génération de lecture et d'export. Les résultats d'une acquisition ou d'un export ne peuvent donc pas être publiés si le mode démonstration devient actif entre l'admission et la publication.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôle statique : comparaison des gardes d'admission transport et des gardes `current()` de lecture/export ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit : `4a733df5326bd3d2bc6b936358b1a8f1db146ffe`.
+- État : invalidation de génération et de publication explicitement interdite en mode démonstration ; validation intégrée réservée au jalon 2.1.2.
+
+
+## 2026-12-25 — arrêt de l’inventaire UDS profilé après perte de session physique
+
+- Relecture statique de ProfiledUdsModuleInventory.scanWithSession, BluetoothObdManager.scanSelectedProfiledUdsModules, withSelectedProfiledUdsReadSession et de la politique ObdTransportFailurePolicy.
+- Défaut : le bloc catch (Exception) de l’inventaire classait toute erreur d’ouverture de session comme IDENTITY_UNVERIFIED. Cela masquait les pertes de transport, les échecs de restauration adaptateur et les sessions remplacées ; l’inventaire pouvait alors poursuivre avec les modules suivants alors que la session physique ne devait plus être considérée fiable.
+- Correction : ajout de ProfiledUdsInventoryAbortedException, portant le module et la cause d’origine. Le gestionnaire lève cette exception pour les pertes de transport reconnues par ObdTransportFailurePolicy et pour ObdSupersededSessionException. L’inventaire la propage et s’arrête ; les erreurs ECU ordinaires (NRC, réponse absente/malformée, identité incomplète) restent IDENTITY_UNVERIFIED tant que le transport reste exploitable.
+- La session remplacée arrête le scan sans déconnecter le nouvel adaptateur. Les timeouts de prompt isolés conservent la classification existante et ne sont pas assimilés automatiquement à une perte de connexion.
+- Fichiers modifiés : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ProfiledUdsModuleInventory.kt, communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt, docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md et ce journal.
+- Contrôle statique : lecture des contrats et des blocs de gestion d’erreur ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : la frontière entre identité ECU non vérifiée et transport physique invalidé est explicite dans le chemin d’inventaire profilé. Le chemin UI reste volontairement inactif tant qu’aucun profil OEM de production vérifiable n’existe.
+- Suite : poursuivre l’audit du cycle d’annulation/publication du relevé FlexFuel et de ses exports, sans ouvrir de nouveau périmètre ni inventer de profil E39/E39A.
+
+
+## 2026-12-25 — alignement des actions de référence carburant sur le mode physique
+
+- Relecture croisée de canPinLfx2012FuelReference, pinLfx2012FuelReference, canClearLfx2012FuelReference et clearLfx2012FuelReference.
+- Défaut : le prédicat UI de mise en référence refusait le mode simulation mais pas explicitement le mode démonstration, alors que l’action réelle le refusait déjà. Le bouton pouvait donc être affiché actif puis ne rien faire. La suppression de référence, elle, ne revalidait ni simulation ni démonstration au niveau du prédicat et de la garde de publication.
+- Correction : alignement du prédicat de pin sur les gardes de l’action (simulation et démonstration interdites) ; le prédicat et le contexte d’exécution/publication de clear exigent désormais également un contexte physique hors simulation/démonstration.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt et ce journal.
+- Contrôle statique : comparaison des prérequis UI et des gardes d’action ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : les boutons de référence ne peuvent plus être proposés dans un contexte où l’action correspondante est refusée par le ViewModel ; la suppression de référence ne modifie plus l’historique épinglé en mode démonstration/simulation.
+
+
+### Complément statique — couverture des transports UDS génériques
+
+- La première correction protégeait le parcours Android réservé via BluetoothObdManager. Relecture des deux autres entrées publiques de ProfiledUdsModuleInventory (`scan` Raw CAN et `scanPayloads`) : elles partageaient le même catch générique et pouvaient encore convertir une IOException de transport en IDENTITY_UNVERIFIED.
+- Correction complémentaire : classification locale de la chaîne de causes. Une IOException sans SocketTimeoutException interrompt l’inventaire ; un timeout de socket/prompt, isolé ou enveloppé, reste une identité non vérifiée plutôt qu’une perte de connexion présumée. La classe d’abandon commune conserve le module et la cause d’origine.
+- Fichiers modifiés : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ProfiledUdsModuleInventory.kt, docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md et ce journal.
+- Lecture statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+## 2026-12-25 — alignement des actions de relevé et d’export FlexFuel avec leurs droits UI
+
+- Relecture des deux points d’entrée de Lfx2012FlexFuelCard (onglet FlexFuel et espace Calibration) et des gardes réelles de CalibrationViewModel.
+- Défauts : le bouton de relevé SAE Mode 01 ne tenait pas compte du prédicat d’accès Premium déjà utilisé pour la lecture d’identité ; il pouvait donc être actif alors que readLfx2012FuelSnapshot refusait l’action. Les boutons d’export historique et comparaison étaient activés sur le seul état d’occupation, alors que exportLfx2012FuelHistory exige une licence Premium et une fenêtre d’observations exportable.
+- Correction : la lecture UI exige maintenant canReadIdentification (prédicat d’accès Premium et disponibilité du canal), en plus de la disponibilité spécifique du relevé physique. Ajout de canExportLfx2012FuelHistory(pinnedComparison) dans le ViewModel : il applique la même politique READY/READING/EMPTY/UNVERIFIED/CHANGED que l’action, sur une copie de la fenêtre sélectionnée, sans exiger une connexion physique pour exporter un historique local déjà acquis. Les deux états exportables (historique et paire épinglée) sont raccordés dans l’onglet FlexFuel et l’espace Calibration.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt, app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt, app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt et ce journal.
+- Commits : `41f1a2d7867b0c37c920c10e0fe59d2b99443b51` (raccordement des prédicats UI) et `7a8ce049296457ddac6a589914bfcdf4a5be10d8` (correspondance VIN/session pour l’export).
+- Contrôle statique : vérification des deux appels du composant, de la signature de l’écran, des prédicats UI et de la politique appelée par l’action. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Complément : le prédicat d’export vérifie aussi le VIN sélectionné et l’identité de session compte/connexion de chaque échantillon, comme le fait l’action avant écriture du fichier. Il n’exige pas un canal physique actif pour exporter, mais toute invalidation de session efface préalablement l’historique concerné.
+- Durcissement complémentaire : le prédicat UI reprend maintenant les mêmes gardes de contexte que l’action d’export (génération de compte, profil, génération d’acquisition, véhicule inchangé, simulation/démonstration interdites), avec une relecture finale avant activation. Il ne demande toujours pas de canal physique actif pour un export local d’un historique valide.
+
+
+## 2026-12-26 — clarification des preuves candidates FlexFuel dans le workspace
+
+- Le panneau de statut indiquait déjà une famille ECU candidate (Mode 09) et un OS ID corroboré (GMLAN), tout en listant les champs d’identité manquants. Il ne rappelait pas explicitement que ces deux observations ne prouvent ni le matériel E39/E39A, ni la calibration, ni la compatibilité FlexFuel.
+- Ajout d’une note directement sous les observations, en anglais et en français : les étiquettes Mode 09/OS ID restent candidates ; le numéro matériel, CALID et CVN exigent toujours un profil ECU physique documenté.
+- Fichiers modifiés : `FlexFuelObdParameterStatusPanel.kt`, `values/strings.xml`, `values-fr/strings.xml`, et ce journal.
+- Statut : clarification UI terminée et raccordée au panneau réellement affiché. Aucun profil OEM, DID, acquisition ou autorisation d’écriture ajouté. Aucun test, build, compilation, CI, communication ECU ou accès Firebase.
+- Correction de précision UI : le libellé de statut ne qualifie plus le moteur de transaction de fonctionnalité opérationnelle. Il indique désormais qu’un socle logiciel existe, mais qu’aucune définition OEM de production n’est disponible et qu’aucun paramètre ne peut actuellement être appliqué. La liste `qualifiedEditorNumbers` est effectivement vide ; le panneau n’expose aucune action d’écriture.
+- Raccordement UI contrôlé : le panneau FlexFuel est affiché à côté de l’action standard d’identification ECU, mais celle-ci passe par Mode 09/GMLAN et ne déclenche pas l’inventaire UDS profilé. Le texte du parcours précise maintenant explicitement cette séparation et indique que le panneau est informatif, non exécutable.
+- Fichiers modifiés : `values/strings.xml`, `values-fr/strings.xml`, `values/flexfuel_evidence_strings.xml`, `values-fr/flexfuel_evidence_strings.xml`, `docs/WORKLOG_2026-12-22_FLEXFUEL_UI.md`.
+- Commits : `edc3fbe8bf08a68a8e577aade179a718fc5962f0` (libellé de statut) ; `9e3bb61536226f6f0d3a7539d69a73ca8ba4352b` (distinction du parcours UDS planifié et de l’identification Mode 09/GMLAN réellement disponible).
+- Document de blocage mis à jour : `docs/PROFILED_UDS_TRANSPORT_INTEGRATION_BLOCKER.md`, avec l'état exact du panneau informatif, l'absence d'appel UI au scan profilé et l'absence de définitions OEM qualifiées.
+- Commit : `f0ba07ed2c788717a0566b2067e3053ce27268ef` (UI et ressources) ; commit de journalisation ci-dessous.
+- Commit : `40e0f3c2d4bd62ddf2012cdeb22a4b590a4003be`.
+- État : les trois actions ne sont plus proposées actives lorsque le ViewModel les refuserait pour absence de droits, de données exportables ou de correspondance avec le véhicule/session sélectionnés. La lecture reste strictement physique ; l’export reste local et en lecture seule.
+
+## 2026-12-26 — verrou des références carburant pendant la campagne fonctionnelle
+
+- Relecture croisée des prédicats et actions `canPinLfx2012FuelReference` / `pinLfx2012FuelReference` et `canClearLfx2012FuelReference` / `clearLfx2012FuelReference`, ainsi que de leur raccordement dans `CamaroDiagApp` et `CalibrationWorkspaceScreen`.
+- Défaut : les actions locales d'épinglage et de suppression vérifiaient les acquisitions concurrentes explicites, mais ne revalidaient pas l'état global `functionalCampaignBlocked()`. Le panneau pouvait donc recevoir un prédicat positif dans une fenêtre où la campagne de validation release devait bloquer les opérations, ou un callback différé pouvait contourner l'état visuel.
+- Correction : le prédicat d'épinglage et celui de suppression refusent maintenant la campagne bloquée ; les fonctions d'action réévaluent également ce verrou dans leur contexte capturé avant mutation et dans la publication StateFlow. L'action différée ne peut donc ni modifier la référence ni publier son résumé si la campagne devient bloquante entre-temps.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Raccordement existant conservé : `CamaroDiagApp` transmet les prédicats ViewModel aux deux surfaces FlexFuel ; `CalibrationWorkspaceScreen` et la carte répercutent leur disponibilité dans l'interface. Aucun bouton ni nouveau parcours ajouté.
+- Contrôle statique : relecture du code après écriture GitHub, vérification des quatre gardes et de leur raccordement UI. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit code : `85b3ef5f0c641f8230c62b457c16f0f9b822bed9`.
+- État : le verrou de campagne est maintenant cohérent entre disponibilité UI, mutation locale et publication différée des références carburant. Le périmètre UDS profilé reste informatif/non exécutable sans profil OEM de production vérifiable ; la qualification E39/E39A et la validation physique restent incomplètes.
+- Suite concrète : poursuivre l'audit du cycle d'annulation et d'export du relevé carburant, en particulier la cohérence entre le résultat de sauvegarde local et l'invalidation de session, sans lancer de tests ni créer de profil OEM.
+
+## 2026-12-26 — libération du verrou de lecture après invalidation de capacité
+
+- Audit du chemin `readLfx2012FuelSnapshot()`, notamment de son `finally` après annulation, changement de mode et perte de droits.
+- Défaut : le `finally` ne libérait `isFuelSnapshotReading` que si le prédicat complet `current()` restait vrai. Or ce prédicat inclut notamment la licence Premium et les modes simulation/démonstration. Une invalidation de capacité sans changement de génération ni passage par `clearFuelAcquisition()` pouvait donc laisser l'interface bloquée en « lecture en cours » après que le job avait terminé.
+- Correction : la libération du drapeau est maintenant conditionnée à la génération d'acquisition propriétaire, et non à la validité de publication. Le contrôle est répété dans la mutation `StateFlow.update` : un ancien job ne peut pas effacer le drapeau d'une acquisition successeur, tandis qu'un job terminé libère bien son propre état même si la licence ou le mode a invalidé son résultat.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Les règles de publication restent inchangées : si le contexte n'est plus valide, aucune observation n'est publiée et l'ancienne session n'est pas restaurée dans l'interface. L'invalidation explicite continue d'incrémenter la génération et de vider l'état.
+- Contrôle statique : relecture du bloc `try/catch/finally` et de `clearFuelAcquisition()` ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit code : `d6f07b5b7ad07ed4a1c36ef94b49d59c19459819`.
+- Suite concrète : poursuivre l'inspection de l'export CSV et du raccordement des retours d'erreur, sans changer le schéma ni lancer de validation.
+
+## 2026-12-26 — export lié au profil LFX 2012 sélectionné
+
+- Relecture statique de `canExportLfx2012FuelHistory()`, `exportLfx2012FuelHistory()`, `Lfx2012FuelHistoryExportPolicy` et `Lfx2012FuelHistoryCsv.exportDetailed()`, ainsi que de la publication via `CamaroDiagExportStorage.write()`.
+- Défaut : l'export contrôlait le VIN et la génération de session, mais ne réexigeait pas explicitement que le véhicule sélectionné soit encore le profil cible LFX 2012. Une action différée ou un appel direct pouvait donc exporter l'historique conservé si le véhicule gardait le même VIN mais que son année/moteur avait été modifié.
+- Correction : le prédicat UI et l'action d'export exigent désormais `Lfx2012FuelReadOnly.isTargetProfile(modelYear, engine.rpo, VIN)`. L'action directe retourne un message localisé de profil requis ; le contrôle est effectué avant la création du fichier.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Contrôles de cohérence relus : fenêtre d'historique bornée et synchronisée, paire épinglée distincte de la fenêtre glissante, politique `READY/READING/EMPTY/UNVERIFIED/CHANGED/INVALID`, CSV détaillé avec réponses brutes, écriture temporaire, relecture binaire et contrôle `beforePublish` avant renommage final. Aucun schéma CSV ni octet ECU modifié.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit code : `a1c1d633a3e964336d32e3f33c3050c2de4497c7`.
+- État : le bouton et l'action d'export refusent maintenant un véhicule hors profil LFX 2012 même si un historique de même VIN subsiste. La validation intégrée reste réservée au jalon 2.1.2.
+- Suite concrète : relire la version finale du parcours de lecture, d'annulation et d'export à la tête de branche, puis vérifier l'état PR/HEAD sans déclencher de pipeline.
+
+
+## 2026-12-26 — garde de contexte complète pour l'export d'historique carburant LFX 2012
+
+- Relecture du parcours final readLfx2012FuelSnapshot() : l'acquisition physique exige le profil cible, un canal physique disponible, une session Premium et l'absence de campagne/acquisition concurrente. Le finally libère isFuelSnapshotReading selon la génération propriétaire, sans qu'un ancien job puisse effacer l'état d'un successeur. La publication des observations reste conditionnée au contexte valide ; aucune donnée obsolète n'est republiée après invalidation.
+- Défaut relevé dans l'export : les contrôles initiaux de VIN/profil et de session étaient présents, mais le prédicat current() réévalué pendant l'export asynchrone et juste avant publication ne revalidait pas le profil LFX cible, l'identité VIN/session de tous les échantillons ni le verrou de campagne fonctionnelle. Le bouton pouvait également rester admissible pendant une campagne bloquante.
+- Correction dans CalibrationViewModel.kt : canExportLfx2012FuelHistory() refuse désormais une campagne fonctionnelle bloquée. Le garde current() de l'action d'export vérifie à chaque étape le profil LFX 2012, le format VIN, l'identité VIN/session de chaque échantillon sélectionné et l'absence de campagne bloquante ; CamaroDiagExportStorage.write(beforePublish=...) réutilise ce garde avant publication finale.
+- Fichier modifié : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt.
+- Commit code : 7be2f2ab6c35903fc64b88b7621d1c0dfbfede0d.
+- Contrôle statique : relecture du chemin d'acquisition, du finally, du prédicat UI, de l'action asynchrone et de son beforePublish après modification. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : correction de cohérence d'export implémentée et raccordée au prédicat UI existant et au garde de publication. Cela ne clôt pas le périmètre FlexFuel 2.1.2 ; la qualification OEM E39/E39A et la validation physique restent distinctement incomplètes.
+- Suite concrète : poursuivre l'audit statique du cycle d'annulation et d'invalidation de session, puis vérifier les retours/commentaires PR et l'état exact de la tête de branche sans déclencher de pipeline.
+
+
+## 2026-12-26 — invalidation immédiate d'une lecture LFX si la campagne release devient bloquante
+
+- Reprise à la tête réelle de chore/unified-ci : branche confirmée, PR #139 toujours ouverte et brouillon, aucun thread de revue inline ni avis de revue soumis. HEAD observé avant ce lot : 443dd8e448866b94bc5fb6220ccb4ad384c5e98e. Le journal et CalibrationViewModel.kt ont été relus avant modification.
+- Défaut trouvé dans readLfx2012FuelSnapshot() : le verrou functionalCampaignBlocked() était vérifié au démarrage, mais absent du prédicat current() utilisé ensuite par les gardes avant/après l'IO et avant publication sur Main. Si la campagne release devenait bloquante pendant une lecture déjà lancée, le résultat pouvait encore être accepté et ajouté à l'historique.
+- Correction : current() revalide maintenant functionalCampaignBlocked() tout au long du parcours. Le garde passé à obdManager.readPhysicalFuelSurvey() interrompt ainsi le relevé dès que le verrou de campagne change ; le contrôle Main interdit également la publication tardive. Le finally conserve sa règle de propriété par génération pour libérer uniquement le drapeau de son acquisition.
+- Fichier modifié : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt.
+- Commit code : 6cfdb860060861cd51d20751d16c2073c165d6b2.
+- Contrôle statique après écriture : relu le prédicat current(), le guard injecté dans readPhysicalFuelSurvey(), le bloc Main, catch/finally, stopLfx2012FuelSnapshot() et clearFuelAcquisition(). Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : la lecture LFX ne peut plus publier un relevé si la campagne fonctionnelle devient bloquante en cours d'acquisition. Le reste de la qualification OEM E39/E39A et la validation physique ne sont pas résolus par ce correctif.
+- Suite concrète : poursuivre l'audit des mutations locales de référence et du comportement des retours UI différés, puis reprendre les actions FlexFuel exposées qui peuvent encore diverger entre disponibilité et garde d'exécution.
+
+
+## 2026-12-26 — suppression de référence liée à la session LFX vérifiée
+
+- Audit statique des prédicats et actions d'épinglage/suppression de référence dans CalibrationViewModel.kt, après le correctif du verrou de campagne en cours de lecture.
+- Défaut : canClearLfx2012FuelReference() et clearLfx2012FuelReference() vérifiaient la licence, les opérations concurrentes et les invalidations de génération, mais ne confirmaient pas explicitement que l'échantillon et le résumé de référence appartenaient toujours au profil LFX cible, au VIN sélectionné et à la session account/connection courante. Une action différée ou un état résiduel pouvait donc autoriser la suppression sur un contexte véhicule/session qui ne correspondait plus aux preuves.
+- Correction : le prédicat UI exige désormais le profil LFX, la correspondance VIN, session, source et répondant entre l'échantillon physique et son résumé, ainsi qu'une référence effectivement épinglée. L'action répète ces contrôles dans contextCurrent() avant la mutation et avant la publication StateFlow.
+- Fichier modifié : app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt.
+- Commit code : 0c2441c378644ceba8787ecb531ec86142c72d30.
+- Contrôle statique : relecture du prédicat et de l'action après écriture ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : l'action de suppression de référence est maintenant rattachée aux preuves et à la session LFX effectivement sélectionnées. L'acquisition et l'export restent distincts de toute autorisation d'écriture ECU. Qualification OEM E39/E39A et validation physique toujours ouvertes.
+- Suite concrète : poursuivre l'inspection de la disponibilité et du résultat des actions dans les deux points d'entrée UI FlexFuel afin d'éviter une action présentée comme disponible lorsque le ViewModel la refuserait.
+
+## 2026-12-26 — pinning et suppression de référence liées au contexte LFX courant
+
+- Audit statique repris sur `CalibrationViewModel.kt`, `CamaroDiagApp.kt` et `CalibrationWorkspaceScreen.kt`. Les deux points d'entrée UI (espace Calibration et carte FlexFuel) transmettent les prédicats `canPinFuelReference` / `canClearFuelReference` et les callbacks du ViewModel. Les boutons de mémorisation/remplacement et de suppression sont conditionnés par ces prédicats et par l'état occupé ; le bouton d'arrêt n'est affiché que pendant une acquisition.
+- Défaut trouvé dans `pinLfx2012FuelReference()` : après le contrôle initial de disponibilité, son garde de contexte ne revalidait pas le VIN LFX cible, l'identité de session compte/connexion, la source et le répondant physiques. Un échantillon ou résumé devenu obsolète pouvait donc encore atteindre la mutation locale.
+- Correction : le pin vérifie désormais le profil LFX, le VIN vérifié, la session `account-…-connection-…`, la source, le répondant et la présence de données carburant rapportées. Avant mutation et avant publication, il vérifie aussi que l'échantillon et le résumé sont toujours ceux affichés et qu'aucune opération concurrente n'a commencé.
+- Durcissement cohérent de `clearLfx2012FuelReference()` : le garde de contexte vérifie maintenant lui aussi l'identité des objets encore présents dans l'espace de travail et l'absence de lecture/opération concurrente avant la mutation, puis à la publication.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commits : `fabf1c45df89b15ec0e66d65c3e230211e7e5a7c` (pin lié à la session LFX vérifiée) ; `9bdc2798bf4122772513b44590c8ff2a9039a826` (refus des mutations sur contexte obsolète).
+- Contrôle statique : lecture des prédicats, callbacks, conditions d'activation et chemins de publication dans les deux points d'entrée UI ; lecture des gardes pin/clear/export/acquisition. Aucun test, build, compilation ou CI lancé.
+- État : pin et clear sont raccordés aux deux points d'entrée et leurs mutations sont désormais protégées contre un contexte VIN/session devenu obsolète. La qualification physique du contenu carburant et l'activation ECU restent non démontrées ; aucune écriture ECU ni donnée OEM inventée.
+- Suite concrète : poursuivre l'audit du cycle de lecture/export LFX et des états d'erreur/annulation, puis traiter les éventuelles incohérences restantes du même parcours 2.1.2.
+
+### Complément de revue statique — acquisition et export LFX
+
+- Le bouton de lecture est raccordé au ViewModel dans les deux points d'entrée ; le prédicat d'identification exige une licence Premium, l'absence de campagne bloquante et un canal physique disponible. L'action de lecture recontrôle licence, profil LFX, état occupé, campagne et canal avant de démarrer.
+- La lecture physique BluetoothObdManager.readPhysicalFuelSurvey capture l'époque de transport, applique le garde avant/après les requêtes, refuse le repli ELM lorsque J2534 est sélectionné, vérifie le VIN primaire avant et après le relevé et attribue le répondant à la route utilisée. Le callback du ViewModel invalide aussi l'acquisition si le compte, le véhicule, la connexion, la simulation ou la campagne changent.
+- L'export est raccordé à l'action de stockage utilisateur ; la politique refuse les séries vides, non vérifiées, modifiées ou en cours d'acquisition. Le ViewModel lie les échantillons au VIN et à la session courante et revalide l'immuabilité avant écriture et publication. Le CSV détaillé conserve les réponses brutes séparément des octets décodés et distingue les mesures absentes des valeurs numériques.
+- Revue documentaire/source uniquement : aucun test ou build n'a été exécuté. Aucun défaut additionnel suffisamment établi pour justifier une modification du chemin acquisition/export n'a été identifié dans cette passe.
+
+- Complément UI : la carte conserve l'historique du VIN sélectionné, mais ne marque un échantillon comme courant que si le VIN, le répondant, la source et l'horodatage concordent et que la connexion/capacité physique est active sans lecture en cours ni erreur. Une référence existante ne rend pas les actions de pin, clear ou export disponibles si le ViewModel ne confirme plus la session courante. L'annulation et les erreurs distinguent ainsi l'observation conservée d'une mesure fraîche.
+
+## 2026-12-26 — disponibilité physique revalidée au moment de l'épinglage LFX
+
+- Reprise après relecture du journal, de l'état de la PR #139, des deux branches présentes et des gardes d'acquisition, d'épinglage, de suppression et d'export.
+- Défaut trouvé : le prédicat UI de `canPinLfx2012FuelReference()` exigeait un canal physique disponible, mais le garde `contextCurrent()` de l'action ne le revalidait pas. Entre l'affichage du bouton et son exécution, la route physique pouvait donc devenir indisponible sans que le garde d'action la détecte si les générations de session n'avaient pas encore changé.
+- Correction dans `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt` : `contextCurrent()` recontrôle désormais `canReadPhysicalFuelSurvey()`, la fin de la tâche d'acquisition et l'absence d'erreur d'acquisition, en plus du VIN/session/source/répondant et de l'identité de l'échantillon/résumé déjà validés. Ce contrôle est exécuté avant l'épinglage et lors de la publication du résumé.
+- Commit : `cacf0a2eee89e831aa3eb5e2041b316869211387`.
+- Revue statique complémentaire : le parcours de lecture conserve l'invalidation de campagne, de compte, de véhicule et de connexion ; l'export reste lié aux échantillons immuables de la session et à la politique d'export. La suppression reste une action locale de retrait de référence et ne dépend pas de la présence du canal physique pour permettre le nettoyage d'un état ancien.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. Aucun changement de branche ni fusion.
+- État : épinglage toujours raccordé aux deux points d'entrée UI ; sa garde d'exécution vérifie maintenant la disponibilité physique réelle au moment de la mutation. La qualification de l'activation E39/E39A reste non démontrée et hors de ce correctif.
+- Suite concrète : poursuivre l'audit des autres mutations de référence et du parcours de qualification/affichage d'identité FlexFuel 2012, en distinguant strictement preuve Mode 09, observation GMLAN/VAT et état d'activation.
+
+
+## 2026-12-26 — invalidation des preuves Mode 09 / GMLAN / VAT pendant la campagne
+
+- Reprise avec relecture du journal et vérification GitHub : PR #139 ouverte en brouillon, branche `chore/unified-ci`, seulement `main` et la branche de travail actives ; aucun commentaire récent, thread ou avis de revue en attente.
+- Audit statique des références d'identité FlexFuel : les épinglages VIN/OSID capturent les générations de compte et de connexion, le véhicule et l'identité physique 7E8 ; les changements de compte/véhicule passent par `clearVehicleEvidence()` et réinitialisent les baselines. Les invalidations de transport conservent uniquement les baselines prévues pour une comparaison après reconnexion ; les observations courantes sont supprimées. Les actions de suppression de baseline restent des nettoyages locaux, bornés à l'état capturé et aux opérations inactives.
+- Défaut identifié dans les lectures asynchrones Mode 09, GMLAN et VAT : le verrou de campagne était vérifié au démarrage (et, pour certains chemins, par les gardes transport), mais le prédicat de contexte durable ne l'incluait pas systématiquement. Une campagne pouvant devenir bloquante en cours d'acquisition, les opérations pouvaient conserver un contexte valide trop longtemps ; les publications tardives n'étaient pas toutes revalidées dans la mutation d'état.
+- Corrections dans `CalibrationViewModel.kt` :
+  - Mode 09 : `current()` invalide maintenant la requête si la campagne devient bloquante ; la publication du fingerprint/identité est recontrôlée dans la mutation `StateFlow.update`.
+  - GMLAN : le contexte courant inclut le verrou de campagne et l'identité GMLAN/OSID n'est publiée que si le contexte est encore valide dans la mutation d'état.
+  - VAT : même invalidation de contexte ; les rapports complets, partiels et états d'erreur ne sont publiés que si la campagne et la session sont encore admissibles.
+  - Dans les trois chemins concernés, le drapeau occupé est libéré par la génération propriétaire à la sortie, même lorsque le contexte de publication est devenu invalide. Une ancienne tâche ne peut pas libérer le drapeau d'une acquisition successeur.
+- Commits code : `5fc1f3704e83082fae3c0cbd4dd98ec4e1535cae` (verrous GMLAN/VAT), `99d364f7e6b3a845358b7c949428cd6103faf5c8` (publication GMLAN), `ded72ca816fc1d6ee826f9183fbcd950f94f4c13` (Mode 09).
+- Contrôle statique après écriture : relecture des gardes, mutations de publication, chemins d'erreur/annulation et libération par génération. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : le parcours de lecture d'identité garde la séparation entre VIN Mode 09, observation GMLAN/OSID, observations VAT et état d'activation FlexFuel. Aucune conclusion d'activation ni compatibilité E39/E39A n'est déduite.
+- Suite concrète : poursuivre l'audit des autres chemins asynchrones qui alimentent l'identité/calibration FlexFuel, puis contrôler leurs publications, annulations et libérations de verrous avant de considérer ce sous-parcours 2.1.2 stabilisé.
+
+
+### Complément de raccordement UI — action GMLAN dans l'espace Calibration
+
+- Relecture de l'unique appel à `CalibrationWorkspaceScreen`, de sa signature et du bouton GMLAN exposé dans la section J2534.
+- Défaut : ce bouton ne tenait compte que des indicateurs occupés. Il pouvait rester actif sans preuve Mode 09/ECM 7E8 ou pendant une campagne bloquante, alors que le ViewModel refusait l'action.
+- Correction : ajout du prédicat `canReadGmlanIdentification` à l'interface de `CalibrationWorkspaceScreen`, raccordé à `viewModel.canReadGmlanIdentification()` dans `CamaroDiagApp`, puis utilisé dans `enabled` du bouton. Les deux points d'entrée GMLAN exposés reflètent maintenant le même prédicat métier du ViewModel.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt`.
+- Commits : `8d0d69333639fb03ba77afa732c27de87dbdc18d` (prédicat dans l'écran), `12b3bb90c33c6fed3cfc0f0534057aa01c59e3f7` (raccordement façade UI).
+- Contrôle statique : un seul appel de l'écran trouvé ; argument raccordé ; bouton désormais conditionné par la capacité physique réellement admise. Aucun test, build, compilation ou CI lancé.
+
+
+## 2026-12-26 — épinglage OSID compatible avec les deux transports physiques pris en charge
+
+- Reprise avec relecture du journal et contrôle de la PR #139, des branches, des commentaires et des avis : PR toujours ouverte en brouillon vers `main`, branche `chore/unified-ci`, seulement `main` et la branche de travail ; aucun nouveau commentaire, thread ou avis de revue.
+- Audit ciblé de `CalibrationViewModel.kt`, `MainViewModel.kt`, `VehicleViewModel.kt`, `FlexFuelIdentityAuditPanel.kt` et de `communication/.../Lfx2012IdentityComparison.kt`.
+- Défaut confirmé : la lecture GMLAN admettait deux voies physiques explicites — J2534 connecté ou profil UDS physique 33 disponible sur la route OBD — mais les prédicats et le garde d'exécution de l'épinglage de baseline OSID exigeaient exclusivement J2534. Un OSID capturé via la voie OBD admise pouvait donc être affiché comme observation courante sans pouvoir être épinglé, alors que le chemin de lecture le considérait valide.
+- Correction dans `CalibrationViewModel.kt` : les deux contrôles de pin OSID (prédicat UI et revalidation dans la mutation atomique) acceptent maintenant exactement les deux voies physiques déjà reconnues par `canReadGmlanIdentification()` : J2534 connecté ou profil UDS 33 disponible pour 0x7E0/0x7E8. Les gardes VIN Mode 09/ECM 7E8, profil LFX, compte, véhicule, connexion, simulation/démo et identité de capture restent inchangés.
+- Commit code : `8dd157f15999b7cd246a755eb52950792c5fb375`.
+- Raccordement UI vérifié : le panneau FlexFuel utilise le prédicat ViewModel `osBaselinePinAvailable` et la route physique GMLAN ; aucune action UI supplémentaire n'a été créée.
+- Invalidation du contexte vérifiée statiquement dans `VehicleViewModel` : `updateVehicle()` et `updateVin()` appellent `clearVehicleEvidence()`, qui invalide les identités courantes et retire les baselines lors d'un changement de véhicule. `onAccountSessionChanged()` incrémente les générations compte/connexion, déconnecte le transport et réinitialise l'espace de travail. Les baselines peuvent être conservées lors des seules transitions de transport prévues afin de permettre une comparaison après reconnexion ; les observations courantes sont supprimées.
+- Le modèle `Lfx2012IdentityComparison` maintient l'OSID comme capture GMLAN séparée du fingerprint Mode 09 ; aucune association CALID/CVN par index, preuve de flash ou activation FlexFuel n'est déduite.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. Aucun changement de branche et aucune fusion.
+- État : le pin de baseline OSID est raccordé au chemin OBD physique pris en charge comme au chemin J2534, sous les mêmes preuves d'identité ; la qualification OEM E39/E39A et l'activation FlexFuel restent non démontrées.
+- Suite concrète : poursuivre l'audit des autres chemins d'identification/calibration qui peuvent publier une identité partielle ou conserver une baseline après une erreur de transport ; documenter les limites OEM qui ne peuvent pas être levées par le code seul.
+
+
+### Complément de sûreté — publication initiale des lectures d'identité
+
+- L'audit des chemins asynchrones Mode 09, GMLAN et VAT a révélé une fenêtre de concurrence au démarrage : après le premier contrôle de génération, une transition de compte/connexion/campagne pouvait invalider la tâche avant son affectation directe de l'état `isReading` / `isGmlanReading`. Une publication initiale tardive risquait alors de réintroduire un indicateur occupé ou d'effacer un résultat plus récent.
+- Correction dans `CalibrationViewModel.kt` : les publications initiales des états occupés et de l'état « aucun canal disponible » sont maintenant conditionnées par le prédicat de contexte courant dans la mutation d'état ; les tâches Mode 09, GMLAN et VAT recontrôlent également leur contexte à l'entrée de leur coroutine avant de poursuivre.
+- Commit code : `e99c694961a86470066bae9a0dd08ff1b8b26ce0`.
+- Les chemins de résultat, d'erreur, d'annulation et de libération des verrous restent inchangés et conservent leurs gardes par génération propriétaire.
+- Contrôle statique : relecture des trois points d'entrée et des mutations d'état modifiées. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+- Relecture statique après le commit : suppression immédiate d'un contrôle de contexte GMLAN dupliqué introduit dans le même lot (le contrôle unique requis reste présent à l'entrée de la coroutine).
+- Commit correctif : `6cb0c10a243b9e56b24101b2b245144d3f288eaa`.
+
+
+## 2026-12-26 — publication atomique des erreurs Mode 09 / GMLAN
+
+- Reprise du parcours d'identification FlexFuel sur la branche existante, après relecture du journal, de la PR #139, des deux branches actives et des retours de revue.
+- Défaut confirmé dans les blocs catch de readCalibrationIdentification() et readGmlanIdentification() : après un contrôle current(), l'état était affecté via une lecture puis une écriture directe de _calibrationWorkspace.value. Une invalidation de compte, véhicule, connexion ou campagne pouvait intervenir entre ces opérations et permettre à l'ancien traitement de publier son erreur sur le nouvel état.
+- Correction dans app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt : les deux publications d'erreur utilisent maintenant StateFlow.update et réévaluent current() dans la mutation atomique. Si le contexte a changé, l'état courant reste inchangé.
+- Commit : 4221bb978f864c6cbb01558843e3f07958cd1ed1.
+- Relecture statique après écriture : les blocs Mode 09 et GMLAN ne contiennent plus d'affectation directe _calibrationWorkspace.value = dans les chemins d'erreur. Le rendu des erreurs reste raccordé : le panneau Calibration affiche l'échec GMLAN et le panneau FlexFuel affiche les états d'interruption VAT et les rapports partiels conservés.
+- Invalidation véhicule/compte vérifiée dans MainViewModel.clearVehicleEvidence() et onAccountSessionChanged() : les lectures d'identité sont invalidées, les observations courantes supprimées et les baselines effacées ou conservées uniquement selon le chemin de transition déjà prévu.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : publication des erreurs Mode 09/GMLAN protégée contre les changements de contexte entre vérification et mutation. Le parcours UI existant conserve ses boutons, états d'erreur et rapports partiels ; aucun nouveau chantier ouvert.
+- Suite concrète : poursuivre la vérification des contrats de capture et d'affichage des rapports VAT partiels, notamment l'export CSV et la cohérence entre statut interrompu et contenu exporté.
+
+
+### Complément — métadonnées complètes dans l'export VAT CSV
+
+- Revue du modèle GmlanFlexFuelCandidateRead.Report, du panneau FlexFuelIdentityAuditPanel et de l'encodeur partagé par les actions copier / enregistrer / partager.
+- Défaut : la ligne qualification du CSV omettait les indicateurs memoryTransportAvailable et bootPartTransportAvailable, ainsi que finalIdentityMatched et stoppedOnUnresolvedResponse. L'absence de lignes mémoire/boot ne permettait donc pas, dans l'export seul, de distinguer une capacité non disponible d'une observation non obtenue.
+- Correction dans app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt : ajout de ces quatre indicateurs à la ligne qualification, avec conservation des états bootPartStable, bootPartChanged et bootPartMatchesReference. Les deux marqueurs de sûreté parameterSemanticsVerified et permitsWriting restent explicitement exportés (tous deux faux dans le modèle actuel).
+- Commit : c07d5dfcfd73423e1d5b382ed4f44d8435526bf5.
+- Relecture statique du bloc encodé : les champs du rapport et les indicateurs de transport sont présents dans le CSV ; les exports presse-papiers, fichier et partage utilisent tous FlexFuelVatCandidateCsv.encode(report), donc bénéficient du même correctif.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : export VAT enrichi sans modifier la lecture physique, les classifications d'observation ou les autorisations. Suite : continuer la revue du parcours d'acquisition/présentation et de ses erreurs, sans ouvrir de chantier indépendant.
+
+
+### Complément — restitution d'un rapport VAT après retrait intentionnel du transport
+
+- Revue croisée de GmlanFlexFuelCandidateRead.acquire(), BluetoothObdManager.readSelectedFlexFuelVatCandidates(), CalibrationViewModel.readFlexFuelVatCandidates() et FlexFuelIdentityAuditPanel.
+- Défaut confirmé : lorsque les deux observations C0 différaient, l'acquisition produisait un rapport explicite non confirmé, puis le gestionnaire retirait volontairement le transport avant de retourner ce rapport. Le ViewModel rappelait ensuite son garde complet, qui exige aussi la disponibilité du profil UDS 33 ; le retrait intentionnel rendait ce garde faux et le rapport était abandonné par annulation.
+- Correction dans app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt : après le retour du gestionnaire, la publication revalide maintenant uniquement le propriétaire et le contexte applicatif (compte, connexion logique, véhicule, licence et campagne). Le contrôle de capacité physique reste appliqué avant et pendant l'acquisition par le garde transmis au gestionnaire. Le retrait intentionnel du transport ne supprime donc plus le rapport qui l'explique.
+- Commit : 45e7f894615fd4fcbbf86a4c44abd10de733cfd6.
+- Relecture statique : le panneau affiche l'identité finale non confirmée, les deux observations C0, l'état C0 modifié, les trames TX/RX et les actions copier/enregistrer/partager. Les rapports interrompus sur réponse non résolue conservent leur chemin typé existant.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : le rapport de capture C0 contradictoire n'est plus perdu à cause du retrait de transport qu'il déclenche. L'état reste un rapport de lecture non confirmé, jamais une autorisation d'écriture.
+
+
+## 2026-12-26 — restitution explicite des fenêtres mémoire VAT non acquises
+
+- Reprise du parcours VAT directement après les correctifs précédents ; aucun nouveau travail de qualification d'identité n'a été lancé.
+- Défaut UI confirmé dans FlexFuelIdentityAuditPanel : lorsque le transport mémoire GM 23/63 était disponible mais que la capture s'arrêtait avant la première fenêtre (par exemple réponse DID/C0 non résolue), l'écran affichait seulement le titre des sept fenêtres et aucune ligne. L'utilisateur ne pouvait pas distinguer « non tenté à cause de l'interruption » d'un résultat vide.
+- Correction UI : indication explicite « aucune fenêtre lue, arrêt antérieur sur réponse non résolue » ou « lecture partielle, N fenêtres acquises » lorsque le rapport s'arrête avant la fin.
+- Correction export dans FlexFuelVatCandidateCsv : la ligne qualification exporte désormais le nombre de fenêtres mémoire et un état déterministe (UNAVAILABLE, NOT_ATTEMPTED_AFTER_UNRESOLVED_RESPONSE, NO_OBSERVATIONS, PARTIAL_STOPPED, PARTIAL ou COMPLETE). Les lignes de chaque observation restent inchangées et brutes.
+- Ressources localisées ajoutées dans values-fr/flexfuel_identity_audit_strings.xml et values/flexfuel_identity_audit_strings.xml.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt ; app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt ; app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml ; app/src/main/res/values/flexfuel_identity_audit_strings.xml.
+- Commits : 5ec6b7f1c5836c0d95e113e80df500fae46ce3ae ; fdea57b7e5fa92dd4c3eacb54c6b7411c69d79af ; d21e823a1bf925ffb5c1adfe49c96d6f7b4ac83a ; 1f743ccf3d442f93e8faa8634e4590dff8336135.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : le parcours VAT distingue maintenant à l'écran et dans le CSV le transport indisponible, la lecture non commencée après interruption, la lecture partielle et la lecture complète. Les valeurs brutes ne sont ni interprétées comme mesure d'éthanol ni utilisées comme autorisation d'écriture.
+- Suite : continuer la finalisation du flux de capture et d'export côté utilisateur, en privilégiant les défauts de restitution et d'exploitation des résultats plutôt que de répéter les contrôles d'identité.
+
+
+## 2026-12-26 — conservation des preuves VAT lors d'un délai de réponse
+
+- Reprise du flux d'acquisition VAT après relecture du journal et contrôle de la PR #139, de ses retours et des branches actives. Aucun nouveau chantier indépendant.
+- Défaut confirmé dans `GmlanFlexFuelCandidateRead.acquire()` : un délai de réponse sur une lecture DID, mémoire GM 23/63 ou lecture C0 pouvait lever `TimeoutCancellationException`. Le gestionnaire retirait alors correctement le transport pour éviter qu'une réponse tardive pollue la session suivante, mais le rapport local n'était pas retourné ; le ViewModel ne conservait que `flexFuelVatReadFailed`. Les observations déjà obtenues pendant la même acquisition étaient donc perdues pour l'utilisateur.
+- Correction dans `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt` : les délais propres à chaque échange sont maintenant convertis en observations `PENDING` et en rapport interrompu, en conservant les observations antérieures et le contexte de la requête concernée. Un délai de la relecture finale d'identité conserve les candidats déjà acquis mais marque explicitement l'identité finale `UNCONFIRMED` ; aucune projection documentaire fondée sur une identité confirmée n'est alors possible.
+- Le contrôle `currentCoroutineContext().ensureActive()` est exécuté avant de transformer un délai en rapport : une annulation du travail parent (changement de véhicule, compte, connexion ou campagne) continue donc d'être propagée et n'est pas maquillée en délai de transport. Le gestionnaire existant retire le transport lorsqu'il reçoit le rapport interrompu, puis transmet son exception typée au ViewModel ; le panneau VAT existant affiche le rapport partiel et ses actions d'export.
+- Ajout de quatre cas de régression dans `diagnostic/src/test/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateReadTest.kt` : délai sur DID, sur première fenêtre mémoire, sur C0 initial et sur relecture finale d'identité. Les assertions vérifient la conservation des observations, l'arrêt avant toute requête suivante et l'absence d'autorisation d'écriture. **Ces tests ont été ajoutés mais ne sont pas exécutés.**
+- Commits du lot : `155937b5a9b890a77861b52f4c85417a132f0227` (rapport partiel sur délais), `4f6b234314b5652e0ffd0c86c042974ffef6a906` (cas de régression), `923937a40d855c11122ae9fc1c9d5159a79be8c4` (contexte TX des requêtes expirées), `25ada685882ad17e5958af927b1e1b5e0f581510` (comptages des échanges dans les fixtures).
+- Relecture statique des blocs de timeout, des quatre nouveaux cas et du chemin de publication ViewModel/gestionnaire. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : les timeouts propres aux échanges VAT conservent désormais les preuves déjà recueillies et sont présentés comme une acquisition interrompue ; les annulations de contexte restent des annulations, et le canal est toujours retiré avant réutilisation. La limite demeure qu'un timeout avant la première identité stable ne peut produire aucun rapport VIN/OSID fiable.
+- Suite concrète : poursuivre l'audit du parcours utilisateur VAT sur les transitions de rapport, relance et export, sans revenir sur la qualification d'identité déjà couverte.
+
+
+## 2026-12-26 — clarification UI des réponses VAT non résolues
+
+- Reprise après relecture du journal et contrôle de la PR #139, des branches et des retours. Le parcours de capture VAT conserve désormais les rapports partiels par délai d'échange ; l'audit du chemin UI a identifié une ambiguïté de libellé : le statut interne `PENDING` peut aussi représenter une réponse expirée ou mal formée, alors que le transport a déjà été retiré et qu'une reconnexion est nécessaire.
+- Correction des ressources FR/EN du message `flexfuel_identity_vat_pending` : le texte indique maintenant explicitement « réponse non résolue » et cite le délai dépassé, l'absence ou la réponse mal formée. Il ne présente plus l'état comme une simple attente encore en cours.
+- Fichiers modifiés : `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`.
+- Commits : `2b375c9cd0649964c147c84fdd763e7b25a03f95` (FR), `0d6347a493aeab2bc5276d036dcf6eb2475de865` (EN).
+- Contrôle statique : les deux ressources conservent la même clé et le message reste raccordé au chemin existant de restitution des rapports VAT interrompus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : clarification de restitution terminée et raccordée aux deux locales. Le délai global externe de 90 secondes du gestionnaire peut encore produire une interruption sans rapport partiel ; ce cas reste présenté comme une lecture interrompue, sans inventer d'observations. Prochaine tâche : revoir le comportement du bouton de relance et la conservation du dernier rapport lors des transitions de capture, sans réouvrir la qualification d'identité.
+
+
+### Complément UI — progression visible de l'acquisition VAT
+
+- Relecture du bouton « Lire les candidats VAT » : il partage déjà le verrou métier `isGmlanReading` avec la lecture GMLAN et est désactivé pendant l'acquisition, mais son contenu restait identique. L'utilisateur ne voyait donc aucun retour visuel propre à l'action VAT en cours.
+- Correction dans `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt` : le bouton VAT affiche maintenant un indicateur de progression pendant que le ViewModel détient le verrou de lecture ; il retrouve son libellé normal à la fin ou à l'interruption. Aucun nouvel état métier ni nouveau chemin de transport ajouté.
+- Commit : `97a0d3ea9279b3560f9cc56c8681dcf4a4d3dac5`.
+- Contrôle statique : le bouton reste désactivé par `canStartPhysicalRead && vatReadAvailable` pendant la lecture et l'indicateur suit le même `state.isGmlanReading` que le verrou existant. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : progression visuelle du bouton VAT raccordée à l'état réel du ViewModel. La validation d'usage reste regroupée au jalon 2.1.2.
+
+
+## 2026-12-26 — conservation du rapport VAT lors du délai global d'acquisition
+
+- Reprise : journal relu avant modification ; PR #139 toujours ouverte en brouillon, branche `chore/unified-ci`, deux branches actives (`main` et `chore/unified-ci`), aucun retour/review en attente. Aucun test/build/CI déclenché.
+- Défaut confirmé dans `BluetoothObdManager.readSelectedFlexFuelVatCandidates()` : le budget global de 90 s encadrait toute la réservation UDS et l'acquisition. Les timeouts individuels étaient convertis en rapports partiels, mais si le budget global expirait après plusieurs observations, la coroutine était annulée sans restituer les observations locales. Le ViewModel ne pouvait alors signaler qu'une interruption sans preuves.
+- Correction dans `GmlanFlexFuelCandidateRead.acquire()` : ajout d'un callback facultatif de progression qui publie des instantanés immuables après chaque observation boot-part, DID et fenêtre mémoire. La signature conserve sa compatibilité grâce au callback par défaut.
+- Correction dans `BluetoothObdManager.readSelectedFlexFuelVatCandidates()` : mémorisation du dernier instantané pendant le budget global. À l'expiration de ce budget, le manager vérifie d'abord que l'annulation ne vient pas du parent, retire le transport physique, puis renvoie l'exception typée contenant le dernier rapport marqué interrompu et identité finale non confirmée. Si aucune observation n'a encore été produite, le timeout d'admission reste un timeout ordinaire ; aucune preuve n'est fabriquée.
+- Raccordement dans `CalibrationViewModel.readFlexFuelVatCandidates()` : les instantanés sont publiés dans l'état de travail uniquement si le compte, la connexion logique, le véhicule, la campagne et la génération de lecture restent courants. Le chemin existant de l'exception typée affiche le dernier rapport et signale l'interruption.
+- Fichiers modifiés : `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commits : `9f8d7a54b37dc80e469c10a916d76dc2b1481291` (instantanés), `c3504f7d69682ce3fa96ef34ba6cd59a5acbca4d` (timeout global), `38d6b0be259f81bc87c190369b550105f0a4db51` (publication ViewModel).
+- Contrôle statique : signatures/call-sites inspectés dans le code de production et le fichier de tests existant ; l'appel de test à trois arguments reste compatible avec le callback facultatif. Le timeout global n'est converti en rapport que si le contexte parent est encore actif. Aucun test n'a été exécuté, aucun build/compilation/CI, aucune communication ou écriture ECU, aucun accès Firebase.
+- État : conservation des preuves en cas de timeout global après le début des observations — terminé et raccordé. Timeout avant la première observation — interruption sans rapport, explicitement conservée comme limite honnête. Les snapshots intermédiaires sont des observations brutes non confirmées, jamais une mesure d'éthanol ni une autorisation d'écriture.
+- Prochaine tâche : revoir les transitions de conservation/effacement du rapport lors d'une nouvelle acquisition et d'un changement de VIN, puis vérifier les retours des actions d'export en cas d'annulation ou d'absence de cible.
+
+
+## 2026-12-26 — conservation du dernier rapport lors d'une relance VAT
+
+- Audit du chemin de relance dans `CalibrationViewModel.readFlexFuelVatCandidates()` et de la restitution dans `FlexFuelIdentityAuditPanel.kt`. Le panneau étiquette déjà explicitement chaque rapport comme preuve historique et les actions copier/enregistrer/partager utilisent un instantané CSV du rapport affiché.
+- Défaut confirmé : au démarrage d'une nouvelle acquisition VAT, le ViewModel mettait immédiatement `flexFuelVatRead=null`. Une erreur d'admission, un délai avant le premier instantané ou une annulation pouvait donc faire perdre à l'utilisateur le dernier rapport exploitable alors qu'aucune observation nouvelle ne l'avait remplacé.
+- Correction : la transition de démarrage conserve désormais le dernier rapport et remet uniquement le drapeau d'échec à zéro. Le premier instantané de progression de la nouvelle acquisition le remplace ; si aucune observation n'est produite, l'ancien rapport reste disponible et garde son libellé « preuve historique ». Les chemins d'invalidation de session/VIN continuent, eux, à effacer les preuves liées à l'ancienne session.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commit : `a6279a1c7ea50d4f61083e9dba94b235884ac2f2`.
+- Contrôle statique : le changement est limité à la transition de démarrage VAT ; les callbacks de progression, le rapport final, les exceptions typées, les gardes de génération et le nettoyage du verrou restent inchangés. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Export : le picker d'enregistrement remet déjà à zéro le CSV en attente après succès ou annulation ; l'écriture de flux nul/exception est signalée comme échec et l'ouverture du picker qui échoue est également signalée. L'annulation volontaire du picker reste silencieuse, comportement attendu et non une fausse réussite.
+- État : conservation du dernier rapport pendant l'admission d'une relance — terminée et raccordée. La validation d'usage reste regroupée au jalon 2.1.2.
+- Suite concrète : poursuivre l'inspection statique du contrat d'export CSV et des transitions d'invalidation VIN/session pour s'assurer qu'aucune preuve d'un autre véhicule ou d'une ancienne connexion ne peut être présentée comme courante.
+
+
+### Audit complémentaire — export CSV et invalidation des preuves VAT
+
+- Relecture statique de `FlexFuelVatCandidateCsv.kt` : export UTF-8 avec BOM, colonnes fixes, toutes les cellules entre guillemets, guillemets internes doublés et retours de ligne neutralisés. Le rapport, l'état de qualification, les observations DID, les fenêtres mémoire et les relevés boot-part sont exportés séparément ; les champs indiquent explicitement que la projection 20A3 reste une hypothèse d'unité non confirmée et non une mesure carburant.
+- Relecture des trois actions UI : copie avec résultat de succès/échec ; sauvegarde SAF avec instantané conservé pendant l'ouverture du picker, flux nul/exception signalé et remise à zéro après retour ; partage ACTION_SEND avec échec de lancement signalé. L'annulation volontaire du picker n'est pas assimilée à un échec ni à une sauvegarde réussie, et reste silencieuse.
+- Invalidation : `invalidateGmlanIdentity()` efface le rapport et annule la lecture associée ; une nouvelle lecture d'identité GMLAN ou une nouvelle capture Mode 09 efface également le rapport VAT courant afin de ne pas réutiliser une preuve rattachée à l'ancien contexte d'identité. Le rapport conservé lors d'une simple relance VAT reste donc borné au contexte physique/identité courant.
+- Aucun défaut supplémentaire confirmé dans le chemin d'export ; aucune modification superflue effectuée dans le panneau ou l'encodeur CSV.
+- Fichiers inspectés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite concrète : examiner la cohérence de la restitution d'erreur lorsque la relance échoue avant le premier instantané, puis continuer le même parcours VAT ; ne pas élargir le périmètre.
+
+
+## 2026-12-26 — statut d'échec VAT rattaché à la tentative courante
+
+- Défaut confirmé dans le panneau : le libellé d'échec « réponse non résolue » ou « interrompue » était déduit de `flexFuelVatRead.stoppedOnUnresolvedResponse`. Depuis la conservation du dernier rapport, cette donnée peut appartenir à la tentative précédente. Exemple : un ancien rapport partiel arrêté sur réponse non résolue, suivi d'un timeout avant toute nouvelle observation, affichait à tort le libellé « réponse non résolue » pour la nouvelle tentative.
+- Correction : ajout de `FlexFuelVatFailureReason` dans `CalibrationWorkspaceScreen.kt`, distinct du rapport conservé. Le ViewModel affecte `UNRESOLVED_RESPONSE` uniquement à l'exception de rapport partiel correspondante, et `INTERRUPTED` aux timeouts/erreurs ordinaires. Démarrage, succès et invalidation d'identité réinitialisent cette raison. Le panneau choisit désormais son message à partir de cette raison, jamais à partir du rapport historique.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
+- Commits : `ed7d764dcebb7b615f77c6ab40f5b05640bf6cef` (état), `7e113b06fb0197c976d20da52ebaad4b6b0e409a` (transitions ViewModel), `e9650b9706dc14e813b72c1ef34144d555154664` (affichage).
+- Contrôle statique : toutes les transitions de démarrage, succès, rapport partiel, timeout, erreur générique et invalidation VIN/identité ont été relues. La propriété booléenne historique est conservée pour compatibilité des consommateurs éventuels ; la raison est un champ optionnel avec valeur par défaut. Aucun test, build, compilation ou CI lancé.
+- État : distinction entre preuve historique conservée et cause d'échec de la tentative courante — implémentée et raccordée. La validation reste au jalon 2.1.2.
+- Prochaine tâche : poursuivre l'audit du chemin d'erreur VAT et des libérations de réservation/canal lors des échecs avant première observation ; conserver les preuves uniquement tant que leur contexte d'identité/transport reste valide.
+
+
+### Audit statique complémentaire — réservation UDS et retrait du transport
+
+- Relecture de `BluetoothObdManager.readSelectedFlexFuelVatCandidates()`, `withSelectedUdsReadSession()`, `withStnUdsSessionAtEpoch()`, `withElmUdsReadSession()` et `withJ2534BridgeUdsSessionAtEpoch()`.
+- Résultat : le délai global de 90 s enveloppe la réservation UDS entière. Les voies ELM/STN restaurent le profil d'origine dans `NonCancellable` avant de libérer le mutex, tant que l'époque de transport est toujours la même. La voie J2534 garde la réservation jusqu'à la fin du bloc ; en timeout global, le gestionnaire retire ensuite uniquement le transport dont l'époque correspond. Les exceptions de rapport partiel sont explicitement propagées sans être remplacées par une erreur d'époque.
+- `disconnectIfCurrent(epoch)` est protégé par `adapterLifecycleLock` et vérifie l'époque avant de fermer quoi que ce soit : une opération VAT ancienne ne peut donc pas fermer une reconnexion plus récente.
+- Aucun défaut de libération/réservation confirmé ; aucune modification du gestionnaire nécessaire.
+- Fichiers inspectés : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite concrète : audit de la cohérence de l'état après reconnexion et nouvelle tentative VAT, notamment du bouton de relance et de la disponibilité de la route physique ; ne pas élargir le périmètre.
+
+
+### Audit statique complémentaire — nouvelle connexion et disponibilité de la relance
+
+- Relecture de `CalibrationViewModel.canReadFlexFuelVatCandidates()`, `ConnectionViewModel.nextConnectionGeneration()`, `markAdapterDisconnected()` et `clearVehicleEvidence()`.
+- Résultat : une sélection/reconnexion d'adaptateur incrémente la génération de connexion et invalide explicitement l'identité GMLAN, le rapport VAT, les identifiants Mode 09 et la capture physique. La route VAT n'est réadmise qu'après une nouvelle identité Mode 09 attribuée à l'ECM 7E8, une nouvelle observation GMLAN compatible et la disponibilité actuelle du profil UDS 33 ou du bridge J2534 connecté. Le bouton UI reçoit le même prédicat de capacité et reste désactivé pendant les autres acquisitions.
+- Le rapport historique conservé lors d'une relance VAT ne survit donc pas à un changement de connexion ou de véhicule ; il reste seulement disponible pendant une relance au sein du même contexte valide.
+- Aucun défaut de disponibilité/ré-admission confirmé ; aucune modification supplémentaire nécessaire.
+- Fichiers inspectés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/ConnectionViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite concrète : poursuivre l'inspection des cas de cancellation et de cycle de vie du ViewModel afin de garantir qu'une acquisition annulée ne laisse ni verrou UI actif ni rapport associé à une génération obsolète.
+
+
+### Audit statique complémentaire — annulation et cycle de vie VAT
+
+- Relecture de `CalibrationViewModel.invalidateGmlanIdentity()`, du cycle `launch/try/catch/finally` de `readFlexFuelVatCandidates()`, des références à `gmlanIdentityJob` et du nettoyage du ViewModel hôte.
+- Résultat : le changement de génération précède l'annulation ; l'invalidation remet immédiatement `isGmlanReading` à faux et efface les preuves de l'ancienne session. Le `finally` de l'ancien job ne peut pas effacer l'indicateur d'une opération successeur, car il ne publie que si sa génération est toujours propriétaire. L'annulation parent est propagée et n'est pas convertie en échec de transport. Les erreurs non liées à une perte de transport restent affichées comme tentative interrompue ; les pertes physiques passent par la politique commune de retrait de connexion.
+- Le job est également inclus dans le nettoyage global du ViewModel hôte avant la déconnexion finale.
+- Aucun défaut de verrou UI ou de publication tardive confirmé ; aucune modification supplémentaire nécessaire.
+- Fichiers inspectés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite concrète : effectuer une dernière lecture cohérente des transitions et du panneau après les nouveaux champs d'état, puis confirmer l'état de la PR et du journal.
+
+
+## 2026-12-26 — externalisation des libellés de la carte carburant LFX 2012
+
+- Reprise après clôture du parcours de restitution VAT : sélection d'une finition UI existante dans la même carte FlexFuel LFX 2012, sans ouvrir de nouveau protocole ni de nouvelle fonction ECU.
+- Défaut de cohérence : les libellés de référence carburant avant intervention, remplacement/suppression, confirmation, aide de comparaison et export étaient codés en ternaires FR/EN dans le composable. Les libellés CAN RX, recherche de références de pièce, avertissement d'identité agrégée, CALID et CVN étaient également écrits directement dans le panneau.
+- Correction : extraction des 18 ressources utilisées par la carte vers `values/flexfuel_lfx2012_strings.xml` et `values-fr/flexfuel_lfx2012_strings.xml`. Le composable utilise désormais `stringResource` pour ces libellés et paramètres formatés ; la locale Android choisit la langue, sans logique FR/EN dupliquée dans ces textes.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/res/values/flexfuel_lfx2012_strings.xml`, `app/src/main/res/values-fr/flexfuel_lfx2012_strings.xml`.
+- Commits : `ce7500d6b7ee52140e85921233415bd11f616d26` (raccordement UI), `49934f262ffa605df5151eac259642ad7a90c86a` (ressources EN), `3c4e638d8ff4a212afcb3d2a4d9fed3f3184bfc2` (ressources FR).
+- Contrôle statique uniquement : 18 clés présentes dans les deux fichiers, aucune clé manquante côté FR ou code, aucune clé dupliquée. Les références formatées sont transmises via `stringResource`. Aucune suite de tests, compilation, build, CI ou validation physique lancée.
+- État : localisation des libellés ciblés — terminée et raccordée. Les actions métier de lecture, épinglage, comparaison et export n'ont pas été modifiées.
+- Suite concrète : poursuivre la finition du même écran LFX 2012 en recherchant les autres libellés utilisateurs encore codés en dur et vérifier les transitions d'affichage après échec/annulation, sans toucher à la qualification d'identité déjà couverte.
+
+
+- Complément du même lot de localisation : les libellés de comparaison du type de carburant PID 51 et le suffixe hexadécimal de sa valeur sont maintenant eux aussi externalisés en ressources EN/FR. Le PID reste explicitement un code de type carburant, jamais un pourcentage d'éthanol.
+- Commits complémentaires : `3e14dd260c7adecaf9cd9409e0a4b436c068b9c3` (raccordement UI), `9d9f3aae1c239db68bee64d43754d213ee3321d7` (EN), `47671610caf676bd6ffee9864c5a6129b1750409` (FR).
+
+
+## 2026-12-26 — distinction UI entre annulation manuelle et échec de lecture LFX
+
+- Défaut confirmé dans le parcours utilisateur : le bouton « Stop » annulait correctement le job, mais l'interface affichait ensuite le texte d'échec de lecture suivi du message « lecture annulée ». Une annulation volontaire était donc présentée visuellement comme une erreur.
+- Correction : ajout de `fuelSnapshotCancelled` à `CalibrationWorkspaceState`. Le ViewModel remet ce marqueur à faux au début d'une lecture, après succès, lors des erreurs ordinaires, des refus de préconditions et de l'invalidation du contexte ; il ne le positionne à vrai que lorsque le job courant est annulé alors que son contexte reste valide (cas du Stop explicite). Le panneau affiche alors le message d'annulation dédié, neutre, sans préfixe d'échec rouge. Les véritables exceptions gardent leur message d'échec.
+- Conservation du comportement de données : l'annulation manuelle peut restaurer le dernier relevé vérifié du même VIN/répondant ; ce relevé reste signalé comme conservé/non courant et n'est pas réutilisé comme mesure fraîche. Une annulation provoquée par une invalidation de compte, véhicule ou connexion ne restaure rien, car le contexte n'est plus courant.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`.
+- Commits : `3198c12ed09956971acbac2334e7d371612e797b` (état UI et libellé), `87cba23ebb8c3b22c33dbec7d9a45b040d0293a6` (transitions ViewModel).
+- Contrôle statique : marqueur réinitialisé sur effacement, début, succès, refus de préconditions et erreur ordinaire ; positionné uniquement dans le catch d'annulation du job courant. Le panneau distingue l'annulation des erreurs. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : distinction annulation/échec — implémentée et raccordée. Le comportement réel de l'annulation reste à valider physiquement au jalon 2.1.2.
+- Suite concrète : examiner la présentation des erreurs ordinaires et des erreurs de transport dans le même panneau, en conservant le message détaillé quand il existe et en évitant les états visuels ambigus.
+
+
+- Complément de traitement d'erreur du même panneau : si une exception de lecture ne fournit aucun message (ou seulement des espaces), le ViewModel fournit désormais un détail de repli localisé au lieu d'afficher un libellé d'échec vide. Les détails d'exception non vides restent conservés et limités à 180 caractères.
+- Ressources EN/FR ajoutées dans `app/src/main/res/values/strings.xml` et `app/src/main/res/values-fr/strings.xml` ; raccordement dans `CalibrationViewModel.kt`.
+- Commits : `35f76a08ff6d70429a45491c2805768da5e9c67e` (fallback ViewModel), `568166031c1eba93b4dcda6db9449c74a310b231` (EN), `6e6ee495ed8e232a21c3e3b57ecd6f81d5ea4850` (FR).
+- Contrôle statique : la clé de repli existe dans les deux ressources et le catch d'erreur l'utilise uniquement lorsque le détail d'exception est vide. Aucun test, build, compilation ou CI lancé.

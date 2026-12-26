@@ -37,7 +37,7 @@ object EcuPartialWritePlanner {
         val hardwareWritePermitted: Boolean = false
     )
 
-    fun preview(layout: Layout, original: ByteArray, modified: ByteArray): Preview {
+    fun preview(layout: Layout, original: ByteArray, modified: ByteArray, guard: () -> Unit = {}): Preview {
         require(original.isNotEmpty() && original.size == modified.size) {
             "Offline sector planning requires equal-size, nonempty original and modified images."
         }
@@ -62,6 +62,7 @@ object EcuPartialWritePlanner {
 
         val changedBySector = sortedMapOf<Int, Int>()
         for (offset in original.indices) {
+            if (offset % 8192 == 0) guard()
             if (original[offset] == modified[offset]) continue
             val address = layout.regionStartAddress + offset.toLong()
             require(protected.none { address >= it.start && address < it.endExclusive }) {
@@ -70,31 +71,50 @@ object EcuPartialWritePlanner {
             val sector = offset / layout.eraseBlockBytes
             changedBySector[sector] = (changedBySector[sector] ?: 0) + 1
         }
-        val sectors = changedBySector.map { (index, count) ->
-            val start = index * layout.eraseBlockBytes
-            val finish = start + layout.eraseBlockBytes
-            val eraseStart = layout.regionStartAddress + start.toLong()
-            val eraseEnd = layout.regionStartAddress + finish.toLong()
-            // A sector containing protected bytes must never be erased, even
-            // when the changed byte itself is outside the protected interval.
-            require(protected.none {
-                it.start < eraseEnd && it.endExclusive > eraseStart
-            }) { "Erase-sector operation would affect protected ECU memory." }
-            val before = original.copyOfRange(start, finish)
-            val after = modified.copyOfRange(start, finish)
-            Sector(
-                absoluteAddress = layout.regionStartAddress + start.toLong(),
-                changedBytes = count,
-                originalSha256 = EcuBenchExpertPlan.sha256Hex(before),
-                updatedSha256 = EcuBenchExpertPlan.sha256Hex(after),
-                originalBytes = before,
-                patchedBytes = after
+        val sectors = mutableListOf<Sector>()
+        try {
+            changedBySector.forEach { (index, count) ->
+                guard()
+                val start = index * layout.eraseBlockBytes
+                val finish = start + layout.eraseBlockBytes
+                val eraseStart = layout.regionStartAddress + start.toLong()
+                val eraseEnd = layout.regionStartAddress + finish.toLong()
+                // A sector containing protected bytes must never be erased, even
+                // when the changed byte itself is outside the protected interval.
+                require(protected.none {
+                    it.start < eraseEnd && it.endExclusive > eraseStart
+                }) { "Erase-sector operation would affect protected ECU memory." }
+                val before = original.copyOfRange(start, finish)
+                val after = modified.copyOfRange(start, finish)
+                try {
+                    sectors += Sector(
+                        absoluteAddress = layout.regionStartAddress + start.toLong(),
+                        changedBytes = count,
+                        originalSha256 = EcuBenchExpertPlan.sha256Hex(before),
+                        updatedSha256 = EcuBenchExpertPlan.sha256Hex(after),
+                        originalBytes = before,
+                        patchedBytes = after
+                    )
+                } catch (error: Throwable) {
+                    before.fill(0)
+                    after.fill(0)
+                    throw error
+                }
+            }
+            guard()
+            return Preview(
+                changedBytes = changedBySector.values.sumOf(Int::toLong),
+                affectedSectors = sectors.toList(),
+                memoryMapVerified = layout.mapVerifiedForTargetEcu
             )
+        } catch (error: Throwable) {
+            // If planning aborts after constructing earlier sectors, erase
+            // their private full-sector snapshots before propagating failure.
+            sectors.forEach { sector ->
+                sector.originalBytes.fill(0)
+                sector.patchedBytes.fill(0)
+            }
+            throw error
         }
-        return Preview(
-            changedBytes = changedBySector.values.sumOf(Int::toLong),
-            affectedSectors = sectors,
-            memoryMapVerified = layout.mapVerifiedForTargetEcu
-        )
     }
 }

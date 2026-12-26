@@ -166,11 +166,54 @@ internal static class NativeE39BenchWorkflowSelfTests
         var id = new NativeGmlanIdentification.Identity(vin,os,0xC1,true,"mock");
         var backup = new NativeE39BackupQualification.Evidence(vin,os,Hash(original),original.Length);
         var session = new NativeE39ProgrammingSession.Qualification(vin,os,true,true,true,12000,15000);
-        var policy = new NativeE39BenchWorkflow.Policy(session,Hash(kernel),4091,4090,4080);
+        // The layout is a synthetic fixture only: never produced by the
+        // physical profile loader or exposed for a real E39 write.
+        var simulatedLayout = NativeMpc5566FlashMap.E39PreviewLayout()
+            with { VerifiedForExactFirmware = true };
+        var policy = new NativeE39BenchWorkflow.Policy(
+            session,Hash(kernel),4091,4090,4080,simulatedLayout);
         NativeE39WriteSequence.Result Execute(Bench b, Journal j,
             NativeE39BenchWorkflow.Policy p,NativeE39BackupQualification.Evidence e) =>
             NativeE39BenchWorkflow.RunAsync(b,j,p,e,original,target,kernel,CancellationToken.None)
                 .GetAwaiter().GetResult();
+        // Same OS ID, changed OS data and recalculated OS checksum words.
+        // Calibration-only must reject it; explicit OS image mode can
+        // prepare it without relaxing boot, table pointers or live identity.
+        var osTarget = original.ToArray();
+        osTarget[0x80040] ^= 0x31;
+        BinaryPrimitives.WriteUInt16BigEndian(osTarget.AsSpan(NativeE39ImageInspector.MasterChecksumTable, 2),
+            NativeE39ImageInspector.ComputeSum(osTarget,(0x80040,0x8004F),(0x80050,0x800FF)));
+        BinaryPrimitives.WriteUInt16BigEndian(osTarget.AsSpan(NativeE39ImageInspector.MasterChecksumTable+0x20,2),
+            NativeE39ImageInspector.ComputeCvn(osTarget,(0x80040,0x8004F),(0x80050,0x8005F),(0x80060,0x8006F)));
+        Reject<UnauthorizedAccessException>(() =>
+            NativeE39BenchWorkflow.Prepare(policy,backup,original,osTarget,kernel));
+        var imagePolicy = policy with { Mode = NativeE39BenchWorkflow.ImageMode.OperatingSystemAndCalibration };
+        var imagePrepared = NativeE39BenchWorkflow.Prepare(imagePolicy,backup,original,osTarget,kernel);
+        Check(!imagePrepared.Image.CalibrationOnly && imagePrepared.Image.ChangedBytes > 0,
+            "Explicit image mode prepares same-OS changes and recalculated checksums");
+        var imageBench = new Bench(original,id);
+        var imageResult = NativeE39BenchWorkflow.RunAsync(imageBench,new Journal(),imagePolicy,
+            backup,original,osTarget,kernel,CancellationToken.None).GetAwaiter().GetResult();
+        Check(imageResult.SectorsWritten > 0 && imageBench.Memory.SequenceEqual(osTarget),
+            "Explicit OS image mode reaches the same native sector and readback engine");
+        var tableChanged = osTarget.ToArray();
+        tableChanged[NativeE39ImageInspector.MasterChecksumTable+0x0F] ^= 1;
+        Reject<UnauthorizedAccessException>(() =>
+            NativeE39BenchWorkflow.Prepare(imagePolicy,backup,original,tableChanged,kernel));
+        var bootChanged = osTarget.ToArray();
+        bootChanged[0x100] ^= 1;
+        Reject<UnauthorizedAccessException>(() =>
+            NativeE39BenchWorkflow.Prepare(imagePolicy,backup,original,bootChanged,kernel));
+        var noMap = new Bench(original,id);
+        Reject<UnauthorizedAccessException>(() => Execute(noMap,new Journal(),
+            policy with { QualifiedFirmwareLayout = null },backup));
+        Check(noMap.Frames == 0 && noMap.IdentityReads == 0,
+            "No physically qualified erase map prevents all ECU I/O");
+        var previewOnly = new Bench(original,id);
+        Reject<UnauthorizedAccessException>(() => Execute(previewOnly,new Journal(),
+            policy with { QualifiedFirmwareLayout = NativeMpc5566FlashMap.E39PreviewLayout() },backup));
+        Check(previewOnly.Frames == 0 && previewOnly.IdentityReads == 0,
+            "Unverified MPC5566 preview map cannot be upgraded automatically");
         var noQualification = new Bench(original,id);
         Reject<UnauthorizedAccessException>(() => Execute(noQualification,new Journal(),
             policy with { Session = session with { RecoveryProcedureProven = false } },backup));

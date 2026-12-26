@@ -79,3 +79,22 @@ test('only ciphertext is staged and dispatch binds the exact uploaded bytes', t=
  a.ok(!fs.existsSync(staged));
  a.deepEqual(fs.readFileSync(path.join(dir,name)),data);
 });
+
+test('queue envelopes reject altered tags, identity and type',()=>{
+ const {envelopeCodec}=require('./queue-envelope-codec.cjs');
+ const key=c.randomBytes(32);
+ try {
+   const codec=envelopeCodec(key);
+   const id='12345678-1234-4234-8234-123456789abc';
+   const other='12345678-1234-4234-8234-123456789abd';
+   const payload={path:'pending/example.bin',data:'synthetic'};
+   const blob=codec.seal(id,'job',payload);
+   a.deepEqual(codec.open(id,'job',blob),payload);
+   a.throws(()=>codec.open(other,'job',blob),/invalid_queue_envelope/);
+   a.throws(()=>codec.open(id,'receipt',blob),/invalid_queue_envelope/);
+   for(const offset of [1,13,blob.length-1]){
+     const changed=Buffer.from(blob);changed[offset]^=1;
+     a.throws(()=>codec.open(id,'job',changed),/invalid_queue_envelope/);
+   }
+ } finally {key.fill(0);}
+});

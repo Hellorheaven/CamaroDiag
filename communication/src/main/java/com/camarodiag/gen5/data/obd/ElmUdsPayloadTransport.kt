@@ -42,8 +42,23 @@ internal class ElmUdsPayloadTransport(
         return exchangeInternal(payload, timeoutMs, observation = true)
     }
 
+    override val supportsE39CalibrationRead = requestCanId==0x7E0 && responseCanId==0x7E8 && protocolNumber==33
+    override suspend fun observeE39CalibrationRead(payload: ByteArray, expectedVin: String, timeoutMs: Long): ByteArray {
+        require(supportsE39CalibrationRead && E39CalibrationReadTrace.matchesRequest(payload))
+        return exchangeInternal(payload, timeoutMs, observation = true)
+    }
+
+    override val supportsE39BootPartRead get() = supportsE39CalibrationRead
+    override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray {
+        require(supportsE39BootPartRead && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+        return exchangeInternal(E39BootProgrammingTrace.bootPartRequest(),timeoutMs,observation=true)
+    }
+
     private suspend fun exchangeInternal(payload: ByteArray, timeoutMs: Long, observation: Boolean): ByteArray = mutex.withLock {
-        require(payload.size in 2..7 && ((payload[0].toInt() and 255) in setOf(0x19, 0x22) || isMileageContextRead(payload))) {
+        require(payload.size in 2..7 && ((payload[0].toInt() and 255) in setOf(0x19, 0x22) ||
+            isMileageContextRead(payload) || isGmlanIdentityRead(payload) ||
+            (observation && supportsE39CalibrationRead && E39CalibrationReadTrace.matchesRequest(payload)) ||
+            (observation && supportsE39BootPartRead && E39BootProgrammingTrace.matchesBootPartRequest(payload)))) {
             "ELM UDS supports single-frame diagnostic read requests only."
         }
         val deadline = if (observation) DiagnosticReadDeadline(timeoutMs) else null
@@ -58,6 +73,12 @@ internal class ElmUdsPayloadTransport(
                 check(CanConsoleAdapterRestorationPolicy.accepted(commandWithinBudget(command))) {
                     "ELM adapter rejected diagnostic configuration: $command"
                 }
+            }
+            // An acknowledged ATSP is not evidence that the controller
+            // switched networks. Verify the selected profile before the
+            // first diagnostic payload, including on trial-command clones.
+            check(CanMonitorProtocolPolicy.verifiedElmProtocol(elmProtocol.toInt(), commandWithinBudget("ATDPN"))) {
+                "ELM diagnostic protocol does not match the selected network."
             }
             configured = true
         }
@@ -102,17 +123,47 @@ internal class ElmUdsPayloadTransport(
             var seq = 1
             var complete = false
             val width = if (extended) 8 else 3
-            for (line in output.replace('\r', '\n').replace('>', '\n').lines()) {
+            var terminal = false
+            for (line in output.replace('\r', '\n').replace(">", "\n>\n").lines()) {
                 val clean = line.trim()
-                if (clean.isEmpty() || clean.startsWith("FC:", true)) continue
-                check(!listOf("NO DATA", "CAN ERROR", "BUS ERROR", "BUFFER FULL", "STOPPED", "UNABLE TO CONNECT", "?")
-                    .any { clean.contains(it, true) }) { "ELM diagnostic exchange failed: $clean" }
+                if (clean.isEmpty()) continue
+                if (clean == ">") {
+                    terminal = true
+                    continue
+                }
+                check(!terminal) { "Unexpected ELM data after terminal response." }
+                check(!CanConsoleAdapterReplyPolicy.isFailure(clean) &&
+                    !listOf("LV RESET", "FB ERROR").any { clean.contains(it, true) }) {
+                    "ELM diagnostic exchange failed: $clean"
+                }
+                if (clean.startsWith("FC:", true)) continue
                 val tokens = clean.split(Regex("\\s+"))
                 val headerCount = if (extended && tokens.take(4).size == 4 &&
                     tokens.take(4).all { it.length == 2 && it.all { c -> c.digitToIntOrNull(16) != null } }) 4 else 1
                 val header = tokens.take(headerCount).joinToString("")
-                if (header.length != width || header.toLongOrNull(16) != responder.toLong()) continue
-                val data = tokens.drop(headerCount)
+                val expectedHeader = responder.toString(16).uppercase(Locale.ROOT).padStart(width, '0')
+                val data = when {
+                    // Some ELM clones ignore ATS1 and return contiguous hex.
+                    // Accept only an explicit, exact selected CAN header.
+                    tokens.size == 1 && clean.startsWith(expectedHeader, ignoreCase = true) -> {
+                        val body = clean.drop(width)
+                        check(body.length in 2..16 && body.length % 2 == 0) {
+                            "Malformed compact ELM frame from selected ECU."
+                        }
+                        body.chunked(2)
+                    }
+                    header.length == width && header.equals(expectedHeader, ignoreCase = true) -> {
+                        val tail = tokens.drop(headerCount)
+                        if (tail.size == 1 && tail.single().length > 2) {
+                            val body = tail.single()
+                            check(body.length in 2..16 && body.length % 2 == 0) {
+                                "Malformed compact ELM payload from selected ECU."
+                            }
+                            body.chunked(2)
+                        } else tail
+                    }
+                    else -> continue
+                }
                 check(data.size in 1..8 && data.all { it.length == 2 && it.all { c -> c.digitToIntOrNull(16) != null } }) {
                     "Malformed ELM CAN frame from selected ECU."
                 }

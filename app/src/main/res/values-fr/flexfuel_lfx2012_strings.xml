@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flexfuel_lfx2012_reference_title">Référence carburant avant intervention</string>
+    <string name="flexfuel_lfx2012_reference_description">Référence locale temporaire, conservée même si elle sort de l’historique glissant. La comparaison possède son propre export CSV.</string>
+    <string name="flexfuel_lfx2012_reference_pin_current">Retenir le relevé actuel</string>
+    <string name="flexfuel_lfx2012_reference_replace">Remplacer la référence</string>
+    <string name="flexfuel_lfx2012_reference_replace_title">Remplacer la référence carburant ?</string>
+    <string name="flexfuel_lfx2012_reference_replace_body">La comparaison utilisera le dernier relevé vérifié.</string>
+    <string name="flexfuel_lfx2012_reference_replace_confirm">Remplacer</string>
+    <string name="flexfuel_lfx2012_reference_cancel">Annuler</string>
+    <string name="flexfuel_lfx2012_reference_clear">Supprimer la référence</string>
+    <string name="flexfuel_lfx2012_reference_compare_hint">Effectuez un nouveau relevé pour comparer.</string>
+    <string name="flexfuel_lfx2012_reference_export_comparison">Exporter la comparaison avant/après</string>
+    <string name="flexfuel_lfx2012_can_rx">CAN RX : %1$s</string>
+    <string name="flexfuel_lfx2012_part_lookup_label">Serv# / GM P/N / BCC</string>
+    <string name="flexfuel_lfx2012_part_lookup_result">Serv# %1$s · GM P/N %2$s · BCC %3$s</string>
+    <string name="flexfuel_lfx2012_aggregate_identity_warning">Identifiants OBD agrégés : relevé du calculateur primaire non confirmé.</string>
+    <string name="flexfuel_lfx2012_identity_capture_source">CAN RX : %1$s · %2$s</string>
+    <string name="flexfuel_lfx2012_identity_calid">CALID : %1$s</string>
+    <string name="flexfuel_lfx2012_identity_cvn">CVN : %1$s</string>
+    <string name="flexfuel_lfx2012_endpoint_fuel_type">PID 51 : %1$s → %2$s</string>
+    <string name="flexfuel_lfx2012_fueltype_code_suffix"> (0x%1$02X)</string>
+</resources>

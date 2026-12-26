@@ -1,13 +1,15 @@
 {
   "name": "camarodiag-accounts-backend",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.1.2",
   "engines": {
     "node": "22"
   },
   "main": "index.js",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "audit:production": "npm audit --omit=dev",
+    "check:dependencies": "npm ls --all"
   },
   "dependencies": {
     "firebase-admin": "^13.2.0",

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CamaroDiag — Knowledge</title>
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">CamaroDiag <span>Knowledge</span></div>
+      <h1 id="heading">Chat technique local</h1>
+      <p id="scope" aria-live="polite">Connexion à la session locale…</p>
+      <p id="mode" class="muted"></p>
+    </header>
+    <section class="conversation" aria-label="Conversation">
+      <div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+      <p id="status" role="status" aria-live="polite"></p>
+    </section>
+    <section class="controls">
+      <div class="shortcuts">
+        <button id="sources" disabled>Sources</button>
+        <button id="checks" disabled>Contrôles</button>
+      </div>
+      <label id="questionLabel" for="question">Question technique</label>
+      <textarea id="question" maxlength="512" rows="3" disabled></textarea>
+      <div class="actions">
+        <button id="send" class="primary" disabled>Envoyer</button>
+        <button id="reset" disabled>Réinitialiser</button>
+        <button id="close" disabled>Fermer la session</button>
+      </div>
+      <p id="privacy" class="muted">Ne saisissez pas de VIN, d’identifiants personnels ni de rapport brut. Aucune commande ECU n’est exécutée.</p>
+    </section>
+  </main>
+</body>
+</html>

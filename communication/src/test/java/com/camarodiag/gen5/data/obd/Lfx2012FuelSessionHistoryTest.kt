@@ -9,7 +9,7 @@ import org.junit.Test
 class Lfx2012FuelSessionHistoryTest {
     private val vin = "1G1FA1RXXR0123456"
     private val source = Lfx2012FuelReadOnly.Source.ELM
-    private val identity = Lfx2012FuelSessionHistory.SessionIdentity(vin, "session-1", source)
+    private val identity = Lfx2012FuelSessionHistory.SessionIdentity(vin, "session-1", source, "7E8")
 
     private fun sample(
         time: Long,
@@ -27,7 +27,8 @@ class Lfx2012FuelSessionHistoryTest {
             data?.let { intArrayOf(it) }
         }
         return Lfx2012FuelSessionHistory.Sample(
-            target, Lfx2012FuelReadOnly.inspect(survey, raw, time)
+            target, Lfx2012FuelReadOnly.inspect(survey, raw, time).copy(
+                verifiedVin = target.vin, verifiedResponder = target.responder)
         )
     }
 
@@ -102,4 +103,48 @@ class Lfx2012FuelSessionHistoryTest {
             Lfx2012FuelSessionHistory.summarize(repeated)
         }.isFailure)
     }
+    @Test fun endpointComparisonRequiresPhysicalIdentityAndNeverSubstitutesMissingValues() {
+        val scope=identity.copy(responder="7E8")
+        fun physical(time:Long,ethanol:Int?):Lfx2012FuelSessionHistory.Sample {
+            val s=sample(time,ethanol)
+            return Lfx2012FuelSessionHistory.Sample(scope,s.snapshot.copy(
+                verifiedVin=vin,verifiedResponder="7E8"))
+        }
+        val first=physical(100L,0)
+        val middle=physical(200L,128)
+        val last=physical(300L,null)
+        val report=Lfx2012FuelSessionHistory.summarize(listOf(first,middle,last))
+        val endpoints=requireNotNull(report.endpoints)
+        val ethanol=endpoints.readings.single { it.pid==Lfx2012FuelReadOnly.ETHANOL }
+        assertEquals(0.0,requireNotNull(ethanol.before.percent),0.0)
+        assertNull(ethanol.after.percent)
+        assertNull(ethanol.deltaPercentagePoints)
+        assertEquals(100L,endpoints.beforeAtUtcMillis)
+        assertEquals(300L,endpoints.afterAtUtcMillis)
+        assertFalse(endpoints.activationVerified)
+        val changed=requireNotNull(Lfx2012FuelSessionHistory.compareEndpoints(first,middle))
+        assertTrue(requireNotNull(changed.readings.single { it.pid==0x52 }.deltaPercentagePoints)>0)
+        assertNull(Lfx2012FuelSessionHistory.compareEndpoints(middle,first))
+        assertNull(Lfx2012FuelSessionHistory.compareEndpoints(first,last.copy(identity=scope.copy(sessionId="different"))))
+        val unverified = identity.copy(responder = null)
+        assertNull(Lfx2012FuelSessionHistory.compareEndpoints(
+            sample(1L, 0).copy(identity = unverified, snapshot = sample(1L, 0).snapshot.copy(verifiedVin = null, verifiedResponder = null)),
+            sample(2L, 128).copy(identity = unverified, snapshot = sample(2L, 128).snapshot.copy(verifiedVin = null, verifiedResponder = null))))
+    }
+    @Test fun unverifiedRawReadingsCannotEnterVehicleStatisticsOrExport() {
+        val raw = sample(100, 255)
+        val unverified = raw.copy(identity = identity.copy(responder = null),
+            snapshot = raw.snapshot.copy(verifiedVin = null, verifiedResponder = null))
+        val row = Lfx2012FuelSessionHistory.summarize(listOf(unverified))
+            .readings.first { it.pid == Lfx2012FuelReadOnly.ETHANOL }
+        assertEquals(0, row.reportedCount)
+        assertEquals(1, row.unverifiedCount)
+        assertEquals(0, row.noResponseCount)
+        assertNull(row.currentSnapshotPercent)
+        val writer = java.io.StringWriter()
+        assertTrue(runCatching { Lfx2012FuelHistoryCsv.export(listOf(unverified), writer) }.isFailure)
+        assertEquals("", writer.toString())
+        assertFalse(Lfx2012FuelHistoryExportPolicy.canPublish(listOf(unverified), listOf(unverified), false))
+    }
+
 }

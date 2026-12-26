@@ -18,7 +18,7 @@ class CalibrationWorkspaceNavigationTest {
     }
 
     @Test fun mapEditsCannotBeReplacedByStaleFileWork() {
-        val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         val mapActions = source.substringAfter("fun importCalibrationDefinitions(")
             .substringBefore("fun clearCalibrationFile(")
         assertTrue(mapActions.contains("if (current.mapDirty) return"))
@@ -33,6 +33,49 @@ class CalibrationWorkspaceNavigationTest {
         val ui = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
         assertTrue(ui.contains("onClick = onClearFile, enabled = !state.mapDirty"))
         assertTrue(ui.contains("onClick = onImportFile, enabled = !state.mapDirty"))
+    }
+
+    @Test fun menuOwnerControlsLocalAndPhysicalReservations() {
+        val directory = java.io.File("src/main/java/com/camarodiag/gen5/ui")
+        val host = directory.resolve("MainViewModel.kt").readText()
+        val owner = directory.resolve("CalibrationViewModel.kt").readText()
+        assertTrue(owner.contains("MutableStateFlow(CalibrationWorkspaceState())"))
+        assertTrue(!host.contains("MutableStateFlow(CalibrationWorkspaceState())"))
+        assertTrue(host.indexOf("private val calibrationViewModel =") < host.indexOf("    init {"))
+        assertTrue(owner.contains("private var calibrationFileImportGeneration"))
+        assertTrue(!host.contains("var calibrationFileImportGeneration"))
+        assertTrue(owner.contains("private var traceAnalysisJob"))
+        assertTrue(host.contains("calibrationViewModel.cancelTraceAnalysis()"))
+        assertTrue(!owner.contains("with(host)"))
+        for (reservation in listOf("calibrationIdentityJob", "gmlanIdentityJob", "fuelSnapshotJob", "flexFuelArchiveJob", "memoryCaptureJob")) {
+            assertTrue(owner.contains("var " + reservation + ": Job? = null"))
+            assertTrue(!host.contains("var " + reservation + ": Job? = null"))
+        }
+        assertTrue(owner.contains("host.admissionChanged(value)"))
+        assertTrue(owner.contains("private val calibrationScope get() = host.viewModelScope"))
+        assertTrue(host.contains("calibrationViewModel.clearFuelAcquisition()"))
+        assertTrue(host.contains("calibrationViewModel.invalidateCalibrationIdentity()"))
+        assertTrue(host.contains("calibrationViewModel.invalidateGmlanIdentity()"))
+    }
+
+    @Test fun physicalCalibrationActionsReuseSharedTransportAdmissionAndJournal() {
+        val directory = java.io.File("src/main/java/com/camarodiag/gen5/ui")
+        val host = directory.resolve("MainViewModel.kt").readText()
+        val menu = directory.resolve("CalibrationViewModel.kt").readText()
+        for (action in listOf("captureJ2534Memory", "readUdsDid", "readUdsDtcs", "readObdbSignal",
+            "exportEcuIdentification", "inspectDirectDoIpGateway", "importDoIpBackupProfile",
+            "verifyDirectDoIpBackup", "captureDirectDoIpBackup", "exportDoIpMonitoring",
+            "confirmDirectDoIpCommand", "readDirectDoIp")) {
+            assertTrue(host.contains("calibrationViewModel." + action + "("))
+            assertTrue(menu.contains("fun " + action + "("))
+        }
+        assertTrue(menu.contains("host.launchEnhancedUdsRead(journalDoIp = journalDoIp, block = block)"))
+        assertTrue(menu.contains("host.journalDoIpTrace(target, trace, current)"))
+        assertTrue(menu.contains("host.replaceScopedUdsDtcs(moduleId, mappedDtcs, current)"))
+        assertTrue(menu.contains("commands == null || approval == null"))
+        assertTrue(menu.contains("command.generation != _liveCanMonitorState.value.consoleContextGeneration"))
+        assertTrue(menu.contains("Staged ECU backup ZIP differs from the verified physical acquisition."))
+        assertTrue(host.contains("calibrationViewModel.invalidateMemoryCapture()"))
     }
 
     @Test fun cellValidationUsesTheSameEncodingAsLocalFileSave() {
