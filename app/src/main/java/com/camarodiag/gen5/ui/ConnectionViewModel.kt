@@ -351,11 +351,9 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             try {
                 // Stop any previously requested BLE scan before opening the socket.
                 previousDiscovery?.join()
-                nativeCleanup?.join()
                 // A cancelled transport handshake may still be closing its
                 // socket. Wait for that cleanup before opening the replacement.
                 previousAttempt?.join()
-                nativeCleanup?.join()
                 awaitDiagnosticReadCleanup(pendingReadCleanup)
                 if (attempt != connectionAttemptGeneration) return@launch
                 _connectionMessage.value = null
@@ -448,7 +446,10 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
 
     fun refreshPairedDevices() {
         return with(this@ConnectionViewModel.host) {
-        if (bluetoothDiscoveryJob?.isActive == true || connectionAttemptJob?.isActive == true) return
+        // Cancellation is asynchronous: a cancelled scan/handshake still owns
+        // adapter resources until its coroutine has completed its cleanup.
+        if (bluetoothDiscoveryJob?.isCompleted == false ||
+            connectionAttemptJob?.isCompleted == false) return
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
         fun current() = account == accountSessionGeneration && connection == connectionAttemptGeneration
