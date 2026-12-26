@@ -270,7 +270,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
 
     /** The bridge uses the same serialized teardown as USB, BLE and Wi-Fi. */
 
-    /** Retire a cancelled VAT transport while retaining its last read-only report as history. */
+    /** Retire a VAT transport after interruption while retaining its last read-only report as history. */
     internal fun markAdapterDisconnectedAfterFlexFuelVatTransportRetirement() {
         return with(this@ConnectionViewModel.host) {
             val before = _calibrationWorkspace.value
