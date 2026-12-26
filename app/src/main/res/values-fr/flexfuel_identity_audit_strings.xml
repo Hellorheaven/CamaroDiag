@@ -18,6 +18,8 @@
     <string name="flexfuel_identity_vat_projection_range">20A3 · Valeur brute interne compatible avec le BIN de référence entre %1$d et %2$d. Unité non confirmée. La fréquence par défaut reste inconnue par OBD.</string>
     <string name="flexfuel_identity_vat_memory_unavailable">Lecture mémoire GM 23 indisponible sur ce transport ; aucun essai effectué.</string>
     <string name="flexfuel_identity_vat_memory_title">Sept fenêtres de calibration GM 23/63</string>
+    <string name="flexfuel_identity_vat_memory_not_attempted">Transport mémoire disponible, mais aucune fenêtre n’a été lue : la lecture s’est arrêtée plus tôt sur une réponse non résolue.</string>
+    <string name="flexfuel_identity_vat_memory_partial">Lecture mémoire partielle : %1$d fenêtre(s) acquise(s) avant l’interruption.</string>
     <string name="flexfuel_identity_vat_memory_limit">Valeurs brutes et échos d’adresse uniquement : signification des paramètres et unités à confirmer. Aucune écriture.</string>
     <string name="flexfuel_identity_vat_can">CAN %1$s%2$s</string>
     <string name="flexfuel_identity_vat_c0_pair">1A C0 · Avant : %1$s / après : %2$s</string>
