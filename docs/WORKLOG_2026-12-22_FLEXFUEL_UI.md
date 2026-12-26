@@ -1968,3 +1968,16 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Relecture statique après le commit : suppression immédiate d'un contrôle de contexte GMLAN dupliqué introduit dans le même lot (le contrôle unique requis reste présent à l'entrée de la coroutine).
 - Commit correctif : `6cb0c10a243b9e56b24101b2b245144d3f288eaa`.
+
+
+## 2026-12-26 — publication atomique des erreurs Mode 09 / GMLAN
+
+- Reprise du parcours d'identification FlexFuel sur la branche existante, après relecture du journal, de la PR #139, des deux branches actives et des retours de revue.
+- Défaut confirmé dans les blocs catch de readCalibrationIdentification() et readGmlanIdentification() : après un contrôle current(), l'état était affecté via une lecture puis une écriture directe de _calibrationWorkspace.value. Une invalidation de compte, véhicule, connexion ou campagne pouvait intervenir entre ces opérations et permettre à l'ancien traitement de publier son erreur sur le nouvel état.
+- Correction dans app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt : les deux publications d'erreur utilisent maintenant StateFlow.update et réévaluent current() dans la mutation atomique. Si le contexte a changé, l'état courant reste inchangé.
+- Commit : 4221bb978f864c6cbb01558843e3f07958cd1ed1.
+- Relecture statique après écriture : les blocs Mode 09 et GMLAN ne contiennent plus d'affectation directe _calibrationWorkspace.value = dans les chemins d'erreur. Le rendu des erreurs reste raccordé : le panneau Calibration affiche l'échec GMLAN et le panneau FlexFuel affiche les états d'interruption VAT et les rapports partiels conservés.
+- Invalidation véhicule/compte vérifiée dans MainViewModel.clearVehicleEvidence() et onAccountSessionChanged() : les lectures d'identité sont invalidées, les observations courantes supprimées et les baselines effacées ou conservées uniquement selon le chemin de transition déjà prévu.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : publication des erreurs Mode 09/GMLAN protégée contre les changements de contexte entre vérification et mutation. Le parcours UI existant conserve ses boutons, états d'erreur et rapports partiels ; aucun nouveau chantier ouvert.
+- Suite concrète : poursuivre la vérification des contrats de capture et d'affichage des rapports VAT partiels, notamment l'export CSV et la cohérence entre statut interrompu et contenu exporté.
