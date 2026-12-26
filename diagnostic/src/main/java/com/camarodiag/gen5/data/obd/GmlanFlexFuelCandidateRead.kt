@@ -1,5 +1,9 @@
 package com.camarodiag.gen5.data.obd
 
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
 /**
  * Explicit, bounded physical qualification of two documentary VAT read
  * candidates and, on an admitted transport, seven legacy GM memory windows. A positive 0x62 echo establishes only support for that request
@@ -152,14 +156,30 @@ object GmlanFlexFuelCandidateRead {
         }
         fun unresolved(row:BootPartObservation)=row.status==Status.PENDING || row.status==Status.MALFORMED
         if(bootAvailable) {
-            val row=readBoot()
+            val row=try {
+                readBoot()
+            } catch (_:TimeoutCancellationException) {
+                // A request-level timeout is an unresolved exchange, not an
+                // empty result. Preserve earlier evidence and let the manager
+                // retire the transport before normal telemetry can resume.
+                currentCoroutineContext().ensureActive()
+                bootBefore=BootPartObservation(Status.PENDING)
+                return report(false,true)
+            }
             bootBefore=row
             if(unresolved(row))return report(false,true)
         }
         for(did in readDids.sorted()) {
             requireCurrent()
             val request=byteArrayOf(0x22, (did ushr 8).toByte(), did.toByte())
-            val reply=client.observeDataByIdentifier(did,5_000)
+            val reply=try {
+                client.observeDataByIdentifier(did,5_000)
+            } catch (_:TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                observations.add(Observation(did,Status.PENDING))
+                request.fill(0)
+                return report(false,true)
+            }
             val result=try { requireCurrent();classify(did,request,reply) }
                 finally { request.fill(0);reply.fill(0) }
             observations.add(result)
@@ -172,7 +192,13 @@ object GmlanFlexFuelCandidateRead {
         // Old transports never receive a trial request or generic 23 fallback.
         if(memoryAvailable) for(field in E39CalibrationReadTrace.referenceFields()) {
             requireCurrent()
-            val reply=client.observeE39CalibrationRead(field,before.vin,5_000)
+            val reply=try {
+                client.observeE39CalibrationRead(field,before.vin,5_000)
+            } catch (_:TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                memory.add(MemoryObservation(field,Status.PENDING))
+                return report(false,true)
+            }
             val result=try {
                 requireCurrent()
                 classifyMemory(field,reply)
@@ -182,7 +208,13 @@ object GmlanFlexFuelCandidateRead {
                 return report(false,true)
         }
         if(bootAvailable) {
-            val row=readBoot()
+            val row=try {
+                readBoot()
+            } catch (_:TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                bootAfter=BootPartObservation(Status.PENDING)
+                return report(false,true)
+            }
             bootAfter=row
             if(unresolved(row))return report(false,true)
             // Terminal but inconsistent boot part: stop and retain both values.
@@ -190,6 +222,12 @@ object GmlanFlexFuelCandidateRead {
         }
         val after=try {
             GmlanReadOnlyIdentity.readStable(client,expectedVin,requireCurrent).also { requireCurrent() }
+        } catch (_:TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            // The final identity recheck timed out after the candidate
+            // observations. Keep those observations, but do not confirm the
+            // capture or permit a documentary projection from it.
+            return report(false,true,FinalIdentityStatus.UNCONFIRMED)
         } catch (cancelled:kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_:Exception) {
