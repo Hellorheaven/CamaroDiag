@@ -1054,6 +1054,19 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         flexFuelVatFailureDetail=localizedContext.getString(R.string.flexfuel_identity_vat_timeout_detail)) else latest
                 }
             } catch (cancelled: CancellationException) {
+                // A context invalidation advances the generation and must not
+                // publish into the replacement session. If this acquisition
+                // still owns the context, however, retain its partial evidence
+                // and make the interruption explicit in the VAT status/export.
+                if (current()) _calibrationWorkspace.update { latest ->
+                    if (current()) latest.copy(
+                        flexFuelVatReadFailed = true,
+                        flexFuelVatFailureReason = FlexFuelVatFailureReason.INTERRUPTED,
+                        flexFuelVatFailureDetail = localizedContext.getString(
+                            R.string.flexfuel_identity_vat_cancelled_detail
+                        )
+                    ) else latest
+                }
                 throw cancelled
             } catch (error: Exception) {
                 if(current()) {

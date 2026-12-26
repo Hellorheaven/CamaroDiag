@@ -2279,3 +2279,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : méthode présente, appel UI présent, trois actions raccordées, ressources EN/FR présentes. Aucune valeur de mesure, réponse ou date d'acquisition synthétique. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : export du contexte d'échec sans rapport — implémenté et raccordé aux trois voies ; validation d'exécution réservée au jalon 2.1.2.
 - Suite concrète : poursuivre l'audit de cohérence des états affichés/exportés lorsque l'identité GMLAN n'est plus disponible après une perte de transport, afin de ne pas masquer un échec ni rattacher des métadonnées à une identité devenue obsolète.
+
+ 
+## 2026-12-26 — statut explicite après annulation d’une acquisition VAT
+
+- Défaut : lorsque le job VAT était annulé alors que son contexte d’identité restait valide (par exemple annulation interne après progression), le `CancellationException` était simplement propagé. Le `finally` libérait bien les indicateurs, mais une éventuelle preuve partielle restait marquée comme dernière acquisition sans motif d’interruption ; le CSV pouvait donc exporter `NO_RECORDED_FAILURE`.
+- Correction : dans le `catch (CancellationException)`, si la génération possède toujours le contexte courant, l'état VAT reçoit `readFailed=true`, le motif `INTERRUPTED` et un détail explicite FR/EN. Si le contexte a été invalidé ou remplacé, `current()` est faux et aucune donnée de l'ancienne session n'est republiée. L'exception continue d'être propagée et le `finally` existant reste responsable de libérer les indicateurs appartenant à cette génération.
+- Fichiers modifiés : `CalibrationViewModel.kt`, ressources `values/flexfuel_identity_audit_strings.xml` et `values-fr/flexfuel_identity_audit_strings.xml`.
+- État : interruption d’une acquisition VAT encore propriétaire de son contexte — explicitement reflétée dans l'interface et l'export ; invalidation de contexte — toujours silencieuse et sans pollution de la nouvelle session. Contrôle statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Prochaine étape : poursuivre la vérification des transitions de conservation/invalidation des preuves et de leur représentation dans les exports du même parcours LFX 2012.
