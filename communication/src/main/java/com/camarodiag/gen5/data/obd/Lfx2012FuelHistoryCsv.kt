@@ -147,9 +147,9 @@ object Lfx2012FuelHistoryCsv {
         val endpointIdentity=frozen.first().identity
         val endpointComparison=if(frozen.size>=2)
             Lfx2012FuelSessionHistory.compareEndpoints(frozen.first(),frozen.last()) else null
-        fun endpointRow(pid:Int?,key:String,value:String,unit:String="label") {
+        fun endpointRow(pid:Int?,key:String,value:String,unit:String="label",atUtcMillis:Long?=null) {
             val fields=listOf("lfx-fuel-v6",csv(endpointIdentity.vin),csv(endpointIdentity.sessionId),
-                endpointIdentity.source.name,endpointComparison?.afterAtUtcMillis?.toString()
+                endpointIdentity.source.name,atUtcMillis?.toString() ?: endpointComparison?.afterAtUtcMillis?.toString()
                     ?: frozen.last().snapshot.observedAtUtcMillis.toString(),
                 endpointIdentity.responder.orEmpty(),pid?.let{String.format(Locale.ROOT,"%02X",it)}.orEmpty(),
                 "DERIVED_EVIDENCE","",unit,"","","","","",
@@ -157,24 +157,24 @@ object Lfx2012FuelHistoryCsv {
             output.write(fields.joinToString(",")+"\n")
         }
         if(endpointComparison!=null) {
-            endpointRow(null,"before.utc_millis",endpointComparison.beforeAtUtcMillis.toString(),"utc_millis")
-            endpointRow(null,"after.utc_millis",endpointComparison.afterAtUtcMillis.toString(),"utc_millis")
+            endpointRow(null,"before.utc_millis",endpointComparison.beforeAtUtcMillis.toString(),"utc_millis",endpointComparison.beforeAtUtcMillis)
+            endpointRow(null,"after.utc_millis",endpointComparison.afterAtUtcMillis.toString(),"utc_millis",endpointComparison.afterAtUtcMillis)
             endpointRow(null,"scope","FIRST_TO_LATEST_ENDPOINTS")
             endpointComparison.readings.forEach { endpoint ->
                 val prefix="pid_"+endpoint.pid.toString(16).uppercase(Locale.ROOT).padStart(2,'0')
-                endpointRow(endpoint.pid,"$prefix.before_availability",endpoint.before.availability.name)
-                endpointRow(endpoint.pid,"$prefix.after_availability",endpoint.after.availability.name)
+                endpointRow(endpoint.pid,"$prefix.before_availability",endpoint.before.availability.name,atUtcMillis=endpointComparison.beforeAtUtcMillis)
+                endpointRow(endpoint.pid,"$prefix.after_availability",endpoint.after.availability.name,atUtcMillis=endpointComparison.afterAtUtcMillis)
                 endpoint.deltaPercentagePoints?.let {
                     endpointRow(endpoint.pid,"$prefix.delta",it.toString(),"percentage_points")
                 }
             }
             endpointComparison.beforeFuelType?.let {
-                endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_availability",it.availability.name)
-                it.raw?.let{raw->endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_raw",raw.toString(16).uppercase(Locale.ROOT),"enum_hex")}
+                endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_availability",it.availability.name,atUtcMillis=endpointComparison.beforeAtUtcMillis)
+                it.raw?.let{raw->endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_raw",raw.toString(16).uppercase(Locale.ROOT),"enum_hex",endpointComparison.beforeAtUtcMillis)}
             } ?: endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_availability","NOT_CAPTURED")
             endpointComparison.afterFuelType?.let {
-                endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_availability",it.availability.name)
-                it.raw?.let{raw->endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_raw",raw.toString(16).uppercase(Locale.ROOT),"enum_hex")}
+                endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_availability",it.availability.name,atUtcMillis=endpointComparison.afterAtUtcMillis)
+                it.raw?.let{raw->endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_raw",raw.toString(16).uppercase(Locale.ROOT),"enum_hex",endpointComparison.afterAtUtcMillis)}
             } ?: endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_availability","NOT_CAPTURED")
             endpointComparison.reportedFuelTypeChanged?.let {
                 endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.reported_raw_changed",it.toString(),"boolean")
@@ -183,8 +183,8 @@ object Lfx2012FuelHistoryCsv {
                 val prefix="context_pid_"+endpoint.pid.toString(16).uppercase(Locale.ROOT).padStart(2,'0')
                 val before=endpoint.before
                 val after=endpoint.after
-                endpointRow(endpoint.pid,"$prefix.before_availability",before?.availability?.name ?: "NOT_CAPTURED")
-                endpointRow(endpoint.pid,"$prefix.after_availability",after?.availability?.name ?: "NOT_CAPTURED")
+                endpointRow(endpoint.pid,"$prefix.before_availability",before?.availability?.name ?: "NOT_CAPTURED",atUtcMillis=endpointComparison.beforeAtUtcMillis)
+                endpointRow(endpoint.pid,"$prefix.after_availability",after?.availability?.name ?: "NOT_CAPTURED",atUtcMillis=endpointComparison.afterAtUtcMillis)
                 val unit=when(endpoint.pid) {
                     LfxFuelOperatingContext.FUEL_SYSTEM -> "enum"
                     LfxFuelOperatingContext.LOAD -> "percent"

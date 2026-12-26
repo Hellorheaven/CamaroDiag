@@ -45,6 +45,25 @@ class Lfx2012FuelHistoryCsvTest {
         assertFalse(lines[6].contains(",0.00000000,"))
     }
 
+    @Test fun detailedEndpointRowsUseTheirOwnObservationTimestamp() {
+        val output = StringWriter()
+        Lfx2012FuelHistoryCsv.exportDetailed(
+            listOf(sample(100, 0), sample(200, 128)), output,
+            pinnedReferenceAtUtcMillis = 100L,
+            evidenceSamples = listOf(sample(100, 0), sample(200, 128))
+        )
+        val endpointRows = output.toString().trimEnd().lines()
+            .drop(1)
+            .map { it.split(',') }
+            .filter { it.size >= 18 && it[15] == "ENDPOINT_COMPARISON" }
+        val before = endpointRows.single { it[16] == "pid_52.before_availability" }
+        val after = endpointRows.single { it[16] == "pid_52.after_availability" }
+        assertEquals("100", before[4])
+        assertEquals("200", after[4])
+        val delta = endpointRows.single { it[16] == "pid_52.delta" }
+        assertEquals("200", delta[4])
+    }
+
     @Test fun csvEscapesSessionIdentifierAndNeutralizesSpreadsheetFormulas() {
         val output = StringWriter()
         val risky = identity.copy(sessionId = "=SUM(1,2)\"injected")

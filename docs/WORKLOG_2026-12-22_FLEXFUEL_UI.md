@@ -2422,3 +2422,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ces trois transitions remettent maintenant aussi la phase à `PREPARING`. La perte de transport conserve son indicateur d'archive interrompue ; le changement de véhicule conserve sa politique d'invalidation/conservation existante. Aucun changement de comportement transport ou de conservation des preuves.
 - Fichier supplémentaire modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
 - Contrôle statique : les trois écritures parentales de `isCapturing=false` sont maintenant alignées avec l'état terminal. Aucun test/build/CI/ECU/Firebase.
+
+
+## 2026-12-26 — horodatage exact des lignes de comparaison FlexFuel V6
+
+- Défaut : dans les lignes `ENDPOINT_COMPARISON`, la colonne `utc_millis` était toujours renseignée avec l'horodatage final, y compris pour les lignes `before.*`. La valeur `before.utc_millis` était correcte, mais la colonne d'horodatage de la ligne pouvait faire attribuer à tort une disponibilité ou une observation de référence au relevé final.
+- Correction : l'encodeur accepte désormais l'horodatage de l'endpoint associé. Les disponibilités et valeurs brutes `before` portent le timestamp de référence ; les lignes `after` portent celui du dernier relevé ; les deltas et indicateurs de comparaison restent horodatés sur l'endpoint final. Le schéma reste V6, aucun champ n'est supprimé.
+- Raccordement : export historique et export de comparaison épinglée utilisent le même encodeur ; seules les lignes calculées concernées changent de timestamp de ligne. Aucune acquisition ni commande ECU modifiée.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelHistoryCsv.kt`, son test de contrat, documentation FR/EN et présent journal.
+- Contrôle : assertion ajoutée pour les timestamps des lignes `before`, `after` et `delta`. Test non exécuté conformément à l'interdiction avant 2.1.2 ; aucun build/compilation/CI, aucune communication ou écriture ECU, aucun accès Firebase.
+- Statut : correction du contrat de sérialisation implémentée et raccordée à l'encodeur détaillé partagé ; validation automatisée réservée au jalon 2.1.2. La qualification d'activation FlexFuel E39/E39A reste bloquée par les preuves OEM et la validation physique décrites dans `FLEXFUEL_LFX2012_OBD_PARAMETER_WORKFLOW_FR.md`.
