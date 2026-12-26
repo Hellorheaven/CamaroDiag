@@ -413,6 +413,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         connectionViewModel.markAdapterDisconnectedAfterFlexFuelVatTransportRetirement()
     }
 
+    internal fun markAdapterDisconnectedAfterFlexFuelVatCompletedTransportRetirement() {
+        connectionViewModel.markAdapterDisconnectedAfterFlexFuelVatCompletedTransportRetirement()
+    }
+
     internal fun reportConnectionLoss(error: Throwable) {
         // An operation from an earlier connection may fail after a new one
         // succeeds. Never tear down the replacement adapter for that old error.
