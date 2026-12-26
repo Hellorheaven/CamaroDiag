@@ -2473,3 +2473,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés pour ce lot : `ConnectionViewModel.kt`, documentation FR/EN et présent journal.
 - Inspection statique : les quatre sites d'attente et leur ordre par rapport à `markAdapterDisconnected()`/à l'ouverture du transport ont été relus. Aucun test, build, compilation, CI, communication ECU ou accès Firebase.
 - Suite concrète : examiner la même frontière d'annulation lors des changements de compte et de la perte de communication, sans affaiblir la fermeture immédiate de sécurité ni mélanger les générations d'identité.
+
+
+## 2026-12-26 — sérialisation des nettoyages FlexFuel lors d'un changement de compte ou d'une perte de transport
+
+- Défaut : le changement de compte et le traitement d'une perte de communication invalidaient les générations et annulaient les acquisitions, mais appelaient immédiatement `obdManager.disconnect()`. L'annulation coroutine étant asynchrone, la fermeture physique pouvait précéder la sortie des sessions OBD/J2534 des lectures LFX, Mode 09 ou GMLAN/VAT.
+- Correction : les deux chemins capturent les jobs de diagnostic concernés avant invalidation, annulent/invalident les opérations et attendent leur terminaison avec `join()` dans une coroutine de nettoyage. Le transport est ensuite fermé et son état UI réinitialisé.
+- Protection contre les courses : le nettoyage différé vérifie la génération de connexion (et, pour le changement de compte, la génération de session). Si une nouvelle connexion ou un autre compte a pris la main, l'ancien nettoyage ne ferme jamais le nouveau transport.
+- `clearVehicleEvidence` accepte désormais `disconnectTransport=false` pour le changement de compte : l'invalidation des preuves reste immédiate, mais la fermeture physique est reportée après le nettoyage des jobs.
+- Fichier modifié : `MainViewModel.kt`. Les transitions de connexion existantes continuent d'utiliser leur attente FlexFuel avant de réutiliser le transport.
+- Contrôle statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. La validation d'exécution reste regroupée au jalon 2.1.2.

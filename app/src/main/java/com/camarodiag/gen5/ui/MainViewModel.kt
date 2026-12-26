@@ -228,6 +228,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun onAccountSessionChanged(accountUid: String?) {
         if (authenticatedAccountUid == accountUid) return
+        // Capture the jobs before invalidation: cancellation is asynchronous,
+        // and the old transport stays reserved until each scoped session exits.
+        val pendingTransportCleanup = listOfNotNull(
+            fuelSnapshotJob, calibrationIdentityJob, gmlanIdentityJob,
+            connectionAttemptJob, bluetoothDiscoveryJob
+        ).distinct()
         authenticatedAccountUid = accountUid
         accessSnapshot = AccountAccessSnapshot()
         ownerSimulatorViewModel.clear()
@@ -240,7 +246,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _functionalTestState.value = FunctionalTestState()
         // A connection started under another Firebase account must never
         // complete after the garage and session ownership have changed.
-        nextConnectionGeneration()
+        val accountTransitionGeneration = nextConnectionGeneration()
         invalidateFuelHistoryForConnectionChange()
         // Retain the cancelled job until the next connection can join its
         // transport cleanup; clearing it would allow overlapping handshakes.
@@ -259,9 +265,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_liveRecordingState.value.isRecording) stopLiveRecording()
         recordedLiveSamples.clear()
         _liveRecordingState.value = LiveRecordingState()
-        obdManager.disconnect()
-        clearVehicleEvidence()
+        clearVehicleEvidence(disconnectTransport = false)
         _calibrationWorkspace.value = CalibrationWorkspaceState()
+        val accountTransitionSession = accountSessionGeneration
+        viewModelScope.launch {
+            pendingTransportCleanup.forEach { it.join() }
+            // A newer login or connection owns the transport now.
+            if (accountSessionGeneration != accountTransitionSession ||
+                connectionAttemptGeneration != accountTransitionGeneration) return@launch
+            obdManager.disconnect()
+            markAdapterDisconnected()
+        }
         calibrationViewModel.cancelFlexFuelArchive()
         _flexFuelArchive.value = FlexFuelArchiveState()
         _savedVehicles.value = loadSavedVehicleProfiles()
@@ -395,7 +409,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // succeeds. Never tear down the replacement adapter for that old error.
         if (error is ObdSupersededSessionException) return
         if (!ObdTransportFailurePolicy.isConnectionLoss(error)) return
-        nextConnectionGeneration()
+        // Keep the failed transport reserved until diagnostic jobs leave their
+        // scoped OBD/J2534 sessions and complete their cleanup paths.
+        val pendingTransportCleanup = listOfNotNull(
+            fuelSnapshotJob, calibrationIdentityJob, gmlanIdentityJob, connectionAttemptJob
+        ).distinct()
+        val lossGeneration = nextConnectionGeneration()
         invalidateFuelHistoryForConnectionChange()
         // Retain the cancelled job until the next connection can join its
         // transport cleanup; clearing it would allow overlapping handshakes.
@@ -440,9 +459,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> R.string.connection_lost_vehicle
         }
         _connectionLossMessage.value = localizedContext.getString(messageId)
-        // Reset the physical transport too; USB/Wi-Fi availability otherwise remains optimistic.
-        obdManager.disconnect()
-        markAdapterDisconnected()
+        // Close only after cancelled read jobs release their sessions. A replacement
+        // connection increments the generation and wins this race.
+        viewModelScope.launch {
+            pendingTransportCleanup.forEach { it.join() }
+            if (connectionAttemptGeneration != lossGeneration) return@launch
+            obdManager.disconnect()
+            markAdapterDisconnected()
+        }
     }
 
     // Observe the actual coroutine reservation, not merely its busy UI flag.
@@ -747,7 +771,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
 
-    internal fun clearVehicleEvidence(preserveCanConsole: Boolean = false) {
+    internal fun clearVehicleEvidence(
+        preserveCanConsole: Boolean = false,
+        disconnectTransport: Boolean = true
+    ) {
         calibrationViewModel.invalidateFlexFuelArchive()
         resetLiveAndDtcEvidence()
         invalidateEnhancedUdsReads()
@@ -776,7 +803,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             LiveCanMonitorState(consoleContextGeneration = newCanContext)
         }
         obdManager.invalidateObdPidSupportCache()
-        if (obdManager.isJ2534BridgeConnected()) {
+        if (disconnectTransport && obdManager.isJ2534BridgeConnected()) {
             obdManager.disconnect()
             _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                 isJ2534BridgeConnecting = false,

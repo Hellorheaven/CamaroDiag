@@ -51,3 +51,13 @@ Diagnostic admission now distinguishes an operation's owning job from competing 
 Physical adapter changes, explicit disconnect, and simulator switching now invalidate FlexFuel/identity read generations first. Before closing or reusing the transport, the connection ViewModel waits for the actual completion of the LFX acquisition, Mode 09 identity, and GMLAN/VAT identity jobs. It joins the coroutine jobs themselves rather than relying on UI activity flags, allowing already-started OBD/J2534 session cleanup to finish. A superseded transition remains cancellable and rechecks its generation before proceeding.
 
 This change does not qualify any write profile. It adds no ECU exchange and does not alter the retained historical evidence.
+
+
+## 2026-12-26 — serialize FlexFuel cleanup on account changes and transport loss
+
+- Defect: account changes and communication-loss handling invalidated generations and cancelled reads, but immediately called `obdManager.disconnect()`. Coroutine cancellation is asynchronous, so the physical transport could close before LFX, Mode 09, or GMLAN/VAT OBD/J2534 sessions had exited.
+- Fix: both paths capture the relevant diagnostic jobs before invalidation, cancel/invalidate the operations, and await completion with `join()` in a cleanup coroutine. The transport is disconnected and its UI state reset only afterward.
+- Race protection: deferred cleanup checks the connection generation (and, for account changes, the account-session generation). If a newer connection or account takes ownership, stale cleanup cannot disconnect the replacement transport.
+- `clearVehicleEvidence` now accepts `disconnectTransport=false` for account changes: evidence invalidation remains immediate while physical teardown is deferred until the diagnostic jobs finish.
+- Modified file: `MainViewModel.kt`. Existing connection transitions retain their FlexFuel cleanup wait before transport reuse.
+- Static inspection only. No tests, builds, compilation, CI, ECU communication, ECU writes, or Firebase access. Runtime validation remains grouped at milestone 2.1.2.

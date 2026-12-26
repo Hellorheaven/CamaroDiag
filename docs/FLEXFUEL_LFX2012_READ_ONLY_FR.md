@@ -63,3 +63,13 @@ Le contrôle d'admission des lectures distingue maintenant le job propriétaire 
 Les changements d'interface physique, la déconnexion volontaire et le basculement vers le simulateur invalident d'abord les générations des lectures FlexFuel/identité. Avant de fermer ou de réutiliser le transport, le ViewModel de connexion attend maintenant la terminaison effective des jobs d'acquisition LFX, d'identification Mode 09 et d'identification GMLAN/VAT. L'attente porte sur les jobs coroutine eux-mêmes, pas sur les seuls indicateurs d'activité de l'interface ; elle laisse donc se terminer le nettoyage des sessions OBD/J2534 déjà engagées. Une transition remplacée reste annulable et revérifie sa génération avant de poursuivre.
 
 Cette correction ne valide aucun profil d'écriture. Elle n'ajoute aucun échange ECU et ne modifie pas les preuves historiques conservées.
+
+
+## 2026-12-26 — sérialisation des nettoyages FlexFuel lors d'un changement de compte ou d'une perte de transport
+
+- Défaut : le changement de compte et le traitement d'une perte de communication invalidaient les générations et annulaient les acquisitions, mais appelaient immédiatement `obdManager.disconnect()`. L'annulation coroutine étant asynchrone, la fermeture physique pouvait précéder la sortie des sessions OBD/J2534 des lectures LFX, Mode 09 ou GMLAN/VAT.
+- Correction : les deux chemins capturent les jobs de diagnostic concernés avant invalidation, annulent/invalident les opérations et attendent leur terminaison avec `join()` dans une coroutine de nettoyage. Le transport est ensuite fermé et son état UI réinitialisé.
+- Protection contre les courses : le nettoyage différé vérifie la génération de connexion (et, pour le changement de compte, la génération de session). Si une nouvelle connexion ou un autre compte a pris la main, l'ancien nettoyage ne ferme jamais le nouveau transport.
+- `clearVehicleEvidence` accepte désormais `disconnectTransport=false` pour le changement de compte : l'invalidation des preuves reste immédiate, mais la fermeture physique est reportée après le nettoyage des jobs.
+- Fichier modifié : `MainViewModel.kt`. Les transitions de connexion existantes continuent d'utiliser leur attente FlexFuel avant de réutiliser le transport.
+- Contrôle statique uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase. La validation d'exécution reste regroupée au jalon 2.1.2.
