@@ -2900,3 +2900,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commits : 626bd5188892106649aa432b208cf7d7a957807d et 1a10289c18083c1df8b6b0103bca3621aa161a39.
 - Contrôle statique uniquement : signatures et appels existants de markAdapterDisconnected, teardown immédiat/différé de clearVehicleEvidence(), fermeture J2534, disponibilité OBD et gardes de génération relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Suite concrète : poursuivre l'audit des transitions de contexte FlexFuel, en priorité la cohérence des relevés d'historique et des comparaisons épinglées après changement de VIN, de profil de véhicule et de compte ; conserver l'isolation des preuves et ne pas réouvrir le cycle VAT/ELM/J2534 déjà traité.
+
+
+## 2026-12-26 — protections finales sur suppression d'archive et reçu inter-OS
+
+- Complément à la revue de cohérence de l'archive : dans `FlexFuelArchiveStore.delete`, lorsque le fichier supprimé était la sélection de travail, le marqueur de sélection était effacé avant le binaire sans garde supplémentaire. Une annulation/invalidation pendant ce nettoyage pouvait donc laisser la suppression du binaire continuer. Une garde de contexte est maintenant répétée après le nettoyage du marqueur et avant la suppression irréversible ; si le contexte a changé, le binaire reste présent et simplement désélectionné. Après suppression effective, le sidecar de provenance est nettoyé pour éviter un résidu.
+- Commit : `3f476c700e9cedc46f193034525bd272b2af6a05` — `FlexFuelArchiveStore.kt`.
+- Défaut supplémentaire dans l'export du reçu binaire : le recalcul comparait les deltas, le layout expérimental et les rapports segmentaires, mais omettait `crossOsFlexFuel`, alors que ce rapport est inclus dans le JSON exporté. La garde vérifie désormais également l'égalité du rapport inter-OS entre la comparaison affichée et le recalcul des octets archivés.
+- Commit : `139fce762113240e55f5169c62da36afe60ec279` — `CalibrationViewModel.kt`.
+- Contrôle statique seulement : suppression, sélection persistée, recalcul de comparaison et sérialisation du reçu relus ensemble. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release.
+- Les éléments historiques BIN/OSID/HPT/VAT, les sept identifiants HP Tuners et leurs offsets candidats, les tables GDS2/VAT et les 24 lectures PowerPC restent préservés à leur niveau de preuve existant ; aucun paramètre n'est promu en DID/service d'écriture.
