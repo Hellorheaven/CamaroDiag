@@ -2030,3 +2030,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Relecture statique des blocs de timeout, des quatre nouveaux cas et du chemin de publication ViewModel/gestionnaire. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : les timeouts propres aux échanges VAT conservent désormais les preuves déjà recueillies et sont présentés comme une acquisition interrompue ; les annulations de contexte restent des annulations, et le canal est toujours retiré avant réutilisation. La limite demeure qu'un timeout avant la première identité stable ne peut produire aucun rapport VIN/OSID fiable.
 - Suite concrète : poursuivre l'audit du parcours utilisateur VAT sur les transitions de rapport, relance et export, sans revenir sur la qualification d'identité déjà couverte.
+
+
+## 2026-12-26 — clarification UI des réponses VAT non résolues
+
+- Reprise après relecture du journal et contrôle de la PR #139, des branches et des retours. Le parcours de capture VAT conserve désormais les rapports partiels par délai d'échange ; l'audit du chemin UI a identifié une ambiguïté de libellé : le statut interne `PENDING` peut aussi représenter une réponse expirée ou mal formée, alors que le transport a déjà été retiré et qu'une reconnexion est nécessaire.
+- Correction des ressources FR/EN du message `flexfuel_identity_vat_pending` : le texte indique maintenant explicitement « réponse non résolue » et cite le délai dépassé, l'absence ou la réponse mal formée. Il ne présente plus l'état comme une simple attente encore en cours.
+- Fichiers modifiés : `app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml`, `app/src/main/res/values/flexfuel_identity_audit_strings.xml`.
+- Commits : `2b375c9cd0649964c147c84fdd763e7b25a03f95` (FR), `0d6347a493aeab2bc5276d036dcf6eb2475de865` (EN).
+- Contrôle statique : les deux ressources conservent la même clé et le message reste raccordé au chemin existant de restitution des rapports VAT interrompus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : clarification de restitution terminée et raccordée aux deux locales. Le délai global externe de 90 secondes du gestionnaire peut encore produire une interruption sans rapport partiel ; ce cas reste présenté comme une lecture interrompue, sans inventer d'observations. Prochaine tâche : revoir le comportement du bouton de relance et la conservation du dernier rapport lors des transitions de capture, sans réouvrir la qualification d'identité.
