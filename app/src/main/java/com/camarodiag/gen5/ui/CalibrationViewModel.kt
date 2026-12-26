@@ -187,6 +187,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 gmlanIdentity = null,
                 flexFuelVatRead = null,
                 flexFuelVatReadFailed = false,
+                flexFuelVatReadFromLatestAttempt = false,
                 flexFuelVatFailureReason = null,
                 flexFuelVatFailureDetail = null,
                 gmlanIdentityFailed = false,
@@ -1001,6 +1002,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             if (current()) latest.copy(
                 isGmlanReading=true,
                 flexFuelVatReadFailed=false,
+                flexFuelVatReadFromLatestAttempt=false,
                 flexFuelVatFailureReason=null,
                 flexFuelVatFailureDetail=null
             ) else latest
@@ -1019,7 +1021,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     // progress. A later operation-level timeout can then publish this
                     // snapshot as an interrupted report instead of losing it.
                     if (current()) _calibrationWorkspace.update { latest ->
-                        if (current()) latest.copy(flexFuelVatRead=progress) else latest
+                        if (current()) latest.copy(flexFuelVatRead=progress, flexFuelVatReadFromLatestAttempt=true) else latest
                     }
                 }
                 // A changed boot-part observation deliberately retires the transport
@@ -1029,7 +1031,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 if (!current()) throw CancellationException(
                     "FlexFuel candidate report context changed before publication")
                 _calibrationWorkspace.update { latest ->
-                    if (current()) latest.copy(flexFuelVatRead=report, flexFuelVatReadFailed=false, flexFuelVatFailureReason=null, flexFuelVatFailureDetail=null) else latest
+                    if (current()) latest.copy(flexFuelVatRead=report, flexFuelVatReadFailed=false, flexFuelVatReadFromLatestAttempt=true, flexFuelVatFailureReason=null, flexFuelVatFailureDetail=null) else latest
                 }
             } catch (incomplete: com.camarodiag.gen5.data.obd.FlexFuelCandidateReadIncompleteException) {
                 // The manager has already retired the unsafe transport. Keep the
@@ -1038,6 +1040,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 if(current()) _calibrationWorkspace.update { latest ->
                     if (current()) latest.copy(
                         flexFuelVatRead=incomplete.report, flexFuelVatReadFailed=true,
+                        flexFuelVatReadFromLatestAttempt=true,
                         flexFuelVatFailureReason=FlexFuelVatFailureReason.UNRESOLVED_RESPONSE,
                         flexFuelVatFailureDetail=null
                     ) else latest
