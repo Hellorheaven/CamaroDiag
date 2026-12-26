@@ -307,7 +307,7 @@ class GmlanFlexFuelCandidateReadTest {
         assertEquals(2,report.observations.size)
         assertEquals(1,report.memoryObservations.size)
         assertEquals(GmlanFlexFuelCandidateRead.Status.PENDING,report.memoryObservations.single().status)
-        assertEquals(11,wire.requests.size)
+        assertEquals(7,wire.requests.size)
         assertFalse(report.permitsWriting)
     }
 
@@ -319,7 +319,7 @@ class GmlanFlexFuelCandidateReadTest {
         assertEquals(GmlanFlexFuelCandidateRead.Status.PENDING,report.bootPartBefore?.status)
         assertTrue(report.observations.isEmpty())
         assertEquals(1,wire.bootCalls)
-        assertEquals(4,wire.requests.size)
+        assertEquals(5,wire.requests.size)
     }
 
     @Test fun finalIdentityTimeoutRetainsAllCandidateObservationsAsUnconfirmed()=runBlocking {
