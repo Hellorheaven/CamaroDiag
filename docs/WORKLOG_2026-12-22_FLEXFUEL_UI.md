@@ -2098,3 +2098,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : toutes les transitions de démarrage, succès, rapport partiel, timeout, erreur générique et invalidation VIN/identité ont été relues. La propriété booléenne historique est conservée pour compatibilité des consommateurs éventuels ; la raison est un champ optionnel avec valeur par défaut. Aucun test, build, compilation ou CI lancé.
 - État : distinction entre preuve historique conservée et cause d'échec de la tentative courante — implémentée et raccordée. La validation reste au jalon 2.1.2.
 - Prochaine tâche : poursuivre l'audit du chemin d'erreur VAT et des libérations de réservation/canal lors des échecs avant première observation ; conserver les preuves uniquement tant que leur contexte d'identité/transport reste valide.
+
+
+### Audit statique complémentaire — réservation UDS et retrait du transport
+
+- Relecture de `BluetoothObdManager.readSelectedFlexFuelVatCandidates()`, `withSelectedUdsReadSession()`, `withStnUdsSessionAtEpoch()`, `withElmUdsReadSession()` et `withJ2534BridgeUdsSessionAtEpoch()`.
+- Résultat : le délai global de 90 s enveloppe la réservation UDS entière. Les voies ELM/STN restaurent le profil d'origine dans `NonCancellable` avant de libérer le mutex, tant que l'époque de transport est toujours la même. La voie J2534 garde la réservation jusqu'à la fin du bloc ; en timeout global, le gestionnaire retire ensuite uniquement le transport dont l'époque correspond. Les exceptions de rapport partiel sont explicitement propagées sans être remplacées par une erreur d'époque.
+- `disconnectIfCurrent(epoch)` est protégé par `adapterLifecycleLock` et vérifie l'époque avant de fermer quoi que ce soit : une opération VAT ancienne ne peut donc pas fermer une reconnexion plus récente.
+- Aucun défaut de libération/réservation confirmé ; aucune modification du gestionnaire nécessaire.
+- Fichiers inspectés : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Suite concrète : audit de la cohérence de l'état après reconnexion et nouvelle tentative VAT, notamment du bouton de relance et de la disponibilité de la route physique ; ne pas élargir le périmètre.
