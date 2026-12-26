@@ -3020,30 +3020,49 @@ class BluetoothObdManager(context: Context) {
             check(33 in availableUdsReadProfiles(0x7E0,0x7E8))
         }
         guard()
-        return withTimeout(90_000L) {
-            fun bindPhysicalRoute(report:GmlanFlexFuelCandidateRead.Report) = report.copy(
-                requestCanId=0x7E0,responseCanId=0x7E8,protocolNumber=33)
-            val report = withSelectedUdsReadSession(0x7E0,0x7E8,33,
-                timeoutMs=5_000L,readDids=GmlanFlexFuelCandidateRead.readDids) { client ->
-                val observed = try {
-                    bindPhysicalRoute(GmlanFlexFuelCandidateRead.acquire(client,expectedVin,::guard))
-                } catch (e: Exception) {
-                    // A timed-out or cancelled observation can leave a late PDU.
-                    disconnectIfCurrent(epoch)
-                    throw e
+        var lastProgress: GmlanFlexFuelCandidateRead.Report? = null
+        return try {
+            withTimeout(90_000L) {
+                fun bindPhysicalRoute(report:GmlanFlexFuelCandidateRead.Report) = report.copy(
+                    requestCanId=0x7E0,responseCanId=0x7E8,protocolNumber=33)
+                val report = withSelectedUdsReadSession(0x7E0,0x7E8,33,
+                    timeoutMs=5_000L,readDids=GmlanFlexFuelCandidateRead.readDids) { client ->
+                    val observed = try {
+                        bindPhysicalRoute(GmlanFlexFuelCandidateRead.acquire(
+                            client,expectedVin,::guard) { progress ->
+                            lastProgress = bindPhysicalRoute(progress)
+                        })
+                    } catch (e: Exception) {
+                        // A timed-out or cancelled observation can leave a late PDU.
+                        disconnectIfCurrent(epoch)
+                        throw e
+                    }
+                    if (observed.stoppedOnUnresolvedResponse) {
+                        // Retire this connection before releasing the diagnostic reservation.
+                        // An eventual late PDU must not be consumed by normal telemetry.
+                        disconnectIfCurrent(epoch)
+                        throw FlexFuelCandidateReadIncompleteException(observed)
+                    }
+                    observed
                 }
-                if (observed.stoppedOnUnresolvedResponse) {
-                    // Retire this connection before releasing the diagnostic reservation.
-                    // An eventual late PDU must not be consumed by normal telemetry.
-                    disconnectIfCurrent(epoch)
-                    throw FlexFuelCandidateReadIncompleteException(observed)
-                }
-                observed
+                guard()
+                // Retire the channel after a changed C0 while retaining the partial report.
+                if (report.bootPartChanged) disconnectIfCurrent(epoch)
+                report
             }
-            guard()
-            // Retire the channel after a changed C0 while retaining the partial report.
-            if (report.bootPartChanged) disconnectIfCurrent(epoch)
-            report
+        } catch (timeout: TimeoutCancellationException) {
+            // Distinguish this operation's global budget from parent cancellation.
+            currentCoroutineContext().ensureActive()
+            disconnectIfCurrent(epoch)
+            val partial = lastProgress
+            if (partial != null) {
+                throw FlexFuelCandidateReadIncompleteException(partial.copy(
+                    stoppedOnUnresolvedResponse = true,
+                    finalIdentityMatched = false,
+                    finalIdentityStatus = GmlanFlexFuelCandidateRead.FinalIdentityStatus.UNCONFIRMED
+                ))
+            }
+            throw timeout
         }
     }
 
