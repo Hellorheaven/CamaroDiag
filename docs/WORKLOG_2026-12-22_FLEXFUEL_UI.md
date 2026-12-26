@@ -3003,3 +3003,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Correction : définir une seule condition `physicalRouteConnected = isConnected || state.isJ2534BridgeConnected` et la réutiliser pour l'attribution de l'identité et la qualification de la mesure courante. La condition reste combinée à `fuelSurveyAvailable`, qui vérifie le canal physique sélectionné et ses capacités ; un ancien snapshot ne devient donc pas courant après une déconnexion.
 - Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`. Contrôle statique des deux points d'utilisation et du prédicat de disponibilité physique ; aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Commit : à relever après publication. Suite : poursuivre le contrôle de cohérence des relevés épinglés et de leurs exports dans les deux points d'entrée UI, sans relancer les analyses déjà clôturées.
+
+
+## 2026-12-26 — synchronisation adaptateur après annulation du relevé LFX à la perte Premium
+
+- L'inspection de `readPhysicalFuelSurvey` et du transport J2534 a confirmé que l'annulation d'une lecture standard J2534 peut fermer le socket via le chemin d'échange I/O, afin qu'une réponse tardive ne soit pas réutilisée. Le parcours VAT avait déjà une synchronisation d'état adaptateur après libération de son job.
+- Lacune : la branche de perte Premium dans `MainViewModel.setLicenseLevel` capturait/attendait le job VAT, mais annulait aussi l'acquisition LFX via `invalidateFuelHistoryForConnectionChange()` sans attendre son nettoyage. Si la lecture LFX était le seul job actif et retirait le canal J2534, l'interface pouvait conserver un état adaptateur connecté alors que le socket était fermé.
+- Correction : capturer le job LFX encore actif avant invalidation, joindre les jobs VAT/LFX après annulation, puis synchroniser l'adaptateur uniquement si le même instantané de licence et la même génération de connexion sont toujours courants et qu'aucun canal OBD/J2534 n'est disponible. Une lecture annulée avant admission qui laisse le canal utilisable ne force pas de déconnexion.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
+- Commit : `23249208f0be7494a74177a34566abb36314bace`.
+- Contrôle statique : capture des jobs avant invalidation, attente de leur terminaison et garde de génération/état de canal relues avec `readPhysicalFuelSurvey` et `J2534BridgeTransport.exchangeScoped/request`. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release.
