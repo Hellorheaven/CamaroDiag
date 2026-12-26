@@ -56,3 +56,10 @@ Le moteur standard `UdsClient` sait déjà modéliser des écritures de DID sous
 
 
 Le contrôle d'admission des lectures distingue maintenant le job propriétaire de ses opérations concurrentes : l'acquisition LFX, l'identification GMLAN, la lecture VAT et l'identification Mode 09 ne se bloquent plus elles-mêmes lorsqu'elles réévaluent leur contexte après une suspension. Tous les autres jobs de diagnostic restent bloquants jusqu'à leur terminaison effective.
+
+
+## Transitions de transport et nettoyage des lectures
+
+Les changements d'interface physique, la déconnexion volontaire et le basculement vers le simulateur invalident d'abord les générations des lectures FlexFuel/identité. Avant de fermer ou de réutiliser le transport, le ViewModel de connexion attend maintenant la terminaison effective des jobs d'acquisition LFX, d'identification Mode 09 et d'identification GMLAN/VAT. L'attente porte sur les jobs coroutine eux-mêmes, pas sur les seuls indicateurs d'activité de l'interface ; elle laisse donc se terminer le nettoyage des sessions OBD/J2534 déjà engagées. Une transition remplacée reste annulable et revérifie sa génération avant de poursuivre.
+
+Cette correction ne valide aucun profil d'écriture. Elle n'ajoute aucun échange ECU et ne modifie pas les preuves historiques conservées.
