@@ -1044,7 +1044,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         flexFuelVatRead=incomplete.report, flexFuelVatReadFailed=true,
                         flexFuelVatReadFromLatestAttempt=true,
                         flexFuelVatFailureReason=FlexFuelVatFailureReason.UNRESOLVED_RESPONSE,
-                        flexFuelVatFailureDetail=null
+                        flexFuelVatFailureDetail=localizedContext.getString(
+                            R.string.flexfuel_identity_vat_unresolved_detail
+                        )
                     ) else latest
                 }
             } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
