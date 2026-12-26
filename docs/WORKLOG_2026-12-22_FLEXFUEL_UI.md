@@ -3070,3 +3070,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Commit applicatif : 906b278c3365aa0886da71e594f688a9f35c15d4.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase. Aucune nouvelle branche, fusion ou release.
 - Suite concrète : poursuivre l'audit des transitions VAT (rapport partiel de la tentative courante, annulation avant première réponse, invalidation de contexte) et confirmer que l'interface ne mélange jamais l'échec courant et les observations historiques.
+
+## 2026-12-26 — conservation de la classification VAT pendant le retrait du transport
+
+- La revue du chemin d'interruption a révélé une incohérence entre statut et détail : le cas FlexFuelCandidateReadIncompleteException publiait UNRESOLVED_RESPONSE, puis le helper de retrait du transport écrasait systématiquement ce statut en INTERRUPTED. Le détail restait « réponse non résolue », mais le libellé principal affichait « interrompu ».
+- Correction dans ConnectionViewModel : le retrait du transport conserve désormais la raison déjà classifiée ; INTERRUPTED n'est utilisé qu'en valeur de secours lorsqu'aucune raison n'a été fournie. Cela conserve UNRESOLVED_RESPONSE pour une acquisition partielle arrêtée sur réponse non résolue, et INTERRUPTED pour annulation/timeout.
+- Correction parallèle dans MainViewModel.reportConnectionLoss : la raison déjà présente est capturée avant invalidation et restaurée avec le rapport historique, avec INTERRUPTED comme fallback pour une perte générique. Les détails et l'identité de secours restent conservés selon les gardes existantes.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/ConnectionViewModel.kt et app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt.
+- Commits applicatifs : 878459a17a97d2e4b1c01c316e04f26b0f58aa27 ; ee264ead69e069a8646b20caba0cfc13341a7989.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase. Contrôle statique seulement des raisons UNRESOLVED_RESPONSE/INTERRUPTED et des deux chemins de restauration d'état.
+- Suite concrète : poursuivre l'audit VAT sur la distinction entre rapport partiel de la tentative courante et rapport historique, puis vérifier les transitions d'invalidation de VIN/connexion sans effacer les preuves de la mauvaise session ni les réattribuer.
