@@ -825,7 +825,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     j2534BridgeMessage = localizedContext.getString(R.string.vm_bridge_disconnected_vehicle_changed)
                 )
             }
-            if (pendingVehicleReadCleanup.any { it.isActive }) {
+            if (pendingVehicleReadCleanup.any { !it.isCompleted }) {
                 viewModelScope.launch {
                     pendingVehicleReadCleanup.forEach { it.join() }
                     // A later identity change or a replacement connection owns

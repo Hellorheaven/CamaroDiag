@@ -2494,3 +2494,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : MainViewModel.kt, FLEXFUEL_LFX2012_READ_ONLY_FR.md, FLEXFUEL_LFX2012_READ_ONLY_EN.md, présent journal.
 - Contrôle statique : capture des jobs avant invalidation, attente avant fermeture J2534 et vérification des générations relues dans le chemin de clearVehicleEvidence. Aucun test, build, compilation, CI, communication/écriture ECU ou accès Firebase.
 - Suite concrète : poursuivre l'audit de l'identité physique avant/après acquisition et vérifier que les exports refusent tout contexte véhicule remplacé, sans supprimer les références épinglées valides dans la même session.
+
+- Précision de course : la condition d'attente considère aussi les jobs en cours d'annulation (`!isCompleted`), et pas uniquement ceux encore `isActive`. Un job annulé mais dont le nettoyage n'est pas terminé doit continuer à réserver le transport.
