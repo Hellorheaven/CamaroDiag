@@ -2256,3 +2256,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 - Statut d'activité exporté depuis le booléen VAT dédié : `12eb520651e459c0a715481693b92832b4fd4162` (panneau), `b1ca43ed3bf73bb38191e8f42df8975ff249c516` (journal).
 - Qualification de couverture et compteurs de statuts mémoire : `18f0374c9e1c1e566e951470aefd096d18fe85f3` (CSV), `594a7622e9def128234f7d1013c979ac53cf7b96` (journal).
+
+
+## 2026-12-26 — raccordement réel du panneau d'audit VAT au parcours LFX 2012
+
+- Défaut d'intégration confirmé dans le parcours utilisateur : `FlexFuelIdentityAuditPanel` contenait les actions GMLAN/VAT, les baselines et les trois exports, mais `CalibrationWorkspaceScreen` ne l'appelait pas. Les méthodes ViewModel existaient, cependant le panneau VAT n'était pas exposé dans l'écran atelier.
+- Correction : insertion du panneau dans la carte LFX 2012 de `CalibrationWorkspaceScreen`, immédiatement après le relevé physique LFX. Le panneau reçoit l'état de l'atelier, le VIN et l'année du véhicule, la disponibilité réelle des routes, les quatre opérations de pin/clear des baselines et leurs prédicats d'admission, ainsi que les callbacks de lecture GMLAN et VAT.
+- Raccordement à `CamaroDiagApp` : les actions et états proviennent directement de `CalibrationViewModel` (`canReadFlexFuelVatCandidates`, `readFlexFuelVatCandidates`, pin/clear identité et OS). Aucun traitement simulé ou valeur d'identité ajoutée.
+- Évitement du doublon : lorsque le pont J2534 est connecté, le bouton et l'identité GMLAN déjà présents dans le panneau de pont restent la voie visible ; le nouveau panneau masque ses contrôles GMLAN équivalents, tout en conservant ses fonctions VAT et baseline. Hors J2534, le panneau d'audit expose l'action GMLAN via la capacité de route réellement calculée par le ViewModel.
+- Fichiers modifiés : `CalibrationWorkspaceScreen.kt`, `CamaroDiagApp.kt`, `FlexFuelIdentityAuditPanel.kt`.
+- Contrôle statique : appel du panneau depuis l'item LFX 2012, callback ViewModel vers la lecture VAT, états d'admission des baselines, absence de double bouton GMLAN sur la route J2534. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : panneau d'audit VAT — désormais raccordé à l'écran LFX 2012 et à ses traitements ViewModel. Les validations d'exécution et physiques restent réservées au jalon 2.1.2.
