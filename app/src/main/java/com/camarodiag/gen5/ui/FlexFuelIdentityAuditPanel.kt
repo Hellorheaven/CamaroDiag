@@ -164,7 +164,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                 FlexFuelVatCandidateCsv.encode(
                                     report,
                                     isLatestAttempt = state.flexFuelVatReadFromLatestAttempt,
-                                    isReading = state.isGmlanReading,
+                                    isReading = state.isFlexFuelVatReading,
                                     readFailed = state.flexFuelVatReadFailed,
                                     failureReason = state.flexFuelVatFailureReason,
                                     failureDetail = state.flexFuelVatFailureDetail
@@ -182,7 +182,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         pendingVatCsv = FlexFuelVatCandidateCsv.encode(
                                     report,
                                     isLatestAttempt = state.flexFuelVatReadFromLatestAttempt,
-                                    isReading = state.isGmlanReading,
+                                    isReading = state.isFlexFuelVatReading,
                                     readFailed = state.flexFuelVatReadFailed,
                                     failureReason = state.flexFuelVatFailureReason,
                                     failureDetail = state.flexFuelVatFailureDetail
@@ -203,7 +203,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         val csv = FlexFuelVatCandidateCsv.encode(
                                     report,
                                     isLatestAttempt = state.flexFuelVatReadFromLatestAttempt,
-                                    isReading = state.isGmlanReading,
+                                    isReading = state.isFlexFuelVatReading,
                                     readFailed = state.flexFuelVatReadFailed,
                                     failureReason = state.flexFuelVatFailureReason,
                                     failureDetail = state.flexFuelVatFailureDetail
