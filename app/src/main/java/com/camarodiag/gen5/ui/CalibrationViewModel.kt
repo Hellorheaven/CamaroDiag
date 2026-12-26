@@ -1074,7 +1074,6 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         gmlanIdentityJob = calibrationScope.launch {
             try {
                 if (!current()) return@launch
-                if (!current()) return@launch
                 check(canReadGmlanIdentification(allowOwnRead = true))
                 val guard = {
                     if (!current() || !canReadGmlanIdentification(allowOwnRead = true))
