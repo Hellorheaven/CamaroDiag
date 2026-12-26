@@ -2346,3 +2346,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Raccordement : le ViewModel capture séparément le jeu d'observations exporté et la fenêtre complète qui alimente le panneau. Pour une comparaison épinglée, les lignes physiques restent limitées aux deux endpoints, tandis que les lignes de synthèse décrivent explicitement la fenêtre glissante affichée. La publication est annulée si cette fenêtre change pendant l'export.
 - Fichiers modifiés : `Lfx2012FuelHistoryCsv.kt`, `CalibrationViewModel.kt`, présent journal.
 - Statut : export détaillé — parité de périmètre avec la synthèse affichée implémentée et raccordée ; contrôle statique uniquement, aucune exécution de test/build/CI, aucune communication ou écriture ECU, aucun accès Firebase. Validation d'exécution réservée au jalon 2.1.2.
+
+
+- Précision de cohérence V5 : la fenêtre agrégée peut contenir des relevés non vérifiés ; ils restent dans le dénominateur de `survey_count` et sont exclus des valeurs qualifiées selon la logique partagée avec l'écran. Le contrôle export exige une identité de session commune, mais ne supprime pas ces observations du calcul de couverture. Les bornes temporelles de la fenêtre et `latest_survey_verified` sont exportées explicitement.

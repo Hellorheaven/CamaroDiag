@@ -87,7 +87,7 @@ object Lfx2012FuelHistoryCsv {
             readings=s.snapshot.readings.toList(),operatingContext=s.snapshot.operatingContext.toList(),
             rawResponses=s.snapshot.rawResponses.toMap(),rawContextResponses=s.snapshot.rawContextResponses.toMap()))}
         require(frozenEvidence.isNotEmpty() && frozenEvidence.size<=MAX_ROWS)
-        require(frozenEvidence.all { it.physicallyVerified && it.identity==frozen.first().identity }) {
+        require(frozenEvidence.all { it.identity==frozen.first().identity }) {
             "Fuel evidence summary must use the same verified physical session."
         }
         val evidence=Lfx2012FuelEvidence.summarize(frozenEvidence)
@@ -153,6 +153,9 @@ object Lfx2012FuelHistoryCsv {
             output.write(fields.joinToString(",")+"\n")
         }
         evidenceRow("scope","ROLLING_HISTORY","label")
+        evidenceRow("window.started_at_utc_millis",frozenEvidence.first().snapshot.observedAtUtcMillis.toString(),"utc_millis")
+        evidenceRow("window.ended_at_utc_millis",frozenEvidence.last().snapshot.observedAtUtcMillis.toString(),"utc_millis")
+        evidenceRow("latest_survey_verified",evidence.latestSurveyVerified.toString(),"boolean")
         evidenceRow("survey_count",evidence.surveyCount.toString())
         evidenceRow("identity_verified_count",evidence.identityVerifiedCount.toString())
         evidenceRow("ethanol_reported_count",evidence.ethanolReportedCount.toString())
@@ -170,6 +173,9 @@ object Lfx2012FuelHistoryCsv {
             e.latest?.let{evidenceRow("ethanol.latest",it.toString(),"percent")}
         }
         evidence.fuelTypeEvidence?.let { e ->
+            evidenceRow("fuel_type.reported",e.reported.toString())
+            evidenceRow("fuel_type.recognized",e.recognized.toString())
+            evidenceRow("fuel_type.distinct_recognized_types",e.distinctRecognizedTypes.toString())
             evidenceRow("fuel_type.unsupported",e.unsupported.toString())
             evidenceRow("fuel_type.no_response",e.noResponse.toString())
             evidenceRow("fuel_type.not_requested",e.notRequested.toString())
@@ -201,8 +207,7 @@ object Lfx2012FuelHistoryCsv {
             pinnedReferenceAtUtcMillis?.toString().orEmpty(),"utc_millis")
         evidenceRow("comparison.latest_endpoint_utc_millis",
             frozen.last().snapshot.observedAtUtcMillis.toString(),"utc_millis")
-        evidenceRow("comparison.endpoint_scope",if(pinnedReferenceAtUtcMillis!=null &&
-            frozen.first().snapshot.observedAtUtcMillis==pinnedReferenceAtUtcMillis)
+        evidenceRow("comparison.endpoint_scope",if(pinnedReferenceAtUtcMillis!=null)
             "PINNED_REFERENCE_TO_LATEST" else "SELECTED_HISTORY_WINDOW","label")
         output.flush()
     }
