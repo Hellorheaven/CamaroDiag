@@ -132,7 +132,7 @@ object Lfx2012FuelHistoryCsv {
         }
         // A pinned reference can outlive the 512-sample rolling window.
         if (pinnedReferenceAtUtcMillis != null &&
-            frozen.none { it.snapshot.observedAtUtcMillis == pinnedReferenceAtUtcMillis }) {
+            frozenEvidence.none { it.snapshot.observedAtUtcMillis == pinnedReferenceAtUtcMillis }) {
             val identity = frozen.first().identity
             val fields = listOf("lfx-fuel-v6", csv(identity.vin), csv(identity.sessionId),
                 identity.source.name, pinnedReferenceAtUtcMillis.toString(), identity.responder.orEmpty(),
