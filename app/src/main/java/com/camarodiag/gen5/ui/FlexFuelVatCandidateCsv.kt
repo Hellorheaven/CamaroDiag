@@ -43,6 +43,10 @@ internal object FlexFuelVatCandidateCsv {
                 ";boot_part_changed=" + report.bootPartChanged +
                 ";boot_part_matches_reference=" + report.bootPartMatchesReference +
                 ";memory_observation_count=" + report.memoryObservations.size +
+                ";memory_positive_count=" + report.memoryObservations.count { it.status == GmlanFlexFuelCandidateRead.Status.POSITIVE } +
+                ";memory_negative_count=" + report.memoryObservations.count { it.status == GmlanFlexFuelCandidateRead.Status.NEGATIVE } +
+                ";memory_pending_count=" + report.memoryObservations.count { it.status == GmlanFlexFuelCandidateRead.Status.PENDING } +
+                ";memory_malformed_count=" + report.memoryObservations.count { it.status == GmlanFlexFuelCandidateRead.Status.MALFORMED } +
                 ";memory_read_state=" + when {
                     !report.memoryTransportAvailable -> "UNAVAILABLE"
                     report.memoryObservations.isEmpty() && report.stoppedOnUnresolvedResponse ->
@@ -51,7 +55,7 @@ internal object FlexFuelVatCandidateCsv {
                     report.memoryObservations.size < 7 && report.stoppedOnUnresolvedResponse ->
                         "PARTIAL_STOPPED"
                     report.memoryObservations.size < 7 -> "PARTIAL"
-                    else -> "COMPLETE"
+                    else -> "ALL_FIELDS_ATTEMPTED"
                 },
             "parameter_semantics_verified=" + report.parameterSemanticsVerified +
                 ";permits_writing=" + report.permitsWriting)
