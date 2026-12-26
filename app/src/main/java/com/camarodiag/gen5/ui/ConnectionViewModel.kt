@@ -90,6 +90,20 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         }
     internal var bluetoothDiscoveryJob: Job? = null
 
+    /**
+     * Connection changes invalidate these reads before the transport is reused.
+     * Cancellation is asynchronous: wait until their scoped OBD/J2534 sessions
+     * have completed cleanup, not merely until their UI busy flags are cleared.
+     */
+    private suspend fun awaitFlexFuelReadCleanup() {
+        val pending = listOfNotNull(
+            host.fuelSnapshotJob,
+            host.calibrationIdentityJob,
+            host.gmlanIdentityJob
+        ).distinct()
+        pending.forEach { it.join() }
+    }
+
     fun connectJ2534Bridge(
         host: String,
         portText: String,
@@ -124,6 +138,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             try {
                 try {
                     previousAttempt?.join()
+                    awaitFlexFuelReadCleanup()
                     if (attempt != connectionAttemptGeneration) return@launch
                     val activeMonitor = canMonitorJob
                     val activeRequest = detachCanRequest()
@@ -210,6 +225,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             try {
                 previousAttempt?.join()
                 nativeCleanup?.join()
+                awaitFlexFuelReadCleanup()
                 if (attempt != connectionAttemptGeneration) return@launch
                 val activeMonitor = canMonitorJob
                 val activeRequest = detachCanRequest()
@@ -326,6 +342,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 // A cancelled transport handshake may still be closing its
                 // socket. Wait for that cleanup before opening the replacement.
                 previousAttempt?.join()
+                awaitFlexFuelReadCleanup()
                 if (attempt != connectionAttemptGeneration) return@launch
                 _connectionMessage.value = null
                 val activeMonitor = canMonitorJob
@@ -538,6 +555,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 // Do not activate the simulator while a cancelled physical
                 // handshake is still closing its transport.
                 previousAttempt?.join()
+                awaitFlexFuelReadCleanup()
                 if (attempt != connectionAttemptGeneration) return@launch
                 val activeMonitor = canMonitorJob
                 val activeRequest = detachCanRequest()
