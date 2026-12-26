@@ -736,10 +736,21 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun canClearLfx2012FuelReference(): Boolean {
         val state = _calibrationWorkspace.value
+        val vehicle = _vehicle.value
+        val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        val sessionId = "account-$accountSessionGeneration-connection-$connectionAttemptGeneration"
+        val sample = state.fuelReadOnlySnapshot
+        val history = state.fuelHistorySummary
         return hasPremiumLicense() && !functionalCampaignBlocked() &&
             !obdManager.isSimulationActive && !obdManager.isDemoMode &&
             fuelSnapshotJob?.isCompleted != false &&
-            state.fuelReadOnlySnapshot != null && state.fuelHistorySummary != null &&
+            Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
+            sample != null && sample.verifiedVin == vin &&
+            history != null && history.session.vin == vin &&
+            history.session.sessionId == sessionId &&
+            history.session.source == sample.source &&
+            history.session.responder == sample.verifiedResponder &&
+            history.pinnedReferenceAtUtcMillis != null &&
             !state.isFuelSnapshotReading && !state.isReading && !state.isGmlanReading &&
             !state.isJ2534BridgeConnecting && !state.isJ2534MemoryCapturing &&
             !state.isUdsReading && !state.doIpReading &&
@@ -750,17 +761,23 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!canClearLfx2012FuelReference()) return
         val snapshot = _calibrationWorkspace.value
         val vehicle = _vehicle.value
+        val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val generation = fuelSnapshotGeneration
         val profile = currentSimulationProfile
         val previousSummary = snapshot.fuelHistorySummary ?: return
         val sample = snapshot.fuelReadOnlySnapshot ?: return
+        val expectedSession = "account-$account-connection-$connection"
         fun contextCurrent() = account == accountSessionGeneration &&
             connection == connectionAttemptGeneration && generation == fuelSnapshotGeneration &&
             vehicle == _vehicle.value && profile == currentSimulationProfile && hasPremiumLicense() &&
-            !functionalCampaignBlocked() &&
-            !obdManager.isSimulationActive && !obdManager.isDemoMode
+            !functionalCampaignBlocked() && !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+            Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
+            sample.verifiedVin == vin && previousSummary.session.vin == vin &&
+            previousSummary.session.sessionId == expectedSession &&
+            previousSummary.session.source == sample.source &&
+            previousSummary.session.responder == sample.verifiedResponder
         if (!contextCurrent()) return
         val report = fuelHistory.clearReference(previousSummary.session, sample.observedAtUtcMillis) ?: return
         _calibrationWorkspace.update { latest ->
