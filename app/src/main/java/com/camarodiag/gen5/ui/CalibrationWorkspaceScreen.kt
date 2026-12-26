@@ -365,6 +365,7 @@ fun CalibrationWorkspaceScreen(
     onExportFile: () -> Unit,
     onClearFile: () -> Unit,
     onReadFlexFuelVatCandidates: () -> Unit = {},
+    onCancelFlexFuelVatCandidates: () -> Unit = {},
     canReadFlexFuelVatCandidates: Boolean = false,
     onPinFlexFuelIdentityBaseline: () -> Unit = {},
     onClearFlexFuelIdentityBaseline: () -> Unit = {},
@@ -1326,6 +1327,7 @@ fun CalibrationWorkspaceScreen(
                     identityBaselineClearAvailable = canClearFlexFuelIdentityBaseline,
                     vatReadAvailable = canReadFlexFuelVatCandidates,
                     onReadVatCandidates = onReadFlexFuelVatCandidates,
+                    onCancelVatCandidates = onCancelFlexFuelVatCandidates,
                     showGmlanReadAction = !state.isJ2534BridgeConnected
                 )
             }
