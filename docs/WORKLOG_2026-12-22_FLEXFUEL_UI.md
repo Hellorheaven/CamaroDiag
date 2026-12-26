@@ -2667,3 +2667,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique seulement : relecture du générateur CSV, de son raccordement UI, du producteur de rapports et des gardes de génération VIN/session/profil. Aucun test, build, compilation, CI, transport ECU, commande ECU ni Firebase.
 - Commit : `1c3a2b2e14a774d7222760d22c1e13ae5fc26b1e` (`fix(flexfuel): make VAT export qualification limits explicit`).
 - État après commit : branche `chore/unified-ci`, PR #139 toujours ouverte/brouillon/non fusionnée. Suite : vérifier les métadonnées de qualification de l'interface (identité physique/respondant/OSID et statut latest/historical) contre les champs réellement exportés, puis poursuivre les interruptions et pertes de communication sans mélanger les captures.
+
+
+## 2026-12-26 — provenance explicite des comparaisons exclues dans CSV/JSONL
+
+- Complément au garde de comparaison : les exports partageables exposaient déjà vehicle_profile_context et candidate_correlation_eligible, mais une ligne DID non comparée ne portait pas la raison de l'exclusion.
+- Ajout de la colonne comparison_exclusion_reason, propagée automatiquement au CSV et au JSONL : IDENTITY_CONFLICT, LEGACY_PROFILE_UNKNOWN ou NO_COMPARABLE_BASELINE. Les lignes qui ne sont pas candidates restent sans raison d'exclusion.
+- Aucun champ brut n'est supprimé et aucune identité physique ECU n'est inférée. Les candidats issus de captures VIN non recontrôlées mais sans conflit gardent leur statut d'hypothèse existant et leur indicateur comparison_vin_rechecked.
+- Fichier modifié : mileageaudit/src/main/java/com/camarodiag/gen5/mileageaudit/MileageAuditEngine.kt, présent journal. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Commit code : abf474c45818c2970ae92ea99ab74eee9d177a5a.
+- Suite concrète : relire les entêtes et la documentation d'export pour consigner cette extension de schéma, puis reprendre la clôture du périmètre FlexFuel lecture seule.
