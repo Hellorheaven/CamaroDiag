@@ -148,13 +148,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _functionalTestState.value = FunctionalTestState()
         }
         if (!next.permitsPremium(LicenseRolloutConfig.ENABLED)) {
-            // Capture an active VAT reservation before invalidating its context.
-            // If cancellation retires the physical channel to prevent a late
-            // PDU, the adapter UI must be synchronized after that job releases
-            // the reservation; a queued job that never entered the channel must
-            // not disconnect an otherwise usable adapter.
+            // Capture active physical read reservations before invalidating
+            // their contexts. VAT and the LFX fuel survey can both retire a
+            // J2534 socket when cancellation interrupts an in-flight exchange.
+            // Synchronize the adapter only after those jobs release the channel.
             val vatReadJob = if (_calibrationWorkspace.value.isFlexFuelVatReading)
                 calibrationViewModel.gmlanIdentityJob else null
+            val fuelReadJob = calibrationViewModel.fuelSnapshotJob?.takeIf { !it.isCompleted }
+            val licenseCleanupJobs = listOfNotNull(vatReadJob, fuelReadJob).distinct()
             val vatConnectionGeneration = connectionAttemptGeneration
             invalidateEnhancedUdsReads()
             calibrationViewModel.invalidateGmlanIdentity()
@@ -171,11 +172,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_liveRecordingState.value.isRecording) stopLiveRecording()
             discardCanMonitor()
             detachCanRequest()
-            // License loss clears the VAT evidence above. Wait for its cancelled
-            // transport job before publishing adapter state, and guard against
-            // an account switch or a newer connection while cleanup is pending.
-            if (vatReadJob != null) viewModelScope.launch {
-                vatReadJob.join()
+            // License loss clears the observations above. Wait for every
+            // captured physical read to finish transport cleanup; an account
+            // switch or newer connection takes ownership and defeats this sync.
+            if (licenseCleanupJobs.isNotEmpty()) viewModelScope.launch {
+                licenseCleanupJobs.forEach { it.join() }
                 if (accessSnapshot == next &&
                     connectionAttemptGeneration == vatConnectionGeneration &&
                     !obdManager.isObdCommandChannelAvailable &&
