@@ -484,7 +484,8 @@ internal class MileageViewModel(application: Application, private val host: Main
         viewModelScope.launch(Dispatchers.IO){
             try{
                 check(current())
-                val encoded=MileageAuditEngine.routeInventoryJson(vin,stamp,snapshot)
+                val encoded=MileageAuditEngine.routeInventoryJson(vin,stamp,snapshot,
+                    mileageVehicleContext(selected))
                 val path=CamaroDiagExportStorage.write(getApplication<Application>(),
                     "CamaroDiag_Mileage_Routes_$stamp.json","application/json",
                     category=CamaroDiagExportStorage.Category.REPORTS,beforePublish={check(current())}){
