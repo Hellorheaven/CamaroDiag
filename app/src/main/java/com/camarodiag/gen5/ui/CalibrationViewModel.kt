@@ -722,12 +722,17 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 vehicle == _vehicle.value && profile == currentSimulationProfile &&
                 hasPremiumLicense() && !functionalCampaignBlocked() &&
                 !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+                // Pinning is allowed only while the same physical route is still
+                // available; the initial UI predicate alone can become stale
+                // between rendering and dispatching this action.
+                canReadPhysicalFuelSurvey() && fuelSnapshotJob?.isCompleted != false &&
                 Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
                 sample.verifiedVin == vin && sample.hasReportedFuelData &&
                 history.session.vin == vin && history.session.sessionId == expectedSession &&
                 history.session.source == sample.source &&
                 history.session.responder == sample.verifiedResponder &&
                 latest.fuelReadOnlySnapshot == sample && latest.fuelHistorySummary == history &&
+                latest.fuelSnapshotError.isBlank() &&
                 !latest.isReading && !latest.isGmlanReading && !latest.isFuelSnapshotReading &&
                 !latest.isJ2534BridgeConnecting && !latest.isJ2534MemoryCapturing &&
                 !latest.isUdsReading && !latest.doIpReading &&
