@@ -208,7 +208,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 fuelReadOnlySnapshot = null,
                 fuelHistoryCount = 0,
                 fuelHistorySummary = null,
-                fuelSnapshotError = ""
+                fuelSnapshotError = "",
+                fuelSnapshotCancelled = false
             )
         }
     }
@@ -575,13 +576,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun readLfx2012FuelSnapshot() {
         if (!requirePremiumLicense()) {
-            _calibrationWorkspace.update { it.copy(fuelSnapshotError = _connectionMessage.value.orEmpty()) }
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = _connectionMessage.value.orEmpty(), fuelSnapshotCancelled = false) }
             return
         }
         val vehicle = _vehicle.value
         val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
         if (!Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin)) {
-            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_profile_required)) }
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_profile_required), fuelSnapshotCancelled = false) }
             return
         }
         val beforeRead = _calibrationWorkspace.value
@@ -590,11 +591,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             beforeRead.isFuelSnapshotReading ||
             beforeRead.isUdsReading || beforeRead.doIpReading ||
             beforeRead.doIpGatewayReading || beforeRead.isObdbSignalReading) {
-            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.can_sniffer_busy)) }
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.can_sniffer_busy), fuelSnapshotCancelled = false) }
             return
         }
         if (!canReadPhysicalFuelSurvey()) {
-            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_channel_required)) }
+            _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_channel_required), fuelSnapshotCancelled = false) }
             return
         }
         if (_calibrationWorkspace.value.isFuelSnapshotReading) return
@@ -614,7 +615,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             ?.takeIf { it.verifiedVin == expectedVin && it.verifiedResponder != null }
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
             isFuelSnapshotReading = true, fuelReadOnlySnapshot = null,
-            fuelSnapshotError = ""
+            fuelSnapshotError = "", fuelSnapshotCancelled = false
         )
         fuelSnapshotJob = calibrationScope.launch {
             try {
@@ -649,14 +650,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                             fuelReadOnlySnapshot = captured,
                             fuelHistoryCount = historySummary?.count ?: 0,
                             fuelHistorySummary = historySummary,
-                            fuelSnapshotError = ""
+                            fuelSnapshotError = "", fuelSnapshotCancelled = false
                         )
                     }
                 }
             } catch (cancelled: CancellationException) {
                 if (current()) _calibrationWorkspace.update {
                     it.copy(fuelReadOnlySnapshot = previousSnapshot,
-                        fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_cancelled))
+                        fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_cancelled), fuelSnapshotCancelled = true)
                 }
                 throw cancelled
             } catch (error: Exception) {
@@ -666,7 +667,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         _calibrationWorkspace.value.copy(
                             isFuelSnapshotReading = false,
                             fuelReadOnlySnapshot = null,
-                            fuelSnapshotError = error.message.orEmpty().take(180)
+                            fuelSnapshotError = error.message.orEmpty().take(180),
+                            fuelSnapshotCancelled = false
                         )
                 }
             } finally {
