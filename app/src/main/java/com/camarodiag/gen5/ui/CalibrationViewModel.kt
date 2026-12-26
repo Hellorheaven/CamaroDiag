@@ -1184,9 +1184,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         _calibrationWorkspace.update { latest ->
             if (contextCurrent() && !functionalCampaignBlocked()) latest.copy(
                 isGmlanReading = true, isFlexFuelVatReading = false,
-                gmlanIdentity = null, flexFuelVatFailureIdentity = null, flexFuelVatRead = null,
-                flexFuelVatReadFailed = false, flexFuelVatReadFromLatestAttempt = false,
-                flexFuelVatFailureReason = null, flexFuelVatFailureDetail = null,
+                // A fresh identity probe invalidates live identity, not an
+                // already captured VAT report. Keep it VIN-scoped as history
+                // until a new VAT acquisition publishes its first observation
+                // or the selected vehicle/VIN actually changes.
+                gmlanIdentity = null,
+                flexFuelVatReadFromLatestAttempt = false,
                 gmlanIdentityFailed = false,
                 fuelOsIdentityCurrent = null
             ) else latest
@@ -1255,10 +1258,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     _calibrationWorkspace.update { latest ->
                         if (current()) latest.copy(
                             isGmlanReading = false, isFlexFuelVatReading = false,
-                            gmlanIdentity = null, flexFuelVatFailureIdentity = null,
-                            flexFuelVatRead = null, flexFuelVatReadFailed = false,
-                            flexFuelVatReadFromLatestAttempt = false,
-                            flexFuelVatFailureReason = null, flexFuelVatFailureDetail = null,
+                            gmlanIdentity = null,
+                            // Identity-probe failure does not invalidate a
+                            // previously captured VAT report or its provenance.
                             gmlanIdentityFailed = true
                         ) else latest
                     }
