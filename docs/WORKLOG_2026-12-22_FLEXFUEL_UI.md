@@ -1992,3 +1992,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Relecture statique du bloc encodé : les champs du rapport et les indicateurs de transport sont présents dans le CSV ; les exports presse-papiers, fichier et partage utilisent tous FlexFuelVatCandidateCsv.encode(report), donc bénéficient du même correctif.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : export VAT enrichi sans modifier la lecture physique, les classifications d'observation ou les autorisations. Suite : continuer la revue du parcours d'acquisition/présentation et de ses erreurs, sans ouvrir de chantier indépendant.
+
+
+### Complément — restitution d'un rapport VAT après retrait intentionnel du transport
+
+- Revue croisée de GmlanFlexFuelCandidateRead.acquire(), BluetoothObdManager.readSelectedFlexFuelVatCandidates(), CalibrationViewModel.readFlexFuelVatCandidates() et FlexFuelIdentityAuditPanel.
+- Défaut confirmé : lorsque les deux observations C0 différaient, l'acquisition produisait un rapport explicite non confirmé, puis le gestionnaire retirait volontairement le transport avant de retourner ce rapport. Le ViewModel rappelait ensuite son garde complet, qui exige aussi la disponibilité du profil UDS 33 ; le retrait intentionnel rendait ce garde faux et le rapport était abandonné par annulation.
+- Correction dans app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt : après le retour du gestionnaire, la publication revalide maintenant uniquement le propriétaire et le contexte applicatif (compte, connexion logique, véhicule, licence et campagne). Le contrôle de capacité physique reste appliqué avant et pendant l'acquisition par le garde transmis au gestionnaire. Le retrait intentionnel du transport ne supprime donc plus le rapport qui l'explique.
+- Commit : 45e7f894615fd4fcbbf86a4c44abd10de733cfd6.
+- Relecture statique : le panneau affiche l'identité finale non confirmée, les deux observations C0, l'état C0 modifié, les trames TX/RX et les actions copier/enregistrer/partager. Les rapports interrompus sur réponse non résolue conservent leur chemin typé existant.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : le rapport de capture C0 contradictoire n'est plus perdu à cause du retrait de transport qu'il déclenche. L'état reste un rapport de lecture non confirmé, jamais une autorisation d'écriture.
