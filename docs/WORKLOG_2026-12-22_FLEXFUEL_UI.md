@@ -2462,3 +2462,14 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Raccordements : LFX, GMLAN, VAT et identification Mode 09 capturent le Job racine de leur coroutine et le transmettent aux gardes de capacité qui doivent autoriser leur propre opération. Les états de busy et les générations restent en place pour empêcher les opérations concurrentes et la publication d'une ancienne génération.
 - Fichiers modifiés : `MainViewModel.kt`, `CalibrationViewModel.kt`, présent journal et documentation FR/EN.
 - Vérification statique uniquement : signatures, appels d'admission, capture du Job propriétaire et gardes de publication relus. Aucun test, build, compilation, CI, communication ou écriture ECU ; aucun accès Firebase. Validation d'exécution réservée au jalon 2.1.2.
+
+
+## 2026-12-26 — attendre le nettoyage FlexFuel avant une transition de transport
+
+- Défaut identifié par inspection croisée de `ConnectionViewModel.kt`, `CalibrationViewModel.kt` et `MainViewModel.kt` : les transitions de connexion/déconnexion invalidaient et annulaient les acquisitions LFX, Mode 09 et GMLAN/VAT, mais ne joignaient pas systématiquement leurs jobs avant `markAdapterDisconnected()`, `disconnect()` ou l'ouverture du transport suivant. L'annulation coroutine étant asynchrone, la fermeture pouvait précéder la fin du nettoyage d'une session OBD/J2534 déjà engagée.
+- Correction dans `ConnectionViewModel.kt` : ajout de `awaitFlexFuelReadCleanup()`, qui capture les jobs LFX, Mode 09 et GMLAN/VAT invalidés et attend leur terminaison effective avec `join()`.
+- Raccordements : attente ajoutée aux quatre transitions concernées — connexion J2534, connexion d'un adaptateur physique, déconnexion volontaire et basculement vers le simulateur. Chaque transition vérifie encore sa génération après l'attente avant d'accéder au transport.
+- Aucun nouvel échange ECU, aucune écriture, aucun profil OEM ajouté. Les données historiques restent invalidées selon les règles de compte, véhicule et connexion déjà en place.
+- Fichiers modifiés pour ce lot : `ConnectionViewModel.kt`, documentation FR/EN et présent journal.
+- Inspection statique : les quatre sites d'attente et leur ordre par rapport à `markAdapterDisconnected()`/à l'ouverture du transport ont été relus. Aucun test, build, compilation, CI, communication ECU ou accès Firebase.
+- Suite concrète : examiner la même frontière d'annulation lors des changements de compte et de la perte de communication, sans affaiblir la fermeture immédiate de sécurité ni mélanger les générations d'identité.
