@@ -901,14 +901,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         obdManager.invalidateObdPidSupportCache()
         if (disconnectTransport) {
             fun disconnectVehicleBridge() {
-                if (!obdManager.isJ2534BridgeConnected()) return
-                obdManager.disconnect()
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    isJ2534BridgeConnecting = false,
-                    isJ2534BridgeConnected = false,
-                    isJ2534MemoryReadAvailable = false,
-                    j2534BridgeMessage = localizedContext.getString(R.string.vm_bridge_disconnected_vehicle_changed)
-                )
+                val bridgeWasConnected = obdManager.isJ2534BridgeConnected()
+                if (bridgeWasConnected) {
+                    obdManager.disconnect()
+                    _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
+                        isJ2534BridgeConnecting = false,
+                        isJ2534BridgeConnected = false,
+                        isJ2534MemoryReadAvailable = false,
+                        j2534BridgeMessage = localizedContext.getString(R.string.vm_bridge_disconnected_vehicle_changed)
+                    )
+                }
+                // A cancelled VAT read can retire ELM/STN itself; J2534 vehicle
+                // changes also close the bridge here. In either case, reflect
+                // the transport state only after scoped readers released it.
+                val noPhysicalCommandChannel = !obdManager.isObdCommandChannelAvailable &&
+                    !obdManager.isJ2534BridgeConnected()
+                if (bridgeWasConnected || noPhysicalCommandChannel) {
+                    connectionViewModel.markAdapterDisconnected(
+                        disconnectTransport = false,
+                        preserveCanConsole = preserveCanConsole
+                    )
+                }
             }
             if (pendingVehicleReadCleanup.any { !it.isCompleted }) {
                 viewModelScope.launch {
