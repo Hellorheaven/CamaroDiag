@@ -1214,7 +1214,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val startedConnection = connectionAttemptGeneration
         val selected = _vehicle.value
         fun current() = isCurrentAccountGeneration(startedGeneration) && startedConnection == connectionAttemptGeneration &&
-            requestId == calibrationIdentityGeneration && selected == _vehicle.value && hasPremiumLicense()
+            requestId == calibrationIdentityGeneration && selected == _vehicle.value &&
+            hasPremiumLicense() && !functionalCampaignBlocked()
         calibrationIdentityJob = calibrationScope.launch {
             if (!current()) return@launch
             if (!obdManager.isObdCommandChannelAvailable && !obdManager.isJ2534BridgeConnected()) {
@@ -1271,28 +1272,30 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 // Only the bracketed physical path can publish a FlexFuel
                 // fingerprint. Ordinary identification remains informational.
                 val fingerprint = flexFuelObservation?.fingerprint
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    isReading = false,
-                    fuelIdentityCurrent = fingerprint,
-                    ecuVinResponse = ecuVin.orEmpty(),
-                    physicalEcmVinMode09Matched =
-                        com.camarodiag.gen5.data.obd.GmlanMode09Admission.physicallyAttributedEcmVin(
-                            identity, expectedVin,
-                            !sourceWasSimulated && !obdManager.isDemoMode && !obdManager.isSimulationActive
-                        ),
-                    ecuIdentityFromSimulation = sourceWasSimulated ||
-                        obdManager.isSimulationActive || obdManager.isDemoMode,
-                    vinComparison = vinComparison,
-                    vinModelYear = VehicleVinMatcher.modelYearFromVin(ecuVin),
-                    ecuNameResponse = identity.ecuNames.joinToString("\n"),
-                    respondingEcuAddresses = identity.respondingEcuAddresses,
-                    calibrationIdResponse = identity.calibrationIds.joinToString("\n"),
-                    cvnResponse = identity.calibrationVerificationNumbers.joinToString("\n"),
-                    message = localizedContext.getString(
-                        if (validCal || validCvn) R.string.msg_cal_identifiers_read
-                        else R.string.msg_cal_identifiers_unavailable
+                _calibrationWorkspace.update { latest ->
+                    if (!current()) latest else latest.copy(
+                        isReading = false,
+                        fuelIdentityCurrent = fingerprint,
+                        ecuVinResponse = ecuVin.orEmpty(),
+                        physicalEcmVinMode09Matched =
+                            com.camarodiag.gen5.data.obd.GmlanMode09Admission.physicallyAttributedEcmVin(
+                                identity, expectedVin,
+                                !sourceWasSimulated && !obdManager.isDemoMode && !obdManager.isSimulationActive
+                            ),
+                        ecuIdentityFromSimulation = sourceWasSimulated ||
+                            obdManager.isSimulationActive || obdManager.isDemoMode,
+                        vinComparison = vinComparison,
+                        vinModelYear = VehicleVinMatcher.modelYearFromVin(ecuVin),
+                        ecuNameResponse = identity.ecuNames.joinToString("\n"),
+                        respondingEcuAddresses = identity.respondingEcuAddresses,
+                        calibrationIdResponse = identity.calibrationIds.joinToString("\n"),
+                        cvnResponse = identity.calibrationVerificationNumbers.joinToString("\n"),
+                        message = localizedContext.getString(
+                            if (validCal || validCvn) R.string.msg_cal_identifiers_read
+                            else R.string.msg_cal_identifiers_unavailable
+                        )
                     )
-                )
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -1313,7 +1316,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     message = localizedContext.getString(R.string.msg_cal_identifiers_failed)
                 )
             } finally {
-                if (current()) _calibrationWorkspace.update { it.copy(isReading = false) }
+                // Publication is invalidated by campaign/account/vehicle changes,
+                // but the request generation still owns this busy flag until exit.
+                if (requestId == calibrationIdentityGeneration) {
+                    _calibrationWorkspace.update { latest ->
+                        if (requestId == calibrationIdentityGeneration && latest.isReading)
+                            latest.copy(isReading = false) else latest
+                    }
+                }
             }
         }
     }
