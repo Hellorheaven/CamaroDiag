@@ -105,8 +105,11 @@ internal class ElmUdsPayloadTransport(
         }
         // Older ELM variants cannot reliably continue waiting after a prompt.
         // Return no invented positive response and never replay the request.
-        check(!(response.size == 3 && response[0] == 0x7F.toByte() && response[2] == 0x78.toByte())) {
-            "ECU response pending; this ELM transport cannot safely continue the exchange."
+        if (response.size == 3 && response[0] == 0x7F.toByte() &&
+            response[1] == payload[0] && (response[2].toInt() and 0xFF) == 0x78) {
+            throw ObdUdsResponsePendingException(
+                "ECU response pending; this ELM transport cannot safely continue the exchange."
+            )
         }
         response
     }
