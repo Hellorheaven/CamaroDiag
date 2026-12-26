@@ -2330,7 +2330,7 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelHistoryCsv.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, présent journal.
 - Contrôle statique : en-tête et largeur de ligne alignés sur 15 colonnes ; chaque ligne de mesure reçoit le rôle de son échantillon ; la ligne de référence absente contient uniquement les métadonnées connues. Aucune valeur mesurée ou réponse ECU ajoutée. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : provenance de référence dans le CSV détaillé — implémentée et raccordée à l'export historique et à l'export de comparaison épinglée ; le schéma est incrémenté en V4 pour signaler la nouvelle colonne ; validation d'exécution réservée au jalon 2.1.2.
-- Suite concrète : poursuivre la finalisation du même parcours en auditant la parité entre le résumé de comparaison affiché (`pairedEvidence` / endpoints) et les observations détaillées exportées, sans assimiler des mesures séquentielles à des conditions moteur équivalentes.
+- Suite concrète : auditer statiquement `LfxFuelEndpointComparison` contre les lignes `OBSERVATION` V5 : unités, disponibilité, timestamps exacts des deux endpoints et absence de delta lorsque l'une des réponses est manquante ou non prise en charge.
 
 
 ### Références GitHub — provenance de la référence LFX
