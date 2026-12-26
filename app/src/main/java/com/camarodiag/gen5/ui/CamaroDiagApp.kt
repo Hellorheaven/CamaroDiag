@@ -4730,6 +4730,10 @@ fun MileageScreen(
                             pass.vinRechecked -> tr("VIN contrôlé avant/après","VIN checked before/after")
                             else -> tr("Identité non revérifiée","Identity not rechecked")
                         },fontSize=11.sp,color=if(pass.identityConflict)WarnRed else TextMuted)
+                        if(pass.plan.vehicleContext==null) Text(
+                            tr("Capture historique ancienne : profil véhicule non conservé. Les observations brutes restent consultables, mais aucune comparaison inter-captures n'est calculée.",
+                                "Legacy capture: selected vehicle profile was not retained. Raw observations remain available, but cross-capture comparison is disabled."),
+                            fontSize=11.sp,color=CamaroAmber)
                         if(pass.context.isNotEmpty()){
                             Text(tr("Identification / historiques de défauts (brut)",
                                 "Identity / fault records (raw)"),fontWeight=FontWeight.Bold,fontSize=12.sp)
