@@ -192,6 +192,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 calibrationViewModel.gmlanIdentityJob else null
             val vatConnectionGeneration = connectionAttemptGeneration
             if (vatReadJob != null) calibrationViewModel.invalidateGmlanIdentity()
+            // Fuel observations and an in-flight physical survey are also
+            // bound to the exact access/simulation profile captured at start.
+            // Do not leave an old-profile history visible as current evidence.
+            invalidateFuelHistoryForConnectionChange()
             invalidateEnhancedUdsReads()
             _mileageReport.value=null
             // Cancellation may retire the physical transport if the read had
