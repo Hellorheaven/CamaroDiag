@@ -2362,3 +2362,5 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Documentation utilisateur FR/EN mise à jour : schéma CSV V5, distinction OBSERVATION / EVIDENCE_SUMMARY, portée rolling-window des statistiques, export des deux endpoints épinglés et comportement lorsque la référence est évincée.
+
+- `21d19e4c492fe064d5848a3c382f8bab42122e62` : documentation utilisateur FR/EN du schéma V5 et de ses périmètres d'export.
