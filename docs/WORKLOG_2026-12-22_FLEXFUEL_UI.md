@@ -2920,3 +2920,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Les règles de capture, d'identité VIN/session/répondant, de pinning, d'effacement, de calcul des deltas et d'export CSV ne sont pas modifiées. Les données historiques restent en mémoire et limitées à la session physique ; aucun archivage persistant inter-session n'est ajouté.
 - Contrôle statique seulement : chemin `freshSample` / `pinnedEndpoints` / `endpoints` et garde d'accès à `KnowledgeFuelComparisonReview` relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, fusion ou release.
 - Suite concrète : poursuivre l'audit des transitions de contexte (VIN, profil de véhicule, compte) et confirmer que l'invalidation retire bien les données courantes sans exposer une référence d'une autre identité ; ne pas rouvrir le cycle VAT/ELM/J2534.
+
+
+## 2026-12-26 — export épinglé : signaler une référence sortie de la fenêtre glissante
+
+- Reprise de la tâche suivante du registre : cohérence entre relevés épinglés, fenêtre d'historique et CSV détaillé. Les contrats déjà en place conservent séparément la paire épinglée (référence exacte + dernier relevé) et les 512 observations maximum de la fenêtre glissante utilisée pour les statistiques globales.
+- Défaut trouvé dans `Lfx2012FuelHistoryCsv.exportDetailed` : le marqueur `PINNED_REFERENCE_NOT_INCLUDED` était conditionné par l'absence de la référence dans `frozen`, qui représente les lignes exportées. Or, en mode comparaison épinglée, `frozen` contient précisément la référence détachée, même après son éviction de la fenêtre de 512 relevés. Le marqueur d'éviction ne pouvait donc jamais apparaître dans ce cas.
+- Correction : la présence de la référence est maintenant vérifiée dans `frozenEvidence`, qui représente réellement la fenêtre glissante. Le CSV conserve les deux endpoints de comparaison tout en indiquant séparément que la référence ne fait plus partie de la fenêtre agrégée lorsqu'elle en a été évincée.
+- Fichier modifié : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelHistoryCsv.kt`.
+- Commit : `5f3d9935eebaa8d98056e243800fae2947a69e79`.
+- Aucun test, build, compilation, CI ou essai physique exécuté. Contrôle statique de la construction `ExportSnapshot` et du chemin `exportDetailed` uniquement.
