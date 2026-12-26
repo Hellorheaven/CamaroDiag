@@ -276,6 +276,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             val before = _calibrationWorkspace.value
             val retainedReport = before.flexFuelVatRead
             val retainedLatestAttempt = before.flexFuelVatReadFromLatestAttempt
+            val retainedFailureIdentity = before.flexFuelVatFailureIdentity ?: before.gmlanIdentity
             val failureDetail = before.flexFuelVatFailureDetail
                 ?: localizedContext.getString(R.string.flexfuel_identity_vat_cancelled_detail)
             markAdapterDisconnected(disconnectTransport = false)
