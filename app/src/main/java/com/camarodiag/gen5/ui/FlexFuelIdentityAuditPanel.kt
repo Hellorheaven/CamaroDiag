@@ -161,7 +161,14 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         val copied = runCatching {
                             requireNotNull(clipboard).setPrimaryClip(ClipData.newPlainText(
                                 "CamaroDiag FlexFuel VAT evidence",
-                                FlexFuelVatCandidateCsv.encode(report)
+                                FlexFuelVatCandidateCsv.encode(
+                                    report,
+                                    isLatestAttempt = state.flexFuelVatReadFromLatestAttempt,
+                                    isReading = state.isGmlanReading,
+                                    readFailed = state.flexFuelVatReadFailed,
+                                    failureReason = state.flexFuelVatFailureReason,
+                                    failureDetail = state.flexFuelVatFailureDetail
+                                )
                             ))
                         }.isSuccess
                         Toast.makeText(context, context.getString(
@@ -172,7 +179,14 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         Text(stringResource(R.string.flexfuel_identity_vat_copy_button))
                     }
                     OutlinedButton(onClick = {
-                        pendingVatCsv = FlexFuelVatCandidateCsv.encode(report)
+                        pendingVatCsv = FlexFuelVatCandidateCsv.encode(
+                                    report,
+                                    isLatestAttempt = state.flexFuelVatReadFromLatestAttempt,
+                                    isReading = state.isGmlanReading,
+                                    readFailed = state.flexFuelVatReadFailed,
+                                    failureReason = state.flexFuelVatFailureReason,
+                                    failureDetail = state.flexFuelVatFailureDetail
+                                )
                         val pickerOpened = runCatching {
                             saveVatCsv.launch("CamaroDiag_FlexFuel_VAT_${report.vin}_${report.osid}.csv")
                         }.isSuccess
@@ -186,7 +200,14 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         Text(stringResource(R.string.flexfuel_identity_vat_save_button))
                     }
                     OutlinedButton(onClick = {
-                        val csv = FlexFuelVatCandidateCsv.encode(report)
+                        val csv = FlexFuelVatCandidateCsv.encode(
+                                    report,
+                                    isLatestAttempt = state.flexFuelVatReadFromLatestAttempt,
+                                    isReading = state.isGmlanReading,
+                                    readFailed = state.flexFuelVatReadFailed,
+                                    failureReason = state.flexFuelVatFailureReason,
+                                    failureDetail = state.flexFuelVatFailureDetail
+                                )
                         val share = Intent(Intent.ACTION_SEND).apply {
                             type = "text/csv"
                             putExtra(Intent.EXTRA_SUBJECT,
