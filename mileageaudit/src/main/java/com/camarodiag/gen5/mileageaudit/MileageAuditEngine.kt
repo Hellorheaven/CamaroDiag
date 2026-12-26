@@ -812,7 +812,7 @@ object MileageAuditEngine {
 
     // A single row model feeds CSV and JSONL. Keep the entire pass identity,
     // including unsupported routes, cancelled passes and raw fault records.
-    private val exportColumns="timestamp_ms,vin,vehicle_profile_context,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales,fault_history_requested,identity_only,comparison_outcome,comparison_review_before_width,comparison_vin_rechecked".split(',')
+    private val exportColumns="timestamp_ms,vin,vehicle_profile_context,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales,fault_history_requested,identity_only,comparison_outcome,comparison_review_before_width,comparison_vin_rechecked,comparison_exclusion_reason".split(',')
     private fun exportRows(report:Exploration,history:List<Exploration>):List<List<Any?>> {
         val p=report.plan
         val comparisons=reviewHistory(history,report).associateBy { it.did }
@@ -864,7 +864,14 @@ object MileageAuditEngine {
             values+listOf(index+1,review?.beforeTimestampMs,review?.beforeRaw,review?.afterRaw,
                 review?.displayDeltaKm,candidates.takeIf { it.isNotEmpty() }?.joinToString("|"){it.scale.name},
                 p.includeFaultHistory,p.identityOnly,review?.outcome?.name,review?.beforeWidth,
-                candidates.takeIf{it.isNotEmpty()}?.all{it.vinRecheckedAtBothCaptures})
+                candidates.takeIf{it.isNotEmpty()}?.all{it.vinRecheckedAtBothCaptures},
+                when {
+                    values[exportColumns.indexOf("candidate_correlation_eligible")] != true -> null
+                    report.identityConflict -> "IDENTITY_CONFLICT"
+                    p.vehicleContext == null -> "LEGACY_PROFILE_UNKNOWN"
+                    review == null -> "NO_COMPARABLE_BASELINE"
+                    else -> null
+                })
         }
     }
     fun explorationCsv(report:Exploration):String=explorationsCsv(listOf(report))
