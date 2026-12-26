@@ -984,6 +984,32 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
             return
         }
         val currentState = _liveCanMonitorState.value
+        // This entrypoint is internal but callable outside the confirmation
+        // dialog. Revalidate the exact bytes and context here as well: a stale
+        // dialog or an alternate caller must not bypass the UI confirmation gate.
+        val parsedInput = RawCanFrameParser.parse(input)
+        if (parsedInput == null || parsedInput.canId != frame.canId ||
+            parsedInput.isExtended != frame.isExtended ||
+            !parsedInput.data.contentEquals(frame.data)) {
+            val message = localizedContext.getString(R.string.can_console_unsafe_can_payload)
+            appendCanConsoleSystemEvent(message, succeeded = false)
+            _liveCanMonitorState.update { it.copy(message = message) }
+            return
+        }
+        val currentlyAdmitted = CanConsoleCapabilityPolicy.canConfirmPhysicalTx(
+            frame = frame,
+            pendingContextGeneration = confirmedConsoleGeneration,
+            currentContextGeneration = currentState.consoleContextGeneration,
+            monitorAvailable = (!currentState.autoCanProfile || currentState.autoCanProfileConfirmed) &&
+                currentState.bitrate in setOf(250_000, 500_000) &&
+                DiagnosticRouteSelector.rawCanProfile(frame.isExtended, currentState.bitrate) in availableRawCanProfiles(),
+            canTransmit = _adapter.value.supportsCanTransmit,
+            busy = functionalCampaignBlocked()
+        )
+        if (!currentlyAdmitted) {
+            reportConsoleBusy()
+            return
+        }
         if (diagnosticCampaignPending() || currentState.isDoIpActive || currentState.isSendingRequest ||
             canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false
         ) {

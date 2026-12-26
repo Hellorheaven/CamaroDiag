@@ -2374,3 +2374,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `Lfx2012FuelHistoryCsv.kt`, documentation utilisateur FR/EN, présent journal.
 - Statut : sérialisation des endpoints implémentée dans l'encodeur partagé ; vérification statique uniquement. Aucun test/build/CI, aucune communication/écriture ECU, aucun accès Firebase. Validation d'exécution réservée au jalon 2.1.2.
 - Suite concrète : audit statique de la portée d'export lorsque la référence épinglée est évincée de la fenêtre glissante et de la cohérence entre les actions UI d'historique et de comparaison.
+
+
+## 2026-12-26 — garde TX CAN réappliquée au point d'envoi
+
+- Audit statique du parcours CAN : l'interface appelait bien `confirmRawCanConsoleFrame`, qui vérifiait génération de contexte, profil admis, capacité TX et disponibilité. Toutefois, la méthode interne `sendRawCanConsoleFrame` conservait une seconde entrée appelable qui ne réappliquait pas cette politique et ne vérifiait pas que le texte journalisé correspondait exactement à la trame fournie.
+- Correction : la méthode d'envoi revalide désormais elle-même le contexte de confirmation, l'admission du profil courant, la capacité matérielle TX, l'absence de campagne concurrente et l'identité exacte de la trame (ID, format étendu et octets). Une entrée incohérente ou un contexte périmé est refusé avant tout appel transport.
+- Fichier modifié : `app/src/main/java/com/camarodiag/gen5/ui/CanConsoleViewModel.kt`.
+- Statut : garde de sécurité raccordée au point d'envoi réel ; aucune transmission CAN/ECU effectuée. Vérification statique uniquement. Aucun test, build, compilation, CI ou accès Firebase.
+- Suite concrète : audit des actions de console et des états finaux exportables après annulation/perte de transport, puis clôture du raccordement CAN avant de revenir aux autres modules 2.1.2.
