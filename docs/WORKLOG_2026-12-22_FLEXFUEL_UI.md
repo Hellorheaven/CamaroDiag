@@ -2184,3 +2184,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Ajout de `flexFuelVatReadFromLatestAttempt` dans l'état UI. Il passe à faux au début d'une tentative et lors de l'invalidation ; il passe à vrai uniquement lorsqu'un snapshot de progression, un rapport complet ou un rapport partiel de la tentative est effectivement publié. Un timeout avant toute observation conserve donc correctement l'étiquette historique de l'ancien rapport.
 - Le panneau choisit désormais entre « dernière acquisition » et « preuve historique » à partir de cette provenance explicite. Le détail d'erreur nullable utilise en outre une présentation sûre sans dépendre d'un smart-cast nullable.
 - Contrôle statique : transitions de provenance et ressources FR/EN raccordées, sans modifier la politique d'acquisition, les observations brutes ni les règles d'invalidation. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+
+
+### Références GitHub — lot de restitution VAT et provenance UI
+
+- Détail d'erreur : `47280865fc1b5f162694f1d99ca8fecbf84d4609` (état), `3532304e191abc48a726062f910c57b3ea939317` (ViewModel), `3ea5d3ce49a313f350633fd1f1781b9ab46c7651` (panneau), `b976d3b82d142fd212e6b2412028ec248f63fbc8` (EN), `c8d93ccf80384b607086944fb8e15ae23f05b4da` (FR), `73e042b0fe81108e2503949cce45ece33562c0e2` (journal).
+- Provenance du rapport : `491816210776eb484a9f99c10f014656c93edd0e` (état), `921569dea9ad4e8a6f5be41d626cf6894a8b5044` (ViewModel), `52518e3a0c0842e091e47e2bbbd4fe6ffcfac380` (panneau), `002130147b979fdae988e8aeb6a253eae84b1f0a` (EN), `223a2f622eced6c84f991737b085cb1035fb590b` (FR), `c40243fc8538b16b74b03a6013f42c7906ece844` (journal).
+- Dernier balayage statique de `FlexFuelIdentityAuditPanel.kt` : aucune prose visible supplémentaire codée en dur détectée ; les chaînes littérales restantes correspondent aux préfixes de trames TX, au format d'observation hexadécimal et à un libellé de presse-papiers.
