@@ -2966,3 +2966,11 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique seulement : présence du champ, capture à l'admission VAT, conservation dans les deux familles de retrait, usage par le panneau d'export, et effacement lors des nouvelles identifications vérifiés dans les fichiers distants. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
 - Limite restante : cet export sans rapport décrit la tentative et le contexte d'identité préalable ; il ne peut pas inclure de trame VAT qui n'a jamais été reçue. Le CSV le dit explicitement. Les chemins copy/save/share utilisent la même chaîne d'export générée au moment de l'action.
 - Prochaine tâche : poursuivre l'audit des raccordements VAT UI/CSV (notamment cas de rapport historique conservé après une nouvelle tentative échouée), puis revenir au registre FlexFuel 2.1.2.
+
+
+## 2026-12-26 — identité de secours VAT invalidée au démarrage d'une nouvelle lecture GMLAN
+
+- Le HEAD courant contient le correctif `3756b1e32adffe349edc644c51e590bb6a66c53b` (`fix(flexfuel): clear stale VAT failure identity context`). La lecture statique confirme qu'un nouveau relevé d'identité GMLAN efface maintenant aussi `flexFuelVatFailureIdentity`, en plus du rapport VAT, de l'identité GMLAN et des statuts d'échec précédents.
+- Ce champ n'est qu'un contexte de secours pour exporter l'échec d'une acquisition VAT sans rapport ; il ne doit pas survivre au démarrage d'une nouvelle lecture d'identité qui change le contexte de preuve. Les autres transitions de démarrage/invalidations relues effacent également ce champ ; le démarrage VAT, lui, le capture volontairement depuis l'identité GMLAN courante pour le seul export d'échec de cette tentative.
+- Contrôle statique : usages de `flexFuelVatFailureIdentity` et chemins de démarrage/erreur/invalidation dans `CalibrationViewModel.kt` relus. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou Firebase.
+- Commit source déjà présent sur la branche : `3756b1e32adffe349edc644c51e590bb6a66c53b`. Aucun changement applicatif supplémentaire dans cette vérification.
