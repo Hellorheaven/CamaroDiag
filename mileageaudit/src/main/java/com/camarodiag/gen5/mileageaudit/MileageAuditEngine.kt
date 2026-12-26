@@ -899,14 +899,16 @@ object MileageAuditEngine {
 
     /** Snapshot of all configured reference routes, not a fresh vehicle scan.
      * Historical evidence is clearly dated and cannot qualify ECU storage. */
-    fun routeInventoryJson(vin:String,generatedAtMs:Long,entries:List<RouteInventoryEntry>):String {
+    fun routeInventoryJson(vin:String,generatedAtMs:Long,entries:List<RouteInventoryEntry>,
+        vehicleContext:String?=null):String {
         require(vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))&&generatedAtMs>=0)
         require(entries.map { it.route }.toSet()==Route.entries.toSet()&&entries.size==Route.entries.size)
         fun obj(fields:List<Pair<String,Any?>>)=fields.joinToString(",",prefix="{",postfix="}"){
             (key,value)->json(key)+":"+json(value)
         }
         val header=obj(listOf("schema" to "camarodiag-mileage-route-inventory-v1",
-            "selected_vin" to vin,"generated_at_ms" to generatedAtMs,
+            "selected_vin" to vin,"vehicle_profile_context" to vehicleContext,
+            "generated_at_ms" to generatedAtMs,
             "fresh_ecu_scan" to false,"reference_routes_only" to true,
             "independent_storage_verified" to false))
         return header.dropLast(1)+",\"routes\":["+
