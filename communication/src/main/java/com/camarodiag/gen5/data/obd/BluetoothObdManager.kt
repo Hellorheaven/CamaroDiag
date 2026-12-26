@@ -3022,12 +3022,17 @@ class BluetoothObdManager(context: Context) {
             check(33 in availableUdsReadProfiles(0x7E0,0x7E8))
         }
         guard()
+        // The global acquisition budget also includes time waiting for the
+        // shared diagnostic mutex. A timeout before admission must not tear
+        // down a transport currently owned by another operation.
+        var sessionEntered = false
         return try {
             withTimeout(90_000L) {
                 fun bindPhysicalRoute(report:GmlanFlexFuelCandidateRead.Report) = report.copy(
                     requestCanId=0x7E0,responseCanId=0x7E8,protocolNumber=33)
                 val report = withSelectedUdsReadSession(0x7E0,0x7E8,33,
                     timeoutMs=5_000L,readDids=GmlanFlexFuelCandidateRead.readDids) { client ->
+                    sessionEntered = true
                     val observed = try {
                         bindPhysicalRoute(GmlanFlexFuelCandidateRead.acquire(
                             client,expectedVin,::guard) { progress ->
@@ -3056,7 +3061,9 @@ class BluetoothObdManager(context: Context) {
         } catch (timeout: TimeoutCancellationException) {
             // Distinguish this operation's global budget from parent cancellation.
             currentCoroutineContext().ensureActive()
-            disconnectIfCurrent(epoch)
+            // Only this operation's admitted session can have an outstanding
+            // PDU. A queued timeout leaves the current owner's transport alone.
+            if (sessionEntered) disconnectIfCurrent(epoch)
             throw timeout
         }
     }
