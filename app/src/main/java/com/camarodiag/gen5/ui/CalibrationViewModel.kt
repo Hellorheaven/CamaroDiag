@@ -986,7 +986,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val generation=++gmlanIdentityGeneration
         fun current() = isCurrentAccountGeneration(account) &&
             connection==connectionAttemptGeneration && generation==gmlanIdentityGeneration &&
-            vehicle==_vehicle.value && hasPremiumLicense()
+            vehicle==_vehicle.value && hasPremiumLicense() && !functionalCampaignBlocked()
         _calibrationWorkspace.update { it.copy(isGmlanReading=true,
             flexFuelVatRead=null,flexFuelVatReadFailed=false) }
         gmlanIdentityJob=calibrationScope.launch {
@@ -999,13 +999,17 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 val report=obdManager.readSelectedFlexFuelVatCandidates(
                     vehicle.vin.trim().uppercase(java.util.Locale.ROOT),::guard)
                 guard()
-                _calibrationWorkspace.update { it.copy(flexFuelVatRead=report) }
+                _calibrationWorkspace.update { latest ->
+                    if (current()) latest.copy(flexFuelVatRead=report) else latest
+                }
             } catch (incomplete: com.camarodiag.gen5.data.obd.FlexFuelCandidateReadIncompleteException) {
                 // The manager has already retired the unsafe transport. Keep the
                 // bounded partial TX/RX report visible; do not misreport this
                 // intentional disconnect as an ordinary connection failure.
-                if(current()) _calibrationWorkspace.update {
-                    it.copy(flexFuelVatRead=incomplete.report,flexFuelVatReadFailed=true)
+                if(current()) _calibrationWorkspace.update { latest ->
+                    if (current()) latest.copy(
+                        flexFuelVatRead=incomplete.report, flexFuelVatReadFailed=true
+                    ) else latest
                 }
             } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
                 if(current()) _calibrationWorkspace.update { it.copy(flexFuelVatReadFailed=true) }
@@ -1017,7 +1021,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     if(current()) _calibrationWorkspace.update { it.copy(flexFuelVatReadFailed=true) }
                 }
             } finally {
-                if(current()) _calibrationWorkspace.update { it.copy(isGmlanReading=false) }
+                // Release only the busy flag owned by this generation. The
+                // publication guard may be false because the campaign or
+                // account context changed while this job was in flight.
+                if (generation == gmlanIdentityGeneration) {
+                    _calibrationWorkspace.update { latest ->
+                        if (generation == gmlanIdentityGeneration)
+                            latest.copy(isGmlanReading=false) else latest
+                    }
+                }
             }
         }
     }
@@ -1043,7 +1055,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 generation == gmlanIdentityGeneration &&
                 connection == connectionAttemptGeneration &&
                 _vehicle.value == vehicle &&
-                hasPremiumLicense()
+                hasPremiumLicense() &&
+                !functionalCampaignBlocked()
         _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
             isGmlanReading = true, gmlanIdentity = null, flexFuelVatRead = null, flexFuelVatReadFailed = false, gmlanIdentityFailed = false,
             fuelOsIdentityCurrent = null
@@ -1106,8 +1119,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     )
                 }
             } finally {
-                if (current() && _calibrationWorkspace.value.isGmlanReading) {
-                    _calibrationWorkspace.value = _calibrationWorkspace.value.copy(isGmlanReading = false)
+                // A campaign transition invalidates publication, but this
+                // generation still owns the busy flag until it exits.
+                if (generation == gmlanIdentityGeneration) {
+                    _calibrationWorkspace.update { latest ->
+                        if (generation == gmlanIdentityGeneration && latest.isGmlanReading)
+                            latest.copy(isGmlanReading = false) else latest
+                    }
                 }
             }
         }
