@@ -2003,3 +2003,17 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Relecture statique : le panneau affiche l'identité finale non confirmée, les deux observations C0, l'état C0 modifié, les trames TX/RX et les actions copier/enregistrer/partager. Les rapports interrompus sur réponse non résolue conservent leur chemin typé existant.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - État : le rapport de capture C0 contradictoire n'est plus perdu à cause du retrait de transport qu'il déclenche. L'état reste un rapport de lecture non confirmé, jamais une autorisation d'écriture.
+
+
+## 2026-12-26 — restitution explicite des fenêtres mémoire VAT non acquises
+
+- Reprise du parcours VAT directement après les correctifs précédents ; aucun nouveau travail de qualification d'identité n'a été lancé.
+- Défaut UI confirmé dans FlexFuelIdentityAuditPanel : lorsque le transport mémoire GM 23/63 était disponible mais que la capture s'arrêtait avant la première fenêtre (par exemple réponse DID/C0 non résolue), l'écran affichait seulement le titre des sept fenêtres et aucune ligne. L'utilisateur ne pouvait pas distinguer « non tenté à cause de l'interruption » d'un résultat vide.
+- Correction UI : indication explicite « aucune fenêtre lue, arrêt antérieur sur réponse non résolue » ou « lecture partielle, N fenêtres acquises » lorsque le rapport s'arrête avant la fin.
+- Correction export dans FlexFuelVatCandidateCsv : la ligne qualification exporte désormais le nombre de fenêtres mémoire et un état déterministe (UNAVAILABLE, NOT_ATTEMPTED_AFTER_UNRESOLVED_RESPONSE, NO_OBSERVATIONS, PARTIAL_STOPPED, PARTIAL ou COMPLETE). Les lignes de chaque observation restent inchangées et brutes.
+- Ressources localisées ajoutées dans values-fr/flexfuel_identity_audit_strings.xml et values/flexfuel_identity_audit_strings.xml.
+- Fichiers modifiés : app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt ; app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt ; app/src/main/res/values-fr/flexfuel_identity_audit_strings.xml ; app/src/main/res/values/flexfuel_identity_audit_strings.xml.
+- Commits : 5ec6b7f1c5836c0d95e113e80df500fae46ce3ae ; fdea57b7e5fa92dd4c3eacb54c6b7411c69d79af ; d21e823a1bf925ffb5c1adfe49c96d6f7b4ac83a ; 1f743ccf3d442f93e8faa8634e4590dff8336135.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- État : le parcours VAT distingue maintenant à l'écran et dans le CSV le transport indisponible, la lecture non commencée après interruption, la lecture partielle et la lecture complète. Les valeurs brutes ne sont ni interprétées comme mesure d'éthanol ni utilisées comme autorisation d'écriture.
+- Suite : continuer la finalisation du flux de capture et d'export côté utilisateur, en privilégiant les défauts de restitution et d'exploitation des résultats plutôt que de répéter les contrôles d'identité.
