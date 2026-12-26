@@ -773,18 +773,16 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val vehicle = _vehicle.value
         val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
         val sessionId = "account-$accountSessionGeneration-connection-$connectionAttemptGeneration"
-        val sample = state.fuelReadOnlySnapshot
-        val history = state.fuelHistorySummary
+        val history = state.fuelHistorySummary ?: return false
+        // Clearing a pinned reference is a history operation, not a new ECU
+        // read. A later negative/failed survey may clear the latest snapshot
+        // while leaving the same verified session history and pin intact.
         return hasPremiumLicense() && !functionalCampaignBlocked() &&
             !obdManager.isSimulationActive && !obdManager.isDemoMode &&
             fuelSnapshotJob?.isCompleted != false &&
             Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
-            sample != null && sample.verifiedVin == vin &&
-            history != null && history.session.vin == vin &&
-            history.session.sessionId == sessionId &&
-            history.session.source == sample.source &&
-            history.session.responder == sample.verifiedResponder &&
-            history.pinnedReferenceAtUtcMillis != null &&
+            history.session.vin == vin && history.session.sessionId == sessionId &&
+            history.pinnedReferenceAtUtcMillis != null && history.count > 0 &&
             !state.isFuelSnapshotReading && !state.isReading && !state.isGmlanReading &&
             !state.isJ2534BridgeConnecting && !state.isJ2534MemoryCapturing &&
             !state.isUdsReading && !state.doIpReading &&
@@ -801,7 +799,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val generation = fuelSnapshotGeneration
         val profile = currentSimulationProfile
         val previousSummary = snapshot.fuelHistorySummary ?: return
-        val sample = snapshot.fuelReadOnlySnapshot ?: return
+        val pinnedTimestamp = previousSummary.pinnedReferenceAtUtcMillis ?: return
         val expectedSession = "account-$account-connection-$connection"
         fun contextCurrent(): Boolean {
             val latest = _calibrationWorkspace.value
@@ -809,24 +807,30 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 connection == connectionAttemptGeneration && generation == fuelSnapshotGeneration &&
                 vehicle == _vehicle.value && profile == currentSimulationProfile && hasPremiumLicense() &&
                 !functionalCampaignBlocked() && !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+                fuelSnapshotJob?.isCompleted != false &&
                 Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
-                sample.verifiedVin == vin && previousSummary.session.vin == vin &&
+                previousSummary.session.vin == vin &&
                 previousSummary.session.sessionId == expectedSession &&
-                previousSummary.session.source == sample.source &&
-                previousSummary.session.responder == sample.verifiedResponder &&
-                latest.fuelReadOnlySnapshot == sample && latest.fuelHistorySummary == previousSummary &&
+                previousSummary.pinnedReferenceAtUtcMillis == pinnedTimestamp &&
+                previousSummary.count > 0 && latest.fuelHistorySummary == previousSummary &&
                 !latest.isReading && !latest.isGmlanReading && !latest.isFuelSnapshotReading &&
                 !latest.isJ2534BridgeConnecting && !latest.isJ2534MemoryCapturing &&
                 !latest.isUdsReading && !latest.doIpReading &&
                 !latest.doIpGatewayReading && !latest.isObdbSignalReading
         }
         if (!contextCurrent()) return
-        val report = fuelHistory.clearReference(previousSummary.session, sample.observedAtUtcMillis) ?: return
+        // The latest sample remains in the bounded history even when the
+        // UI's current snapshot was cleared by a later failed survey. Match
+        // that exact history endpoint so a stale action cannot clear a newer pin.
+        val report = fuelHistory.clearReference(
+            previousSummary.session, previousSummary.endedAtUtcMillis
+        ) ?: return
         _calibrationWorkspace.update { latest ->
-            if (contextCurrent() && latest.fuelReadOnlySnapshot == sample &&
-                latest.fuelHistorySummary == previousSummary && !latest.isReading && !latest.isGmlanReading && !latest.isFuelSnapshotReading && !latest.isJ2534BridgeConnecting &&
-                !latest.isJ2534MemoryCapturing && !latest.isUdsReading &&
-                !latest.doIpReading && !latest.doIpGatewayReading && !latest.isObdbSignalReading)
+            if (contextCurrent() && latest.fuelHistorySummary == previousSummary &&
+                !latest.isReading && !latest.isGmlanReading && !latest.isFuelSnapshotReading &&
+                !latest.isJ2534BridgeConnecting && !latest.isJ2534MemoryCapturing &&
+                !latest.isUdsReading && !latest.doIpReading &&
+                !latest.doIpGatewayReading && !latest.isObdbSignalReading)
                 latest.copy(fuelHistorySummary = report)
             else latest
         }
