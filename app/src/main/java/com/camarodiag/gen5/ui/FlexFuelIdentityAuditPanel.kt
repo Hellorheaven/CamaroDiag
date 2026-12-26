@@ -145,14 +145,17 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         FlexFuelVatFailureReason.INTERRUPTED, null ->
                             stringResource(R.string.flexfuel_identity_vat_interrupted)
                     },color=WarnRed)
-                if (state.flexFuelVatReadFailed && !state.flexFuelVatFailureDetail.isNullOrBlank()) {
-                    Text(state.flexFuelVatFailureDetail, color=TextMuted, fontSize=11.sp)
+                state.flexFuelVatFailureDetail?.takeIf { state.flexFuelVatReadFailed && it.isNotBlank() }?.let { detail ->
+                    Text(detail, color=TextMuted, fontSize=11.sp)
                 }
                 // A retained report is historical evidence. Its visibility is
                 // bound to its own VIN, not to the current transport/identity probe.
                 state.flexFuelVatRead?.takeIf { it.vin==selected }?.let { report ->
-                    Text(stringResource(R.string.flexfuel_identity_vat_history,report.vin,report.osid),
-                        fontSize=11.sp,color=TextMuted)
+                    Text(stringResource(
+                        if (state.flexFuelVatReadFromLatestAttempt) R.string.flexfuel_identity_vat_latest
+                        else R.string.flexfuel_identity_vat_history,
+                        report.vin, report.osid
+                    ), fontSize=11.sp,color=TextMuted)
                     OutlinedButton(onClick = {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
                         val copied = runCatching {
