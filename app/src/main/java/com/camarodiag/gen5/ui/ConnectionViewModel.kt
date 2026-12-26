@@ -277,6 +277,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             val retainedReport = before.flexFuelVatRead
             val retainedLatestAttempt = before.flexFuelVatReadFromLatestAttempt
             val retainedFailureIdentity = before.flexFuelVatFailureIdentity ?: before.gmlanIdentity
+            val retainedFailureReason = before.flexFuelVatFailureReason
+                ?: FlexFuelVatFailureReason.INTERRUPTED
             val failureDetail = before.flexFuelVatFailureDetail
                 ?: localizedContext.getString(R.string.flexfuel_identity_vat_cancelled_detail)
             markAdapterDisconnected(disconnectTransport = false)
@@ -286,7 +288,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                     flexFuelVatFailureIdentity = retainedFailureIdentity,
                     flexFuelVatReadFailed = true,
                     flexFuelVatReadFromLatestAttempt = retainedLatestAttempt,
-                    flexFuelVatFailureReason = FlexFuelVatFailureReason.INTERRUPTED,
+                    flexFuelVatFailureReason = retainedFailureReason,
                     flexFuelVatFailureDetail = failureDetail
                 )
             }
