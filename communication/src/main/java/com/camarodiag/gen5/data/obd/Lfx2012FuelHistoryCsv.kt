@@ -109,7 +109,7 @@ object Lfx2012FuelHistoryCsv {
                     in LfxFuelOperatingContext.PIDS -> s.snapshot.rawContextResponses[pid]
                     else -> s.snapshot.rawResponses[pid]
                 }.orEmpty()
-                val fields=listOf("lfx-fuel-v5",csv(s.identity.vin),csv(s.identity.sessionId),s.identity.source.name,
+                val fields=listOf("lfx-fuel-v6",csv(s.identity.vin),csv(s.identity.sessionId),s.identity.source.name,
                     s.snapshot.observedAtUtcMillis.toString(),s.identity.responder.orEmpty(),
                     String.format(Locale.ROOT,"%02X",pid),availability.name,
                     value?.let{String.format(Locale.ROOT,"%.8f",it)}.orEmpty(),unit,
@@ -134,19 +134,76 @@ object Lfx2012FuelHistoryCsv {
         if (pinnedReferenceAtUtcMillis != null &&
             frozen.none { it.snapshot.observedAtUtcMillis == pinnedReferenceAtUtcMillis }) {
             val identity = frozen.first().identity
-            val fields = listOf("lfx-fuel-v5", csv(identity.vin), csv(identity.sessionId),
+            val fields = listOf("lfx-fuel-v6", csv(identity.vin), csv(identity.sessionId),
                 identity.source.name, pinnedReferenceAtUtcMillis.toString(), identity.responder.orEmpty(),
                 "", "NOT_INCLUDED_IN_ROLLING_WINDOW", "", "", "", "", "", "",
                 "PINNED_REFERENCE_NOT_INCLUDED","REFERENCE_METADATA",
                 "pinned_reference_status","PINNED_REFERENCE_NOT_INCLUDED")
             output.write(fields.joinToString(",")+"\n")
         }
+        // Export the exact endpoint comparison using the same model consumed by
+        // the history UI. Availability is retained independently for each end;
+        // a delta is emitted only when both endpoints contain qualified values.
+        val endpointIdentity=frozen.first().identity
+        val endpointComparison=if(frozen.size>=2)
+            Lfx2012FuelSessionHistory.compareEndpoints(frozen.first(),frozen.last()) else null
+        fun endpointRow(pid:Int?,key:String,value:String,unit:String="label") {
+            val fields=listOf("lfx-fuel-v6",csv(endpointIdentity.vin),csv(endpointIdentity.sessionId),
+                endpointIdentity.source.name,endpointComparison?.afterAtUtcMillis?.toString()
+                    ?: frozen.last().snapshot.observedAtUtcMillis.toString(),
+                endpointIdentity.responder.orEmpty(),pid?.let{String.format(Locale.ROOT,"%02X",it)}.orEmpty(),
+                "DERIVED_EVIDENCE","",unit,"","","","","",
+                "ENDPOINT_COMPARISON",key,value)
+            output.write(fields.joinToString(",")+"\n")
+        }
+        if(endpointComparison!=null) {
+            endpointRow(null,"before.utc_millis",endpointComparison.beforeAtUtcMillis.toString(),"utc_millis")
+            endpointRow(null,"after.utc_millis",endpointComparison.afterAtUtcMillis.toString(),"utc_millis")
+            endpointRow(null,"scope","FIRST_TO_LATEST_ENDPOINTS")
+            endpointComparison.readings.forEach { endpoint ->
+                val prefix="pid_"+endpoint.pid.toString(16).uppercase(Locale.ROOT).padStart(2,'0')
+                endpointRow(endpoint.pid,"$prefix.before_availability",endpoint.before.availability.name)
+                endpointRow(endpoint.pid,"$prefix.after_availability",endpoint.after.availability.name)
+                endpoint.deltaPercentagePoints?.let {
+                    endpointRow(endpoint.pid,"$prefix.delta",it.toString(),"percentage_points")
+                }
+            }
+            endpointComparison.beforeFuelType?.let {
+                endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_availability",it.availability.name)
+                it.raw?.let{raw->endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_raw",raw.toString(16).uppercase(Locale.ROOT),"enum_hex")}
+            } ?: endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.before_availability","NOT_CAPTURED")
+            endpointComparison.afterFuelType?.let {
+                endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_availability",it.availability.name)
+                it.raw?.let{raw->endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_raw",raw.toString(16).uppercase(Locale.ROOT),"enum_hex")}
+            } ?: endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.after_availability","NOT_CAPTURED")
+            endpointComparison.reportedFuelTypeChanged?.let {
+                endpointRow(Lfx2012FuelReadOnly.FUEL_TYPE,"fuel_type.reported_raw_changed",it.toString(),"boolean")
+            }
+            endpointComparison.operatingContext.forEach { endpoint ->
+                val prefix="context_pid_"+endpoint.pid.toString(16).uppercase(Locale.ROOT).padStart(2,'0')
+                val before=endpoint.before
+                val after=endpoint.after
+                endpointRow(endpoint.pid,"$prefix.before_availability",before?.availability?.name ?: "NOT_CAPTURED")
+                endpointRow(endpoint.pid,"$prefix.after_availability",after?.availability?.name ?: "NOT_CAPTURED")
+                val unit=when(endpoint.pid) {
+                    LfxFuelOperatingContext.FUEL_SYSTEM -> "enum"
+                    LfxFuelOperatingContext.LOAD -> "percent"
+                    LfxFuelOperatingContext.COOLANT -> "degC"
+                    else -> "rpm"
+                }
+                endpoint.delta?.let { endpointRow(endpoint.pid,"$prefix.delta",it.toString(),
+                    if(endpoint.pid==LfxFuelOperatingContext.LOAD) "percentage_points" else unit) }
+                endpoint.rawEqual?.let { endpointRow(endpoint.pid,"$prefix.raw_equal",it.toString(),"boolean") }
+            }
+        } else {
+            endpointRow(null,"comparison.status","NOT_ENOUGH_ENDPOINTS")
+        }
         // Mirror the evidence panel's aggregate scope explicitly. For a pinned
         // comparison export, observation rows contain only the two endpoints,
         // while these derived rows still describe the complete rolling window.
         val identity=frozen.first().identity
         fun evidenceRow(key:String,value:String,unit:String="count") {
-            val fields=listOf("lfx-fuel-v5",csv(identity.vin),csv(identity.sessionId),
+            val fields=listOf("lfx-fuel-v6",csv(identity.vin),csv(identity.sessionId),
                 identity.source.name,frozenEvidence.last().snapshot.observedAtUtcMillis.toString(),
                 identity.responder.orEmpty(),"","DERIVED_EVIDENCE","",unit,"","","","","",
                 "EVIDENCE_SUMMARY",key,value)

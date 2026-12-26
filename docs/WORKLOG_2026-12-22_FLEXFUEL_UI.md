@@ -2364,3 +2364,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Documentation utilisateur FR/EN mise à jour : schéma CSV V5, distinction OBSERVATION / EVIDENCE_SUMMARY, portée rolling-window des statistiques, export des deux endpoints épinglés et comportement lorsque la référence est évincée.
 
 - `21d19e4c492fe064d5848a3c382f8bab42122e62` : documentation utilisateur FR/EN du schéma V5 et de ses périmètres d'export.
+
+
+## 2026-12-26 — comparaison des endpoints LFX raccordée à l'export détaillé
+
+- Audit statique : le modèle partagé `Lfx2012FuelSessionHistory.EndpointComparison` calcule les écarts uniquement à partir des valeurs qualifiées des deux endpoints ; les lectures PID exposent explicitement leur disponibilité, et le contexte moteur conserve ses lectures éventuellement absentes. Le CSV V5 exportait les observations physiques et la synthèse glissante, mais ne sérialisait pas cette comparaison exacte.
+- Correction : passage du schéma à V6 et ajout de lignes `ENDPOINT_COMPARISON` produites par le même `compareEndpoints(first,last)` que l'historique. Elles exposent les timestamps exacts, la disponibilité avant/après, les deltas de PID en points de pourcentage et les deltas du contexte dans leurs unités. Les deltas ne sont pas émis si l'une des deux valeurs est absente ou non rapportée ; les lectures de type carburant restent des codes d'énumération, jamais des pourcentages. Pour les contextes non numériques, seule l'égalité des octets est fournie lorsqu'elle est observable.
+- Raccordement : export détaillé commun aux parcours historique et comparaison épinglée ; les observations brutes restent distinctes des lignes calculées. Le modèle endpoint ne transforme pas les relevés séquentiels en preuve de conditions moteur équivalentes.
+- Fichiers modifiés : `Lfx2012FuelHistoryCsv.kt`, documentation utilisateur FR/EN, présent journal.
+- Statut : sérialisation des endpoints implémentée dans l'encodeur partagé ; vérification statique uniquement. Aucun test/build/CI, aucune communication/écriture ECU, aucun accès Firebase. Validation d'exécution réservée au jalon 2.1.2.
+- Suite concrète : audit statique de la portée d'export lorsque la référence épinglée est évincée de la fenêtre glissante et de la cohérence entre les actions UI d'historique et de comparaison.
