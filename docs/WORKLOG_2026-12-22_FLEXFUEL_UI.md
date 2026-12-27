@@ -3523,3 +3523,22 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - L'inventaire établit un nom ECM déclaré par Mode 09, pas une famille OEM vérifiée, un numéro matériel, un CAL ID ECM, un CVN ECM ou une capture UDS profilée. L'issue #143 reste donc ouverte ; aucune donnée disparate n'est injectée dans l'identité FlexFuel courante.
 - Fichiers étudiés : Obd2FeatureEngine.kt, ObdScanViewModel.kt, ObdScanScreen.kt, ObdScanJsonExport.kt, ModulesViewModel.kt, CamaroDiagApp.kt, ObdIdentityMultiResponderTest.kt, ElmObdSessionProfile.kt, BluetoothObdManager.kt et les quatre exports utilisateur concernés.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+
+## 2026-12-27 — revue statique complémentaire du raccordement d'identité FlexFuel (#143)
+
+## Revue statique complémentaire — 27 décembre 2026
+
+L'analyse du parcours confirme que le raccordement UDS prévu dans cette issue n'a pas encore de producteur applicatif exploitable :
+
+- `ProfiledUdsReadSession.open(...)` exige, avant toute lecture, un `DocumentedUdsReadProfile` déjà complet : famille contrôleur, VIN vérifié, HW PN, OSID, CALID, CVN, endpoint CAN, allowlist de lecture et exactement six définitions DID d'identité. Ce contrat vérifie un profil déjà connu ; il ne découvre pas les DID ni les valeurs.
+- `BluetoothObdManager.withSelectedProfiledUdsReadSession(...)` existe et conserve le mutex/epoch/restauration du transport, mais aucun appelant applicatif de ce parcours FlexFuel ni profil de production E39/E39A n'a été trouvé dans les fichiers de l'application examinés.
+- Le chemin GM actuellement raccordé est distinct : `GmlanReadOnlyIdentity.readStable` relit deux fois VIN par identifiant `0x1A/0x90`, puis OSID via `0x1A/0xC1` ou `0x1A/0xC9`. Il établit une identité VIN/OSID stable sur la session ; il ne produit pas HW PN, CALID ou CVN et ne vérifie pas à lui seul la famille matérielle.
+- Les lectures VAT `0x20A3` et `0x4D04` sont un troisième parcours, par requêtes de lecture `0x22`. Une réponse positive établit seulement l'observation de la réponse sur l'endpoint ; aucune sémantique complète de paramètre ni écriture n'en découle. Le PID SAE 09/52, les identifiants GDS2 et les offsets BIN restent des sources distinctes.
+- Les exports physiques Mode 09 déjà journalisés confirment que PID 04/06 et parfois PID 0A sont incomplets ou non attribuables au 7E8 dans certaines acquisitions. Ils ne peuvent pas compléter les champs manquants de la session GMLAN.
+- Les références Charm.li du LFX 2012 documentent l'architecture carburant (pompe électrique de réservoir, pompe haute pression mécanique, consigne basse pression ECM→FPCM sur GMLAN) ; elles ne définissent pas le service diagnostic FlexFuel ciblé.
+- Le guide GM DPS décrit les archives de programmation et les fichiers Utility (en-tête 24 octets, instructions interpréteur de 16 octets, routines spécifiques). Les archives MEC Set-to-zero analysées sont des utilitaires de maintenance distincts ; elles ne constituent pas une définition de paramètre FlexFuel. Les tables GDS2 17160/17157/17423 et le filtre BCD restent des éléments de navigation/sélection documentaire, pas des DID ou services d'écriture.
+- Les 24 instructions PowerPC et les correspondances HP Tuners↔offsets BIN restent des preuves d'analyse de calibration/fichier. Elles ne sont pas converties en adresses runtime ECU sans une table de correspondance démontrée.
+
+Décision : ne pas raccorder artificiellement `ProfiledUdsIdentityCapture` au panneau et ne pas créer de profil E39/E39A à partir d'OSID seul. Le code actuel conserve séparément l'identité GMLAN, les observations VAT, Mode 09 et les preuves BIN. Le blocage exact est l'absence, dans les sources examinées, d'une définition documentaire OEM des DID d'identité et d'une route de découverte/lecture E39 correspondante ; l'API profilée actuelle est un validateur post-définition, non un mécanisme de découverte.
+
+Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release. La suite logicielle possible reste la conception d'un profil de découverte strictement adossé à des identifiants GM effectivement documentés ; aucune requête supplémentaire ne sera envoyée sur véhicule pour combler cette lacune.
