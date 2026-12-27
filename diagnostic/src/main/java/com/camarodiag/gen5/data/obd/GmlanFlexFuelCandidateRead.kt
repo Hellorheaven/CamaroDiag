@@ -40,7 +40,9 @@ object GmlanFlexFuelCandidateRead {
         val extendedCanId:Boolean?=null,
         val protocolNumber:Int?=null,
         val finalIdentityStatus:FinalIdentityStatus=if(finalIdentityMatched)
-            FinalIdentityStatus.MATCHED else FinalIdentityStatus.UNCONFIRMED) {
+            FinalIdentityStatus.MATCHED else FinalIdentityStatus.UNCONFIRMED,
+        /** The bridge returned a complete non-terminal timeout envelope; its receive queue can be safely reused. */
+        val transportSynchronizedAfterObservationTimeout:Boolean=false) {
         val bootPartStable get() = finalIdentityMatched && bootPartBefore?.status==Status.POSITIVE &&
             bootPartBefore==bootPartAfter
         val bootPartMatchesReference:Boolean? get() =
@@ -148,11 +150,13 @@ object GmlanFlexFuelCandidateRead {
         var bootAfter:BootPartObservation?=null
         fun report(matched:Boolean,stopped:Boolean,
             identityStatus:FinalIdentityStatus=if(matched) FinalIdentityStatus.MATCHED
-                else FinalIdentityStatus.UNCONFIRMED)=Report(before.vin,before.osid,
+                else FinalIdentityStatus.UNCONFIRMED,
+            transportSynchronizedAfterObservationTimeout:Boolean=false)=Report(before.vin,before.osid,
             observations.toList(),matched,stopped,memoryAvailable,memory.toList(),bootAvailable,
             bootBefore,bootAfter,requestCanId=client.physicalRequestCanId,
             responseCanId=client.physicalResponseCanId,extendedCanId=client.physicalCanIdExtended,
-            finalIdentityStatus=identityStatus)
+            finalIdentityStatus=identityStatus,
+            transportSynchronizedAfterObservationTimeout=transportSynchronizedAfterObservationTimeout)
         fun publishProgress() = onProgress(report(false,false,FinalIdentityStatus.UNCONFIRMED))
         suspend fun readBoot():BootPartObservation {
             requireCurrent()
@@ -164,12 +168,13 @@ object GmlanFlexFuelCandidateRead {
             val row=try {
                 readBoot()
             } catch (_:DiagnosticObservationTimeoutException) {
-                // The bridge returned a complete non-terminal timeout envelope:
-                // no ECU payload is available, but the JSON-lines session is
-                // synchronized. Retain prior observations and stop this scan.
+                // The bridge returned a complete non-terminal timeout envelope.
+                // Its receive queue is synchronized; retain the partial report
+                // without retiring this transport, and stop this scan.
                 currentCoroutineContext().ensureActive()
                 bootBefore=BootPartObservation(Status.PENDING,requestHex="1AC0")
-                return report(false,true)
+                return report(false,true,
+                    transportSynchronizedAfterObservationTimeout=true)
             } catch (_:java.io.IOException) {
                 // Transport loss leaves this exchange unresolved. Preserve the
                 // earlier report and let the manager keep the retired channel closed.
@@ -193,10 +198,14 @@ object GmlanFlexFuelCandidateRead {
             val reply=try {
                 client.observeDataByIdentifier(did,5_000)
             } catch (_:DiagnosticObservationTimeoutException) {
+                // A complete non-terminal bridge envelope leaves the channel
+                // synchronized. Keep this as a pending observation, not a
+                // reason to retire the transport.
                 currentCoroutineContext().ensureActive()
                 observations.add(Observation(did,Status.PENDING,requestHex=hex(request)))
                 request.fill(0)
-                return report(false,true)
+                return report(false,true,
+                    transportSynchronizedAfterObservationTimeout=true)
             } catch (_:java.io.IOException) {
                 currentCoroutineContext().ensureActive()
                 observations.add(Observation(did,Status.PENDING,requestHex=hex(request)))
@@ -224,11 +233,14 @@ object GmlanFlexFuelCandidateRead {
             val reply=try {
                 client.observeE39CalibrationRead(field,before.vin,5_000)
             } catch (_:DiagnosticObservationTimeoutException) {
+                // The bridge completed the timeout envelope without terminating
+                // its session. Preserve the pending window and keep the channel.
                 currentCoroutineContext().ensureActive()
                 val attempted=E39CalibrationReadTrace.requestPayload(field)
                 memory.add(MemoryObservation(field,Status.PENDING,requestHex=hex(attempted)))
                 attempted.fill(0)
-                return report(false,true)
+                return report(false,true,
+                    transportSynchronizedAfterObservationTimeout=true)
             } catch (_:java.io.IOException) {
                 currentCoroutineContext().ensureActive()
                 val attempted=E39CalibrationReadTrace.requestPayload(field)
@@ -255,9 +267,11 @@ object GmlanFlexFuelCandidateRead {
             val row=try {
                 readBoot()
             } catch (_:DiagnosticObservationTimeoutException) {
+                // The bridge returned a synchronized, non-terminal timeout.
                 currentCoroutineContext().ensureActive()
                 bootAfter=BootPartObservation(Status.PENDING,requestHex="1AC0")
-                return report(false,true)
+                return report(false,true,
+                    transportSynchronizedAfterObservationTimeout=true)
             } catch (_:java.io.IOException) {
                 currentCoroutineContext().ensureActive()
                 bootAfter=BootPartObservation(Status.PENDING,requestHex="1AC0")

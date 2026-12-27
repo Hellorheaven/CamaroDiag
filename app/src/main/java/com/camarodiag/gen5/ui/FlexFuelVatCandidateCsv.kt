@@ -64,6 +64,7 @@ internal object FlexFuelVatCandidateCsv {
                 ";boot_part_stable=" + report.bootPartStable +
                 ";boot_part_changed=" + report.bootPartChanged +
                 ";boot_part_matches_reference=" + report.bootPartMatchesReference +
+                ";transport_synchronized_after_observation_timeout=" + report.transportSynchronizedAfterObservationTimeout +
                 ";memory_observation_count=" + report.memoryObservations.size +
                 ";memory_positive_count=" + report.memoryObservations.count { it.status == GmlanFlexFuelCandidateRead.Status.POSITIVE } +
                 ";memory_negative_count=" + report.memoryObservations.count { it.status == GmlanFlexFuelCandidateRead.Status.NEGATIVE } +

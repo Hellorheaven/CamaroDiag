@@ -1073,7 +1073,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 if (!current()) throw CancellationException(
                     "FlexFuel candidate report context changed before publication")
                 _calibrationWorkspace.update { latest ->
-                    if (current()) latest.copy(flexFuelVatRead=report, flexFuelVatReadFailed=false, flexFuelVatReadFromLatestAttempt=true, flexFuelVatFailureReason=null, flexFuelVatFailureDetail=null) else latest
+                    if (current()) latest.copy(
+                        flexFuelVatRead=report,
+                        flexFuelVatReadFailed=report.stoppedOnUnresolvedResponse,
+                        flexFuelVatReadFromLatestAttempt=true,
+                        flexFuelVatFailureReason=if (report.stoppedOnUnresolvedResponse)
+                            FlexFuelVatFailureReason.INTERRUPTED else null,
+                        flexFuelVatFailureDetail=if (report.stoppedOnUnresolvedResponse)
+                            localizedContext.getString(R.string.flexfuel_identity_vat_timeout_detail) else null
+                    ) else latest
                 }
                 // A boot-part mismatch is a completed, identity-unconfirmed
                 // observation, but the manager has deliberately retired the

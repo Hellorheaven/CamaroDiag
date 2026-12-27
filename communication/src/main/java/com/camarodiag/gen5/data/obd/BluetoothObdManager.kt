@@ -3049,9 +3049,11 @@ class BluetoothObdManager(context: Context) {
                         disconnectIfCurrent(epoch)
                         throw e
                     }
-                    if (observed.stoppedOnUnresolvedResponse) {
-                        // Retire this connection before releasing the diagnostic reservation.
-                        // An eventual late PDU must not be consumed by normal telemetry.
+                    if (observed.stoppedOnUnresolvedResponse &&
+                        !observed.transportSynchronizedAfterObservationTimeout) {
+                        // Retire unresolved sessions where a late PDU may still contaminate
+                        // the next exchange. A complete non-terminal timeout envelope is
+                        // explicitly synchronized and must remain connected.
                         disconnectIfCurrent(epoch)
                         throw FlexFuelCandidateReadIncompleteException(observed)
                     }
