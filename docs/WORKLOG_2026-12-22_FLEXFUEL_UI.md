@@ -3643,3 +3643,17 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Publication : lot unique sur chore/unified-ci, PR #139 ; le HEAD parent était 0b8344caa3be82d9a4c12c92fc8249e954e3cd30. La PR reste ouverte/brouillon/non fusionnée.
 - Suite technique : poursuivre la revue statique des chemins de fin de session et d'invalidation pour vérifier que les rapports VAT partiels/historiques restent rattachés au même epoch sans être republiés après invalidation.
+
+
+## 2026-12-27 — préserver les générations des tentatives VAT lors du retrait d'adaptateur
+
+- Revue croisée de `ConnectionViewModel.markAdapterDisconnected` avec `CalibrationViewModel.invalidateGmlanIdentity`, `MainViewModel.reportConnectionLoss`, les chemins de retrait VAT dédiés et `FlexFuelIdentityAuditPanel`.
+- Défaut confirmé : le retrait d'adaptateur sauvegardait le rapport VAT, l'identité de contexte et l'état d'échec avant d'appeler `clearVehicleEvidence`, mais ne sauvegardait pas `flexFuelVatAttemptConnectionGeneration` ni `flexFuelVatAttemptAcquisitionGeneration`. L'invalidation les mettait à null. Pour une tentative interrompue avant le premier rapport de progression, l'export « sans rapport » perdait donc les deux identifiants applicatifs de la tentative, alors qu'ils étaient capturés à son démarrage.
+- Correction : capture des deux générations avant invalidation et restauration avec les éléments VAT historiques après le nettoyage de l'adaptateur. Le statut d'échec est également conservé lorsqu'il n'existe pas de rapport ni d'identité de contexte ; aucune identité ou provenance physique n'est fabriquée. Les générations restent nulles lors des invalidations de contexte (compte, profil, VIN/véhicule ou identité), car ces parcours ne restaurent pas l'historique VAT.
+- Le rapport physique publié garde ses propres générations internes ; les deux champs restaurés concernent uniquement le contexte applicatif d'une tentative sans rapport. Ils ne sont jamais présentés comme une connexion active ou une session transport.
+- Contrat statique ajouté à `FlexFuelSnapshotWiringTest.kt` : vérifie la capture/restauration dans le chemin de déconnexion et la remise à null lors d'une invalidation réelle. Contrat ajouté mais **non exécuté**.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/ConnectionViewModel.kt`, `app/src/test/java/com/camarodiag/gen5/ui/FlexFuelSnapshotWiringTest.kt`, présent journal.
+- Revue statique du lot : retrait adaptateur simple, interruption VAT avant rapport, rapport partiel déjà publié, rapport complet conservé en historique, invalidation de compte/profil/véhicule, et absence de rapport sans identité de contexte. Les chemins de perte de transport de `MainViewModel` qui restaurent déjà ces générations restent inchangés.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication : corrections liées regroupées sur `chore/unified-ci`, PR #139 ; aucune branche nouvelle. La PR reste ouverte/brouillon/non fusionnée.
+- Suite technique : poursuivre la revue statique des rapports VAT partiels, des exports d'échec et des métadonnées historiques après reconnexion, puis corriger tout autre défaut concret du cycle.
