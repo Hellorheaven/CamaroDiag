@@ -30,6 +30,7 @@ class FlexFuelObdParameterTransactionTest {
     private fun definition() = FlexFuelObdParameterTransaction.Definition(
         201, identity, 0x1234, 0xA1, FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
         1, listOf(bytes(0), bytes(1)), "Synthetic fixture only",
+        procedureRevision = "synthetic-v1",
         firstWriteQualification = FlexFuelObdParameterTransaction.FirstWriteQualification(
             noActuationOrPersistentSideEffectsVerified = true,
             reversibleWithVerifiedRestore = true,
@@ -49,6 +50,7 @@ class FlexFuelObdParameterTransactionTest {
     private fun udsDefinition() = FlexFuelObdParameterTransaction.Definition(
         201, identity, 0x1234, 0x1234, FlexFuelObdParameterTransaction.WriteService.UDS_TWO_BYTES,
         1, listOf(bytes(0), bytes(1)), "Synthetic fixture only",
+        procedureRevision = "synthetic-v1",
         firstWriteQualification = FlexFuelObdParameterTransaction.FirstWriteQualification(
             noActuationOrPersistentSideEffectsVerified = true,
             reversibleWithVerifiedRestore = true,
@@ -172,6 +174,7 @@ class FlexFuelObdParameterTransactionTest {
         assertFalse(base.copy(qualifiedEditorNumber = 20220).isCompleteFor(d))
         assertFalse(base.copy(qualifiedIdentity = identity.copy(operatingSystemId = "12648908"))
             .isCompleteFor(d))
+        assertFalse(base.copy(procedureRevision = "synthetic-v2").isCompleteFor(d))
         assertTrue(base.isCompleteFor(d))
     }
 
@@ -212,6 +215,7 @@ class FlexFuelObdParameterTransactionTest {
             201, identity, 0x1234, 0xA1,
             FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
             1, listOf(bytes(0), bytes(1)), "Synthetic fixture",
+            procedureRevision = "synthetic-v1",
             firstWriteQualification = incomplete
         )
         val result = FlexFuelObdParameterTransaction.execute(
@@ -243,6 +247,7 @@ class FlexFuelObdParameterTransactionTest {
             201, identity, 0x1234, 0xA1,
             FlexFuelObdParameterTransaction.WriteService.GMLAN_ONE_BYTE,
             1, listOf(bytes(0), bytes(1)), "Synthetic fixture",
+            procedureRevision = "synthetic-v1",
             firstWriteQualification = wrongTargetQualification
         )
         val result = FlexFuelObdParameterTransaction.execute(
