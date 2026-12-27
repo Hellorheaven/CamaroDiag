@@ -4,7 +4,8 @@
     <string name="flexfuel_identity_gmlan_unavailable">GM read unavailable: verify the physical VIN, ECM responder 7E8 and the connector CAN capability first.</string>
     <string name="flexfuel_identity_vat_cancel_button">Stop VAT acquisition</string>
     <string name="flexfuel_identity_vat_read_button">Check FlexFuel candidates on ECM (read only)</string>
-    <string name="flexfuel_identity_vat_read_notice">In reference BIN 12648907, service 22 returns one byte for 20A3. The table does not list 4D04, which remains a VAT candidate. The pass includes two reads of DID C0 (boot software part) and seven GM memory windows when supported by the transport. These reads do not prove activation.</string>
+    <string name="flexfuel_identity_vat_read_notice">The pass reads VAT candidate DIDs 20A3 and 4D04. When supported, it also reads boot-part DID C0 before and after. No calibration BIN memory windows are read; BIN offsets are not sent as ECU memory addresses. These observations do not prove activation.</string>
+    <string name="flexfuel_identity_vat_transport">Adapter %1$s · link %2$s · transport session %3$s</string>
     <string name="flexfuel_identity_vat_pending">Unresolved reply (timed out, absent or malformed): transport disconnected for safety. Reconnect before retrying.</string>
     <string name="flexfuel_identity_vat_unresolved_detail">The acquisition stopped at an unresolved ECU response. The transport was retired; retained observations are partial and do not establish a completed read.</string>
     <string name="flexfuel_identity_vat_interrupted">Read unconfirmed or interrupted.</string>

@@ -33,7 +33,8 @@ internal object FlexFuelVatCandidateCsv {
             report.protocolNumber, "", "", report.finalIdentityStatus.name, "identity_basis",
             "source=GMLAN_UDS_READ_ONLY;vin_osid_rechecked=" + report.finalIdentityMatched +
                 ";ecu_family=UNCONFIRMED;hardware_part_number=NOT_CAPTURED;" +
-                "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED;session_id=NOT_CAPTURED_IN_REPORT",
+                "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED;" +
+                "transport_session_epoch=" + (report.transportSessionEpoch?.toString() ?: "NOT_CAPTURED_IN_REPORT"),
             "VIN and OSID observations do not independently identify E39 versus E39A or supply missing ECU identifiers.")
         val reportProvenance = if (isLatestAttempt) "LATEST_ATTEMPT" else "HISTORICAL"
         val latestAttemptStatus = when {
@@ -50,6 +51,16 @@ internal object FlexFuelVatCandidateCsv {
             report.protocolNumber, "", "", reportProvenance, "latest_attempt_status",
             latestAttemptStatus,
             if (readFailed) failureDetail?.take(180).orEmpty() else "")
+        row("transport_provenance", report.vin, report.osid, report.acquisitionStartedAtEpochMillis,
+            canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,
+            report.protocolNumber, "", "", "PHYSICAL_READ_ONLY", "transport_context",
+            "adapter_kind=" + (report.adapterKind ?: "UNKNOWN_NOT_RECORDED") +
+                ";adapter_hardware_id=" + (report.adapterHardwareId ?: "UNKNOWN_NOT_RECORDED") +
+                ";transport=" + (report.transportKind ?: "UNKNOWN_NOT_RECORDED") +
+                ";transport_session_epoch=" + (report.transportSessionEpoch?.toString() ?: "UNKNOWN_NOT_RECORDED"),
+            "acquisition_started_at_epoch_ms=" + report.acquisitionStartedAtEpochMillis +
+                ";report_captured_at_epoch_ms=" + report.capturedAtEpochMillis +
+                ";simulated=false;source=selected_physical_uds_session")
         row("report", report.vin, report.osid, report.capturedAtEpochMillis,
             canId(report.requestCanId), canId(report.responseCanId),
             report.extendedCanId, report.protocolNumber, "", "",
@@ -120,7 +131,8 @@ internal object FlexFuelVatCandidateCsv {
             "IDENTITY_CONTEXT_ONLY", "identity_basis",
             "source=GMLAN_UDS_READ_ONLY;vin_osid_from_prior_identity_observation;" +
                 "ecu_family=UNCONFIRMED;hardware_part_number=NOT_CAPTURED;" +
-                "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED;session_id=NOT_CAPTURED_IN_REPORT",
+                "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED;" +
+                "transport_session_epoch=NOT_CAPTURED_NO_REPORT;adapter=NOT_CAPTURED_NO_REPORT;transport=NOT_CAPTURED_NO_REPORT",
             "No candidate report or final identity recheck is available in this failure export.")
         row("acquisition", vin, osid, "", "", responseCanId, "", "", "", "",
             "NO_REPORT", "latest_attempt_status",

@@ -242,6 +242,13 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         val protocol = report.protocolNumber?.let { stringResource(R.string.flexfuel_identity_vat_protocol,it) } ?: ""
                         Text(stringResource(R.string.flexfuel_identity_vat_can,canFormat,protocol),fontSize=11.sp,color=TextMuted)
                     }
+                    Text(stringResource(
+                        R.string.flexfuel_identity_vat_transport,
+                        report.adapterHardwareId?.takeIf { it.isNotBlank() }
+                            ?: report.adapterKind ?: "UNKNOWN_NOT_RECORDED",
+                        report.transportKind ?: "UNKNOWN_NOT_RECORDED",
+                        report.transportSessionEpoch?.toString() ?: "UNKNOWN_NOT_RECORDED"
+                    ), fontSize=11.sp, color=TextMuted)
                     Text(if (report.finalIdentityMatched) {
                         stringResource(R.string.flexfuel_identity_vat_identity_matched)
                     } else {

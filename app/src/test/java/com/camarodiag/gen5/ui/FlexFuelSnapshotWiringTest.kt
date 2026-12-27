@@ -307,6 +307,33 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(transition.indexOf("ecuVinResponse =") < transition.indexOf("_connectionGeneration.value = next"))
     }
 
+    @Test fun vatReportPreservesPhysicalAdapterTransportAndSessionProvenance() {
+        val report = File("../diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt").readText()
+        for (field in listOf("adapterKind: String?", "adapterHardwareId: String?",
+            "transportKind: String?", "transportSessionEpoch: Long?",
+            "acquisitionStartedAtEpochMillis: Long")) assertTrue(field, report.contains(field))
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val acquisition = manager.substringAfter("suspend fun readSelectedFlexFuelVatCandidates(")
+            .substringBefore("private suspend fun <T> withElmUdsReadSession(")
+        for (field in listOf("adapterKind=selectedAdapterKind", "adapterHardwareId=selectedAdapterHardwareId",
+            "transportKind=selectedTransportKind", "transportSessionEpoch=epoch",
+            "acquisitionStartedAtEpochMillis=acquisitionStartedAtEpochMillis"))
+            assertTrue(field, acquisition.contains(field))
+        val csv = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt").readText()
+        assertTrue(csv.contains("transport_provenance"))
+        assertTrue(csv.contains("adapter_hardware_id="))
+        assertTrue(csv.contains("transport_session_epoch="))
+        assertFalse(csv.contains("session_id=NOT_CAPTURED_IN_REPORT"))
+        val panel = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        assertTrue(panel.contains("flexfuel_identity_vat_transport"))
+        val en = File("src/main/res/values/flexfuel_identity_audit_strings.xml").readText()
+        val fr = File("src/main/res/values-fr/flexfuel_identity_audit_strings.xml").readText()
+        assertTrue(en.contains("No calibration BIN memory windows are read"))
+        assertTrue(fr.contains("Aucune fenêtre mémoire de calibration BIN n’est lue"))
+        assertFalse(en.contains("seven GM memory windows"))
+        assertFalse(fr.contains("sept fenêtres de lecture mémoire GM"))
+    }
+
     @Test fun unresolvedE39CandidateReadKeepsPartialEvidenceAfterRetiringTransport() {
         val manager=File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
         val acquisition=manager.substringAfter("suspend fun readSelectedFlexFuelVatCandidates(")

@@ -41,7 +41,17 @@ object GmlanFlexFuelCandidateRead {
         /** The bridge returned a complete non-terminal timeout envelope; its receive queue can be safely reused. */
         val transportSynchronizedAfterObservationTimeout:Boolean=false,
         val memoryReadDisposition: MemoryReadDisposition =
-            MemoryReadDisposition.NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP) {
+            MemoryReadDisposition.NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP,
+        /** Adapter capability class selected for this physical read; not an ECU family. */
+        val adapterKind: String? = null,
+        /** Adapter-reported hardware identifier, when the connector supplied one. */
+        val adapterHardwareId: String? = null,
+        /** Physical link selected for this acquisition (BLUETOOTH, BLE, WIFI, USB, J2534_BRIDGE). */
+        val transportKind: String? = null,
+        /** Monotonic transport-session epoch; changes on disconnect/reconnect. */
+        val transportSessionEpoch: Long? = null,
+        /** Start time of the acquisition, distinct from the final report capture time. */
+        val acquisitionStartedAtEpochMillis: Long = capturedAtEpochMillis) {
         val bootPartStable get() = finalIdentityMatched && bootPartBefore?.status==Status.POSITIVE &&
             bootPartBefore==bootPartAfter
         val bootPartMatchesReference:Boolean? get() =

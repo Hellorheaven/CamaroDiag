@@ -3022,6 +3022,21 @@ class BluetoothObdManager(context: Context) {
             check(33 in availableUdsReadProfiles(0x7E0,0x7E8))
         }
         guard()
+        // Snapshot the selected physical connector after the admission guard.
+        // The same transport epoch is checked before, during and after the read,
+        // so a reconnect cannot relabel evidence from a replacement adapter.
+        val acquisitionStartedAtEpochMillis = System.currentTimeMillis()
+        val selectedTransportKind = currentTransportKind
+        val selectedAdapterKind = when {
+            selectedTransportKind == "J2534_BRIDGE" -> "J2534_BRIDGE"
+            StnUdsSessionAdmission.allowsReadCandidate(
+                activeAdapterCapabilities, isObdCommandChannelAvailable, 33
+            ) -> "STN"
+            isElmUdsReadCandidate && 33 in availableUdsReadProfiles(0x7E0, 0x7E8) -> "ELM_COMPATIBLE"
+            else -> "UNKNOWN"
+        }
+        val selectedAdapterHardwareId = activeAdapterCapabilities?.hardwareId
+            ?.takeIf { it.isNotBlank() }
         // The global acquisition budget also includes time waiting for the
         // shared diagnostic mutex. A timeout before admission must not tear
         // down a transport currently owned by another operation.
@@ -3029,7 +3044,12 @@ class BluetoothObdManager(context: Context) {
         return try {
             withTimeout(90_000L) {
                 fun bindPhysicalRoute(report:GmlanFlexFuelCandidateRead.Report) = report.copy(
-                    requestCanId=0x7E0,responseCanId=0x7E8,protocolNumber=33)
+                    requestCanId=0x7E0,responseCanId=0x7E8,protocolNumber=33,
+                    adapterKind=selectedAdapterKind,
+                    adapterHardwareId=selectedAdapterHardwareId,
+                    transportKind=selectedTransportKind,
+                    transportSessionEpoch=epoch,
+                    acquisitionStartedAtEpochMillis=acquisitionStartedAtEpochMillis)
                 val report = withSelectedUdsReadSession(0x7E0,0x7E8,33,
                     timeoutMs=5_000L,readDids=GmlanFlexFuelCandidateRead.readDids) { client ->
                     sessionEntered = true
