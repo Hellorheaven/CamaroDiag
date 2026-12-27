@@ -3442,3 +3442,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Revue statique : provenance distincte pour rapport courant, tentative sans rapport et comparaisons BIN historiques ; aucun VIN supposé ni endpoint ECU inventé ; CSV toujours sérialisé par le même échappement.
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/test/java/com/camarodiag/gen5/ui/FlexFuelSnapshotWiringTest.kt`, présent journal.
 - Aucun test, build, compilation, CI, communication ECU, écriture physique, Firebase, merge ou release.
+
+## 2026-12-27 — lier la qualification d'écriture à la révision exacte de procédure
+
+- Revue du parcours complet de FlexFuelObdParameterTransaction : le contrat FirstWriteQualification transportait une procedureRevision, mais Definition ne portait aucune révision attendue. isCompleteFor() vérifiait seulement que la révision fournie n'était pas vide ; une qualification pouvait donc être réutilisée après changement de procédure, alors que l'identité, le paramètre, les DID et le service étaient comparés exactement.
+- Correction : une définition accompagnée d'une qualification doit maintenant déclarer une révision canonique non vide ; isCompleteFor() exige l'égalité stricte entre la révision qualifiée et celle de la définition. Une définition non qualifiée conserve la possibilité de ne pas déclarer de révision et reste refusée par le moteur.
+- Les fixtures synthétiques qualifiées épinglent explicitement synthetic-v1. Le contrat statique vérifie qu'une substitution par synthetic-v2 ne correspond plus. Aucun profil de production ni DID réel n'est ajouté.
+- Fichiers modifiés : diagnostic/src/main/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransaction.kt, diagnostic/src/test/java/com/camarodiag/gen5/data/obd/FlexFuelObdParameterTransactionTest.kt, et ce journal.
+- Revue statique : constructeur de définition, validation de qualification, chemin execute(), chemin restore() (qui réutilise execute() et conserve son étiquette), fixtures qualifiées/non qualifiées et assertions de refus. La révision est vérifiée avant toute admission/communication ECU, via le même test isCompleteFor() que le contrôle d'écriture.
+- Tests/compilation/build/CI non exécutés. Aucun échange ni écriture ECU, aucune modification Firebase, aucun merge/release.
+- PR #139 reste ouverte, brouillon et non fusionnée. Prochaine action : poursuivre le raccordement des profils de lecture diagnostique qualifiés sans dériver d'identifiants runtime depuis les offsets BIN.
