@@ -494,6 +494,29 @@ class FlexFuelSnapshotWiringTest {
         }
     }
 
+    @Test fun vatAcquisitionGenerationsRemainBoundToReportsAndNoReportFailureExports() {
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val acquisition = manager.substringAfter("suspend fun readSelectedFlexFuelVatCandidates(")
+            .substringBefore("private suspend fun <T> withElmUdsReadSession(")
+        assertTrue(acquisition.contains("connectionGeneration=connectionGeneration"))
+        assertTrue(acquisition.contains("acquisitionGeneration=acquisitionGeneration"))
+        val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val flow = model.substringAfter("fun readFlexFuelVatCandidates()")
+            .substringBefore("fun readGmlanIdentification()")
+        assertTrue(flow.contains("connection, generation)"))
+        assertTrue(flow.contains("flexFuelVatAttemptConnectionGeneration = connection"))
+        assertTrue(flow.contains("flexFuelVatAttemptAcquisitionGeneration = generation"))
+        val csv = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt").readText()
+        val reportExport = csv.substringAfter("fun encode(").substringBefore("fun encodeAttemptWithoutReport(")
+        val failedExport = csv.substringAfter("fun encodeAttemptWithoutReport(")
+            .substringBefore("private fun StringBuilder.appendBinCalibrationEvidence()")
+        assertTrue(reportExport.contains("report.connectionGeneration"))
+        assertTrue(reportExport.contains("report.acquisitionGeneration"))
+        assertTrue(failedExport.contains("connection_generation="))
+        assertTrue(failedExport.contains("acquisition_generation="))
+        assertTrue(failedExport.contains("NOT_CAPTURED_NO_REPORT"))
+    }
+
     @Test fun binCalibrationEvidenceKeepsIndependentHistoricalProvenance() {
         val csv = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt").readText()
         val helper = csv.substringAfter("private fun StringBuilder.appendBinCalibrationEvidence()")

@@ -322,7 +322,9 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         osid = failedIdentity.operatingSystemId,
                         responseCanId = failedIdentity.responseCanId,
                         failureReason = state.flexFuelVatFailureReason,
-                        failureDetail = state.flexFuelVatFailureDetail
+                        failureDetail = state.flexFuelVatFailureDetail,
+                        connectionGeneration = state.flexFuelVatAttemptConnectionGeneration,
+                        acquisitionGeneration = state.flexFuelVatAttemptAcquisitionGeneration
                     )
                     Text(stringResource(R.string.flexfuel_identity_vat_no_report_export_notice),
                         color = TextMuted, fontSize = 11.sp)

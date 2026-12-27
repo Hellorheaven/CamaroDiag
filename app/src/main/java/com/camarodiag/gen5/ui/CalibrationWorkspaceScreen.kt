@@ -229,7 +229,10 @@ data class CalibrationWorkspaceState(
     val mapYAxisValues: List<String> = emptyList(),
     val mapDefinitionsWarnings: List<String> = emptyList(),
     val mapDirty: Boolean = false,
-    val mapError: String? = null
+    val mapError: String? = null,
+    /** Generations of the latest VAT attempt, including failures before a report exists. */
+    val flexFuelVatAttemptConnectionGeneration: Long? = null,
+    val flexFuelVatAttemptAcquisitionGeneration: Long? = null
 ) {
     val hasMode09Identification: Boolean
         get() = ecuVinResponse.isNotBlank() || ecuNameResponse.isNotBlank() ||

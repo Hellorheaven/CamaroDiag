@@ -3013,6 +3013,15 @@ class BluetoothObdManager(context: Context) {
         expectedVin: String,
         requireCurrent: () -> Unit,
         onProgress: (GmlanFlexFuelCandidateRead.Report) -> Unit = {}
+    ): GmlanFlexFuelCandidateRead.Report =
+        readSelectedFlexFuelVatCandidates(expectedVin, requireCurrent, null, null, onProgress)
+
+    suspend fun readSelectedFlexFuelVatCandidates(
+        expectedVin: String,
+        requireCurrent: () -> Unit,
+        connectionGeneration: Long?,
+        acquisitionGeneration: Long?,
+        onProgress: (GmlanFlexFuelCandidateRead.Report) -> Unit
     ): GmlanFlexFuelCandidateRead.Report {
         val epoch = transportSessionEpoch.capture()
         fun guard() {
@@ -3049,7 +3058,9 @@ class BluetoothObdManager(context: Context) {
                     adapterHardwareId=selectedAdapterHardwareId,
                     transportKind=selectedTransportKind,
                     transportSessionEpoch=epoch,
-                    acquisitionStartedAtEpochMillis=checkNotNull(acquisitionStartedAtEpochMillis))
+                    acquisitionStartedAtEpochMillis=checkNotNull(acquisitionStartedAtEpochMillis),
+                    connectionGeneration=connectionGeneration,
+                    acquisitionGeneration=acquisitionGeneration)
                 val report = withSelectedUdsReadSession(0x7E0,0x7E8,33,
                     timeoutMs=5_000L,readDids=GmlanFlexFuelCandidateRead.readDids) { client ->
                     sessionEntered = true

@@ -189,6 +189,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 gmlanIdentityTransport = null,
                 flexFuelVatFailureIdentity = null,
                 flexFuelVatRead = null,
+                flexFuelVatAttemptConnectionGeneration = null,
+                flexFuelVatAttemptAcquisitionGeneration = null,
                 flexFuelVatReadFailed = false,
                 flexFuelVatReadFromLatestAttempt = false,
                 flexFuelVatFailureReason = null,
@@ -1040,6 +1042,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 // This copy exists solely for a failure export if no VAT response
                 // arrives before the channel is retired. It is not current identity.
                 flexFuelVatFailureIdentity = latest.gmlanIdentity,
+                flexFuelVatAttemptConnectionGeneration = connection,
+                flexFuelVatAttemptAcquisitionGeneration = generation,
                 isGmlanReading=true,
                 isFlexFuelVatReading=true,
                 flexFuelVatReadFailed=false,
@@ -1059,7 +1063,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 }
                 guard()
                 val report=obdManager.readSelectedFlexFuelVatCandidates(
-                    vehicle.vin.trim().uppercase(java.util.Locale.ROOT),::guard) { progress ->
+                    vehicle.vin.trim().uppercase(java.util.Locale.ROOT),::guard,
+                    connection, generation) { progress ->
                     // Keep the latest bounded evidence visible while acquisition is in
                     // progress. A later operation-level timeout can then publish this
                     // snapshot as an interrupted report instead of losing it.
@@ -1386,6 +1391,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         // current evidence. Preserve the explicitly pinned comparison baseline.
         _calibrationWorkspace.update { it.copy(isFlexFuelVatReading = false, gmlanIdentity = null,
             gmlanIdentityTransport = null, flexFuelVatFailureIdentity = null, flexFuelVatRead = null,
+            flexFuelVatAttemptConnectionGeneration = null,
+            flexFuelVatAttemptAcquisitionGeneration = null,
             flexFuelVatReadFailed = false, flexFuelVatReadFromLatestAttempt = false,
             flexFuelVatFailureReason = null, flexFuelVatFailureDetail = null,
             gmlanIdentityFailed = false, fuelOsIdentityCurrent = null) }

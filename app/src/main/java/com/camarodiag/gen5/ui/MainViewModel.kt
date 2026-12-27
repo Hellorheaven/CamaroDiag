@@ -165,7 +165,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             calibrationViewModel.invalidateFlexFuelArchive()
             _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
                 isGmlanReading = false, gmlanIdentity = null, flexFuelVatFailureIdentity = null,
-                flexFuelVatRead = null, flexFuelVatReadFailed = false, gmlanIdentityFailed = false,
+                flexFuelVatRead = null, flexFuelVatAttemptConnectionGeneration = null,
+                flexFuelVatAttemptAcquisitionGeneration = null,
+                flexFuelVatReadFailed = false, gmlanIdentityFailed = false,
                 isReading = false, isJ2534MemoryCapturing = false, fuelIdentityCurrent = null, fuelIdentityBaseline = null,
                 fuelOsIdentityCurrent = null, fuelOsIdentityBaseline = null
             )
@@ -487,6 +489,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val retainedVatLatestAttempt = vatBeforeLoss.flexFuelVatReadFromLatestAttempt
         val retainedVatReadFailed = vatBeforeLoss.flexFuelVatReadFailed
         val retainedVatFailureIdentity = vatBeforeLoss.flexFuelVatFailureIdentity ?: vatBeforeLoss.gmlanIdentity
+        val retainedVatAttemptConnectionGeneration = vatBeforeLoss.flexFuelVatAttemptConnectionGeneration
+        val retainedVatAttemptAcquisitionGeneration = vatBeforeLoss.flexFuelVatAttemptAcquisitionGeneration
         // A transport failure during a VAT attempt must retain its concrete
         // failure context before invalidateGmlanIdentity() clears the workspace.
         // Keep the detail bounded and never infer an observation from the error.
@@ -587,6 +591,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     state.copy(
                         flexFuelVatRead = retainedVatReport,
                         flexFuelVatFailureIdentity = retainedVatFailureIdentity,
+                        flexFuelVatAttemptConnectionGeneration = retainedVatAttemptConnectionGeneration,
+                        flexFuelVatAttemptAcquisitionGeneration = retainedVatAttemptAcquisitionGeneration,
                         flexFuelVatReadFailed = if (vatWasReading) true else retainedVatReadFailed,
                         flexFuelVatReadFromLatestAttempt = vatWasReading && retainedVatLatestAttempt,
                         flexFuelVatFailureReason = if (vatWasReading)

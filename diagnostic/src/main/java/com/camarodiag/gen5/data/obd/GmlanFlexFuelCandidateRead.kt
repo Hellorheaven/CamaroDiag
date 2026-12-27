@@ -51,7 +51,11 @@ object GmlanFlexFuelCandidateRead {
         /** Monotonic transport-session epoch; changes on disconnect/reconnect. */
         val transportSessionEpoch: Long? = null,
         /** Start time of the acquisition, distinct from the final report capture time. */
-        val acquisitionStartedAtEpochMillis: Long = capturedAtEpochMillis) {
+        val acquisitionStartedAtEpochMillis: Long = capturedAtEpochMillis,
+        /** App connection generation that owned this physical observation. */
+        val connectionGeneration: Long? = null,
+        /** GMLAN/VAT acquisition generation that owned this physical observation. */
+        val acquisitionGeneration: Long? = null) {
         val bootPartStable get() = finalIdentityMatched && bootPartBefore?.status==Status.POSITIVE &&
             bootPartBefore==bootPartAfter
         val bootPartMatchesReference:Boolean? get() =

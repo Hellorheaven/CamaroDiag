@@ -57,7 +57,9 @@ internal object FlexFuelVatCandidateCsv {
             "adapter_kind=" + (report.adapterKind ?: "UNKNOWN_NOT_RECORDED") +
                 ";adapter_hardware_id=" + (report.adapterHardwareId ?: "UNKNOWN_NOT_RECORDED") +
                 ";transport=" + (report.transportKind ?: "UNKNOWN_NOT_RECORDED") +
-                ";transport_session_epoch=" + (report.transportSessionEpoch?.toString() ?: "UNKNOWN_NOT_RECORDED"),
+                ";transport_session_epoch=" + (report.transportSessionEpoch?.toString() ?: "UNKNOWN_NOT_RECORDED") +
+                ";connection_generation=" + (report.connectionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
+                ";acquisition_generation=" + (report.acquisitionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED"),
             "acquisition_started_at_epoch_ms=" + report.acquisitionStartedAtEpochMillis +
                 ";report_captured_at_epoch_ms=" + report.capturedAtEpochMillis +
                 ";simulated=false;source=selected_physical_uds_session")
@@ -115,7 +117,9 @@ internal object FlexFuelVatCandidateCsv {
         osid: Long,
         responseCanId: String,
         failureReason: FlexFuelVatFailureReason?,
-        failureDetail: String?
+        failureDetail: String?,
+        connectionGeneration: Long? = null,
+        acquisitionGeneration: Long? = null
     ): String = buildString {
         append('\uFEFF')
         appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
@@ -138,6 +142,12 @@ internal object FlexFuelVatCandidateCsv {
             "NO_REPORT", "latest_attempt_status",
             failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION",
             failureDetail?.take(180).orEmpty())
+        row("transport_provenance", vin, osid, "", "", responseCanId, "", "", "", "",
+            "ATTEMPT_CONTEXT", "application_generations",
+            "connection_generation=" + (connectionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
+                ";acquisition_generation=" + (acquisitionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
+                ";transport_session_epoch=NOT_CAPTURED_NO_REPORT;adapter=NOT_CAPTURED_NO_REPORT;transport=NOT_CAPTURED_NO_REPORT",
+            "Attempt generations are application context only; no physical UDS report/session provenance was published."),
         row("report", "", "", "", "", "", "", "", "", "",
             "NO_REPORT", "", "", "no_observation_report_published")
         // These are pre-existing, controlled BIN comparison facts, not
