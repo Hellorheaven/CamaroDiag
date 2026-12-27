@@ -3485,4 +3485,4 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - PR #139 reste sur `chore/unified-ci`, non fusionnée. Prochaine action : poursuivre le raccordement des profils de lecture diagnostique sans inférer de DID ou d'adresse ECU depuis les offsets BIN.
 
 
-- Complément de revue après publication : la vérification du fichier de test lui-même a détecté un échappement de guillemet incorrect dans l'assertion du libellé de famille. La ligne a été corrigée ; les 28 assertions positives littérales du contrat sont de nouveau contrôlées contre le panneau source. Aucun test n'a été exécuté.
+- Complément de revue après publication : la vérification du fichier de test lui-même a détecté un échappement de guillemet incorrect dans l'assertion du libellé de famille. La ligne a été corrigée ; les 29 assertions positives littérales du contrat sont de nouveau contrôlées contre le panneau source. Aucun test n'a été exécuté.
