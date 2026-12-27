@@ -554,4 +554,22 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(selected.contains("withStnUdsSessionAtEpoch(epoch"))
         assertTrue(selected.contains("withElmUdsReadSession(epoch"))
     }
+
+    @Test fun adapterDisconnectRetainsVatAttemptGenerationsAsHistoricalFailureContext() {
+        val connection = File("src/main/java/com/camarodiag/gen5/ui/ConnectionViewModel.kt").readText()
+        val disconnect = connection.substringAfter("internal fun markAdapterDisconnected(")
+            .substringBefore("/** Shared revision")
+        assertTrue(disconnect.contains("val retainedVatAttemptConnectionGeneration = vatBeforeDisconnect.flexFuelVatAttemptConnectionGeneration"))
+        assertTrue(disconnect.contains("val retainedVatAttemptAcquisitionGeneration = vatBeforeDisconnect.flexFuelVatAttemptAcquisitionGeneration"))
+        assertTrue(disconnect.contains("if (vatWasReading || retainedVatReport != null || retainedVatReadFailed)"))
+        assertTrue(disconnect.contains("flexFuelVatAttemptConnectionGeneration = retainedVatAttemptConnectionGeneration"))
+        assertTrue(disconnect.contains("flexFuelVatAttemptAcquisitionGeneration = retainedVatAttemptAcquisitionGeneration"))
+
+        val calibration = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val invalidation = calibration.substringAfter("fun invalidateGmlanIdentity()")
+            .substringBefore("fun clearFuelAcquisition()")
+        assertTrue(invalidation.contains("flexFuelVatAttemptConnectionGeneration = null"))
+        assertTrue(invalidation.contains("flexFuelVatAttemptAcquisitionGeneration = null"))
+    }
+
 }
