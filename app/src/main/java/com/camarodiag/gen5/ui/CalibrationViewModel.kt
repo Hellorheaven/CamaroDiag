@@ -1106,6 +1106,21 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     ) else latest
                 }
                 if (current()) host.markAdapterDisconnectedAfterFlexFuelVatTransportRetirement()
+            } catch (_: com.camarodiag.gen5.data.obd.DiagnosticObservationTimeoutException) {
+                // A typed bridge observation timeout carries a complete,
+                // non-terminal envelope: the receive stream remains synchronized.
+                // No VAT report exists if this happened during the initial VIN/OSID
+                // pass, so retain the previous report as historical evidence and
+                // do not report a physical connection loss or disconnect the adapter.
+                if (current()) _calibrationWorkspace.update { latest ->
+                    if (current()) latest.copy(
+                        flexFuelVatReadFailed = true,
+                        flexFuelVatFailureReason = FlexFuelVatFailureReason.INTERRUPTED,
+                        flexFuelVatFailureDetail = localizedContext.getString(
+                            R.string.flexfuel_identity_vat_timeout_detail
+                        )
+                    ) else latest
+                }
             } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
                 if(current()) _calibrationWorkspace.update { latest ->
                     if (current()) latest.copy(flexFuelVatReadFailed=true,
