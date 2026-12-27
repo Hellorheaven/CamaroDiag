@@ -85,11 +85,7 @@ internal object FlexFuelVatCandidateCsv {
                 ";permits_writing=" + report.permitsWriting)
         // Keep the historical calibration evidence in the same archive regardless
         // of whether this attempt produced a VAT report.
-        appendBinCalibrationEvidence(
-            report.vin, report.osid, report.capturedAtEpochMillis,
-            canId(report.requestCanId), canId(report.responseCanId),
-            report.extendedCanId, report.protocolNumber
-        )
+        appendBinCalibrationEvidence()
 
         val referenceObservation = report.observations.singleOrNull { it.did == 0x20A3 }
         val referenceRange = GmlanFlexFuelCandidateRead.referenceSourceRange(report)
@@ -157,34 +153,33 @@ internal object FlexFuelVatCandidateCsv {
         // These are pre-existing, controlled BIN comparison facts, not
         // observations from the failed ECU acquisition. Keep capture/session
         // fields empty and retain their independent reference OSID in detail.
-        appendBinCalibrationEvidence(vin, osid, "", "", responseCanId, "", "")
+        appendBinCalibrationEvidence()
     }
 
-    private fun StringBuilder.appendBinCalibrationEvidence(
-        vin: String,
-        osid: Any?,
-        capturedAtEpochMillis: Any?,
-        requestCanId: Any?,
-        responseCanId: Any?,
-        extendedCanId: Any?,
-        protocolNumber: Any?
-    ) {
+    /**
+     * Historical BIN comparisons have their own provenance. Never copy the
+     * VIN, timestamp, CAN endpoint or protocol of the current VAT attempt into
+     * these rows: doing so would falsely attribute an offline file comparison
+     * to the ECU/session being exported.
+     */
+    private fun StringBuilder.appendBinCalibrationEvidence() {
+        val referenceOsid = GmlanFlexFuelCandidateRead.REFERENCE_OS
         FlexFuelObdParameterPlan.qualifiedBinCalibrationParameters.forEach { parameter ->
-            row("bin_calibration_parameter", vin, osid, capturedAtEpochMillis,
-                requestCanId, responseCanId, extendedCanId, protocolNumber,
+            row("bin_calibration_parameter", "", referenceOsid, "", "", "", "", "",
                 "", "", "QUALIFIED_CALIBRATION_MAPPING",
                 "HP_Tuners_" + parameter.editorNumber,
                 "bin_file_offset=0x%X".format(Locale.ROOT, parameter.binOffset) +
                     ";observed_comparisons=" + parameter.observedComparisons.joinToString("|"),
                 "historical_controlled_hp_tuners_bin_comparison;reference_osid=12648907;" +
-                    "not_an_ecu_memory_address;not_a_did;not_a_vat_parameter_mapping")
+                    "vin_not_attributed;no_ecu_session;not_an_ecu_memory_address;" +
+                    "not_a_did;not_a_vat_parameter_mapping")
         }
-        row("bin_calibration_cross_observation", vin, osid, capturedAtEpochMillis,
-            requestCanId, responseCanId, extendedCanId, protocolNumber,
+        row("bin_calibration_cross_observation", "", referenceOsid, "", "", "", "", "",
             "", "", "HISTORICAL_CROSS_OBSERVATION",
             "HP_Tuners_3147_and_3146",
             FlexFuelObdParameterPlan.crossParameterObservation,
-            "preserved_as_a_separate_observation;does_not_change_individual_parameter_qualification")
+            "preserved_as_a_separate_observation;vin_not_attributed;no_ecu_session;" +
+                "does_not_change_individual_parameter_qualification")
     }
 
     private fun canId(value: Int?): String? =

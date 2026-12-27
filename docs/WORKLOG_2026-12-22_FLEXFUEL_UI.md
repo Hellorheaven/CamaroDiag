@@ -3433,3 +3433,12 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/test/java/com/camarodiag/gen5/ui/FlexFuelSnapshotWiringTest.kt`, présent journal.
 - Aucun test, build, compilation, CI, communication ECU, écriture physique, action Firebase, merge ou release.
 - Suite : poursuivre le raccordement des opérations de lecture aux preuves calibration qualifiées sans déduire d'identifiants runtime depuis les offsets BIN.
+## 2026-12-27 — isoler la provenance historique des BIN dans les exports
+
+- Revue de cohérence après le raccordement des preuves BIN aux deux exports VAT : les lignes historiques reprenaient encore le VIN, l'OSID et certains identifiants de transport de la tentative courante. Cela attribuait à tort une comparaison de fichiers hors véhicule à l'ECU et à la session du rapport.
+- Correction du sérialiseur commun : les lignes BIN utilisent désormais uniquement l'OSID de référence historique 12648907 ; VIN, horodatage, CAN IDs, extension CAN et protocole restent vides. Le détail précise `vin_not_attributed` et `no_ecu_session`. Les deux chemins d'export appellent le helper sans lui transmettre de métadonnées de tentative.
+- Les lignes de rapport VAT conservent leurs propres métadonnées de capture. La correction ne change ni les observations GMLAN, ni la classification des réponses, ni les statuts `NO_REPORT`, ni le contenu des preuves HP Tuners déjà qualifiées.
+- Contrat statique ajusté pour vérifier l'absence de propagation des métadonnées de tentative vers les lignes BIN. Test ajouté/modifié, non exécuté.
+- Revue statique : provenance distincte pour rapport courant, tentative sans rapport et comparaisons BIN historiques ; aucun VIN supposé ni endpoint ECU inventé ; CSV toujours sérialisé par le même échappement.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/test/java/com/camarodiag/gen5/ui/FlexFuelSnapshotWiringTest.kt`, présent journal.
+- Aucun test, build, compilation, CI, communication ECU, écriture physique, Firebase, merge ou release.
