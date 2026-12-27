@@ -1,23 +1,6 @@
 name: Private Knowledge intake validation
 on:
-  push:
-    branches: [chore/unified-ci]
-    paths:
-      - '.github/workflows/private-intake-validation.yml'
-      - 'knowledge/network/private-research-intake*'
-      - 'knowledge/network/research-intake-promotion*'
-      - 'knowledge/network/knowledge-import*'
-      - 'knowledge/network/research-archive-intake*'
-      - 'knowledge/network/research-candidate-analysis*'
-      - 'knowledge/network/research-global-inventory*'
-      - 'knowledge/network/research-corpus-comparison*'
-      - 'knowledge/network/research-generic-pid*'
-      - 'knowledge/network/research-asset-references*'
-      - 'knowledge/network/research-asset-acquisition*'
-      - 'knowledge/network/research-review-dossier*'
-      - 'knowledge/network/research-private-assets*'
-      - 'knowledge/network/research-publication-status*'
-      - 'knowledge/network/github-publication-queue*'
+  # Manual only: no tests or CI are run automatically during the 2.1.2 work.
   workflow_dispatch:
 permissions:
   contents: read

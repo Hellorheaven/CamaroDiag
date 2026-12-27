@@ -1,8 +1,7 @@
 name: Validation complète des Pull Requests CamaroDiag
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+  # The grouped validation remains available only when explicitly dispatched.
   workflow_dispatch:
     inputs:
       include_optional_simulator:
@@ -20,9 +19,7 @@ concurrency:
 
 jobs:
   full-validation:
-    # Keep draft PRs free of automatic validation; the owner explicitly requested
-    # one grouped validation only at the 2.1.2 release checkpoint.
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Manual dispatch is the sole entry point; do not validate during development.
     name: Validation finale (Android, Windows, Linux et connecteurs)
     uses: ./.github/workflows/pr-unit-tests.yml
     with:

@@ -3554,3 +3554,16 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Régression statique ajoutée au contrat existant : VIN physique correspondant puis scan ultérieur sans VIN conserve la preuve ; VIN physique ultérieur contradictoire remplace la valeur et invalide la topologie OEM. Le test est ajouté mais **non exécuté**.
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FunctionalTestSuite.kt`, `app/src/test/java/com/camarodiag/gen5/ui/FunctionalTestSuiteTest.kt`, présent journal.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+
+
+## 2026-12-27 — gel des déclencheurs automatiques de validation avant finalisation 2.1.2
+
+- Revue des workflows présents sur `chore/unified-ci` : `.github/workflows/private-intake-validation.yml` déclenchait une suite de tests Node sur les pushes ciblant certains chemins de Knowledge ; `.github/workflows/pull-request-validation.yml` déclenchait la validation groupée lors des événements de PR dès que celle-ci n'était plus en brouillon.
+- Ces déclencheurs automatiques étaient incompatibles avec la règle actuelle : aucun test, build, compilation ou CI avant la finalisation 2.1.2 et une demande explicite.
+- Modifications : les deux workflows ne sont désormais déclenchables que par `workflow_dispatch`. Les workflows réutilisables `workflow_call` restent disponibles comme mécanismes internes de la validation groupée, sans déclencheur autonome.
+- La validation groupée manuelle reste disponible pour le jalon autorisé ; aucun workflow, test, build ou compilation n'a été lancé pendant cette modification.
+- Aucun changement Firebase, aucune communication ou écriture ECU, aucun merge ni release.
+- Revue statique : contrôle des événements `on`, des conditions de jobs et des références `workflow_call` ; les étapes de validation restent inchangées et ne sont pas exécutées.
+- Fichiers modifiés : `.github/workflows/private-intake-validation.yml`, `.github/workflows/pull-request-validation.yml` et le présent journal.
+- Branche et PR vérifiées avant publication : `chore/unified-ci`, PR #139 ouverte/brouillon/non fusionnée, HEAD parent `513c9250e5a6833b3d874035205e22264245b3cb`.
+- Suite : reprendre le lot logiciel fonctionnel 2.1.2 ; les validations restent différées jusqu'au jalon de finalisation et à la demande explicite.
