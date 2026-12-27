@@ -3336,3 +3336,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique par relecture des chemins concernés et du nouveau bloc de capture uniquement. Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, merge ou release.
 - Les preuves historiques BIN OSID `12648907`, couples HP Tuners/offsets, 24 instructions PowerPC, références GM E39/E39A, filtre documentaire et IDs GDS2/VAT sont conservés sans changement de niveau.
 - Suite concrète : poursuivre la vérification des frontières de publication des résultats VAT/GMLAN et vérifier les autres chemins d'erreur pré-observation qui ne passent pas par `reportConnectionLoss`, sans élargir le périmètre FlexFuel 2.1.2.
+
+## 2026-12-27 — empêcher la restauration différée de preuves VAT dans un contexte remplacé
+
+- Poursuite du même audit : `reportConnectionLoss` conservait correctement un rapport VAT pendant le nettoyage asynchrone, mais sa coroutine de restauration ne vérifiait que `connectionAttemptGeneration`.
+- Défaut établi : un changement de profil/licence ou un effacement de preuves véhicule peut invalider l'espace FlexFuel pendant que les jobs transport se terminent, sans nécessairement modifier la génération de connexion. La coroutine de perte de transport pouvait alors republier le rapport et ses métadonnées après cet effacement.
+- Correction dans `MainViewModel.reportConnectionLoss` : la restauration différée est maintenant liée à la génération de compte, au `AccountAccessSnapshot` exact, au véhicule sélectionné et à `vehicleEvidenceCleanupGeneration`, en plus de la génération de connexion. Si un de ces contextes change pendant le nettoyage, la restauration s'arrête avant toute publication.
+- Fichier applicatif modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
+- Commit applicatif : `21d7ff3b046cd05fe4a64ad4388b15a17d65aa64`.
+- Ce garde complète la correction précédente du détail d'échec : un rapport VAT peut toujours être conservé après une simple perte de transport sur le même véhicule/compte/profil, mais ne peut pas ressusciter après changement de compte, profil d'accès, véhicule ou invalidation explicite des preuves véhicule.
+- Contrôle statique : capture des quatre dimensions de contexte avant l'invalidation, comparaison après `join()` et avant `disconnect()`/restauration ; aucune modification des chemins d'acquisition, des observations brutes, de l'identité de panne ni du CSV.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, merge ou release.
+- Suite concrète : relire les autres restaurations différées VAT/GMLAN et vérifier qu'elles utilisent le même contrat de propriété de contexte, puis poursuivre les erreurs pré-observation hors du chemin `reportConnectionLoss`.
