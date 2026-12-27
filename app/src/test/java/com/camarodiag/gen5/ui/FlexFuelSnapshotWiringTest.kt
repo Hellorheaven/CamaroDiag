@@ -537,4 +537,21 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(failedExport.contains("no_observation_report_published"))
     }
 
+
+    @Test fun flexFuelVatReadUsesTheEpochCapturedBeforeItsAdmissionGuard() {
+        val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val acquisition = manager.substringAfter("suspend fun readSelectedFlexFuelVatCandidates(\\n        expectedVin: String,\\n        requireCurrent: () -> Unit,\\n        connectionGeneration")
+            .substringBefore("private suspend fun <T> withElmUdsReadSession")
+        assertTrue(acquisition.contains("val epoch = transportSessionEpoch.capture()"))
+        assertTrue(acquisition.contains("transportSessionEpoch.requireQueuedCurrent(epoch)"))
+        assertTrue(acquisition.contains("withSelectedUdsReadSessionAtEpoch(epoch, 0x7E0,0x7E8,33"))
+        assertFalse(acquisition.contains("withSelectedUdsReadSession(0x7E0,0x7E8,33"))
+
+        val selected = manager.substringAfter("private suspend fun <T> withSelectedUdsReadSessionAtEpoch(")
+            .substringBefore("Opens a VIN/profile-bound identity capture")
+        assertTrue(selected.contains("transportSessionEpoch.requireCurrent(epoch)"))
+        assertTrue(selected.contains("withJ2534BridgeUdsSessionAtEpoch(epoch"))
+        assertTrue(selected.contains("withStnUdsSessionAtEpoch(epoch"))
+        assertTrue(selected.contains("withElmUdsReadSession(epoch"))
+    }
 }

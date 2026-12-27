@@ -2493,9 +2493,32 @@ class BluetoothObdManager(context: Context) {
         timeoutMs: Long = 5000L,
         readDids: Set<Int> = emptySet(),
         block: suspend (UdsClient) -> T
+    ): T = withSelectedUdsReadSessionAtEpoch(
+        epoch = transportSessionEpoch.capture(),
+        requestCanId = requestCanId,
+        responseCanId = responseCanId,
+        protocolNumber = protocolNumber,
+        timeoutMs = timeoutMs,
+        readDids = readDids,
+        block = block
+    )
+
+    /**
+     * Opens the selected physical route using the caller's already captured
+     * transport epoch. Long-running acquisitions must not capture a replacement
+     * epoch after their own admission guard: otherwise a reconnect in that gap
+     * could let stale work enter (and potentially retire) the replacement link.
+     */
+    private suspend fun <T> withSelectedUdsReadSessionAtEpoch(
+        epoch: Long,
+        requestCanId: Int,
+        responseCanId: Int,
+        protocolNumber: Int,
+        timeoutMs: Long,
+        readDids: Set<Int>,
+        block: suspend (UdsClient) -> T
     ): T {
         // Route once per operation, never retry on a different ECU or adapter.
-        val epoch = transportSessionEpoch.capture()
         val extended = protocolNumber in setOf(34, 36, 64)
         require(protocolNumber in setOf(33, 34, 35, 36, 63, 64))
         val maxId = if (extended) 0x1FFFFFFF else 0x7FF
@@ -3061,7 +3084,7 @@ class BluetoothObdManager(context: Context) {
                     acquisitionStartedAtEpochMillis=checkNotNull(acquisitionStartedAtEpochMillis),
                     connectionGeneration=connectionGeneration,
                     acquisitionGeneration=acquisitionGeneration)
-                val report = withSelectedUdsReadSession(0x7E0,0x7E8,33,
+                val report = withSelectedUdsReadSessionAtEpoch(epoch, 0x7E0,0x7E8,33,
                     timeoutMs=5_000L,readDids=GmlanFlexFuelCandidateRead.readDids) { client ->
                     sessionEntered = true
                     acquisitionStartedAtEpochMillis = System.currentTimeMillis()

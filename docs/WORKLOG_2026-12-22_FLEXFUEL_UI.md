@@ -3631,3 +3631,15 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - PR #139 reste ouverte/brouillon/non fusionnée.
 
 - **Revue statique post-publication — export d'échec sans rapport :** correction de la ligne `transport_provenance` pour qu'elle n'emprunte ni le VIN/OSID historique ni le CAN ID de l'identité précédente. Seules les générations applicatives de la tentative sont exportées ; la ligne `identity_scope` reste la seule à porter l'ancienne identité, explicitement marquée `IDENTITY_CONTEXT_ONLY`. Contrat statique renforcé, non exécuté. Aucun test, build, compilation, CI ou accès ECU.
+
+## 2026-12-27 — conserver l'epoch de transport de bout en bout pour l'acquisition VAT
+
+- Revue du parcours complet de réservation UDS : readSelectedFlexFuelVatCandidates capturait un epoch de transport puis validait cet epoch avant d'appeler withSelectedUdsReadSession, qui en capturait un second indépendamment.
+- Défaut de concurrence identifié : si une reconnexion remplaçait l'adaptateur entre ces deux captures, le travail FlexFuel obsolète pouvait entrer dans la session du nouvel epoch. Son garde initial rejetait ensuite l'ancien contexte, mais le chemin d'annulation du wrapper interne pouvait retirer le nouvel epoch, donc la connexion de remplacement.
+- Correction regroupée dans BluetoothObdManager : extraction de withSelectedUdsReadSessionAtEpoch(...). L'API générale conserve son comportement en capturant son epoch puis en déléguant ; l'acquisition FlexFuel transmet désormais explicitement l'epoch qu'elle a capturé avant son garde. La sélection J2534/STN/ELM, l'attente du mutex, les chemins d'annulation et les retraits conditionnels utilisent ainsi le même epoch de bout en bout. Une opération obsolète ne peut plus adopter ni fermer une connexion de remplacement.
+- Revue statique du cycle : reconnexion avant admission (refus sur epoch obsolète, sans toucher au nouveau lien), attente du mutex (epoch conservé et timeout non destructif avant admission), annulation après admission (retrait conditionnel de l'ancien epoch), restauration ELM/STN et erreurs J2534 (chemins existants conservés), publication des rapports (gardes de contexte et générations inchangés).
+- Contrat statique ajouté dans FlexFuelSnapshotWiringTest.kt pour vérifier que l'acquisition FlexFuel transmet l'epoch initial aux trois transports et que le helper ne le recapture pas. Contrat ajouté mais non exécuté.
+- Fichiers modifiés : communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt, app/src/test/java/com/camarodiag/gen5/ui/FlexFuelSnapshotWiringTest.kt, présent journal.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication : lot unique sur chore/unified-ci, PR #139 ; le HEAD parent était 0b8344caa3be82d9a4c12c92fc8249e954e3cd30. La PR reste ouverte/brouillon/non fusionnée.
+- Suite technique : poursuivre la revue statique des chemins de fin de session et d'invalidation pour vérifier que les rapports VAT partiels/historiques restent rattachés au même epoch sans être republiés après invalidation.
