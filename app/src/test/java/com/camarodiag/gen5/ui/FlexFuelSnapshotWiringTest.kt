@@ -570,6 +570,15 @@ class FlexFuelSnapshotWiringTest {
             .substringBefore("fun clearFuelAcquisition()")
         assertTrue(invalidation.contains("flexFuelVatAttemptConnectionGeneration = null"))
         assertTrue(invalidation.contains("flexFuelVatAttemptAcquisitionGeneration = null"))
+
+        // A connection-generation transition invalidates live identity but keeps
+        // the retained VAT report's own attempt provenance for historical export.
+        val transition = connection.substringAfter("internal fun nextConnectionGeneration(): Long")
+            .substringBefore("private fun connectWithResult(")
+        assertTrue(transition.contains("val retainedVatAttemptConnectionGeneration = vatBeforeTransition.flexFuelVatAttemptConnectionGeneration"))
+        assertTrue(transition.contains("val retainedVatAttemptAcquisitionGeneration = vatBeforeTransition.flexFuelVatAttemptAcquisitionGeneration"))
+        assertTrue(transition.contains("flexFuelVatAttemptConnectionGeneration = retainedVatAttemptConnectionGeneration"))
+        assertTrue(transition.contains("flexFuelVatAttemptAcquisitionGeneration = retainedVatAttemptAcquisitionGeneration"))
     }
 
 
