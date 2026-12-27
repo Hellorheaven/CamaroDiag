@@ -191,6 +191,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 flexFuelVatRead = null,
                 flexFuelVatAttemptConnectionGeneration = null,
                 flexFuelVatAttemptAcquisitionGeneration = null,
+                flexFuelVatAttemptContext = null,
                 flexFuelVatReadFailed = false,
                 flexFuelVatReadFromLatestAttempt = false,
                 flexFuelVatFailureReason = null,
@@ -1029,6 +1030,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         // a replacement identity read must invalidate an older scan's result.
         val physicalIdentityGeneration=calibrationIdentityGeneration
         val generation=++gmlanIdentityGeneration
+        val attemptContext = FlexFuelVatAttemptContext(
+            selectedVehicleVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT),
+            selectedModelYear = vehicle.modelYear,
+            selectedEngineRpo = vehicle.engine.rpo,
+            startedAtEpochMillis = System.currentTimeMillis(),
+            connectionGeneration = connection,
+            acquisitionGeneration = generation
+        )
         fun contextCurrent() = isCurrentAccountGeneration(account) &&
             connection==connectionAttemptGeneration && generation==gmlanIdentityGeneration &&
             physicalIdentityGeneration==calibrationIdentityGeneration &&
@@ -1044,6 +1053,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 flexFuelVatFailureIdentity = latest.gmlanIdentity,
                 flexFuelVatAttemptConnectionGeneration = connection,
                 flexFuelVatAttemptAcquisitionGeneration = generation,
+                flexFuelVatAttemptContext = attemptContext,
                 isGmlanReading=true,
                 isFlexFuelVatReading=true,
                 flexFuelVatReadFailed=false,
@@ -1393,6 +1403,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             gmlanIdentityTransport = null, flexFuelVatFailureIdentity = null, flexFuelVatRead = null,
             flexFuelVatAttemptConnectionGeneration = null,
             flexFuelVatAttemptAcquisitionGeneration = null,
+            flexFuelVatAttemptContext = null,
             flexFuelVatReadFailed = false, flexFuelVatReadFromLatestAttempt = false,
             flexFuelVatFailureReason = null, flexFuelVatFailureDetail = null,
             gmlanIdentityFailed = false, fuelOsIdentityCurrent = null) }

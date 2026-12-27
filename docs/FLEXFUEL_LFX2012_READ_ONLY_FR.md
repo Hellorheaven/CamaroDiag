@@ -91,3 +91,10 @@ Le changement de compte et la perte de communication réservent le transport jus
 La perte de liaison invalide également les générations et annule les lectures UDS, scans OBD, audits kilométriques, identifications Mode 09/GMLAN et captures mémoire J2534 avant d'afficher l'état déconnecté. Le nettoyage attend ensuite la terminaison des jobs capturés avant de fermer le transport ; les résultats suspendus de l'ancienne liaison ne peuvent pas être publiés.
 
 Les transitions explicites de connexion (J2534, USB/Bluetooth/Wi-Fi et simulateur) capturent les jobs de lecture avant l'invalidation de génération, attendent leur fin, arrêtent ensuite les jobs CAN, puis ferment l'ancien transport avant d'ouvrir le suivant. Le chemin de déconnexion utilise le même ordre. `markAdapterDisconnected` peut être appelé sans lancer un second nettoyage asynchrone lorsque le gestionnaire de connexion possède déjà la séquence de fermeture ; cela évite qu'un ancien nettoyage différé ferme la nouvelle liaison.
+
+
+## Export d'une tentative VAT sans rapport ni identité GMLAN
+
+Le contexte d'une tentative est capturé à son démarrage : VIN du véhicule sélectionné, année-modèle, code moteur, horodatage applicatif et générations de connexion/acquisition. Ces champs décrivent le profil choisi et l'opération applicative ; ils ne sont jamais présentés comme une identité physique ECM. Si aucune identité GMLAN n'est disponible, l'export porte explicitement NOT_OBSERVED pour le VIN, l'OSID et le répondant ECU. Si une identité antérieure est conservée, elle reste dans une ligne distincte marquée comme contexte d'observation GMLAN retenu, et n'est pas attribuée à la tentative échouée.
+
+Une perte de transport conserve le contexte et les générations de la tentative comme historique. Les invalidations de compte, profil, licence, véhicule ou VIN effacent ce contexte. Aucun adaptateur, transport, protocole, endpoint ou epoch physique n'est déduit : en l'absence de rapport VAT, ces champs restent NOT_CAPTURED_NO_REPORT. L'export continue de joindre les correspondances BIN historiques avec leur provenance indépendante.

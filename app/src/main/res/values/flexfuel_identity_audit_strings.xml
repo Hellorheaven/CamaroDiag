@@ -9,6 +9,7 @@
     <string name="flexfuel_identity_vat_pending">Unresolved reply (timed out, absent or malformed): transport disconnected for safety. Reconnect before retrying.</string>
     <string name="flexfuel_identity_vat_unresolved_detail">The acquisition stopped at an unresolved ECU response. The transport was retired; retained observations are partial and do not establish a completed read.</string>
     <string name="flexfuel_identity_vat_interrupted">Read unconfirmed or interrupted.</string>
+    <string name="flexfuel_identity_vat_attempt_context_notice">Failure export records the selected vehicle profile and application attempt context only. It does not assert an ECU VIN, OSID, responder or transport identity.</string>
     <string name="flexfuel_identity_vat_cancelled_detail">The acquisition was cancelled before completion. Any retained observations are partial and must not be treated as a completed read.</string>
     <string name="flexfuel_identity_vat_latest">Latest acquisition evidence · VIN %1$s · OSID %2$s</string>
     <string name="flexfuel_identity_vat_history">Historical evidence · VIN %1$s · OSID %2$s</string>

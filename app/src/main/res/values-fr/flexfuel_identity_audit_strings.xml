@@ -9,6 +9,7 @@
     <string name="flexfuel_identity_vat_pending">Réponse non résolue (délai dépassé, absente ou mal formée) : transport déconnecté par sécurité. Reconnecter avant un nouvel essai.</string>
     <string name="flexfuel_identity_vat_unresolved_detail">L’acquisition s’est arrêtée sur une réponse calculateur non résolue. Le transport a été retiré ; les observations conservées sont partielles et ne constituent pas une lecture achevée.</string>
     <string name="flexfuel_identity_vat_interrupted">Lecture non confirmée ou interrompue.</string>
+    <string name="flexfuel_identity_vat_attempt_context_notice">L’export d’échec conserve uniquement le profil de véhicule sélectionné et le contexte applicatif de la tentative. Il n’atteste aucun VIN, OSID, répondant ni transport du calculateur.</string>
     <string name="flexfuel_identity_vat_cancelled_detail">L’acquisition a été annulée avant son terme. Les observations conservées sont partielles et ne doivent pas être considérées comme une lecture complète.</string>
     <string name="flexfuel_identity_vat_latest">Preuve de la dernière acquisition · VIN %1$s · OSID %2$s</string>
     <string name="flexfuel_identity_vat_history">Preuve historique · VIN %1$s · OSID %2$s</string>

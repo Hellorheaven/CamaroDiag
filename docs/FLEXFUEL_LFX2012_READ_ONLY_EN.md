@@ -79,3 +79,10 @@ Account changes and communication loss reserve the transport until diagnostic jo
 On link loss, generations for UDS reads, OBD scans, mileage audits, Mode 09/GMLAN identification, and J2534 memory captures are also invalidated and their jobs cancelled before the disconnected state is shown. Cleanup then waits for the captured jobs to complete before closing the transport; suspended results from the old link cannot be published.
 
 Explicit connection transitions (J2534, USB/Bluetooth/Wi-Fi, and simulator) capture read jobs before generation invalidation, wait for their completion, then stop CAN jobs and close the previous transport before opening the next one. The disconnect path follows the same order. `markAdapterDisconnected` can skip starting a second asynchronous teardown when the connection manager already owns the serialized close sequence; this prevents stale deferred cleanup from closing the replacement link.
+
+
+## VAT attempt export without a report or GMLAN identity
+
+An attempt context is captured when the read starts: selected vehicle VIN, model year, engine code, application timestamp, and connection/acquisition generations. These fields describe the selected profile and application operation; they are never presented as a physical ECM identity. If no GMLAN identity is available, the export explicitly marks ECU VIN, OSID, and responder as NOT_OBSERVED. If a prior GMLAN identity is retained, it remains in a separate row labelled as retained identity-observation context and is not attributed to the failed attempt.
+
+A transport loss preserves the attempt context and generations as history. Account, profile, licence, vehicle, or VIN invalidation clears this context. No adapter, transport, protocol, endpoint, or physical epoch is inferred: without a VAT report, those fields remain NOT_CAPTURED_NO_REPORT. Historical BIN comparisons remain attached with their independent provenance.

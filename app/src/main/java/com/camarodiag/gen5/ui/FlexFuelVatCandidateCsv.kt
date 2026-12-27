@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead
+import com.camarodiag.gen5.data.obd.GmlanIdentityEvidence
 import com.camarodiag.gen5.data.obd.FlexFuelObdParameterPlan
 import java.util.Locale
 
@@ -117,48 +118,58 @@ internal object FlexFuelVatCandidateCsv {
         }
     }
 
-    /** Export a failed first attempt when no observation report was ever published. */
+    /** Export a failed first attempt without promoting selected-vehicle data to ECU identity. */
     fun encodeAttemptWithoutReport(
-        vin: String,
-        osid: Long,
-        responseCanId: String,
+        attemptContext: FlexFuelVatAttemptContext,
+        identityContext: GmlanIdentityEvidence?,
         failureReason: FlexFuelVatFailureReason?,
         failureDetail: String?,
-        connectionGeneration: Long? = null,
-        acquisitionGeneration: Long? = null
     ): String = buildString {
-        append('\uFEFF')
+        append('\\uFEFF')
         appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
         row("schema", "", "", "", "", "", "", "", "", "",
-            "READ_ONLY_EVIDENCE", "schema", "camarodiag-flexfuel-vat-candidate-v1",
+            "READ_ONLY_EVIDENCE", "schema", "camarodiag-flexfuel-vat-candidate-v2",
             "failure_export_only;no_observation_report;not_an_ethanol_measurement;not_activation_proof")
         row("qualification_scope", "", "", "", "", "", "", "", "", "",
             "NOT_QUALIFIED", "safety_flags",
             "observation_only=true;ethanol_measurement=false;flexfuel_activation_verified=false;" +
                 "parameter_semantics_verified=false;permits_writing=false",
             "No observation report was published; this row records failure context only.")
-        row("identity_scope", vin, osid, "", "", responseCanId, "", "", "", "",
-            "IDENTITY_CONTEXT_ONLY", "identity_basis",
-            "source=GMLAN_UDS_READ_ONLY;vin_osid_from_prior_identity_observation;" +
-                "ecu_family=UNCONFIRMED;hardware_part_number=NOT_CAPTURED;" +
-                "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED;" +
-                "transport_session_epoch=NOT_CAPTURED_NO_REPORT;adapter=NOT_CAPTURED_NO_REPORT;transport=NOT_CAPTURED_NO_REPORT",
-            "No candidate report or final identity recheck is available in this failure export.")
-        row("acquisition", "", "", "", "", "", "", "", "", "",
+        // Keep the selected VIN out of the CSV ECU-identity column.
+        row("attempt_vehicle_context", "", "", attemptContext.startedAtEpochMillis,
+            "", "", "", "", "", "", "SELECTED_VEHICLE_CONTEXT", "selected_vehicle_profile",
+            "vin=" + attemptContext.selectedVehicleVin,
+            "model_year=" + attemptContext.selectedModelYear +
+                ";engine_rpo=" + attemptContext.selectedEngineRpo +
+                ";source=selected_vehicle_profile;not_an_ecu_identity_observation")
+        if (identityContext != null) {
+            row("identity_scope", identityContext.vin, identityContext.operatingSystemId, "", "", identityContext.responseCanId,
+                "", "", "", "", "GMLAN_IDENTITY_CONTEXT_AT_ATTEMPT_START", "identity_basis",
+                "source=GMLAN_UDS_READ_ONLY;vin_osid_from_retained_identity_observation;" +
+                    "ecu_family=UNCONFIRMED;hardware_part_number=NOT_CAPTURED;" +
+                    "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED;" +
+                    "transport_session_epoch=NOT_CAPTURED_NO_REPORT",
+                "Identity was observed before the VAT attempt; it is context only and not an observation produced by the failed VAT attempt.")
+        } else {
+            row("identity_scope", "", "", "", "", "", "", "", "", "",
+                "NOT_OBSERVED", "identity_basis",
+                "vin=NOT_OBSERVED;osid=NOT_OBSERVED;response_can_id=NOT_OBSERVED;" +
+                    "ecu_family=UNCONFIRMED;hardware_part_number=NOT_CAPTURED;" +
+                    "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED",
+                "No GMLAN identity observation is available for this failure export.")
+        }
+        row("acquisition", "", "", attemptContext.startedAtEpochMillis, "", "", "", "", "", "",
             "NO_REPORT", "latest_attempt_status",
             failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION",
             failureDetail?.take(180).orEmpty())
-        row("transport_provenance", "", "", "", "", "", "", "", "", "",
+        row("transport_provenance", "", "", attemptContext.startedAtEpochMillis, "", "", "", "", "", "",
             "ATTEMPT_CONTEXT", "application_generations",
-            "connection_generation=" + (connectionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
-                ";acquisition_generation=" + (acquisitionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
+            "connection_generation=" + attemptContext.connectionGeneration +
+                ";acquisition_generation=" + attemptContext.acquisitionGeneration +
                 ";transport_session_epoch=NOT_CAPTURED_NO_REPORT;adapter=NOT_CAPTURED_NO_REPORT;transport=NOT_CAPTURED_NO_REPORT",
-            "Attempt generations are application context only; no physical UDS report/session provenance was published."),
+            "Attempt timestamp and generations are application context only; no physical UDS report/session provenance was published.")
         row("report", "", "", "", "", "", "", "", "", "",
             "NO_REPORT", "", "", "no_observation_report_published")
-        // These are pre-existing, controlled BIN comparison facts, not
-        // observations from the failed ECU acquisition. Keep capture/session
-        // fields empty and retain their independent reference OSID in detail.
         appendBinCalibrationEvidence()
     }
 

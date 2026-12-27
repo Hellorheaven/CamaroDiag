@@ -325,18 +325,18 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     state.flexFuelVatRead?.vin != selected) &&
                 state.flexFuelVatReadFailed && !state.isFlexFuelVatReading &&
                 !latestVatAttemptHasReport) {
-                (state.flexFuelVatFailureIdentity ?: state.gmlanIdentity)
-                    ?.takeIf { it.vin == selected }?.let { failedIdentity ->
+                state.flexFuelVatAttemptContext
+                    ?.takeIf { it.selectedVehicleVin == selected }?.let { attemptContext ->
+                    val failedIdentity = state.flexFuelVatFailureIdentity
+                        ?.takeIf { it.vin == selected }
+                    val identityLabel = failedIdentity?.operatingSystemId?.toString() ?: "identity-unresolved"
                     val failedCsv = FlexFuelVatCandidateCsv.encodeAttemptWithoutReport(
-                        vin = selected,
-                        osid = failedIdentity.operatingSystemId,
-                        responseCanId = failedIdentity.responseCanId,
+                        attemptContext = attemptContext,
+                        identityContext = failedIdentity,
                         failureReason = state.flexFuelVatFailureReason,
-                        failureDetail = state.flexFuelVatFailureDetail,
-                        connectionGeneration = state.flexFuelVatAttemptConnectionGeneration,
-                        acquisitionGeneration = state.flexFuelVatAttemptAcquisitionGeneration
+                        failureDetail = state.flexFuelVatFailureDetail
                     )
-                    Text(stringResource(R.string.flexfuel_identity_vat_no_report_export_notice),
+                    Text(stringResource(R.string.flexfuel_identity_vat_attempt_context_notice),
                         color = TextMuted, fontSize = 11.sp)
                     OutlinedButton(onClick = {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
@@ -355,7 +355,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     OutlinedButton(onClick = {
                         pendingVatCsv = failedCsv
                         val pickerOpened = runCatching {
-                            saveVatCsv.launch("CamaroDiag_FlexFuel_VAT_${selected}_${failedIdentity.operatingSystemId}_failure.csv")
+                            saveVatCsv.launch("CamaroDiag_FlexFuel_VAT_${selected}_${identityLabel}_failure.csv")
                         }.isSuccess
                         if (!pickerOpened) {
                             pendingVatCsv = null
@@ -370,7 +370,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         val share = Intent(Intent.ACTION_SEND).apply {
                             type = "text/csv"
                             putExtra(Intent.EXTRA_SUBJECT,
-                                "CamaroDiag FlexFuel VAT failure · $selected · OSID ${failedIdentity.operatingSystemId}")
+                                "CamaroDiag FlexFuel VAT failure · $selected · ${identityLabel}")
                             putExtra(Intent.EXTRA_TEXT, failedCsv)
                         }
                         val shared = runCatching {

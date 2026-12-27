@@ -110,6 +110,16 @@ enum class FlexFuelVatFailureReason { INTERRUPTED, UNRESOLVED_RESPONSE }
 /** Transport that actually produced the current physical GMLAN identity observation. */
 enum class GmlanIdentityTransport { BLUETOOTH_OBD, J2534_BRIDGE }
 
+/** Context of a VAT attempt, deliberately separate from any ECU identity observation. */
+data class FlexFuelVatAttemptContext(
+    val selectedVehicleVin: String,
+    val selectedModelYear: Int,
+    val selectedEngineRpo: String,
+    val startedAtEpochMillis: Long,
+    val connectionGeneration: Long,
+    val acquisitionGeneration: Long
+)
+
 data class CalibrationWorkspaceState(
     val isReading: Boolean = false,
     val isGmlanReading: Boolean = false,
@@ -232,7 +242,9 @@ data class CalibrationWorkspaceState(
     val mapError: String? = null,
     /** Generations of the latest VAT attempt, including failures before a report exists. */
     val flexFuelVatAttemptConnectionGeneration: Long? = null,
-    val flexFuelVatAttemptAcquisitionGeneration: Long? = null
+    val flexFuelVatAttemptAcquisitionGeneration: Long? = null,
+    /** Selected vehicle context only; never an assertion about the physical ECU identity. */
+    val flexFuelVatAttemptContext: FlexFuelVatAttemptContext? = null
 ) {
     val hasMode09Identification: Boolean
         get() = ecuVinResponse.isNotBlank() || ecuNameResponse.isNotBlank() ||

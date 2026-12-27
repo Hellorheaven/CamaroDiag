@@ -339,6 +339,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         val retainedVatFailureDetail = vatBeforeDisconnect.flexFuelVatFailureDetail
         val retainedVatAttemptConnectionGeneration = vatBeforeDisconnect.flexFuelVatAttemptConnectionGeneration
         val retainedVatAttemptAcquisitionGeneration = vatBeforeDisconnect.flexFuelVatAttemptAcquisitionGeneration
+        val retainedVatAttemptContext = vatBeforeDisconnect.flexFuelVatAttemptContext
         // Capture the active state *before* Stop can complete asynchronously.
         // Otherwise a partially archived monitor session could be exported as complete.
         val wasCapturing = canMonitorJob != null || _liveCanMonitorState.value.isCapturing
@@ -378,7 +379,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                     // interrupted before adapter teardown; retain its app-level
                     // generations without treating them as a live connection.
                     flexFuelVatAttemptConnectionGeneration = retainedVatAttemptConnectionGeneration,
-                    flexFuelVatAttemptAcquisitionGeneration = retainedVatAttemptAcquisitionGeneration
+                    flexFuelVatAttemptAcquisitionGeneration = retainedVatAttemptAcquisitionGeneration,
+                    flexFuelVatAttemptContext = retainedVatAttemptContext
                 )
             }
         }
@@ -414,6 +416,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
         // Preserve the app-level provenance alongside the retained historical report.
         val retainedVatAttemptConnectionGeneration = vatBeforeTransition.flexFuelVatAttemptConnectionGeneration
         val retainedVatAttemptAcquisitionGeneration = vatBeforeTransition.flexFuelVatAttemptAcquisitionGeneration
+        val retainedVatAttemptContext = vatBeforeTransition.flexFuelVatAttemptContext
         val next = ++connectionAttemptGeneration
         calibrationViewModel.invalidateCalibrationIdentity()
         calibrationViewModel.invalidateGmlanIdentity()
@@ -442,7 +445,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                         ?: localizedContext.getString(R.string.flexfuel_identity_vat_cancelled_detail)
                 else retainedVatFailureDetail,
                 flexFuelVatAttemptConnectionGeneration = retainedVatAttemptConnectionGeneration,
-                flexFuelVatAttemptAcquisitionGeneration = retainedVatAttemptAcquisitionGeneration
+                flexFuelVatAttemptAcquisitionGeneration = retainedVatAttemptAcquisitionGeneration,
+                flexFuelVatAttemptContext = retainedVatAttemptContext
             )
         }
         pendingUsbPermissionRetry = null

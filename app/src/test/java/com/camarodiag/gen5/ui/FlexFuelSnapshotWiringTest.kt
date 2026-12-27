@@ -506,16 +506,36 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(flow.contains("connection, generation)"))
         assertTrue(flow.contains("flexFuelVatAttemptConnectionGeneration = connection"))
         assertTrue(flow.contains("flexFuelVatAttemptAcquisitionGeneration = generation"))
+        assertTrue(flow.contains("flexFuelVatAttemptContext = attemptContext"))
+        assertTrue(flow.contains("selectedVehicleVin = vehicle.vin.trim().uppercase"))
+        assertTrue(flow.contains("startedAtEpochMillis = System.currentTimeMillis()"))
+        val workspace = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+        assertTrue(workspace.contains("data class FlexFuelVatAttemptContext"))
+        assertTrue(workspace.contains("selectedVehicleVin: String"))
         val csv = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt").readText()
         val reportExport = csv.substringAfter("fun encode(").substringBefore("fun encodeAttemptWithoutReport(")
         val failedExport = csv.substringAfter("fun encodeAttemptWithoutReport(")
             .substringBefore("private fun StringBuilder.appendBinCalibrationEvidence()")
         assertTrue(reportExport.contains("report.connectionGeneration"))
         assertTrue(reportExport.contains("report.acquisitionGeneration"))
+        assertTrue(failedExport.contains("attempt_vehicle_context"))
+        assertTrue(failedExport.contains("selected_vehicle_profile"))
+        assertTrue(failedExport.contains("not_an_ecu_identity_observation"))
+        assertTrue(failedExport.contains("NOT_OBSERVED"))
+        assertTrue(failedExport.contains("attemptContext.startedAtEpochMillis"))
+        assertTrue(failedExport.contains("attemptContext.selectedVehicleVin"))
+        assertTrue(failedExport.contains("identityContext != null"))
+        assertTrue(failedExport.contains("identityContext.operatingSystemId"))
+        assertTrue(failedExport.contains("GMLAN_IDENTITY_CONTEXT_AT_ATTEMPT_START"))
         assertTrue(failedExport.contains("connection_generation="))
         assertTrue(failedExport.contains("acquisition_generation="))
         assertTrue(failedExport.contains("NOT_CAPTURED_NO_REPORT"))
-        assertTrue(failedExport.contains("row(\"transport_provenance\", \"\", \"\", \"\", \"\", \"\""))
+        assertTrue(failedExport.contains("transport_provenance"))
+        assertTrue(failedExport.contains("transport_session_epoch=NOT_CAPTURED_NO_REPORT"))
+        val panel = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        assertTrue(panel.contains("state.flexFuelVatAttemptContext"))
+        assertTrue(panel.contains("identity-unresolved"))
+        assertTrue(panel.contains("identityContext = failedIdentity"))
     }
 
     @Test fun binCalibrationEvidenceKeepsIndependentHistoricalProvenance() {
@@ -561,6 +581,8 @@ class FlexFuelSnapshotWiringTest {
             .substringBefore("/** Shared revision")
         assertTrue(disconnect.contains("val retainedVatAttemptConnectionGeneration = vatBeforeDisconnect.flexFuelVatAttemptConnectionGeneration"))
         assertTrue(disconnect.contains("val retainedVatAttemptAcquisitionGeneration = vatBeforeDisconnect.flexFuelVatAttemptAcquisitionGeneration"))
+        assertTrue(disconnect.contains("val retainedVatAttemptContext = vatBeforeDisconnect.flexFuelVatAttemptContext"))
+        assertTrue(disconnect.contains("flexFuelVatAttemptContext = retainedVatAttemptContext"))
         assertTrue(disconnect.contains("if (vatWasReading || retainedVatReport != null || retainedVatReadFailed)"))
         assertTrue(disconnect.contains("flexFuelVatAttemptConnectionGeneration = retainedVatAttemptConnectionGeneration"))
         assertTrue(disconnect.contains("flexFuelVatAttemptAcquisitionGeneration = retainedVatAttemptAcquisitionGeneration"))
@@ -570,6 +592,7 @@ class FlexFuelSnapshotWiringTest {
             .substringBefore("fun clearFuelAcquisition()")
         assertTrue(invalidation.contains("flexFuelVatAttemptConnectionGeneration = null"))
         assertTrue(invalidation.contains("flexFuelVatAttemptAcquisitionGeneration = null"))
+        assertTrue(invalidation.contains("flexFuelVatAttemptContext = null"))
 
         // A connection-generation transition invalidates live identity but keeps
         // the retained VAT report's own attempt provenance for historical export.
@@ -577,8 +600,17 @@ class FlexFuelSnapshotWiringTest {
             .substringBefore("private fun connectWithResult(")
         assertTrue(transition.contains("val retainedVatAttemptConnectionGeneration = vatBeforeTransition.flexFuelVatAttemptConnectionGeneration"))
         assertTrue(transition.contains("val retainedVatAttemptAcquisitionGeneration = vatBeforeTransition.flexFuelVatAttemptAcquisitionGeneration"))
+        assertTrue(transition.contains("val retainedVatAttemptContext = vatBeforeTransition.flexFuelVatAttemptContext"))
+        assertTrue(transition.contains("flexFuelVatAttemptContext = retainedVatAttemptContext"))
         assertTrue(transition.contains("flexFuelVatAttemptConnectionGeneration = retainedVatAttemptConnectionGeneration"))
         assertTrue(transition.contains("flexFuelVatAttemptAcquisitionGeneration = retainedVatAttemptAcquisitionGeneration"))
+
+        val main = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val loss = main.substringAfter("internal fun reportConnectionLoss(error: Throwable)")
+            .substringBefore("// Observe the actual coroutine reservation")
+        assertTrue(loss.contains("val retainedVatAttemptContext = vatBeforeLoss.flexFuelVatAttemptContext"))
+        assertTrue(loss.contains("retainedVatAttemptContext != null"))
+        assertTrue(loss.contains("flexFuelVatAttemptContext = retainedVatAttemptContext"))
     }
 
 
