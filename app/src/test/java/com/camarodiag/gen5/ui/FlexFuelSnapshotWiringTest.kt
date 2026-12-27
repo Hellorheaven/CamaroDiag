@@ -399,8 +399,11 @@ class FlexFuelSnapshotWiringTest {
 
     @Test fun finalE39IdentityFailureIsClearlyMarkedAsPartialEvidence() {
         val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
-        assertTrue(panel.contains("VIN/OSID not reread or changed"))
-        assertTrue(panel.contains("VIN/OSID non relu ou différent"))
+        assertTrue(panel.contains("R.string.flexfuel_identity_vat_identity_unconfirmed"))
+        val en=File("src/main/res/values/flexfuel_identity_audit_strings.xml").readText()
+        val fr=File("src/main/res/values-fr/flexfuel_identity_audit_strings.xml").readText()
+        assertTrue(en.contains("Final identity unconfirmed"))
+        assertTrue(fr.contains("Identité finale non confirmée"))
         val source=File("../diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt").readText()
         assertTrue(source.contains("FinalIdentityStatus.UNCONFIRMED"))
         assertTrue(source.contains("return report(false,true,FinalIdentityStatus.UNCONFIRMED)"))
@@ -420,15 +423,29 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(panel.contains("enabled = canPin && vatReadAvailable"))
         assertTrue(panel.contains("state.flexFuelVatRead?.takeIf { it.vin==selected }"))
         assertFalse(panel.contains("state.flexFuelVatRead?.takeIf { physicalMatch && it.vin==selected }"))
-        assertTrue(panel.contains("Historical evidence"))
-        assertTrue(panel.contains("Preuve historique"))
+        assertTrue(panel.contains("R.string.flexfuel_identity_vat_history"))
+        val en=File("src/main/res/values/flexfuel_identity_audit_strings.xml").readText()
+        val fr=File("src/main/res/values-fr/flexfuel_identity_audit_strings.xml").readText()
+        assertTrue(en.contains("Historical evidence"))
+        assertTrue(fr.contains("Preuve historique"))
     }
 
     @Test fun unresolvedE39CandidateReportExplainsTransportRetirementAndReconnect() {
         val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
-        assertTrue(panel.contains("state.flexFuelVatRead?.stoppedOnUnresolvedResponse == true"))
-        assertTrue(panel.contains("transport disconnected for safety. Reconnect before retrying."))
-        assertTrue(panel.contains("transport déconnecté par sécurité. Reconnecter avant un nouvel essai."))
+        assertTrue(panel.contains("FlexFuelVatFailureReason.UNRESOLVED_RESPONSE"))
+        assertTrue(panel.contains("R.string.flexfuel_identity_vat_pending"))
+        val model=File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        assertTrue(model.contains("FlexFuelVatFailureReason.UNRESOLVED_RESPONSE"))
+        assertTrue(model.contains("R.string.flexfuel_identity_vat_unresolved_detail"))
+        val manager=File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val acquisition=manager.substringAfter("suspend fun readSelectedFlexFuelVatCandidates(")
+            .substringBefore("private suspend fun <T> withElmUdsReadSession(")
+        assertTrue(acquisition.contains("!observed.transportSynchronizedAfterObservationTimeout"))
+        assertTrue(acquisition.contains("throw FlexFuelCandidateReadIncompleteException(observed)"))
+        val en=File("src/main/res/values/flexfuel_identity_audit_strings.xml").readText()
+        val fr=File("src/main/res/values-fr/flexfuel_identity_audit_strings.xml").readText()
+        assertTrue(en.contains("transport disconnected for safety. Reconnect before retrying."))
+        assertTrue(fr.contains("transport déconnecté par sécurité. Reconnecter avant un nouvel essai."))
     }
 
     @Test fun e39CandidateDidAuditDisplaysExactReadOnlyExchanges() {
