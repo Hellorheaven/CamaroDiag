@@ -60,6 +60,7 @@ object FlexFuelObdParameterTransaction {
             evidenceReference.isNotBlank() &&
             evidenceReference == definition.evidenceReference &&
             procedureRevision.isNotBlank() &&
+            definition.procedureRevision == procedureRevision &&
             qualifiedIdentity == definition.identity &&
             qualifiedEditorNumber == definition.editorNumber &&
             qualifiedReadDid == definition.readDid &&
@@ -76,6 +77,8 @@ object FlexFuelObdParameterTransaction {
         val byteCount: Int,
         permittedValues: List<ByteArray>,
         val evidenceReference: String,
+        /** Exact revision of the OEM procedure bound to the first-write qualification. */
+        val procedureRevision: String? = null,
         val physicalRoute: DefaultSessionPhysicalRoute? = null,
         val firstWriteQualification: FirstWriteQualification? = null
     ) {
@@ -83,6 +86,10 @@ object FlexFuelObdParameterTransaction {
 
         init {
             require(editorNumber in setOf(201, 20220, 330, 3145, 3146, 3147, 3148))
+            require(firstWriteQualification == null ||
+                FlexFuelObdParameterPlan.hasCanonicalIdentityToken(procedureRevision)) {
+                "A qualified write definition must pin an exact procedure revision."
+            }
             require(identity.controllerFamily in setOf("E39", "E39A"))
             require(identity.operatingSystemId?.matches(Regex("[0-9]{8}")) == true &&
                 identity.operatingSystemId != "00000000")
