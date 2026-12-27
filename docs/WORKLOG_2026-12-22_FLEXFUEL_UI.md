@@ -3579,3 +3579,16 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Contrat statique ajouté pour les deux transports, l'export et les invalidations. Il n'a pas été exécuté. Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Revue statique du lot : la provenance reste attachée à la même identité immutable ; aucun champ Mode 09, VIN, CALID, CVN, OSID ou endpoint d'une autre acquisition n'est emprunté. L'export conserve son format v1 et ajoute des champs JSON optionnels rétrocompatibles.
 - Prochaine action : poursuivre le raccordement des observations d'identité partielles et des rapports VAT à leur provenance de session sans fabriquer de capture UDS complète ni de profil OEM E39/E39A.
+
+## 2026-12-27 — conserver le pont J2534 après timeout d'observation pendant l'identité initiale
+
+- Reprise sur la branche `chore/unified-ci`, HEAD vérifié `332ad0136349e12199afc391addbba3dd0fe1277`, PR #139 ouverte/brouillon/non fusionnée. Journal complet relu ; issues #142 et #143 relues.
+- Revue du parcours complet : `CalibrationViewModel.readFlexFuelVatCandidates` → `BluetoothObdManager.readSelectedFlexFuelVatCandidates` → réservation `withSelectedUdsReadSession` → `GmlanFlexFuelCandidateRead.acquire` → `GmlanReadOnlyIdentity.readStable` → client UDS → transport J2534/TLS JSON-lines.
+- Défaut précis : les timeouts d'observation J2534 non terminaux sont traités comme synchronisés lorsqu'ils surviennent pendant les lectures VAT ou boot-part, mais un timeout pendant le premier passage VIN/OSID survient avant la construction du rapport. Le catch générique du gestionnaire déconnectait alors le pont malgré l'enveloppe complète `observationTimeout` avec `sessionTerminated=false`.
+- Correction : le gestionnaire propage désormais séparément `DiagnosticObservationTimeoutException` sans retirer l'epoch J2534. Le ViewModel marque la tentative interrompue, conserve les rapports précédents comme historiques, ne fabrique pas de rapport d'identité partiel et n'appelle pas le traitement de perte physique de connexion. Les timeouts coroutine après admission et les erreurs de transport/framing restent sur leurs chemins de retrait existants.
+- Contrat statique ajouté à `FlexFuelSnapshotWiringTest` pour vérifier la branche typée côté gestionnaire et ViewModel, l'absence de déconnexion et l'absence de faux signal de perte de lien.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/test/java/com/camarodiag/gen5/ui/FlexFuelSnapshotWiringTest.kt`, présent journal.
+- Revue statique du cycle : timeout avant rapport (pas de nouvelle preuve), timeout avec enveloppe synchronisée (pont conservé), timeout coroutine après admission (retrait conservé), annulation de contexte (publication empêchée par génération), erreur socket/JSON/framing (retrait conservé), historique VAT précédent non réattribué à la nouvelle tentative.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release exécuté.
+- Prochaine action : poursuivre la revue statique des chemins d'acquisition J2534/ELM/STN et des résultats partiels ; conserver les distinctions entre timeout synchronisé et réponse tardive potentiellement non corrélée.
+
