@@ -337,6 +337,8 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             ?: vatBeforeDisconnect.gmlanIdentity
         val retainedVatFailureReason = vatBeforeDisconnect.flexFuelVatFailureReason
         val retainedVatFailureDetail = vatBeforeDisconnect.flexFuelVatFailureDetail
+        val retainedVatAttemptConnectionGeneration = vatBeforeDisconnect.flexFuelVatAttemptConnectionGeneration
+        val retainedVatAttemptAcquisitionGeneration = vatBeforeDisconnect.flexFuelVatAttemptAcquisitionGeneration
         // Capture the active state *before* Stop can complete asynchronously.
         // Otherwise a partially archived monitor session could be exported as complete.
         val wasCapturing = canMonitorJob != null || _liveCanMonitorState.value.isCapturing
@@ -358,8 +360,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             isJ2534MemoryReadAvailable = false
         )
         clearVehicleEvidence(preserveCanConsole = preserveCanConsole, disconnectTransport = disconnectTransport)
-        if (vatWasReading || retainedVatReport != null ||
-            (retainedVatReadFailed && retainedVatFailureIdentity != null)) {
+        if (vatWasReading || retainedVatReport != null || retainedVatReadFailed) {
             _calibrationWorkspace.update { state ->
                 state.copy(
                     flexFuelVatRead = retainedVatReport,
@@ -373,6 +374,11 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                         retainedVatFailureDetail
                             ?: localizedContext.getString(R.string.flexfuel_identity_vat_cancelled_detail)
                     else retainedVatFailureDetail
+                    // A no-report failure still belongs to the attempt that was
+                    // interrupted before adapter teardown; retain its app-level
+                    // generations without treating them as a live connection.
+                    flexFuelVatAttemptConnectionGeneration = retainedVatAttemptConnectionGeneration,
+                    flexFuelVatAttemptAcquisitionGeneration = retainedVatAttemptAcquisitionGeneration
                 )
             }
         }
