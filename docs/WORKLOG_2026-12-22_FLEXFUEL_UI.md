@@ -3567,3 +3567,15 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Fichiers modifiés : `.github/workflows/private-intake-validation.yml`, `.github/workflows/pull-request-validation.yml` et le présent journal.
 - Branche et PR vérifiées avant publication : `chore/unified-ci`, PR #139 ouverte/brouillon/non fusionnée, HEAD parent `513c9250e5a6833b3d874035205e22264245b3cb`.
 - Suite : reprendre le lot logiciel fonctionnel 2.1.2 ; les validations restent différées jusqu'au jalon de finalisation et à la demande explicite.
+
+
+## 2026-12-27 — provenance réelle du transport dans l'export d'identité GMLAN
+
+- Revue du parcours `readGmlanIdentification()` → `CalibrationWorkspaceState` → `exportEcuIdentification()` : l'identité physique peut être acquise soit par le pont J2534, soit par la session OBD Bluetooth (ELM/STN), mais l'export étiquetait systématiquement toute identité GMLAN comme `GMLAN-1A-physical-J2534`. Pour une lecture Bluetooth, cette provenance était fausse.
+- Correction : ajout d'un champ de provenance typé `GmlanIdentityTransport` au seul état d'identité courant. Le ViewModel mémorise le transport effectivement sélectionné au démarrage de la lecture et publie le transport avec l'identité dans la même mise à jour gardée par compte, véhicule, connexion et génération.
+- L'export expose maintenant le transport réel (`BLUETOOTH_OBD` ou `J2534_BRIDGE`), une source GMLAN distincte, et la liste des sources présentes. Si une ancienne/partielle observation ne transporte pas cette métadonnée, elle est explicitement marquée `UNKNOWN_NOT_RECORDED` au lieu d'être attribuée arbitrairement à J2534.
+- Cycle de vie revu : la provenance est effacée à l'invalidation GMLAN, au démarrage d'une nouvelle lecture d'identité et au démarrage d'une nouvelle acquisition Mode 09 qui invalide l'OSID courant ; l'échec d'une lecture efface également le transport avec l'identité. Le rapport VAT conserve sa propre provenance d'acquisition et n'est pas réétiqueté.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/test/java/com/camarodiag/gen5/ui/FlexFuelSnapshotWiringTest.kt`, présent journal.
+- Contrat statique ajouté pour les deux transports, l'export et les invalidations. Il n'a pas été exécuté. Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Revue statique du lot : la provenance reste attachée à la même identité immutable ; aucun champ Mode 09, VIN, CALID, CVN, OSID ou endpoint d'une autre acquisition n'est emprunté. L'export conserve son format v1 et ajoute des champs JSON optionnels rétrocompatibles.
+- Prochaine action : poursuivre le raccordement des observations d'identité partielles et des rapports VAT à leur provenance de session sans fabriquer de capture UDS complète ni de profil OEM E39/E39A.

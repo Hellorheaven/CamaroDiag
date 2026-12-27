@@ -186,6 +186,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 isGmlanReading = false,
                 isFlexFuelVatReading = false,
                 gmlanIdentity = null,
+                gmlanIdentityTransport = null,
                 flexFuelVatFailureIdentity = null,
                 flexFuelVatRead = null,
                 flexFuelVatReadFailed = false,
@@ -1204,6 +1205,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 // until a new VAT acquisition publishes its first observation
                 // or the selected vehicle/VIN actually changes.
                 gmlanIdentity = null,
+                gmlanIdentityTransport = null,
                 flexFuelVatReadFromLatestAttempt = false,
                 gmlanIdentityFailed = false,
                 fuelOsIdentityCurrent = null
@@ -1219,7 +1221,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     if (!current() || !canReadGmlanIdentification(allowOwnRead = true, excludingJob = ownJob))
                         throw CancellationException("GMLAN identity context changed")
                 }
-                val identity = if (obdManager.isJ2534BridgeConnected()) {
+                // Capture the route actually selected for this read. The identity
+                // export must not label Bluetooth OBD observations as J2534.
+                val identityTransport = if (obdManager.isJ2534BridgeConnected())
+                    GmlanIdentityTransport.J2534_BRIDGE
+                else GmlanIdentityTransport.BLUETOOTH_OBD
+                val identity = if (identityTransport == GmlanIdentityTransport.J2534_BRIDGE) {
                     obdManager.readGmlanIdentification(guard)
                 } else {
                     // The ECM route is pinned to a fresh physical Mode 09 7E8
@@ -1250,6 +1257,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                             latest.copy(
                                 isGmlanReading = false,
                                 gmlanIdentity = identity,
+                                gmlanIdentityTransport = identityTransport,
                                 fuelOsIdentityCurrent = if (
                                     isLfxFlexFuelIdentityVehicle(vehicle) && physicalEcmIdentityMatched &&
                                     identity.responseCanId == "7E8")
@@ -1274,6 +1282,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         if (current()) latest.copy(
                             isGmlanReading = false, isFlexFuelVatReading = false,
                             gmlanIdentity = null,
+                            gmlanIdentityTransport = null,
                             // Identity-probe failure does not invalidate a
                             // previously captured VAT report or its provenance.
                             gmlanIdentityFailed = true
@@ -1361,7 +1370,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         // A fresh Mode 09 request must not reuse a previously observed OSID as
         // current evidence. Preserve the explicitly pinned comparison baseline.
         _calibrationWorkspace.update { it.copy(isFlexFuelVatReading = false, gmlanIdentity = null,
-            flexFuelVatFailureIdentity = null, flexFuelVatRead = null,
+            gmlanIdentityTransport = null, flexFuelVatFailureIdentity = null, flexFuelVatRead = null,
             flexFuelVatReadFailed = false, flexFuelVatReadFromLatestAttempt = false,
             flexFuelVatFailureReason = null, flexFuelVatFailureDetail = null,
             gmlanIdentityFailed = false, fuelOsIdentityCurrent = null) }
@@ -3247,10 +3256,21 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 fun lines(value: String) = JSONArray(value.lines().map(String::trim).filter(String::isNotEmpty))
                 val report = JSONObject().apply {
                     put("format", "CamaroDiag-ecu-identity-v1")
-                    put("source", if (observation.hasMode09Identification) "SAE-J1979-Mode09-read-only" else "J2534-GMLAN-read-only")
+                    put("source", if (observation.hasMode09Identification)
+                        "SAE-J1979-Mode09-read-only" else "GMLAN-1A-read-only")
+                    put("sources", JSONArray(buildList {
+                        if (observation.hasMode09Identification) add("SAE-J1979-Mode09-read-only")
+                        if (observation.gmlanIdentity != null) add("GMLAN-1A-read-only")
+                    }))
                     observation.gmlanIdentity?.let { identity ->
                         put("gmlanIdentity", JSONObject().apply {
-                            put("source", "GMLAN-1A-physical-J2534")
+                            val transport = observation.gmlanIdentityTransport
+                            put("transport", transport?.name ?: "UNKNOWN_NOT_RECORDED")
+                            put("source", when (transport) {
+                                GmlanIdentityTransport.BLUETOOTH_OBD -> "GMLAN-1A-physical-BLUETOOTH-OBD"
+                                GmlanIdentityTransport.J2534_BRIDGE -> "GMLAN-1A-physical-J2534"
+                                null -> "GMLAN-1A-physical-transport-unrecorded"
+                            })
                             put("vin", identity.vin)
                             put("operatingSystemId", identity.operatingSystemId)
                             put("osDid", identity.osDid)

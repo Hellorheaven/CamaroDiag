@@ -5,6 +5,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlexFuelSnapshotWiringTest {
+    @Test fun gmlanIdentityExportPreservesTheTransportThatProducedIt() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val acquisition = model.substringAfter("fun readGmlanIdentification()")
+            .substringBefore("private fun canStartCalibrationIdentityRead()")
+        assertTrue(acquisition.contains("GmlanIdentityTransport.J2534_BRIDGE"))
+        assertTrue(acquisition.contains("GmlanIdentityTransport.BLUETOOTH_OBD"))
+        assertTrue(acquisition.contains("gmlanIdentityTransport = identityTransport"))
+        val export = model.substringAfter("fun exportEcuIdentification(fileName: String)")
+            .substringBefore("Reads and decodes one read-only Camaro signal")
+        assertTrue(export.contains("observation.gmlanIdentityTransport"))
+        assertTrue(export.contains("GMLAN-1A-physical-BLUETOOTH-OBD"))
+        assertTrue(export.contains("GMLAN-1A-physical-J2534"))
+        assertTrue(export.contains("UNKNOWN_NOT_RECORDED"))
+        assertFalse(export.contains("put(\"source\", \"GMLAN-1A-physical-J2534\")"))
+        val invalidation = model.substringAfter("fun invalidateGmlanIdentity()")
+            .substringBefore("fun clearFuelAcquisition()")
+        assertTrue(invalidation.contains("gmlanIdentityTransport = null"))
+        val mode09 = model.substringAfter("fun readCalibrationIdentification()")
+            .substringBefore("fun pinFlexFuelIdentityBaseline()")
+        assertTrue(mode09.contains("gmlanIdentityTransport = null"))
+    }
+
     @Test fun flexFuelIdentificationSequencesCurrentMode09AndGmlanWithoutReusingOldOs() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         val flow = model.substringAfter("fun readFlexFuelIdentification()")

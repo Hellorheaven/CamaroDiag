@@ -107,6 +107,9 @@ sealed interface ArchiveVerification {
 
 enum class FlexFuelVatFailureReason { INTERRUPTED, UNRESOLVED_RESPONSE }
 
+/** Transport that actually produced the current physical GMLAN identity observation. */
+enum class GmlanIdentityTransport { BLUETOOTH_OBD, J2534_BRIDGE }
+
 data class CalibrationWorkspaceState(
     val isReading: Boolean = false,
     val isGmlanReading: Boolean = false,
@@ -124,6 +127,7 @@ data class CalibrationWorkspaceState(
     val fuelOsIdentityCurrent: Lfx2012IdentityComparison.OperatingSystemCapture? = null,
     val fuelOsIdentityBaseline: Lfx2012IdentityComparison.OperatingSystemCapture? = null,
     val gmlanIdentity: GmlanIdentityEvidence? = null,
+    val gmlanIdentityTransport: GmlanIdentityTransport? = null,
     /** Identity context retained only to export a VAT failure with no report after transport teardown. */
     val flexFuelVatFailureIdentity: GmlanIdentityEvidence? = null,
     val gmlanIdentityFailed: Boolean = false,
