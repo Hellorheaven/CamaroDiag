@@ -56,6 +56,12 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
         }
     }
     val selected = selectedVin.trim().uppercase(java.util.Locale.ROOT)
+    // A disconnected report may be historical while still belonging to the latest VAT attempt.
+    // Compare acquisition generations so that this is not exported again as a no-report failure.
+    val latestVatAttemptHasReport = state.flexFuelVatRead?.let { report ->
+        report.vin == selected && state.flexFuelVatAttemptAcquisitionGeneration != null &&
+            report.acquisitionGeneration == state.flexFuelVatAttemptAcquisitionGeneration
+    } == true
     val current = state.fuelIdentityCurrent?.takeIf { it.vin == selected }
     val baseline = state.fuelIdentityBaseline?.takeIf { it.vin == selected }
     // A generic VIN equality is insufficient: this flag is set only when
@@ -173,7 +179,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                     isReading = state.isFlexFuelVatReading,
                                     readFailed = state.flexFuelVatReadFailed,
                                     failureReason = state.flexFuelVatFailureReason,
-                                    failureDetail = state.flexFuelVatFailureDetail
+                                    failureDetail = state.flexFuelVatFailureDetail,
+                                    latestAttemptAcquisitionGeneration = state.flexFuelVatAttemptAcquisitionGeneration
                                 )
                             ))
                         }.isSuccess
@@ -191,7 +198,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                     isReading = state.isFlexFuelVatReading,
                                     readFailed = state.flexFuelVatReadFailed,
                                     failureReason = state.flexFuelVatFailureReason,
-                                    failureDetail = state.flexFuelVatFailureDetail
+                                    failureDetail = state.flexFuelVatFailureDetail,
+                                    latestAttemptAcquisitionGeneration = state.flexFuelVatAttemptAcquisitionGeneration
                                 )
                         val pickerOpened = runCatching {
                             saveVatCsv.launch("CamaroDiag_FlexFuel_VAT_${report.vin}_${report.osid}.csv")
@@ -212,7 +220,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                     isReading = state.isFlexFuelVatReading,
                                     readFailed = state.flexFuelVatReadFailed,
                                     failureReason = state.flexFuelVatFailureReason,
-                                    failureDetail = state.flexFuelVatFailureDetail
+                                    failureDetail = state.flexFuelVatFailureDetail,
+                                    latestAttemptAcquisitionGeneration = state.flexFuelVatAttemptAcquisitionGeneration
                                 )
                         val share = Intent(Intent.ACTION_SEND).apply {
                             type = "text/csv"
@@ -314,7 +323,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
             // the visible report was actually produced by the latest attempt.
             if ((!state.flexFuelVatReadFromLatestAttempt ||
                     state.flexFuelVatRead?.vin != selected) &&
-                state.flexFuelVatReadFailed && !state.isFlexFuelVatReading) {
+                state.flexFuelVatReadFailed && !state.isFlexFuelVatReading &&
+                !latestVatAttemptHasReport) {
                 (state.flexFuelVatFailureIdentity ?: state.gmlanIdentity)
                     ?.takeIf { it.vin == selected }?.let { failedIdentity ->
                     val failedCsv = FlexFuelVatCandidateCsv.encodeAttemptWithoutReport(
