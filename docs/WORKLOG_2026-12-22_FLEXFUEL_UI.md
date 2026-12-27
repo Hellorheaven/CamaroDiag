@@ -3657,3 +3657,6 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Publication : corrections liées regroupées sur `chore/unified-ci`, PR #139 ; aucune branche nouvelle. La PR reste ouverte/brouillon/non fusionnée.
 - Suite technique : poursuivre la revue statique des rapports VAT partiels, des exports d'échec et des métadonnées historiques après reconnexion, puis corriger tout autre défaut concret du cycle.
+
+
+- **Revue statique post-publication du lot :** vérification du constructeur `state.copy` et de la branche de restauration VAT dans `ConnectionViewModel`. Une ponctuation manquante dans la liste des arguments nommés a été repérée à la lecture de la source et corrigée immédiatement dans `f10100487f52bc7fb0be61d922baef668dc1f4be`. Ce contrôle est une inspection de source uniquement ; aucun compilateur, test ou build n'a été lancé.
