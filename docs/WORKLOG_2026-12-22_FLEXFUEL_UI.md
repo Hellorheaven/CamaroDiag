@@ -3660,3 +3660,17 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 
 
 - **Revue statique post-publication du lot :** vérification du constructeur `state.copy` et de la branche de restauration VAT dans `ConnectionViewModel`. Une ponctuation manquante dans la liste des arguments nommés a été repérée à la lecture de la source et corrigée immédiatement dans `f10100487f52bc7fb0be61d922baef668dc1f4be`. Ce contrôle est une inspection de source uniquement ; aucun compilateur, test ou build n'a été lancé.
+
+
+## 2026-12-27 — distinguer un rapport VAT historique d'une tentative sans rapport
+
+- Revue du parcours d'export après déconnexion : `ConnectionViewModel` et `MainViewModel` marquent à juste titre comme historiques les rapports d'une ancienne connexion. Le panneau interprétait toutefois `flexFuelVatReadFromLatestAttempt=false` comme la preuve qu'une nouvelle tentative n'avait produit aucun rapport.
+- Défaut observé dans le flux d'état : lorsqu'un rapport partiel était le résultat de la dernière tentative puis que l'adaptateur était déconnecté après la fin de la coroutine, le panneau pouvait proposer un second export `NO_REPORT` pour la même tentative. Le CSV pouvait également classer ce rapport comme `LATEST_ATTEMPT_FAILED_PRIOR_REPORT_RETAINED`, alors que son acquisitionGeneration correspondait exactement à celle de la tentative concernée.
+- Correction UI : calcul de `latestVatAttemptHasReport` par comparaison du VIN affiché et de `report.acquisitionGeneration` avec `flexFuelVatAttemptAcquisitionGeneration`. L'export « sans rapport » n'est proposé que si le rapport visible ne correspond réellement pas à la dernière tentative.
+- Correction CSV : `encode` reçoit la génération d'acquisition de la dernière tentative, distingue `LATEST_ATTEMPT_REPORT_RETAINED_AS_HISTORICAL` de `LATEST_ATTEMPT_FAILED_PRIOR_REPORT_RETAINED`, et exporte les deux générations ainsi que le résultat de leur comparaison. Les métadonnées physiques du rapport ne sont pas remplacées.
+- Contrat statique ajouté à `FlexFuelSnapshotWiringTest.kt` pour le garde UI, les trois actions d'export et la classification CSV. Contrat ajouté mais **non exécuté**.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/test/java/com/camarodiag/gen5/ui/FlexFuelSnapshotWiringTest.kt`, présent journal.
+- Revue statique : tentative interrompue avant rapport (ancienne génération), rapport partiel de la tentative courante devenu historique après déconnexion, nouvelle tentative sans rapport avec conservation d'un ancien rapport, rapport courant non déconnecté. Aucune identité, mesure éthanol ou sémantique OEM n'est déduite.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication : lot cohérent sur `chore/unified-ci`, PR #139 ; aucune branche nouvelle. La PR reste ouverte/brouillon/non fusionnée.
+- Suite technique : continuer la revue des invalidations et de l'export des rapports partiels sans fusionner les sessions ni emprunter des métadonnées d'une acquisition antérieure.
