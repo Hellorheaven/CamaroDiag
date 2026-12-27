@@ -386,4 +386,20 @@ class FlexFuelSnapshotWiringTest {
         assertFalse(source.contains("permitsWriting get() = true"))
     }
 
+    @Test fun noReportVatExportStillPreservesIndependentBinCalibrationEvidence() {
+        val csv = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt").readText()
+        val helper = csv.substringAfter("private fun StringBuilder.appendBinCalibrationEvidence(")
+            .substringBefore("    private fun canId(")
+        assertTrue(helper.contains("qualifiedBinCalibrationParameters.forEach"))
+        assertTrue(helper.contains("reference_osid=12648907"))
+        assertTrue(helper.contains("not_an_ecu_memory_address;not_a_did;not_a_vat_parameter_mapping"))
+        assertTrue(helper.contains("crossParameterObservation"))
+        val reportExport = csv.substringAfter("fun encode(").substringBefore("fun encodeAttemptWithoutReport(")
+        val failedExport = csv.substringAfter("fun encodeAttemptWithoutReport(")
+            .substringBefore("private fun StringBuilder.appendBinCalibrationEvidence(")
+        assertTrue(reportExport.contains("appendBinCalibrationEvidence("))
+        assertTrue(failedExport.contains("appendBinCalibrationEvidence(vin, osid, \"\", \"\", responseCanId, \"\", \"\")"))
+        assertTrue(failedExport.contains("no_observation_report_published"))
+    }
+
 }

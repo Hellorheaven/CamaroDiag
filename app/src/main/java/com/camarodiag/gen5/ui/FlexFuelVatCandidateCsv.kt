@@ -83,24 +83,13 @@ internal object FlexFuelVatCandidateCsv {
                 },
             "parameter_semantics_verified=" + report.parameterSemanticsVerified +
                 ";permits_writing=" + report.permitsWriting)
-        // Preserve the independently qualified HP Tuners/BIN calibration evidence
-        // in the same archive, without implying any DID/VAT-to-offset mapping.
-        FlexFuelObdParameterPlan.qualifiedBinCalibrationParameters.forEach { parameter ->
-            row("bin_calibration_parameter", report.vin, report.osid, report.capturedAtEpochMillis,
-                canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,
-                report.protocolNumber, "", "", "QUALIFIED_CALIBRATION_MAPPING",
-                "HP_Tuners_" + parameter.editorNumber,
-                "bin_file_offset=0x%X".format(Locale.ROOT, parameter.binOffset) +
-                    ";observed_comparisons=" + parameter.observedComparisons.joinToString("|"),
-                "historical_controlled_hp_tuners_bin_comparison;reference_osid=12648907;" +
-                    "not_an_ecu_memory_address;not_a_did;not_a_vat_parameter_mapping")
-        }
-        row("bin_calibration_cross_observation", report.vin, report.osid, report.capturedAtEpochMillis,
-            canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,
-            report.protocolNumber, "", "", "HISTORICAL_CROSS_OBSERVATION",
-            "HP_Tuners_3147_and_3146",
-            FlexFuelObdParameterPlan.crossParameterObservation,
-            "preserved_as_a_separate_observation;does_not_change_individual_parameter_qualification")
+        // Keep the historical calibration evidence in the same archive regardless
+        // of whether this attempt produced a VAT report.
+        appendBinCalibrationEvidence(
+            report.vin, report.osid, report.capturedAtEpochMillis,
+            canId(report.requestCanId), canId(report.responseCanId),
+            report.extendedCanId, report.protocolNumber
+        )
 
         val referenceObservation = report.observations.singleOrNull { it.did == 0x20A3 }
         val referenceRange = GmlanFlexFuelCandidateRead.referenceSourceRange(report)
@@ -165,6 +154,37 @@ internal object FlexFuelVatCandidateCsv {
             failureDetail?.take(180).orEmpty())
         row("report", vin, osid, "", "", responseCanId, "", "", "", "",
             "NO_REPORT", "", "", "no_observation_report_published")
+        // These are pre-existing, controlled BIN comparison facts, not
+        // observations from the failed ECU acquisition. Keep capture/session
+        // fields empty and retain their independent reference OSID in detail.
+        appendBinCalibrationEvidence(vin, osid, "", "", responseCanId, "", "")
+    }
+
+    private fun StringBuilder.appendBinCalibrationEvidence(
+        vin: String,
+        osid: Any?,
+        capturedAtEpochMillis: Any?,
+        requestCanId: Any?,
+        responseCanId: Any?,
+        extendedCanId: Any?,
+        protocolNumber: Any?
+    ) {
+        FlexFuelObdParameterPlan.qualifiedBinCalibrationParameters.forEach { parameter ->
+            row("bin_calibration_parameter", vin, osid, capturedAtEpochMillis,
+                requestCanId, responseCanId, extendedCanId, protocolNumber,
+                "", "", "QUALIFIED_CALIBRATION_MAPPING",
+                "HP_Tuners_" + parameter.editorNumber,
+                "bin_file_offset=0x%X".format(Locale.ROOT, parameter.binOffset) +
+                    ";observed_comparisons=" + parameter.observedComparisons.joinToString("|"),
+                "historical_controlled_hp_tuners_bin_comparison;reference_osid=12648907;" +
+                    "not_an_ecu_memory_address;not_a_did;not_a_vat_parameter_mapping")
+        }
+        row("bin_calibration_cross_observation", vin, osid, capturedAtEpochMillis,
+            requestCanId, responseCanId, extendedCanId, protocolNumber,
+            "", "", "HISTORICAL_CROSS_OBSERVATION",
+            "HP_Tuners_3147_and_3146",
+            FlexFuelObdParameterPlan.crossParameterObservation,
+            "preserved_as_a_separate_observation;does_not_change_individual_parameter_qualification")
     }
 
     private fun canId(value: Int?): String? =
