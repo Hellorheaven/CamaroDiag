@@ -373,7 +373,7 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                     flexFuelVatFailureDetail = if (vatWasReading)
                         retainedVatFailureDetail
                             ?: localizedContext.getString(R.string.flexfuel_identity_vat_cancelled_detail)
-                    else retainedVatFailureDetail
+                    else retainedVatFailureDetail,
                     // A no-report failure still belongs to the attempt that was
                     // interrupted before adapter teardown; retain its app-level
                     // generations without treating them as a live connection.
