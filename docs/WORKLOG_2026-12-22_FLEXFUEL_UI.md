@@ -3704,3 +3704,6 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 
 
 - **Contrôle statique post-publication :** l'inspection de la ligne BOM du nouvel export a détecté un échappement de caractère trop doublé dans le littéral Kotlin. Correction du littéral vers un caractère BOM unique dans le CSV ; aucune compilation ni aucun test n'a été lancé.
+
+
+- **Publication effective du lot sans identité GMLAN :** commit de fonctionnalité `c8182a82de544a842cda148514c7d682fb9b8d1f` ; correction du littéral BOM CSV `b85721a894a778ece7ea92964be10efeb02f80fe`. HEAD final de la branche `chore/unified-ci` : `b85721a894a778ece7ea92964be10efeb02f80fe` ; PR #139 toujours ouverte, en brouillon et non fusionnée. Aucun test, build, compilation, CI ou validation physique exécuté.
