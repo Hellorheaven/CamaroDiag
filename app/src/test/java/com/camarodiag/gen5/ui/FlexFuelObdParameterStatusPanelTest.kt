@@ -110,7 +110,7 @@ class FlexFuelObdParameterStatusPanelTest {
             assertTrue("Missing FR resource $key", french.contains("name=\"$key\""))
             assertTrue("Missing panel binding $key", source.contains("R.string.$key"))
         }
-        assertTrue(source.contains("reportedFamilyCandidate ?: \"—""))
+        assertTrue(source.contains("reportedFamilyCandidate ?: \"—\""))
         assertTrue(source.contains("osId?.toString() ?: \"—\""))
         assertTrue(source.contains("physicallyCorroborated && !state.gmlanIdentityFailed"))
         assertTrue(source.contains("gmlanResponderId == 0x7E8"))

@@ -3483,3 +3483,6 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Aucun changement du protocole, de l'acquisition ECU, du profil d'écriture ou des données FlexFuel. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
 - Fichiers modifiés : `app/src/test/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanelTest.kt` et le présent journal.
 - PR #139 reste sur `chore/unified-ci`, non fusionnée. Prochaine action : poursuivre le raccordement des profils de lecture diagnostique sans inférer de DID ou d'adresse ECU depuis les offsets BIN.
+
+
+- Complément de revue après publication : la vérification du fichier de test lui-même a détecté un échappement de guillemet incorrect dans l'assertion du libellé de famille. La ligne a été corrigée ; les 28 assertions positives littérales du contrat sont de nouveau contrôlées contre le panneau source. Aucun test n'a été exécuté.
