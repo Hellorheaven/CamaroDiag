@@ -341,6 +341,25 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(acquisition.indexOf("disconnectIfCurrent(epoch)") < acquisition.indexOf("throw FlexFuelCandidateReadIncompleteException(observed)"))
     }
 
+    @Test fun synchronizedE39IdentityTimeoutDoesNotRetireJ2534OrReportLinkLoss() {
+        val manager=File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val acquisition=manager.substringAfter("suspend fun readSelectedFlexFuelVatCandidates(")
+            .substringBefore("private suspend fun <T> withElmUdsReadSession(")
+        val timeout=acquisition.substringAfter("catch (timeout: DiagnosticObservationTimeoutException)")
+            .substringBefore("catch (e: Exception)")
+        assertTrue(timeout.contains("complete,"))
+        assertTrue(timeout.contains("synchronized"))
+        assertFalse(timeout.contains("disconnectIfCurrent"))
+        val model=File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val flow=model.substringAfter("fun readFlexFuelVatCandidates()")
+            .substringBefore("fun readGmlanIdentification()")
+        val handled=flow.substringAfter("catch (_: com.camarodiag.gen5.data.obd.DiagnosticObservationTimeoutException)")
+            .substringBefore("catch (_: kotlinx.coroutines.TimeoutCancellationException)")
+        assertTrue(handled.contains("flexFuelVatReadFailed = true"))
+        assertFalse(handled.contains("reportConnectionLoss"))
+        assertFalse(handled.contains("markAdapterDisconnectedAfterFlexFuelVatTransportRetirement"))
+    }
+
     @Test fun finalE39IdentityFailureIsClearlyMarkedAsPartialEvidence() {
         val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         assertTrue(panel.contains("VIN/OSID not reread or changed"))
