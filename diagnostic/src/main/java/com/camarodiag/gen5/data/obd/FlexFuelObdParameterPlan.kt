@@ -17,6 +17,28 @@ object FlexFuelObdParameterPlan {
     /** Supported Gen5 LFX model years for the current FlexFuel workstream. */
     val supportedModelYears: IntRange = 2012..2015
 
+    /**
+     * Calibration-level qualification from controlled individual HP Tuners
+     * edits and original/modified BIN comparisons for Camaro 2012 LFX,
+     * reference OSID 12648907. These are file offsets, not ECU addresses,
+     * DIDs, or executable OBD write definitions.
+     */
+    data class QualifiedBinCalibrationParameter(
+        val editorNumber: Int,
+        val binOffset: Int
+    )
+
+    val qualifiedBinCalibrationParameters: List<QualifiedBinCalibrationParameter> =
+        listOf(
+            QualifiedBinCalibrationParameter(201, 0x48328),
+            QualifiedBinCalibrationParameter(20220, 0x48329),
+            QualifiedBinCalibrationParameter(330, 0x29B3E),
+            QualifiedBinCalibrationParameter(3145, 0x4831E),
+            QualifiedBinCalibrationParameter(3146, 0x4831C),
+            QualifiedBinCalibrationParameter(3147, 0x48310),
+            QualifiedBinCalibrationParameter(3148, 0x48314)
+        )
+
     enum class ServiceFamily {
         VERIFIED_OEM_PARAMETER,
         // Commercial E39/E39A tools advertise calibration-area CAN/OBD

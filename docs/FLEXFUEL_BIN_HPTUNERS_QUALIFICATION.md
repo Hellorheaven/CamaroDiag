@@ -1,0 +1,42 @@
+# FlexFuel — qualification des paramètres BIN / HP Tuners
+
+## Périmètre qualifié
+
+Les sept correspondances ci-dessous sont **qualifiées au niveau calibration BIN / HP Tuners** à partir des modifications individuelles contrôlées effectuées dans HP Tuners sur une Camaro 2012 3.6 LFX, puis des comparaisons entre le BIN original et les BIN modifiés. Référence de travail : OSID `12648907`.
+
+| Paramètre HP Tuners | Offset dans le fichier BIN |
+|---:|---:|
+| `201` | `0x48328` |
+| `20220` | `0x48329` |
+| `330` | `0x29B3E` |
+| `3145` | `0x4831E` |
+| `3146` | `0x4831C` |
+| `3147` | `0x48310` |
+| `3148` | `0x48314` |
+
+## Résultats binaires historiques conservés
+
+- `201`, `20220`, `330` : changements `00 → 01` aux offsets respectifs. Les comparaisons rapportées entre BIN Camaro 0941/2525/9780 et Impala 5587 (valeurs `0/0/0`) d'une part, Impala 5993 FlexFuel (valeurs `1/1/1`) d'autre part, sont cohérentes avec les champs HP Tuners.
+- `3145` : valeurs étudiées 90, 100 et 110 Hz ; valeurs brutes documentées `0x02D0`, `0x0320`, `0x0370` (échelle raw/8).
+- `3146` : valeurs étudiées 2 % et 5 % ; valeurs brutes documentées `0x051E` et `0x0CCD`.
+- `3147` : valeurs étudiées 0,20 L et 1 L ; valeurs brutes documentées `000CCCCD` et `00400000`.
+- `3148` : valeurs étudiées 0,65 L et 2 L ; valeurs brutes documentées `0029999A` et `00800000`.
+- Une comparaison associée à `3147` a également observé une variation de `3146` de `051E` à `051F` ; cette observation croisée est conservée.
+- L'historique de travail mentionne dix BIN expérimentaux E39, OS `12648907`, VIN se terminant par `9780`.
+
+## Signification de « qualifié »
+
+La qualification signifie que les champs HP Tuners et leurs offsets dans les fichiers BIN ont été identifiés par modifications individuelles et comparaison binaire. CamaroDiag les enregistre donc comme paramètres de calibration qualifiés, et non comme simples candidats.
+
+Cette qualification **ne transforme pas** un offset de fichier en adresse mémoire ECU, DID, identifiant GMLAN, service UDS, méthode de programmation ou autorisation d'écriture. Les identifiants GDS2/VAT `0x20A3`, `0x4D04` et `0x0052` restent un jeu d'observations distinct. Aucune correspondance entre ces identifiants et les sept paramètres n'est présumée.
+
+## Raccordement logiciel
+
+- Le catalogue de calibration expose les sept paramètres et leurs offsets à l'interface FlexFuel.
+- Le catalogue exécutable de transactions OBD reste séparé. Il ne contient pas de définition de production tant qu'un profil OEM exact (identité ECU/OS, service, identifiant de lecture/écriture, sauvegarde, relecture et restauration) n'est pas établi.
+- La voie de calibration ciblée et la programmation du firmware complet restent deux modes distincts.
+- Aucun ordre d'écriture ECU n'est envoyé par ce catalogue.
+
+## Sources et provenance
+
+Ce document consigne les résultats de comparaison BIN / HP Tuners rapportés lors du travail CamaroDiag des 13–16 décembre 2026 et confirmés dans la continuité du chantier le 27 décembre 2026. Les valeurs sont conservées comme données historiques du projet ; les BIN expérimentaux originaux ne sont pas inclus dans ce commit.

@@ -3395,3 +3395,18 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Fichiers étudiés : `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt`, `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Suite concrète : revenir au cycle d'observation VAT après timeout et à la synchronisation/restauration J2534 ; ensuite traiter les parcours FlexFuel encore incomplets au lieu de multiplier les modifications documentaires.
+
+
+## 2026-12-27 — raccordement de la qualification BIN / HP Tuners au modèle FlexFuel
+
+- Reprise sur `chore/unified-ci`, HEAD précédent `438effad344998474c437dbc1f2d40108bcfd8e0`, PR #139 ouverte/non fusionnée. Journal relu avant intervention.
+- Le modèle ne représentait que le catalogue de transactions OBD de production (vide à juste titre en l'absence de profil OEM unitaire), et l'interface affichait ce zéro sans exposer la qualification calibration BIN / HP Tuners déjà obtenue.
+- Ajout dans `FlexFuelObdParameterPlan` d'un catalogue distinct `qualifiedBinCalibrationParameters` contenant les sept correspondances qualifiées : 201/`0x48328`, 20220/`0x48329`, 330/`0x29B3E`, 3145/`0x4831E`, 3146/`0x4831C`, 3147/`0x48310`, 3148/`0x48314`.
+- Le panneau FlexFuel présente les sept paramètres comme qualifiés au niveau calibration, avec les offsets BIN et le périmètre OSID 12648907. Les textes FR/EN précisent que ces offsets ne sont ni des adresses ECU ni des identifiants OBD.
+- Le statut du catalogue exécutable OBD compte exclusivement les définitions OEM unitaires de production ; il ne contredit plus la qualification des sept paramètres BIN / HP Tuners.
+- Le message « profil indisponible » distingue désormais l'absence du profil de service OEM d'écriture OBD de la qualification calibration déjà établie.
+- Ajout de `docs/FLEXFUEL_BIN_HPTUNERS_QUALIFICATION.md` avec les sept offsets et les valeurs brutes historiques connues : 201/20220/330 (`00→01`), 3145 (90/100/110 Hz), 3146 (2/5 %), 3147 (0,20/1 L), 3148 (0,65/2 L), ainsi que l'observation croisée 3146 `051E→051F` associée à une comparaison 3147.
+- Ajout d'un test de contrat vérifiant les sept correspondances et l'indépendance du catalogue OBD. Test ajouté mais non exécuté conformément à la règle de version 2.1.2.
+- Revue statique des contrats de plan, transaction, panneau UI et ressources FR/EN modifiés. Le moteur de transaction, ses gardes d'identité/consentement, et `qualifiedEditorNumbers` restent inchangés et vides : aucune route OBD ou écriture n'est inventée/activée.
+- Aucun test, build, compilation, CI, communication ECU, écriture physique, Firebase ou merge exécuté.
+- Prochaine action : poursuivre le raccordement des opérations de lecture et du dossier FlexFuel aux paramètres qualifiés sans assimiler les offsets BIN aux identifiants runtime ; garder la définition de la route d'écriture dans un contrat distinct.

@@ -45,6 +45,23 @@ class FlexFuelObdParameterPlanTest {
         vin: String = "1G1FA1RXXR0123456"
     ) = VehicleProfile(modelYear = year, engine = engine, vin = vin)
 
+    @Test fun sevenHpTunersCalibrationParametersRemainQualifiedIndependentlyOfObdRoutes() {
+        val expected = listOf(
+            201 to 0x48328,
+            20220 to 0x48329,
+            330 to 0x29B3E,
+            3145 to 0x4831E,
+            3146 to 0x4831C,
+            3147 to 0x48310,
+            3148 to 0x48314
+        )
+        assertEquals(expected, FlexFuelObdParameterPlan.qualifiedBinCalibrationParameters.map {
+            it.editorNumber to it.binOffset
+        })
+        assertTrue(FlexFuelObdParameterTransaction.qualifiedEditorNumbers.isEmpty())
+        assertFalse(FlexFuelObdParameterPlan.firmwareFileOffsetsAreDiagnosticIdentifiers)
+    }
+
     @Test fun flexFuelEvidenceUsesAllSixValuesFromOneValidatedProfiledUdsCapture() {
         val capture = profiledCapture()
         val evidence = FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(

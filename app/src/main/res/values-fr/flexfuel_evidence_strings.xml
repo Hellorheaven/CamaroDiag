@@ -69,7 +69,7 @@
     <string name="flexfuel_fueltype_hyb_mix">Hybride électrique et thermique</string>
     <string name="flexfuel_fueltype_hyb_reg">Hybride à récupération d’énergie</string>
     <string name="flexfuel_fueltype_bi_diesel">Bicarburation utilisant le gazole</string>
-    <string name="flexfuel_targeted_transaction_status">Le socle de transaction OBD ciblée est présent ; définitions de paramètres OEM de production qualifiées disponibles : %1$d. Aucun paramètre de production ne peut actuellement être appliqué.</string>
+    <string name="flexfuel_targeted_transaction_status">Le socle de transaction OBD ciblée est présent ; définitions OEM exactes de paramètres OBD unitaires disponibles : %1$d. Ce nombre est distinct des sept paramètres de calibration BIN / HP Tuners qualifiés ci-dessous.</string>
     <string name="flexfuel_obd_identity_fields_missing">Identité physique incomplète. Preuves manquantes :</string>
     <string name="flexfuel_obd_identity_field_family">Famille ECU candidate E39/E39A lue physiquement</string>
     <string name="flexfuel_obd_identity_field_osid">OS ID sur huit chiffres</string>
@@ -77,4 +77,7 @@
     <string name="flexfuel_obd_identity_field_hardware">Hardware Part Number issu de la même capture ECU</string>
     <string name="flexfuel_obd_identity_field_calibration">Calibration ID issu de la même capture ECU</string>
     <string name="flexfuel_obd_identity_field_cvn">CVN issu de la même capture ECU</string>
+    <string name="flexfuel_bin_parameter_qualification_title">Qualification calibration BIN / HP Tuners</string>
+    <string name="flexfuel_bin_parameter_qualification_summary">Sept paramètres qualifiés par modifications individuelles contrôlées dans HP Tuners et comparaison des BIN original/modifié · Camaro 2012 LFX · OSID de référence 12648907. Les offsets ci-dessous sont des offsets de fichiers BIN, pas des adresses ECU ni des identifiants OBD.</string>
+    <string name="flexfuel_bin_parameter_qualification_row">HP Tuners %1$d · offset BIN 0x%2$05X · correspondance calibration qualifiée</string>
 </resources>

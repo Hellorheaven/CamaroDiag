@@ -69,7 +69,7 @@
     <string name="flexfuel_fueltype_hyb_mix">Hybrid electric and combustion engine</string>
     <string name="flexfuel_fueltype_hyb_reg">Hybrid regenerative</string>
     <string name="flexfuel_fueltype_bi_diesel">Bi-fuel using diesel</string>
-    <string name="flexfuel_targeted_transaction_status">Targeted OBD transaction framework is present; qualified production OEM parameter definitions available: %1$d. No production parameter can currently be applied.</string>
+    <string name="flexfuel_targeted_transaction_status">Targeted OBD transaction framework is present; exact production OEM single-parameter OBD definitions available: %1$d. This count is separate from the seven BIN/HP Tuners calibration parameters qualified below.</string>
     <string name="flexfuel_obd_identity_fields_missing">Physical identity is incomplete. Missing evidence:</string>
     <string name="flexfuel_obd_identity_field_family">ECU family (physical candidate E39/E39A)</string>
     <string name="flexfuel_obd_identity_field_osid">Eight-digit operating system ID</string>
@@ -77,4 +77,7 @@
     <string name="flexfuel_obd_identity_field_hardware">Hardware Part Number from the same ECU capture</string>
     <string name="flexfuel_obd_identity_field_calibration">Calibration ID from the same ECU capture</string>
     <string name="flexfuel_obd_identity_field_cvn">CVN from the same ECU capture</string>
+    <string name="flexfuel_bin_parameter_qualification_title">BIN / HP Tuners calibration qualification</string>
+    <string name="flexfuel_bin_parameter_qualification_summary">Seven parameters qualified by controlled individual HP Tuners edits and original/modified BIN comparison · Camaro 2012 LFX · reference OSID 12648907. Offsets below are BIN file offsets, not ECU addresses or OBD identifiers.</string>
+    <string name="flexfuel_bin_parameter_qualification_row">HP Tuners %1$d · BIN offset 0x%2$05X · calibration mapping qualified</string>
 </resources>
