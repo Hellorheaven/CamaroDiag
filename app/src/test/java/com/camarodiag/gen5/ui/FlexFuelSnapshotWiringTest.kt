@@ -540,7 +540,7 @@ class FlexFuelSnapshotWiringTest {
 
     @Test fun flexFuelVatReadUsesTheEpochCapturedBeforeItsAdmissionGuard() {
         val manager = File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
-        val acquisition = manager.substringAfter("suspend fun readSelectedFlexFuelVatCandidates(\\n        expectedVin: String,\\n        requireCurrent: () -> Unit,\\n        connectionGeneration")
+        val acquisition = manager.substringAfter("suspend fun readSelectedFlexFuelVatCandidates(\n        expectedVin: String,\n        requireCurrent: () -> Unit,\n        connectionGeneration")
             .substringBefore("private suspend fun <T> withElmUdsReadSession")
         assertTrue(acquisition.contains("val epoch = transportSessionEpoch.capture()"))
         assertTrue(acquisition.contains("transportSessionEpoch.requireQueuedCurrent(epoch)"))
