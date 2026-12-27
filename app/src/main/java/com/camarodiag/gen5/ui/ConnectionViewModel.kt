@@ -410,6 +410,10 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
             ?: vatBeforeTransition.gmlanIdentity
         val retainedVatFailureReason = vatBeforeTransition.flexFuelVatFailureReason
         val retainedVatFailureDetail = vatBeforeTransition.flexFuelVatFailureDetail
+        // invalidateGmlanIdentity() clears attempt generations with live identity.
+        // Preserve the app-level provenance alongside the retained historical report.
+        val retainedVatAttemptConnectionGeneration = vatBeforeTransition.flexFuelVatAttemptConnectionGeneration
+        val retainedVatAttemptAcquisitionGeneration = vatBeforeTransition.flexFuelVatAttemptAcquisitionGeneration
         val next = ++connectionAttemptGeneration
         calibrationViewModel.invalidateCalibrationIdentity()
         calibrationViewModel.invalidateGmlanIdentity()
@@ -436,7 +440,9 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                 flexFuelVatFailureDetail = if (vatWasReading)
                     retainedVatFailureDetail
                         ?: localizedContext.getString(R.string.flexfuel_identity_vat_cancelled_detail)
-                else retainedVatFailureDetail
+                else retainedVatFailureDetail,
+                flexFuelVatAttemptConnectionGeneration = retainedVatAttemptConnectionGeneration,
+                flexFuelVatAttemptAcquisitionGeneration = retainedVatAttemptAcquisitionGeneration
             )
         }
         pendingUsbPermissionRetry = null

@@ -3674,3 +3674,15 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Publication : lot cohérent sur `chore/unified-ci`, PR #139 ; aucune branche nouvelle. La PR reste ouverte/brouillon/non fusionnée.
 - Suite technique : continuer la revue des invalidations et de l'export des rapports partiels sans fusionner les sessions ni emprunter des métadonnées d'une acquisition antérieure.
+
+
+## 2026-12-27 — préserver la provenance VAT pendant une transition de connexion
+
+- Revue croisée de `ConnectionViewModel.nextConnectionGeneration()`, `CalibrationViewModel.invalidateGmlanIdentity()`, `markAdapterDisconnected()`, des exports VAT et du contrat statique `FlexFuelSnapshotWiringTest`.
+- Défaut confirmé : une transition d'adaptateur (connexion, déconnexion sélectionnée ou sélection du simulateur) sauvegardait le rapport VAT VIN-scopé, puis appelait `invalidateGmlanIdentity()`, qui remettait à `null` les générations de tentative. La copie d'état de `nextConnectionGeneration()` restaurait le rapport mais pas `flexFuelVatAttemptConnectionGeneration` ni `flexFuelVatAttemptAcquisitionGeneration`. L'export suivant perdait donc le lien applicatif entre le rapport historique et sa tentative d'origine ; le correctif précédent du seul chemin `markAdapterDisconnected()` ne couvrait pas cette frontière de génération.
+- Correction : capture des deux générations avant invalidation et restauration explicite dans la même transition d'état que le rapport, sans les présenter comme une connexion ou session physique active. Les transitions explicites de véhicule/VIN continuent d'utiliser leurs invalidations propres et ne récupèrent pas ces générations historiques.
+- Contrat statique étendu dans `FlexFuelSnapshotWiringTest.kt` pour contrôler la capture avant invalidation et la restauration dans `nextConnectionGeneration()`, en plus du contrat de déconnexion simple.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/ConnectionViewModel.kt`, `app/src/test/java/com/camarodiag/gen5/ui/FlexFuelSnapshotWiringTest.kt`, présent journal.
+- Revue statique : transition de génération avant connexion, déconnexion sélectionnée, remplacement d'adaptateur et simulateur ; séparation maintenue entre rapport historique, identité live et provenance de tentative. Contrat ajouté mais **non exécuté**. Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication : lot unique sur `chore/unified-ci`, PR #139 ; aucune branche nouvelle. La PR reste ouverte/brouillon/non fusionnée.
+- Suite technique : poursuivre la revue statique des invalidations explicites de véhicule/VIN, compte, profil et licence pour confirmer qu'elles effacent bien les générations et les rapports courants sans réimporter de contexte historique.
