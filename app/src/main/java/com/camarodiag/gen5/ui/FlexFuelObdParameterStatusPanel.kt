@@ -110,9 +110,12 @@ internal fun FlexFuelObdParameterStatusPanel(
             Text(stringResource(
                 R.string.flexfuel_bin_parameter_qualification_row,
                 parameter.editorNumber,
-                parameter.binOffset
+                parameter.binOffset,
+                parameter.observedComparisons.joinToString(" · ")
             ), color = TextMuted, fontSize = 11.sp)
         }
+        Text(stringResource(R.string.flexfuel_bin_parameter_cross_observation),
+            color = TextMuted, fontSize = 11.sp)
         if (missingIdentityFields.isNotEmpty()) {
             Text(stringResource(R.string.flexfuel_obd_identity_fields_missing),
                 color = CamaroAmber, fontSize = 12.sp)

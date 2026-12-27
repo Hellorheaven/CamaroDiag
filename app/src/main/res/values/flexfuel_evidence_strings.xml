@@ -79,5 +79,6 @@
     <string name="flexfuel_obd_identity_field_cvn">CVN from the same ECU capture</string>
     <string name="flexfuel_bin_parameter_qualification_title">BIN / HP Tuners calibration qualification</string>
     <string name="flexfuel_bin_parameter_qualification_summary">Seven parameters qualified by controlled individual HP Tuners edits and original/modified BIN comparison · Camaro 2012 LFX · reference OSID 12648907. Offsets below are BIN file offsets, not ECU addresses or OBD identifiers.</string>
-    <string name="flexfuel_bin_parameter_qualification_row">HP Tuners %1$d · BIN offset 0x%2$05X · calibration mapping qualified</string>
+    <string name="flexfuel_bin_parameter_qualification_row">HP Tuners %1$d · BIN offset 0x%2$05X · observed: %3$s</string>
+    <string name="flexfuel_bin_parameter_cross_observation">Cross-observation: in a 3147 comparison, parameter 3146 also changed 0x051E → 0x051F.</string>
 </resources>

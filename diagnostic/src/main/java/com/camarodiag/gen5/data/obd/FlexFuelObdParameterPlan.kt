@@ -25,19 +25,33 @@ object FlexFuelObdParameterPlan {
      */
     data class QualifiedBinCalibrationParameter(
         val editorNumber: Int,
-        val binOffset: Int
+        val binOffset: Int,
+        /** Exact original-to-modified observations from the controlled BIN comparisons. */
+        val observedComparisons: List<String>
     )
 
     val qualifiedBinCalibrationParameters: List<QualifiedBinCalibrationParameter> =
         listOf(
-            QualifiedBinCalibrationParameter(201, 0x48328),
-            QualifiedBinCalibrationParameter(20220, 0x48329),
-            QualifiedBinCalibrationParameter(330, 0x29B3E),
-            QualifiedBinCalibrationParameter(3145, 0x4831E),
-            QualifiedBinCalibrationParameter(3146, 0x4831C),
-            QualifiedBinCalibrationParameter(3147, 0x48310),
-            QualifiedBinCalibrationParameter(3148, 0x48314)
+            QualifiedBinCalibrationParameter(201, 0x48328, listOf("00 → 01")),
+            QualifiedBinCalibrationParameter(20220, 0x48329, listOf("00 → 01")),
+            QualifiedBinCalibrationParameter(330, 0x29B3E, listOf("00 → 01")),
+            QualifiedBinCalibrationParameter(3145, 0x4831E, listOf(
+                "90 Hz = 0x02D0", "100 Hz = 0x0320", "110 Hz = 0x0370", "raw/8"
+            )),
+            QualifiedBinCalibrationParameter(3146, 0x4831C, listOf(
+                "2 % = 0x051E", "5 % = 0x0CCD"
+            )),
+            QualifiedBinCalibrationParameter(3147, 0x48310, listOf(
+                "0.20 L = 000CCCCD", "1 L = 00400000"
+            )),
+            QualifiedBinCalibrationParameter(3148, 0x48314, listOf(
+                "0.65 L = 0029999A", "2 L = 00800000"
+            ))
         )
+
+    /** A coupled byte change observed in the 3147 comparison; retained separately. */
+    const val crossParameterObservation: String =
+        "During a 3147 comparison, 3146 also changed from 0x051E to 0x051F."
 
     enum class ServiceFamily {
         VERIFIED_OEM_PARAMETER,

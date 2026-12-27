@@ -3410,3 +3410,16 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Revue statique des contrats de plan, transaction, panneau UI et ressources FR/EN modifiés. Le moteur de transaction, ses gardes d'identité/consentement, et `qualifiedEditorNumbers` restent inchangés et vides : aucune route OBD ou écriture n'est inventée/activée.
 - Aucun test, build, compilation, CI, communication ECU, écriture physique, Firebase ou merge exécuté.
 - Prochaine action : poursuivre le raccordement des opérations de lecture et du dossier FlexFuel aux paramètres qualifiés sans assimiler les offsets BIN aux identifiants runtime ; garder la définition de la route d'écriture dans un contrat distinct.
+
+
+## 2026-12-27 — conservation des comparaisons originales/modifiées dans le parcours FlexFuel
+
+- Reprise sur HEAD `86ea631cb1d9b62934404535d1bddeb15585ef69`, branche `chore/unified-ci`, PR #139 ouverte/non fusionnée. Journal et dernier commit relus ; aucun changement concurrent de branche.
+- Analyse du parcours : modèle de qualification `FlexFuelObdParameterPlan` → panneau `FlexFuelObdParameterStatusPanel` → export CSV `FlexFuelVatCandidateCsv` → actions copie/enregistrement/partage du panneau `FlexFuelIdentityAuditPanel`. Le CSV est le snapshot unique utilisé par les trois actions ; l'ajout est donc conservé sans créer une voie d'export divergente.
+- Le modèle qualifié porte désormais, pour chaque champ HP Tuners, les comparaisons observées originales/modifiées : 201, 20220 et 330 (`00→01`), 3145 (90/100/110 Hz et valeurs raw), 3146 (2/5 %), 3147 (0,20/1 L), 3148 (0,65/2 L).
+- L'interface affiche ces observations avec chaque numéro et offset BIN. L'observation croisée de 3146 (`0x051E→0x051F`) lors d'une comparaison du 3147 est affichée séparément.
+- Le CSV VAT inclut maintenant sept lignes `bin_calibration_parameter` et une ligne `bin_calibration_cross_observation`. Elles sont explicitement qualifiées comme preuves historiques de calibration BIN, référence OSID 12648907, non converties en adresses mémoire, DID ou paramètres VAT.
+- Le document `FLEXFUEL_BIN_HPTUNERS_QUALIFICATION.md` et le test de contrat ont été alignés sur les valeurs détaillées.
+- Revue statique : le schéma CSV conserve ses colonnes existantes ; les lignes additionnelles réutilisent le sérialiseur avec échappement CSV existant ; les exports sans rapport restent des exports de contexte d'échec et n'inventent pas de preuve de calibration courante ; aucune modification du moteur de transaction, des gardes d'identité, du consentement ou du transport.
+- Aucun test, build, compilation, CI, communication ECU, écriture physique, Firebase, merge ou release exécuté.
+- Prochaine action : poursuivre le raccordement de la lecture FlexFuel aux preuves qualifiées sans déduire une correspondance DID depuis un offset BIN ; examiner ensuite le parcours targeted OBD et son éventuelle définition documentaire de zone calibration séparément du catalogue de paramètres unitaires.

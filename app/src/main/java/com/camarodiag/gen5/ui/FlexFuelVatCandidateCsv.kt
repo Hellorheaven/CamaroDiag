@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead
+import com.camarodiag.gen5.data.obd.FlexFuelObdParameterPlan
 import java.util.Locale
 
 /** Lossless, fully quoted CSV export of the bounded read-only VAT observation. */
@@ -82,6 +83,25 @@ internal object FlexFuelVatCandidateCsv {
                 },
             "parameter_semantics_verified=" + report.parameterSemanticsVerified +
                 ";permits_writing=" + report.permitsWriting)
+        // Preserve the independently qualified HP Tuners/BIN calibration evidence
+        // in the same archive, without implying any DID/VAT-to-offset mapping.
+        FlexFuelObdParameterPlan.qualifiedBinCalibrationParameters.forEach { parameter ->
+            row("bin_calibration_parameter", report.vin, report.osid, report.capturedAtEpochMillis,
+                canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,
+                report.protocolNumber, "", "", "QUALIFIED_CALIBRATION_MAPPING",
+                "HP_Tuners_" + parameter.editorNumber,
+                "bin_file_offset=0x%X".format(Locale.ROOT, parameter.binOffset) +
+                    ";observed_comparisons=" + parameter.observedComparisons.joinToString("|"),
+                "historical_controlled_hp_tuners_bin_comparison;reference_osid=12648907;" +
+                    "not_an_ecu_memory_address;not_a_did;not_a_vat_parameter_mapping")
+        }
+        row("bin_calibration_cross_observation", report.vin, report.osid, report.capturedAtEpochMillis,
+            canId(report.requestCanId), canId(report.responseCanId), report.extendedCanId,
+            report.protocolNumber, "", "", "HISTORICAL_CROSS_OBSERVATION",
+            "HP_Tuners_3147_and_3146",
+            FlexFuelObdParameterPlan.crossParameterObservation,
+            "preserved_as_a_separate_observation;does_not_change_individual_parameter_qualification")
+
         val referenceObservation = report.observations.singleOrNull { it.did == 0x20A3 }
         val referenceRange = GmlanFlexFuelCandidateRead.referenceSourceRange(report)
         row("reference_bin_projection",report.vin,report.osid,report.capturedAtEpochMillis,

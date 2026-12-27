@@ -4,15 +4,15 @@
 
 Les sept correspondances ci-dessous sont **qualifiées au niveau calibration BIN / HP Tuners** à partir des modifications individuelles contrôlées effectuées dans HP Tuners sur une Camaro 2012 3.6 LFX, puis des comparaisons entre le BIN original et les BIN modifiés. Référence de travail : OSID `12648907`.
 
-| Paramètre HP Tuners | Offset dans le fichier BIN |
-|---:|---:|
-| `201` | `0x48328` |
-| `20220` | `0x48329` |
-| `330` | `0x29B3E` |
-| `3145` | `0x4831E` |
-| `3146` | `0x4831C` |
-| `3147` | `0x48310` |
-| `3148` | `0x48314` |
+| Paramètre HP Tuners | Offset BIN | Comparaisons originales/modifiées conservées |
+|---:|---:|---|
+| `201` | `0x48328` | `00 → 01` |
+| `20220` | `0x48329` | `00 → 01` |
+| `330` | `0x29B3E` | `00 → 01` |
+| `3145` | `0x4831E` | 90 Hz = `0x02D0`, 100 Hz = `0x0320`, 110 Hz = `0x0370` (raw/8) |
+| `3146` | `0x4831C` | 2 % = `0x051E`, 5 % = `0x0CCD` |
+| `3147` | `0x48310` | 0,20 L = `000CCCCD`, 1 L = `00400000` |
+| `3148` | `0x48314` | 0,65 L = `0029999A`, 2 L = `00800000` |
 
 ## Résultats binaires historiques conservés
 
@@ -23,6 +23,14 @@ Les sept correspondances ci-dessous sont **qualifiées au niveau calibration BIN
 - `3148` : valeurs étudiées 0,65 L et 2 L ; valeurs brutes documentées `0029999A` et `00800000`.
 - Une comparaison associée à `3147` a également observé une variation de `3146` de `051E` à `051F` ; cette observation croisée est conservée.
 - L'historique de travail mentionne dix BIN expérimentaux E39, OS `12648907`, VIN se terminant par `9780`.
+
+## Observation croisée
+
+Lors d'une comparaison visant le paramètre `3147`, le paramètre `3146` a également varié de `0x051E` à `0x051F`. Cette variation est conservée comme observation couplée, sans modifier la correspondance individuelle déjà établie pour chacun des champs.
+
+## Export des preuves
+
+Le CSV VAT inclut maintenant une section distincte `bin_calibration_parameter` pour les sept paramètres qualifiés et leurs comparaisons originales/modifiées. Cette section est explicitement historique et rattachée au BIN de référence OSID `12648907`. Elle ne relie pas les offsets aux observations DID/VAT du rapport courant et ne modifie pas les indicateurs de sémantique VAT ou d'autorisation d'écriture.
 
 ## Signification de « qualifié »
 

@@ -59,6 +59,13 @@ class FlexFuelObdParameterPlanTest {
             it.editorNumber to it.binOffset
         })
         assertTrue(FlexFuelObdParameterTransaction.qualifiedEditorNumbers.isEmpty())
+        assertEquals(listOf("00 → 01"),
+            FlexFuelObdParameterPlan.qualifiedBinCalibrationParameters.first { it.editorNumber == 201 }
+                .observedComparisons)
+        assertEquals(listOf("90 Hz = 0x02D0", "100 Hz = 0x0320", "110 Hz = 0x0370", "raw/8"),
+            FlexFuelObdParameterPlan.qualifiedBinCalibrationParameters.first { it.editorNumber == 3145 }
+                .observedComparisons)
+        assertTrue(FlexFuelObdParameterPlan.crossParameterObservation.contains("3146"))
         assertFalse(FlexFuelObdParameterPlan.firmwareFileOffsetsAreDiagnosticIdentifiers)
     }
 
