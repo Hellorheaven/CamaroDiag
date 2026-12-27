@@ -66,7 +66,7 @@ internal object FlexFuelVatCandidateCsv {
                 ";boot_part_changed=" + report.bootPartChanged +
                 ";boot_part_matches_reference=" + report.bootPartMatchesReference +
                 ";transport_synchronized_after_observation_timeout=" + report.transportSynchronizedAfterObservationTimeout +
-            "parameter_semantics_verified=" + report.parameterSemanticsVerified +
+                ";parameter_semantics_verified=" + report.parameterSemanticsVerified +
                 ";permits_writing=" + report.permitsWriting)
         // Keep the historical calibration evidence in the same archive regardless
         // of whether this attempt produced a VAT report.

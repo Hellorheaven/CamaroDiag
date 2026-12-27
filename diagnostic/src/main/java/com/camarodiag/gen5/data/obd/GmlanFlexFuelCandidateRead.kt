@@ -28,8 +28,6 @@ object GmlanFlexFuelCandidateRead {
         val requestHex:String?=null,val responseHex:String?=null)
     data class Report(val vin: String, val osid: Long, val observations: List<Observation>,
         val finalIdentityMatched: Boolean, val stoppedOnUnresolvedResponse: Boolean,
-        val memoryReadDisposition: MemoryReadDisposition =
-            MemoryReadDisposition.NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP,
         val bootPartTransportAvailable:Boolean=false,
         val bootPartBefore:BootPartObservation?=null,
         val bootPartAfter:BootPartObservation?=null,
@@ -41,7 +39,9 @@ object GmlanFlexFuelCandidateRead {
         val finalIdentityStatus:FinalIdentityStatus=if(finalIdentityMatched)
             FinalIdentityStatus.MATCHED else FinalIdentityStatus.UNCONFIRMED,
         /** The bridge returned a complete non-terminal timeout envelope; its receive queue can be safely reused. */
-        val transportSynchronizedAfterObservationTimeout:Boolean=false) {
+        val transportSynchronizedAfterObservationTimeout:Boolean=false,
+        val memoryReadDisposition: MemoryReadDisposition =
+            MemoryReadDisposition.NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP) {
         val bootPartStable get() = finalIdentityMatched && bootPartBefore?.status==Status.POSITIVE &&
             bootPartBefore==bootPartAfter
         val bootPartMatchesReference:Boolean? get() =
@@ -129,11 +129,12 @@ object GmlanFlexFuelCandidateRead {
                 else FinalIdentityStatus.UNCONFIRMED,
             transportSynchronizedAfterObservationTimeout:Boolean=false)=Report(before.vin,before.osid,
             observations.toList(),matched,stopped,
-            MemoryReadDisposition.NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP,bootAvailable,
+            bootAvailable,
             bootBefore,bootAfter,requestCanId=client.physicalRequestCanId,
             responseCanId=client.physicalResponseCanId,extendedCanId=client.physicalCanIdExtended,
             finalIdentityStatus=identityStatus,
-            transportSynchronizedAfterObservationTimeout=transportSynchronizedAfterObservationTimeout)
+            transportSynchronizedAfterObservationTimeout=transportSynchronizedAfterObservationTimeout,
+            memoryReadDisposition=MemoryReadDisposition.NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP)
         fun publishProgress() = onProgress(report(false,false,FinalIdentityStatus.UNCONFIRMED))
         suspend fun readBoot():BootPartObservation {
             requireCurrent()

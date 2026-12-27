@@ -3466,3 +3466,10 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Revue statique : l'acquisition VAT garde ses gardes de génération, identité, session et transport ; les branches de réponse pending/malformée, annulation et perte de lien restent inchangées pour les DID VAT ; le C0 reste encadré avant/après ; les exports gardent la provenance historique BIN sans VIN/session ; aucun état d'une tentative précédente n'est réattribué.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Prochaine action : poursuivre le raccordement des profils de lecture diagnostique qualifiés sans réutiliser les offsets BIN comme adresses ni confondre les identifiants VAT/GDS2 avec les paramètres HP Tuners.
+
+
+## 2026-12-27 — complément de revue statique du lot service 0x23
+
+- La revue du diff complet après publication a détecté trois défauts de cohérence dans le lot précédent : la fixture Wire avait perdu son échange DID après suppression du faux transport mémoire, le remplacement du bloc Compose conservait une accolade devenue inutile et la concaténation du champ qualification CSV avait perdu son opérateur de chaîne.
+- Corrections apportées : restauration de la fixture exchange/observeRead pour VIN et DID VAT, suppression de l'accolade surnuméraire dans le panneau, rétablissement de la concaténation CSV. Le champ memoryReadDisposition a été déplacé en fin de Report pour préserver l'ordre des paramètres positionnels existants.
+- Ces corrections ont été revues statiquement dans les quatre fichiers et dans le journal. Aucun test, build ou compilation n'a été exécuté ; aucune communication ECU ou écriture n'a eu lieu.

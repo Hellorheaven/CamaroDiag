@@ -49,6 +49,34 @@ class GmlanFlexFuelCandidateReadTest {
                 else -> bytes(0x5A,0xC0,0,0xC0,0xC0,if(bootMode==1||(bootMode==5&&bootCalls==2))0xDF else 0xDE)
             }
         }
+        override suspend fun exchange(payload:ByteArray, timeoutMs:Long):ByteArray {
+            val p=payload.map{it.toInt() and 255}
+            requests.add(p)
+            return when(p) {
+                listOf(0x1A,0x90) -> {
+                    vinReads++
+                    if(finalVinTimeout && vinReads>2) return timedOutReply()
+                    bytes(0x5A,0x90)+(if(changedFinalVin&&vinReads>2) vin.dropLast(1)+"2" else vin).toByteArray(Charsets.US_ASCII)
+                }
+                listOf(0x1A,0xC1) -> {
+                    val os=if(wrongOs) 12648908 else 12648907
+                    bytes(0x5A,0xC1,os ushr 24,os ushr 16,os ushr 8,os)
+                }
+                listOf(0x22,0x20,0xA3) -> {
+                    if(didTimeout) return timedOutReply()
+                    when {
+                    pending -> bytes(0x7F,0x22,0x78)
+                    oversized -> bytes(0x62,0x20,0xA3,90,0)
+                    wrongEcho -> bytes(0x62,0x20,0xA4,90)
+                    else -> bytes(0x62,0x20,0xA3,90)
+                    }
+                }
+                listOf(0x22,0x4D,0x04) -> if(vat4d04Positive) bytes(0x62,0x4D,0x04,0x11,0x22,0x33) else bytes(0x7F,0x22,0x31)
+                else -> error("Unexpected request")
+            }
+        }
+        override suspend fun observeRead(payload:ByteArray,timeoutMs:Long)=exchange(payload,timeoutMs)
+        override suspend fun sendOnly(payload:ByteArray,timeoutMs:Long) { error("No send-only service") }
         fun client()=UdsClient(this,UdsAccessPolicy.readOnly(GmlanFlexFuelCandidateRead.readDids),5000)
     }
     @Test fun reportRetainsExplicitAcquisitionTimestamp() {

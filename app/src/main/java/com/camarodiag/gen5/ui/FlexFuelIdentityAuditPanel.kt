@@ -300,7 +300,6 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     }
                     Text(stringResource(R.string.flexfuel_identity_vat_memory_not_qualified),
                         fontSize=11.sp,color=TextMuted)
-                    }
                 }
             }
             // A previous report may remain visible after a newer attempt fails
