@@ -3025,7 +3025,7 @@ class BluetoothObdManager(context: Context) {
         // Snapshot the selected physical connector after the admission guard.
         // The same transport epoch is checked before, during and after the read,
         // so a reconnect cannot relabel evidence from a replacement adapter.
-        val acquisitionStartedAtEpochMillis = System.currentTimeMillis()
+        var acquisitionStartedAtEpochMillis: Long? = null
         val selectedTransportKind = currentTransportKind
         val selectedAdapterKind = when {
             selectedTransportKind == "J2534_BRIDGE" -> "J2534_BRIDGE"
@@ -3049,10 +3049,11 @@ class BluetoothObdManager(context: Context) {
                     adapterHardwareId=selectedAdapterHardwareId,
                     transportKind=selectedTransportKind,
                     transportSessionEpoch=epoch,
-                    acquisitionStartedAtEpochMillis=acquisitionStartedAtEpochMillis)
+                    acquisitionStartedAtEpochMillis=checkNotNull(acquisitionStartedAtEpochMillis))
                 val report = withSelectedUdsReadSession(0x7E0,0x7E8,33,
                     timeoutMs=5_000L,readDids=GmlanFlexFuelCandidateRead.readDids) { client ->
                     sessionEntered = true
+                    acquisitionStartedAtEpochMillis = System.currentTimeMillis()
                     val observed = try {
                         bindPhysicalRoute(GmlanFlexFuelCandidateRead.acquire(
                             client,expectedVin,::guard) { progress ->

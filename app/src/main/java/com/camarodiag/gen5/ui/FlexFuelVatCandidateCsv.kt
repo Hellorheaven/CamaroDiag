@@ -119,10 +119,10 @@ internal object FlexFuelVatCandidateCsv {
     ): String = buildString {
         append('\uFEFF')
         appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
-        row("schema", vin, osid, "", "", responseCanId, "", "", "", "",
+        row("schema", "", "", "", "", "", "", "", "", "",
             "READ_ONLY_EVIDENCE", "schema", "camarodiag-flexfuel-vat-candidate-v1",
             "failure_export_only;no_observation_report;not_an_ethanol_measurement;not_activation_proof")
-        row("qualification_scope", vin, osid, "", "", responseCanId, "", "", "", "",
+        row("qualification_scope", "", "", "", "", "", "", "", "", "",
             "NOT_QUALIFIED", "safety_flags",
             "observation_only=true;ethanol_measurement=false;flexfuel_activation_verified=false;" +
                 "parameter_semantics_verified=false;permits_writing=false",
@@ -134,11 +134,11 @@ internal object FlexFuelVatCandidateCsv {
                 "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED;" +
                 "transport_session_epoch=NOT_CAPTURED_NO_REPORT;adapter=NOT_CAPTURED_NO_REPORT;transport=NOT_CAPTURED_NO_REPORT",
             "No candidate report or final identity recheck is available in this failure export.")
-        row("acquisition", vin, osid, "", "", responseCanId, "", "", "", "",
+        row("acquisition", "", "", "", "", "", "", "", "", "",
             "NO_REPORT", "latest_attempt_status",
             failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION",
             failureDetail?.take(180).orEmpty())
-        row("report", vin, osid, "", "", responseCanId, "", "", "", "",
+        row("report", "", "", "", "", "", "", "", "", "",
             "NO_REPORT", "", "", "no_observation_report_published")
         // These are pre-existing, controlled BIN comparison facts, not
         // observations from the failed ECU acquisition. Keep capture/session

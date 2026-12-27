@@ -3609,3 +3609,7 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Issues #142 et #143 inchangées : aucune adresse runtime ni capture UDS profilée OEM n'a été nouvellement qualifiée.
 - Suite technique : revue croisée des chemins ELM/STN/J2534 et du cycle d'annulation/timeout avec cette provenance ajoutée ; conserver l'absence de session admise distincte d'une acquisition physique commencée.
+
+
+- **Revue statique post-publication — export sans rapport :** le VIN, l'OSID et l'endpoint conservés depuis l'identité précédente sont désormais confinés à la ligne `identity_scope` marquée `IDENTITY_CONTEXT_ONLY`. Les lignes `schema`, `qualification_scope`, `acquisition` et `report` n'empruntent plus ces champs historiques pour décrire la tentative échouée. Le timestamp `acquisitionStartedAtEpochMillis` est maintenant fixé à l'entrée effective dans la session physique, après admission du mutex ; un timeout en attente ne peut donc pas être présenté comme une acquisition physique commencée.
+- Contrat statique ajouté pour l'isolation des champs historiques et l'ordre admission/horodatage ; non exécuté. Aucun test, build, compilation, CI ou accès ECU.

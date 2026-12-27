@@ -317,13 +317,23 @@ class FlexFuelSnapshotWiringTest {
             .substringBefore("private suspend fun <T> withElmUdsReadSession(")
         for (field in listOf("adapterKind=selectedAdapterKind", "adapterHardwareId=selectedAdapterHardwareId",
             "transportKind=selectedTransportKind", "transportSessionEpoch=epoch",
-            "acquisitionStartedAtEpochMillis=acquisitionStartedAtEpochMillis"))
+            "acquisitionStartedAtEpochMillis=checkNotNull(acquisitionStartedAtEpochMillis)"))
             assertTrue(field, acquisition.contains(field))
+        assertTrue(acquisition.indexOf("sessionEntered = true") <
+            acquisition.indexOf("acquisitionStartedAtEpochMillis = System.currentTimeMillis()"))
         val csv = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt").readText()
         assertTrue(csv.contains("transport_provenance"))
         assertTrue(csv.contains("adapter_hardware_id="))
         assertTrue(csv.contains("transport_session_epoch="))
         assertFalse(csv.contains("session_id=NOT_CAPTURED_IN_REPORT"))
+        val noReport = csv.substringAfter("fun encodeAttemptWithoutReport(")
+        assertTrue(noReport.contains("row(\"identity_scope\", vin, osid, \"\", \"\", responseCanId"))
+        for (row in listOf("schema", "qualification_scope", "acquisition", "report")) {
+            val rowSource = noReport.substringAfter("row(\"$row\",").substringBefore(")")
+            assertFalse("$row must not reuse prior identity", rowSource.contains("responseCanId"))
+            if (row != "identity_scope") assertFalse("$row must not reuse prior VIN/OSID",
+                rowSource.contains("vin") || rowSource.contains("osid"))
+        }
         val panel = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         assertTrue(panel.contains("flexfuel_identity_vat_transport"))
         val en = File("src/main/res/values/flexfuel_identity_audit_strings.xml").readText()
