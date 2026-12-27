@@ -3486,3 +3486,16 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 
 
 - Complément de revue après publication : la vérification du fichier de test lui-même a détecté un échappement de guillemet incorrect dans l'assertion du libellé de famille. La ligne a été corrigée ; les 29 assertions positives littérales du contrat sont de nouveau contrôlées contre le panneau source. Aucun test n'a été exécuté.
+
+
+## 2026-12-27 — traçabilité du raccordement de l'identité UDS profilée
+
+- Reprise effectuée sur `chore/unified-ci` et PR #139 ; journal relu avant intervention. La PR est toujours ouverte, brouillon et non fusionnée. Le commit `d2c7433b3d80f7c5cd8f3d2cb33be40407848379` existe et porte le dernier réalignement du contrat statique du panneau de paramètres.
+- Revue du parcours identité → statut ciblé : `FlexFuelObdParameterStatusPanel` construit encore son `Evidence` depuis Mode 09/GMLAN, en laissant famille ECU, numéro matériel, Calibration ID et CVN explicitement absents. Le commentaire du panneau confirme qu'aucune capture `ProfiledUdsReadSession` complète ne lui est actuellement raccordée.
+- `FlexFuelObdParameterPlan.evidenceFromProfiledUdsCapture(...)` existe déjà comme convertisseur strict, mais son résultat n'est pas consommé par le parcours ViewModel FlexFuel examiné. Il serait incorrect de remplir ces champs depuis le nom ECM Mode 09, l'OSID GMLAN ou une capture d'une autre session.
+- Issue dédiée créée : #143 — https://github.com/Hellorheaven/CamaroDiag/issues/143. Elle décrit le producteur de capture à retrouver, le transport de l'empreinte immuable jusqu'au Workspace, les gardes de génération/contexte, l'invalidation, l'historique et les exports. Elle est liée au chantier #52 et à la PR #139.
+- Fichiers étudiés : `GmlanFlexFuelCandidateRead.kt`, `GmlanReadOnlyIdentity.kt`, `UdsClient.kt`, `FlexFuelObdParameterPlan.kt`, `FlexFuelObdParameterStatusPanel.kt`, `CalibrationViewModel.kt`, `FlexFuelIdentityAuditPanel.kt`, `FLEXFUEL_LFX2012_READ_ONLY_EN.md` et `FLEXFUEL_BIN_HPTUNERS_QUALIFICATION.md`.
+- Les lectures VAT 0x20A3/0x4D04 restent distinctes du PID SAE 0x52 et des sept paramètres HP Tuners/BIN. Aucun service 0x23 ni offset BIN n'a été réintroduit. Les preuves BIN restent qualifiées au niveau fichier/calibration uniquement.
+- Aucun changement de code fonctionnel dans cette reprise : l'implémentation est suspendue au raccordement de la source réelle `ProfiledUdsIdentityCapture`, qui n'est pas présente dans les parcours ViewModel inspectés. Ne pas fabriquer cette capture à partir de champs disparates.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Prochaine action : localiser le producteur réel de `ProfiledUdsIdentityCapture` et sa session de lecture profilée ; reprendre ensuite le raccordement bout en bout avec capture immuable et invalidation générationnelle. 
