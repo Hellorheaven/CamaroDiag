@@ -492,6 +492,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             error.message?.trim()?.take(180)?.takeIf { it.isNotEmpty() }
                 ?: vatBeforeLoss.flexFuelVatFailureDetail
         else vatBeforeLoss.flexFuelVatFailureDetail
+        // A delayed restoration may run after account/profile/vehicle evidence
+        // has already been invalidated by another transition. Bind restoration
+        // to the complete context captured at the transport-loss boundary.
+        val lossAccountGeneration = accountSessionGeneration
+        val lossAccessSnapshot = accessSnapshot
+        val lossVehicle = _vehicle.value
+        val lossVehicleEvidenceGeneration = vehicleEvidenceCleanupGeneration
         // Keep the failed transport reserved until diagnostic jobs leave their
         // scoped OBD/J2534 sessions and complete their cleanup paths.
         val pendingTransportCleanup = listOfNotNull(
@@ -558,7 +565,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // connection increments the generation and wins this race.
         viewModelScope.launch {
             pendingTransportCleanup.forEach { it.join() }
-            if (connectionAttemptGeneration != lossGeneration) return@launch
+            if (connectionAttemptGeneration != lossGeneration ||
+                accountSessionGeneration != lossAccountGeneration ||
+                accessSnapshot != lossAccessSnapshot ||
+                _vehicle.value != lossVehicle ||
+                vehicleEvidenceCleanupGeneration != lossVehicleEvidenceGeneration) return@launch
             obdManager.disconnect()
             markAdapterDisconnected(disconnectTransport = false)
             // A completed VAT report is historical evidence too: a later
