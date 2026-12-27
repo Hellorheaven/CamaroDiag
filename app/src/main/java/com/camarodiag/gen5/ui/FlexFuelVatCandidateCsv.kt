@@ -60,27 +60,12 @@ internal object FlexFuelVatCandidateCsv {
             "","",report.finalIdentityStatus.name,"",
             "final_identity_matched=" + report.finalIdentityMatched +
                 ";stopped_on_unresolved_response=" + report.stoppedOnUnresolvedResponse +
-                ";memory_transport_available=" + report.memoryTransportAvailable +
+                ";calibration_memory_read_disposition=" + report.memoryReadDisposition.name +
                 ";boot_part_transport_available=" + report.bootPartTransportAvailable +
                 ";boot_part_stable=" + report.bootPartStable +
                 ";boot_part_changed=" + report.bootPartChanged +
                 ";boot_part_matches_reference=" + report.bootPartMatchesReference +
                 ";transport_synchronized_after_observation_timeout=" + report.transportSynchronizedAfterObservationTimeout +
-                ";memory_observation_count=" + report.memoryObservations.size +
-                ";memory_positive_count=" + report.memoryObservations.count { it.status == GmlanFlexFuelCandidateRead.Status.POSITIVE } +
-                ";memory_negative_count=" + report.memoryObservations.count { it.status == GmlanFlexFuelCandidateRead.Status.NEGATIVE } +
-                ";memory_pending_count=" + report.memoryObservations.count { it.status == GmlanFlexFuelCandidateRead.Status.PENDING } +
-                ";memory_malformed_count=" + report.memoryObservations.count { it.status == GmlanFlexFuelCandidateRead.Status.MALFORMED } +
-                ";memory_read_state=" + when {
-                    !report.memoryTransportAvailable -> "UNAVAILABLE"
-                    report.memoryObservations.isEmpty() && report.stoppedOnUnresolvedResponse ->
-                        "NOT_ATTEMPTED_AFTER_UNRESOLVED_RESPONSE"
-                    report.memoryObservations.isEmpty() -> "NO_OBSERVATIONS"
-                    report.memoryObservations.size < 7 && report.stoppedOnUnresolvedResponse ->
-                        "PARTIAL_STOPPED"
-                    report.memoryObservations.size < 7 -> "PARTIAL"
-                    else -> "ALL_FIELDS_ATTEMPTED"
-                },
             "parameter_semantics_verified=" + report.parameterSemanticsVerified +
                 ";permits_writing=" + report.permitsWriting)
         // Keep the historical calibration evidence in the same archive regardless
@@ -105,13 +90,6 @@ internal object FlexFuelVatCandidateCsv {
                 canId(report.requestCanId),canId(report.responseCanId),report.extendedCanId,report.protocolNumber,
                 item.requestHex,item.responseHex,item.status.name,
                 "0x%04X".format(Locale.ROOT,item.did),item.bytesHex,item.negativeCode)
-        }
-        report.memoryObservations.forEach { item ->
-            row("memory",report.vin,report.osid,report.capturedAtEpochMillis,
-                canId(report.requestCanId),canId(report.responseCanId),report.extendedCanId,report.protocolNumber,
-                item.requestHex,item.responseHex,item.status.name,
-                "0x%X".format(Locale.ROOT,item.field.address),
-                "width=" + item.field.width + ";raw=" + item.unsignedRaw,item.negativeCode)
         }
         report.bootPartAfter?.let { boot ->
             row("boot_part_after",report.vin,report.osid,report.capturedAtEpochMillis,

@@ -62,13 +62,7 @@ class StnUdsPayloadTransport(
         return exchangeInternal(payload, timeoutMs, observation = true)
     }
 
-    override val supportsE39CalibrationRead = requestCanId==0x7E0 && responseCanId==0x7E8 && protocolNumber==33
-    override suspend fun observeE39CalibrationRead(payload: ByteArray, expectedVin: String, timeoutMs: Long): ByteArray {
-        require(supportsE39CalibrationRead && E39CalibrationReadTrace.matchesRequest(payload))
-        return exchangeInternal(payload, timeoutMs, observation = true)
-    }
-
-    override val supportsE39BootPartRead get() = supportsE39CalibrationRead
+    override val supportsE39BootPartRead = requestCanId==0x7E0 && responseCanId==0x7E8 && protocolNumber==33
     override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray {
         require(supportsE39BootPartRead && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
         return exchangeInternal(E39BootProgrammingTrace.bootPartRequest(),timeoutMs,observation=true)

@@ -6,9 +6,10 @@ import kotlinx.coroutines.ensureActive
 
 /**
  * Explicit, bounded physical qualification of two documentary VAT read
- * candidates and, on an admitted transport, seven legacy GM memory windows. A positive 0x62 echo establishes only support for that request
+ * candidates and optional boot-part identity observations. A positive 0x62 echo establishes only support for that request
  * on the observed endpoint; it does not identify a calibration field, prove
- * the label, or authorize a write. No automatic sweep or fallback service.
+ * the label, or authorize a write. Calibration BIN offsets are never sent as
+ * service-0x23 ECU addresses without a separately verified address map. No automatic sweep or fallback service.
  */
 object GmlanFlexFuelCandidateRead {
     const val REFERENCE_OS = 12648907L
@@ -22,15 +23,13 @@ object GmlanFlexFuelCandidateRead {
     data class Observation(val did: Int, val status: Status,
         val bytesHex: String? = null, val negativeCode: Int? = null,
         val requestHex:String?=null, val responseHex:String?=null)
-    data class MemoryObservation(val field: E39CalibrationReadTrace.Field, val status: Status,
-        val unsignedRaw: Long? = null, val negativeCode: Int? = null,
-        val requestHex:String?=null, val responseHex:String?=null)
+    enum class MemoryReadDisposition { NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP }
     data class BootPartObservation(val status:Status,val partNumber:Long?=null,val negativeCode:Int?=null,
         val requestHex:String?=null,val responseHex:String?=null)
     data class Report(val vin: String, val osid: Long, val observations: List<Observation>,
         val finalIdentityMatched: Boolean, val stoppedOnUnresolvedResponse: Boolean,
-        val memoryTransportAvailable: Boolean = false,
-        val memoryObservations: List<MemoryObservation> = emptyList(),
+        val memoryReadDisposition: MemoryReadDisposition =
+            MemoryReadDisposition.NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP,
         val bootPartTransportAvailable:Boolean=false,
         val bootPartBefore:BootPartObservation?=null,
         val bootPartAfter:BootPartObservation?=null,
@@ -96,27 +95,6 @@ object GmlanFlexFuelCandidateRead {
         return Observation(did,Status.MALFORMED,requestHex=requestHex,responseHex=responseHex)
     }
 
-    private fun classifyMemory(field:E39CalibrationReadTrace.Field, reply:ByteArray):MemoryObservation {
-        val request=E39CalibrationReadTrace.requestPayload(field)
-        fun hex(bytes:ByteArray)=bytes.joinToString("") {
-            "%02X".format(java.util.Locale.ROOT,it.toInt() and 255)
-        }
-        val requestHex=hex(request)
-        val responseHex=hex(reply)
-        if (reply.size==3 && reply[0]==0x7F.toByte() && reply[1]==0x23.toByte()) {
-            val nrc=reply[2].toInt() and 255
-            if (nrc!=0) return MemoryObservation(field,
-                if(nrc==0x78) Status.PENDING else Status.NEGATIVE,
-                negativeCode=nrc,requestHex=requestHex,responseHex=responseHex)
-        }
-        val projection=E39CalibrationReadTrace.compare(
-            request.map{it.toInt() and 255}, reply.map{it.toInt() and 255})
-        return if(projection==null) MemoryObservation(field,Status.MALFORMED,
-            requestHex=requestHex,responseHex=responseHex)
-        else MemoryObservation(field,Status.POSITIVE,unsignedRaw=projection.unsignedRaw,
-            requestHex=requestHex,responseHex=responseHex)
-    }
-
     private fun classifyBootPart(reply:ByteArray):BootPartObservation {
         val requestHex="1AC0"
         val responseHex=reply.joinToString("") {
@@ -143,8 +121,6 @@ object GmlanFlexFuelCandidateRead {
             "%02X".format(java.util.Locale.ROOT,it.toInt() and 255)
         }
         val observations=ArrayList<Observation>(2)
-        val memoryAvailable=client.supportsE39CalibrationRead
-        val memory=ArrayList<MemoryObservation>(7)
         val bootAvailable=client.supportsE39BootPartRead
         var bootBefore:BootPartObservation?=null
         var bootAfter:BootPartObservation?=null
@@ -152,7 +128,8 @@ object GmlanFlexFuelCandidateRead {
             identityStatus:FinalIdentityStatus=if(matched) FinalIdentityStatus.MATCHED
                 else FinalIdentityStatus.UNCONFIRMED,
             transportSynchronizedAfterObservationTimeout:Boolean=false)=Report(before.vin,before.osid,
-            observations.toList(),matched,stopped,memoryAvailable,memory.toList(),bootAvailable,
+            observations.toList(),matched,stopped,
+            MemoryReadDisposition.NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP,bootAvailable,
             bootBefore,bootAfter,requestCanId=client.physicalRequestCanId,
             responseCanId=client.physicalResponseCanId,extendedCanId=client.physicalCanIdExtended,
             finalIdentityStatus=identityStatus,
@@ -223,43 +200,6 @@ object GmlanFlexFuelCandidateRead {
             publishProgress()
             // Do not start another exchange while a pending/invalid PDU
             // could still belong to the preceding request.
-            if(result.status==Status.PENDING || result.status==Status.MALFORMED)
-                return report(false,true)
-        }
-        // Same reserved physical ECM session and same explicit operator action.
-        // Old transports never receive a trial request or generic 23 fallback.
-        if(memoryAvailable) for(field in E39CalibrationReadTrace.referenceFields()) {
-            requireCurrent()
-            val reply=try {
-                client.observeE39CalibrationRead(field,before.vin,5_000)
-            } catch (_:DiagnosticObservationTimeoutException) {
-                // The bridge completed the timeout envelope without terminating
-                // its session. Preserve the pending window and keep the channel.
-                currentCoroutineContext().ensureActive()
-                val attempted=E39CalibrationReadTrace.requestPayload(field)
-                memory.add(MemoryObservation(field,Status.PENDING,requestHex=hex(attempted)))
-                attempted.fill(0)
-                return report(false,true,
-                    transportSynchronizedAfterObservationTimeout=true)
-            } catch (_:java.io.IOException) {
-                currentCoroutineContext().ensureActive()
-                val attempted=E39CalibrationReadTrace.requestPayload(field)
-                memory.add(MemoryObservation(field,Status.PENDING,requestHex=hex(attempted)))
-                attempted.fill(0)
-                return report(false,true)
-            } catch (_:TimeoutCancellationException) {
-                currentCoroutineContext().ensureActive()
-                val attempted=E39CalibrationReadTrace.requestPayload(field)
-                memory.add(MemoryObservation(field,Status.PENDING,requestHex=hex(attempted)))
-                attempted.fill(0)
-                return report(false,true)
-            }
-            val result=try {
-                requireCurrent()
-                classifyMemory(field,reply)
-            } finally { reply.fill(0) }
-            memory.add(result)
-            publishProgress()
             if(result.status==Status.PENDING || result.status==Status.MALFORMED)
                 return report(false,true)
         }

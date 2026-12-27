@@ -48,3 +48,12 @@ Cette qualification **ne transforme pas** un offset de fichier en adresse mémoi
 ## Sources et provenance
 
 Ce document consigne les résultats de comparaison BIN / HP Tuners rapportés lors du travail CamaroDiag des 13–16 décembre 2026 et confirmés dans la continuité du chantier le 27 décembre 2026. Les valeurs sont conservées comme données historiques du projet ; les BIN expérimentaux originaux ne sont pas inclus dans ce commit.
+
+
+## Lecture mémoire ECU : correspondance d'adresse non qualifiée
+
+Les sept offsets HP Tuners ci-dessus restent des **offsets de fichiers BIN**. Ils ne sont pas utilisés comme adresses d'une requête ECU service 0x23. L'ancien parcours expérimental qui construisait directement les requêtes 0x23 avec ces valeurs a été retiré : une réponse qui échoïte une adresse ne démontre pas à elle seule que l'adresse correspond au champ de calibration dans la mémoire physique du calculateur.
+
+Le parcours physique FlexFuel conserve les lectures documentaires VAT 0x20A3 et 0x4D04, ainsi que l'observation d'identité de démarrage 0x1AC0 lorsqu'elle est prise en charge. Le PID SAE Mode 01 0x52 reste un autre parcours distinct. Aucun de ces éléments n'est fusionné avec les offsets BIN.
+
+Pour réintroduire une lecture mémoire ciblée, il faudra une correspondance d'adresses runtime établie indépendamment pour l'identité ECU/OS exacte, et non la réutilisation directe d'un offset BIN. Le CSV et l'interface indiquent explicitement que cette lecture n'a pas été tentée faute de cette correspondance.

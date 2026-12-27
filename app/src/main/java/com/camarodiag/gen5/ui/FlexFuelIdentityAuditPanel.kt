@@ -298,36 +298,8 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                         Text("TX "+(observation.requestHex ?: "—")+"  /  RX "+(observation.responseHex ?: "—"),
                             fontSize=10.sp,color=TextMuted)
                     }
-                    if(!report.memoryTransportAvailable) Text(stringResource(R.string.flexfuel_identity_vat_memory_unavailable),
+                    Text(stringResource(R.string.flexfuel_identity_vat_memory_not_qualified),
                         fontSize=11.sp,color=TextMuted)
-                    else {
-                        Text(stringResource(R.string.flexfuel_identity_vat_memory_title), fontWeight=FontWeight.Bold,fontSize=12.sp)
-                        if (report.memoryObservations.isEmpty() && report.stoppedOnUnresolvedResponse) {
-                            Text(stringResource(R.string.flexfuel_identity_vat_memory_not_attempted),
-                                fontSize=11.sp,color=WarnRed)
-                        } else if (report.memoryObservations.size < 7 && report.stoppedOnUnresolvedResponse) {
-                            Text(stringResource(R.string.flexfuel_identity_vat_memory_partial,
-                                report.memoryObservations.size),fontSize=11.sp,color=WarnRed)
-                        }
-                        report.memoryObservations.forEach { row ->
-                            val detail=when(row.status) {
-                                com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.POSITIVE ->
-                                    stringResource(R.string.flexfuel_identity_vat_memory_raw,row.unsignedRaw.toString())
-                                com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.NEGATIVE ->
-                                    stringResource(R.string.flexfuel_identity_vat_nrc,requireNotNull(row.negativeCode))
-                                com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.PENDING ->
-                                    stringResource(R.string.flexfuel_identity_vat_memory_pending)
-                                com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead.Status.MALFORMED ->
-                                    stringResource(R.string.flexfuel_identity_vat_memory_invalid)
-                            }
-                            Text(stringResource(R.string.flexfuel_identity_vat_memory_row,row.field.editorNumber,
-                                row.field.address,row.field.width,detail),fontSize=12.sp)
-                            Text("TX "+(row.requestHex ?: "—")+
-                                "  /  RX "+(row.responseHex ?: "—"),
-                                fontSize=10.sp,color=TextMuted)
-                        }
-                        Text(stringResource(R.string.flexfuel_identity_vat_memory_limit),
-                            fontSize=11.sp,color=TextMuted)
                     }
                 }
             }

@@ -373,17 +373,30 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(source.contains("responseHex=responseHex"))
     }
 
-    @Test fun e39MemoryAuditDisplaysTheExactReadOnlyRequestAndResponseEvidence() {
-        val panel=File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
-        assertTrue(panel.contains("row.requestHex"))
-        assertTrue(panel.contains("row.responseHex"))
-        assertTrue(panel.contains("report.memoryObservations.forEach"))
-        assertTrue(panel.contains("Valeurs brutes et échos d’adresse uniquement"))
-        val source=File("../diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt").readText()
-        assertTrue(source.contains("requestHex=requestHex"))
-        assertTrue(source.contains("responseHex=responseHex"))
-        assertTrue(source.contains("reply.fill(0)"))
-        assertFalse(source.contains("permitsWriting get() = true"))
+    @Test fun e39CandidateReadNeverTreatsBinOffsetsAsRuntimeMemoryAddresses() {
+        val source = File("../diagnostic/src/main/java/com/camarodiag/gen5/data/obd/GmlanFlexFuelCandidateRead.kt").readText()
+        assertTrue(source.contains("NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP"))
+        assertFalse(source.contains("E39CalibrationReadTrace"))
+        assertFalse(source.contains("observeE39CalibrationRead"))
+        val panel = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        assertTrue(panel.contains("R.string.flexfuel_identity_vat_memory_not_qualified"))
+        assertFalse(panel.contains("report.memoryObservations"))
+        val csv = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt").readText()
+        assertTrue(csv.contains("calibration_memory_read_disposition="))
+        assertFalse(csv.contains("report.memoryObservations"))
+        val transports = listOf(
+            "../diagnostic/src/main/java/com/camarodiag/gen5/data/obd/UdsClient.kt",
+            "../diagnostic/src/main/java/com/camarodiag/gen5/data/obd/ReadOnlyUdsDiagnostics.kt",
+            "../communication/src/main/java/com/camarodiag/gen5/data/obd/ElmUdsPayloadTransport.kt",
+            "../communication/src/main/java/com/camarodiag/gen5/data/obd/StnUdsPayloadTransport.kt",
+            "../communication/src/main/java/com/camarodiag/gen5/data/obd/J2534BridgeTransport.kt"
+        )
+        for (path in transports) {
+            val transport = File(path).readText()
+            assertFalse("$path retains the unqualified service-23 API",
+                transport.contains("observeE39CalibrationRead") ||
+                    transport.contains("supportsE39CalibrationRead"))
+        }
     }
 
     @Test fun binCalibrationEvidenceKeepsIndependentHistoricalProvenance() {

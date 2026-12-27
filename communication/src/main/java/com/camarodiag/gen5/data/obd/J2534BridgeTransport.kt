@@ -50,10 +50,6 @@ class J2534BridgeTransport(
     @Volatile private var standardObdClearEnabled = false
     @Volatile private var rawUdsConsoleAvailable = false
     @Volatile private var mileageObservationAvailable = false
-    @Volatile private var e39CalibrationReadAvailable = false
-    override val supportsE39CalibrationRead: Boolean
-        get() = isConnected && e39CalibrationReadAvailable
-
     @Volatile private var e39BootPartReadAvailable = false
     override val supportsE39BootPartRead: Boolean get() = isConnected && e39BootPartReadAvailable
 
@@ -147,10 +143,6 @@ class J2534BridgeTransport(
                 connectedResponseCanId = responseLabel
                 rawUdsConsoleAvailable = response.opt("rawUdsConsoleAvailable") == true
                 mileageObservationAvailable = response.opt("mileageObservationAvailable") == true
-                e39CalibrationReadAvailable = J2534BridgeProtocol.supportsE39ReferenceRead(
-                    can29Bit, requestCanId, responseCanId, protocolNumber,
-                    response.opt("e39CalibrationReadAvailable")
-                )
                 e39BootPartReadAvailable = J2534BridgeProtocol.supportsE39ReferenceRead(
                     can29Bit, requestCanId, responseCanId, protocolNumber,
                     response.opt("e39BootPartReadAvailable")
@@ -633,30 +625,6 @@ class J2534BridgeTransport(
         }
     }
 
-    override suspend fun observeE39CalibrationRead(payload:ByteArray,expectedVin:String,timeoutMs:Long):ByteArray =
-        withContext(Dispatchers.IO) {
-            require(E39CalibrationReadTrace.matchesRequest(payload))
-            require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
-            val deadline=DiagnosticReadDeadline(timeoutMs)
-            mutex.withLock {
-                ensureOpen()
-                check(supportsE39CalibrationRead) { "E39 calibration observation not negotiated." }
-                val remaining=observationBudget(deadline)
-                val response=request(JSONObject()
-                    .put("op","observeE39CalibrationRead")
-                    .put("token",tlsPairing.token)
-                    .put("payloadHex",payload.toHex())
-                    .put("expectedVin",expectedVin)
-                    .put("timeoutMs",remaining.coerceAtMost(10_000L).toInt()),
-                    remaining.coerceAtMost(10_000L).toInt(),deadline)
-                try {
-                    J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
-                } catch (error: DiagnosticWireRejectedException) {
-                    retireAfterFailure(error, "The J2534 bridge returned an invalid physical E39 calibration payload.")
-                }
-            }
-        }
-
     override suspend fun observeE39BootPartRead(expectedVin:String,timeoutMs:Long):ByteArray =
         withContext(Dispatchers.IO) {
             require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
@@ -864,7 +832,6 @@ class J2534BridgeTransport(
         standardObdClearEnabled = false
         rawUdsConsoleAvailable = false
         mileageObservationAvailable = false
-        e39CalibrationReadAvailable = false
         e39BootPartReadAvailable = false
     }
 

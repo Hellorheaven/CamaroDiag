@@ -26,17 +26,11 @@ class GmlanFlexFuelCandidateReadTest {
         var vat4d04Positive=false
         var changedFinalVin=false
         var vinReads=0
-        var memorySupport=false
-        var memoryPending=false
-        var memoryNrc=false
-        var memoryCalls=0
-        var memoryWrongEcho=false
         var bootSupport=false
         var bootMode=0
         var bootCalls=0
         var bootTimeout=false
         var didTimeout=false
-        var memoryTimeout=false
         var finalVinTimeout=false
         private suspend fun timedOutReply():ByteArray = withTimeout(1L) { awaitCancellation() }
         override val supportsE39BootPartRead get()=bootSupport
@@ -55,47 +49,6 @@ class GmlanFlexFuelCandidateReadTest {
                 else -> bytes(0x5A,0xC0,0,0xC0,0xC0,if(bootMode==1||(bootMode==5&&bootCalls==2))0xDF else 0xDE)
             }
         }
-        override val supportsE39CalibrationRead get()=memorySupport
-        override suspend fun exchange(payload:ByteArray, timeoutMs:Long):ByteArray {
-            val p=payload.map{it.toInt() and 255}
-            requests.add(p)
-            return when(p) {
-                listOf(0x1A,0x90) -> {
-                    vinReads++
-                    if(finalVinTimeout && vinReads>2) return timedOutReply()
-                    bytes(0x5A,0x90)+(if(changedFinalVin&&vinReads>2) vin.dropLast(1)+"2" else vin).toByteArray(Charsets.US_ASCII)
-                }
-                listOf(0x1A,0xC1) -> {
-                    val os=if(wrongOs) 12648908 else 12648907
-                    bytes(0x5A,0xC1,os ushr 24,os ushr 16,os ushr 8,os)
-                }
-                listOf(0x22,0x20,0xA3) -> {
-                    if(didTimeout) return timedOutReply()
-                    when {
-                    pending -> bytes(0x7F,0x22,0x78)
-                    oversized -> bytes(0x62,0x20,0xA3,90,0)
-                    wrongEcho -> bytes(0x62,0x20,0xA4,90)
-                    else -> bytes(0x62,0x20,0xA3,90)
-                    }
-                }
-                listOf(0x22,0x4D,0x04) -> if(vat4d04Positive) bytes(0x62,0x4D,0x04,0x11,0x22,0x33) else bytes(0x7F,0x22,0x31)
-                else -> error("Unexpected request")
-            }
-        }
-        override suspend fun observeRead(payload:ByteArray,timeoutMs:Long)=exchange(payload,timeoutMs)
-        override suspend fun observeE39CalibrationRead(payload:ByteArray,expectedVin:String,timeoutMs:Long):ByteArray {
-            check(memorySupport && expectedVin==vin && E39CalibrationReadTrace.matchesRequest(payload))
-            val p=payload.map{it.toInt() and 255}
-            requests.add(p)
-            memoryCalls++
-            if(memoryTimeout)return timedOutReply()
-            if(memoryPending)return bytes(0x7F,0x23,0x78)
-            if(memoryNrc&&memoryCalls==1)return bytes(0x7F,0x23,0x31)
-            val echo=payload.copyOfRange(1,5)
-            if(memoryWrongEcho)echo[3]=(echo[3].toInt() xor 1).toByte()
-            return bytes(0x63)+echo+ByteArray(p[6]){0xFF.toByte()}
-        }
-        override suspend fun sendOnly(payload:ByteArray,timeoutMs:Long) { error("No send-only service") }
         fun client()=UdsClient(this,UdsAccessPolicy.readOnly(GmlanFlexFuelCandidateRead.readDids),5000)
     }
     @Test fun reportRetainsExplicitAcquisitionTimestamp() {
@@ -126,8 +79,8 @@ class GmlanFlexFuelCandidateReadTest {
         assertEquals(10,wire.requests.size)
         assertFalse(r.bootPartTransportAvailable)
         assertNull(r.bootPartMatchesReference)
-        assertFalse(r.memoryTransportAvailable)
-        assertTrue(r.memoryObservations.isEmpty())
+        assertEquals(GmlanFlexFuelCandidateRead.MemoryReadDisposition.NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP,
+            r.memoryReadDisposition)
         assertTrue(wire.requests.all { it.first() in setOf(0x1A,0x22) })
     }
     @Test fun reportPreservesExtendedPhysicalCanEndpointWithoutGuessingProtocol()=runBlocking {
@@ -152,29 +105,9 @@ class GmlanFlexFuelCandidateReadTest {
         assertFalse(report.permitsWriting)
         assertEquals(10,wire.requests.size)
     }
-    @Test fun scopedMemoryAcquisitionPreservesUnsignedRawAndIdentity()=runBlocking {
-        val wire=Wire().apply{memorySupport=true}
-        val r=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
-        assertTrue(r.finalIdentityMatched)
-        assertTrue(r.memoryTransportAvailable)
-        assertEquals(listOf(201,20220,330,3145,3146,3147,3148),r.memoryObservations.map{it.field.editorNumber})
-        assertEquals(4294967295L,r.memoryObservations.last().unsignedRaw)
-        assertEquals(listOf(
-            "23000483280001","23000483290001","2300029B3E0001",
-            "230004831E0002","230004831C0002","23000483100004","23000483140004"
-        ),r.memoryObservations.map { it.requestHex })
-        assertEquals(listOf(
-            "6300048328FF","6300048329FF","6300029B3EFF",
-            "630004831EFFff".uppercase(java.util.Locale.ROOT),
-            "630004831CFFFF","6300048310FFFFFFFF","6300048314FFFFFFFF"
-        ),r.memoryObservations.map { it.responseHex })
-        assertEquals(17,wire.requests.size)
-        assertFalse(r.permitsWriting)
-        assertFalse(r.parameterSemanticsVerified)
-    }
     @Test fun scopedBootPartReadBracketsAllCandidatesAndPreservesReferenceDifference()=runBlocking {
         for(mode in 0..7) {
-            val wire=Wire().apply{bootSupport=true;bootMode=mode;memorySupport=true}
+            val wire=Wire().apply{bootSupport=true;bootMode=mode}
             val r=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
             assertTrue(r.bootPartTransportAvailable)
             assertFalse(r.permitsWriting)
@@ -204,45 +137,16 @@ class GmlanFlexFuelCandidateReadTest {
             assertEquals(listOf(0x1A,0xC0),wire.requests[4])
             if(unresolved) {
                 assertEquals(5,wire.requests.size)
-                assertTrue(r.memoryObservations.isEmpty())
+                assertTrue(wire.requests.none { it.firstOrNull()==0x23 })
             } else {
-                assertEquals(7,r.memoryObservations.size)
-                assertEquals(listOf(0x1A,0xC0),wire.requests[14])
-                assertEquals(if(mode==5)15 else 19,wire.requests.size)
+                assertEquals(listOf(0x1A,0xC0),wire.requests[7])
+                assertEquals(if(mode==5)8 else 12,wire.requests.size)
+                assertTrue(wire.requests.none { it.firstOrNull()==0x23 })
             }
         }
         val wrong=Wire().apply{bootSupport=true;wrongOs=true}
         assertTrue(runCatching { GmlanFlexFuelCandidateRead.acquire(wrong.client(),vin){} }.isFailure)
         assertEquals(0,wrong.bootCalls)
-    }
-    @Test fun memoryUnresolvedNeverStartsAnotherRequest()=runBlocking {
-        for(wire in listOf(Wire().apply{memorySupport=true;memoryPending=true},
-            Wire().apply{memorySupport=true;memoryWrongEcho=true})) {
-            val r=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
-            assertTrue(r.stoppedOnUnresolvedResponse)
-            assertFalse(r.finalIdentityMatched)
-            assertEquals(7,wire.requests.size)
-            assertEquals(1,r.memoryObservations.size)
-            assertEquals("23000483280001",r.memoryObservations.single().requestHex)
-            assertEquals(if(wire.memoryPending) "7F2378" else "6300048329FF",
-                r.memoryObservations.single().responseHex)
-            assertEquals(if(wire.memoryPending) GmlanFlexFuelCandidateRead.Status.PENDING else GmlanFlexFuelCandidateRead.Status.MALFORMED,
-                r.memoryObservations.single().status)
-        }
-    }
-    @Test fun terminalMemoryNrcIsRetainedAndAllowsTheNextWhitelistedRead()=runBlocking {
-        val wire=Wire().apply{memorySupport=true;memoryNrc=true}
-        val report=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
-        assertTrue(report.finalIdentityMatched)
-        assertFalse(report.stoppedOnUnresolvedResponse)
-        assertEquals(7,report.memoryObservations.size)
-        val first=report.memoryObservations.first()
-        assertEquals(GmlanFlexFuelCandidateRead.Status.NEGATIVE,first.status)
-        assertEquals(0x31,first.negativeCode)
-        assertEquals("23000483280001",first.requestHex)
-        assertEquals("7F2331",first.responseHex)
-        assertEquals(GmlanFlexFuelCandidateRead.Status.POSITIVE,report.memoryObservations[1].status)
-        assertEquals(17,wire.requests.size)
     }
     @Test fun pendingOrWrongEchoStopsBeforeSecondRequest()=runBlocking {
         for(wire in listOf(Wire().apply{pending=true},Wire().apply{wrongEcho=true},Wire().apply{oversized=true})) {
@@ -299,18 +203,6 @@ class GmlanFlexFuelCandidateReadTest {
         assertFalse(report.permitsWriting)
     }
 
-    @Test fun memoryRequestTimeoutRetainsEarlierDidAndPendingWindow()=runBlocking {
-        val wire=Wire().apply{memorySupport=true;memoryTimeout=true}
-        val report=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
-        assertFalse(report.finalIdentityMatched)
-        assertTrue(report.stoppedOnUnresolvedResponse)
-        assertEquals(2,report.observations.size)
-        assertEquals(1,report.memoryObservations.size)
-        assertEquals(GmlanFlexFuelCandidateRead.Status.PENDING,report.memoryObservations.single().status)
-        assertEquals(7,wire.requests.size)
-        assertFalse(report.permitsWriting)
-    }
-
     @Test fun bootPartTimeoutIsReportedBeforeStartingCandidateReads()=runBlocking {
         val wire=Wire().apply{bootSupport=true;bootTimeout=true}
         val report=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
@@ -347,21 +239,14 @@ class GmlanFlexFuelCandidateReadTest {
             .map { it.joinToString("") { byte -> "%02X".format(byte) } })
     }
 
-    @Test fun cancellationDuringMemoryReadNeverStartsAnotherWhitelistedAddress()=runBlocking {
-        val wire=Wire().apply{memorySupport=true}
-        var guardCalls=0
-        val failure=runCatching {
-            GmlanFlexFuelCandidateRead.acquire(wire.client(),vin) {
-                guardCalls++
-                if(guardCalls==16) throw CancellationException("session superseded")
-            }
-        }.exceptionOrNull()
-        assertTrue(failure is CancellationException)
-        assertEquals(7,wire.requests.size)
-        assertEquals(1,wire.memoryCalls)
-        assertEquals(listOf("23000483280001"),wire.requests
-            .filter { it.firstOrNull()==0x23 }
-            .map { it.joinToString("") { byte -> "%02X".format(byte) } })
+    @Test fun calibrationBinOffsetsAreNeverSentAsEcuMemoryAddresses()=runBlocking {
+        val wire=Wire()
+        val report=GmlanFlexFuelCandidateRead.acquire(wire.client(),vin){}
+        assertTrue(report.finalIdentityMatched)
+        assertEquals(GmlanFlexFuelCandidateRead.MemoryReadDisposition.NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP,
+            report.memoryReadDisposition)
+        assertTrue(wire.requests.none { it.firstOrNull()==0x23 })
+        assertEquals(10,wire.requests.size)
     }
 
     @Test fun wrongOsOrChangedVinCannotProduceCompletedReport()=runBlocking {
