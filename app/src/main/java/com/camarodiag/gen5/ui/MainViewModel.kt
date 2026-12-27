@@ -149,13 +149,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (!next.permitsPremium(LicenseRolloutConfig.ENABLED)) {
             // Capture active physical read reservations before invalidating
-            // their contexts. VAT and the LFX fuel survey can both retire a
-            // J2534 socket when cancellation interrupts an in-flight exchange.
-            // Synchronize the adapter only after those jobs release the channel.
-            val gmlanReadJob = if (_calibrationWorkspace.value.isGmlanReading)
-                calibrationViewModel.gmlanIdentityJob else null
+            // their contexts. Mode 09 identity, GMLAN/VAT and the LFX fuel
+            // survey can retire a J2534 socket when cancellation interrupts
+            // an in-flight exchange. Synchronize only after those jobs release it.
+            val calibrationReadJob = calibrationViewModel.calibrationIdentityJob?.takeIf { !it.isCompleted }
+            val gmlanReadJob = calibrationViewModel.gmlanIdentityJob?.takeIf { !it.isCompleted }
             val fuelReadJob = calibrationViewModel.fuelSnapshotJob?.takeIf { !it.isCompleted }
-            val licenseCleanupJobs = listOfNotNull(gmlanReadJob, fuelReadJob).distinct()
+            val licenseCleanupJobs = listOfNotNull(calibrationReadJob, gmlanReadJob, fuelReadJob).distinct()
             val vatConnectionGeneration = connectionAttemptGeneration
             invalidateEnhancedUdsReads()
             calibrationViewModel.invalidateGmlanIdentity()
@@ -189,14 +189,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // profiles admit Premium reads. A VAT read is bound to the exact
             // profile captured at admission, so cancel it before it can publish
             // observations under the replacement preview.
-            val gmlanReadJob = if (_calibrationWorkspace.value.isGmlanReading)
-                calibrationViewModel.gmlanIdentityJob else null
+            val calibrationReadJob = calibrationViewModel.calibrationIdentityJob?.takeIf { !it.isCompleted }
+            val gmlanReadJob = calibrationViewModel.gmlanIdentityJob?.takeIf { !it.isCompleted }
             val fuelReadJob = fuelSnapshotJob?.takeIf { !it.isCompleted }
             val profileConnectionGeneration = connectionAttemptGeneration
             // Completed VAT reports and live GMLAN identity are also scoped to
             // the access/simulation profile. Clear them on every profile change,
             // not only when a VAT coroutine happens to be active; otherwise a
             // report acquired under the previous preview remains visible/exportable.
+            // Mode 09 VIN/responder evidence is the admission basis for GMLAN
+            // and VAT reads. Invalidate it on profile changes too, including an
+            // in-flight identity request that could otherwise publish under the
+            // replacement preview.
+            calibrationViewModel.invalidateCalibrationIdentity()
             calibrationViewModel.invalidateGmlanIdentity()
             // Fuel observations and an in-flight physical survey are also
             // bound to the exact access/simulation profile captured at start.
@@ -204,11 +209,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             invalidateFuelHistoryForConnectionChange()
             invalidateEnhancedUdsReads()
             _mileageReport.value=null
-            // Cancellation may retire the physical transport if either read
+            // Cancellation may retire the physical transport if a captured read
             // had entered an ELM/STN/J2534 session. Wait for every captured job
             // before reflecting channel availability; a queued job that never
             // entered a session must not disconnect an otherwise usable link.
-            val profileCleanupJobs = listOfNotNull(gmlanReadJob, fuelReadJob).distinct()
+            val profileCleanupJobs = listOfNotNull(calibrationReadJob, gmlanReadJob, fuelReadJob).distinct()
             if (profileCleanupJobs.isNotEmpty()) viewModelScope.launch {
                 profileCleanupJobs.forEach { it.join() }
                 if (accessSnapshot == next &&

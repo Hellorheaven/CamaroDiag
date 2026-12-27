@@ -3348,3 +3348,15 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - Contrôle statique : capture des quatre dimensions de contexte avant l'invalidation, comparaison après `join()` et avant `disconnect()`/restauration ; aucune modification des chemins d'acquisition, des observations brutes, de l'identité de panne ni du CSV.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, merge ou release.
 - Suite concrète : relire les autres restaurations différées VAT/GMLAN et vérifier qu'elles utilisent le même contrat de propriété de contexte, puis poursuivre les erreurs pré-observation hors du chemin `reportConnectionLoss`.
+
+## 2026-12-27 — invalider l'identité Mode 09 lors d'un changement de profil d'accès
+
+- Revue complète des transitions de profil/licence dans `MainViewModel.setLicenseLevel`, des parcours `CalibrationViewModel.readCalibrationIdentification`, `readGmlanIdentification` et `readFlexFuelVatCandidates`, ainsi que des invalidations et nettoyages différés associés.
+- Défaut établi : lors d'un changement entre deux profils Premium, le code invalidait l'identité GMLAN/VAT et les observations carburant, mais ne révoquait pas les observations d'identité Mode 09 qui servent de base à l'admission GMLAN/VAT. La lecture Mode 09 en cours ne liait pas directement son garde au profil de simulation ; elle pouvait donc publier sous le profil remplacé. Son job n'était pas non plus joint avant la synchronisation différée de l'état du transport.
+- Correction dans `MainViewModel.setLicenseLevel` : les transitions de profil capturent maintenant aussi le job d'identification Mode 09, appellent `invalidateCalibrationIdentity()` avant toute publication obsolète possible, puis attendent ce job avec les lectures GMLAN et carburant avant de synchroniser l'adaptateur.
+- Même réservation de nettoyage ajoutée à la perte de licence Premium : une lecture Mode 09 annulée est désormais jointe avant la synchronisation du transport.
+- Fichier applicatif modifié : `app/src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt`.
+- Revue statique : capture des jobs avant invalidation ; incrément de génération et annulation via `invalidateCalibrationIdentity()` ; effacement de VIN, CALID/CVN et attribution physique ; jointure des opérations capturées ; gardes `accessSnapshot` et `connectionAttemptGeneration` conservées avant synchronisation. Les parcours compte, véhicule/VIN et perte de transport déjà audités restent inchangés.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, Firebase, merge ou release.
+- Les rapports VAT historiques et les preuves BIN/HP Tuners/GDS2/VAT ne sont pas modifiés par ce changement ; seules les observations Mode 09 liées à l'ancien profil sont invalidées.
+- Suite concrète : poursuivre l'audit des annulations et erreurs VAT avant la première observation, notamment la séparation entre échec avant admission du canal, interruption après admission et conservation du rapport historique.
