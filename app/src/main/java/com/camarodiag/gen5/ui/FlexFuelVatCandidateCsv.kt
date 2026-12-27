@@ -125,7 +125,7 @@ internal object FlexFuelVatCandidateCsv {
         failureReason: FlexFuelVatFailureReason?,
         failureDetail: String?,
     ): String = buildString {
-        append('\\uFEFF')
+        append('\uFEFF')
         appendLine("section,vin,osid,captured_at_epoch_ms,request_can_id,response_can_id,extended_can_id,protocol,request_hex,response_hex,status,identifier,value,detail")
         row("schema", "", "", "", "", "", "", "", "", "",
             "READ_ONLY_EVIDENCE", "schema", "camarodiag-flexfuel-vat-candidate-v2",

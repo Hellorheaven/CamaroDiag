@@ -3701,3 +3701,6 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Issues #142 et #143 inchangées : aucune adresse mémoire ECU ni capture UDS profilée OEM n'a été nouvellement qualifiée.
 - Publication : revue statique terminée ; lot prêt à être publié sur chore/unified-ci.
+
+
+- **Contrôle statique post-publication :** l'inspection de la ligne BOM du nouvel export a détecté un échappement de caractère trop doublé dans le littéral Kotlin. Correction du littéral vers un caractère BOM unique dans le CSV ; aucune compilation ni aucun test n'a été lancé.
