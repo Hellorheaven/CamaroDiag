@@ -3473,3 +3473,13 @@ Continuation of the existing FlexFuel transaction work (no new numbered micro-lo
 - La revue du diff complet après publication a détecté trois défauts de cohérence dans le lot précédent : la fixture Wire avait perdu son échange DID après suppression du faux transport mémoire, le remplacement du bloc Compose conservait une accolade devenue inutile et la concaténation du champ qualification CSV avait perdu son opérateur de chaîne.
 - Corrections apportées : restauration de la fixture exchange/observeRead pour VIN et DID VAT, suppression de l'accolade surnuméraire dans le panneau, rétablissement de la concaténation CSV. Le champ memoryReadDisposition a été déplacé en fin de Report pour préserver l'ordre des paramètres positionnels existants.
 - Ces corrections ont été revues statiquement dans les quatre fichiers et dans le journal. Aucun test, build ou compilation n'a été exécuté ; aucune communication ECU ou écriture n'a eu lieu.
+
+
+## 2026-12-27 — réalignement du contrat statique du panneau de paramètres FlexFuel
+
+- La revue croisée du panneau `FlexFuelObdParameterStatusPanel` et de son contrat source `FlexFuelObdParameterStatusPanelTest` a révélé plusieurs assertions positives restées attachées à une ancienne version du panneau : ancien nom de variable de famille ECU, ancien accès à l'identité GMLAN, ancien contrôle du répondant et ancien parcours de liste des prérequis.
+- Le panneau actuel utilise `reportedFamilyCandidate`, vérifie l'identité GMLAN via `identity.vin`, puis contrôle explicitement que le répondant est `0x7E8` et qu'il figure parmi les répondants physiques observés. Le test statique a été réaligné sur ces expressions réellement présentes, sans assouplir les conditions d'identité ni modifier le comportement de l'application.
+- Revue statique effectuée : chaque assertion positive littérale du contrat correspond désormais au source courant du panneau ; les assertions négatives et les contrôles de ressources EN/FR sont conservés. Le test n'a pas été exécuté.
+- Aucun changement du protocole, de l'acquisition ECU, du profil d'écriture ou des données FlexFuel. Aucun test, build, compilation, CI, communication ECU, écriture ECU ou accès Firebase.
+- Fichiers modifiés : `app/src/test/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanelTest.kt` et le présent journal.
+- PR #139 reste sur `chore/unified-ci`, non fusionnée. Prochaine action : poursuivre le raccordement des profils de lecture diagnostique sans inférer de DID ou d'adresse ECU depuis les offsets BIN.
