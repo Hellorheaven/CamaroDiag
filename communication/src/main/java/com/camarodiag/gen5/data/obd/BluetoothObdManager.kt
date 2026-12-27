@@ -3044,6 +3044,14 @@ class BluetoothObdManager(context: Context) {
                         // The deadline expired before the next request was sent:
                         // no late PDU can contaminate the shared transport.
                         throw budget
+                    } catch (timeout: DiagnosticObservationTimeoutException) {
+                        // This typed timeout is returned only with a complete,
+                        // non-terminal bridge envelope. The JSON-lines stream is
+                        // synchronized even when the timeout occurs during the
+                        // initial VIN/OSID pass, before acquire() can build a report.
+                        // Preserve the live bridge; the caller records an interrupted
+                        // attempt without treating it as a physical link loss.
+                        throw timeout
                     } catch (e: Exception) {
                         // An admitted request may still produce a late PDU.
                         disconnectIfCurrent(epoch)
