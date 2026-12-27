@@ -482,8 +482,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val retainedVatLatestAttempt = vatBeforeLoss.flexFuelVatReadFromLatestAttempt
         val retainedVatReadFailed = vatBeforeLoss.flexFuelVatReadFailed
         val retainedVatFailureIdentity = vatBeforeLoss.flexFuelVatFailureIdentity ?: vatBeforeLoss.gmlanIdentity
-        val retainedVatFailureReason = vatBeforeLoss.flexFuelVatFailureReason
-        val retainedVatFailureDetail = vatBeforeLoss.flexFuelVatFailureDetail
+        // A transport failure during a VAT attempt must retain its concrete
+        // failure context before invalidateGmlanIdentity() clears the workspace.
+        // Keep the detail bounded and never infer an observation from the error.
+        val retainedVatFailureReason = if (vatWasReading)
+            vatBeforeLoss.flexFuelVatFailureReason ?: FlexFuelVatFailureReason.INTERRUPTED
+        else vatBeforeLoss.flexFuelVatFailureReason
+        val retainedVatFailureDetail = if (vatWasReading)
+            error.message?.trim()?.take(180)?.takeIf { it.isNotEmpty() }
+                ?: vatBeforeLoss.flexFuelVatFailureDetail
+        else vatBeforeLoss.flexFuelVatFailureDetail
         // Keep the failed transport reserved until diagnostic jobs leave their
         // scoped OBD/J2534 sessions and complete their cleanup paths.
         val pendingTransportCleanup = listOfNotNull(
