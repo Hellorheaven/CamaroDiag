@@ -142,7 +142,7 @@ internal object FlexFuelVatCandidateCsv {
             "NO_REPORT", "latest_attempt_status",
             failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION",
             failureDetail?.take(180).orEmpty())
-        row("transport_provenance", vin, osid, "", "", responseCanId, "", "", "", "",
+        row("transport_provenance", "", "", "", "", "", "", "", "", "",
             "ATTEMPT_CONTEXT", "application_generations",
             "connection_generation=" + (connectionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
                 ";acquisition_generation=" + (acquisitionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +

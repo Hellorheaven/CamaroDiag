@@ -515,6 +515,7 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(failedExport.contains("connection_generation="))
         assertTrue(failedExport.contains("acquisition_generation="))
         assertTrue(failedExport.contains("NOT_CAPTURED_NO_REPORT"))
+        assertTrue(failedExport.contains("row(\"transport_provenance\", \"\", \"\", \"\", \"\", \"\""))
     }
 
     @Test fun binCalibrationEvidenceKeepsIndependentHistoricalProvenance() {
