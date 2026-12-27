@@ -639,7 +639,12 @@ object FunctionalTestPlanner {
     fun withObservedIdentity(state: FunctionalTestState, observedVin: String?): FunctionalTestState {
         val matcher = VehicleVinMatcher
         val context = state.context ?: return state
-        val comparison = matcher.compare(context.selectedVin, observedVin)
+        // A later scan may not return a complete VIN even though the same physical
+        // connection already supplied one through the independent service:vin read.
+        // Null means "no new VIN observation", not "invalidate the prior observation".
+        // A new non-null VIN still replaces it, so a contradictory responder is visible.
+        val effectiveObservedVin = observedVin ?: context.observedVin
+        val comparison = matcher.compare(context.selectedVin, effectiveObservedVin)
         val compatible = comparison?.matches == true && matcher.isCamaroCandidate(comparison.ecuVin)
         val rows = state.checks.filterNot {
             it.key == "service:vin-profile-match" || (!compatible && it.group == "ecu")

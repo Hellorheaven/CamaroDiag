@@ -553,6 +553,24 @@ class FunctionalTestSuiteTest {
             assertEquals(modules.size, matched.checks.count { it.group == "ecu" })
             assertEquals(FunctionalTestOutcome.PASSED,
                 matched.checks.first { it.key == "service:vin-profile-match" }.outcome)
+
+            // Run All reads the physical VIN first, then performs a separate full
+            // Mode 09 scan. If that later scan has no complete PID 02 VIN, it must
+            // not erase the earlier same-session physical VIN from the export context.
+            val laterScanWithoutVin = FunctionalTestPlanner.withObservedIdentity(matched, null)
+            assertEquals(camaro, laterScanWithoutVin.context?.observedVin)
+            assertEquals(FunctionalTestOutcome.PASSED,
+                laterScanWithoutVin.checks.first { it.key == "service:vin-profile-match" }.outcome)
+            assertEquals(modules.size, laterScanWithoutVin.checks.count { it.group == "ecu" })
+
+            // A new contradictory non-null physical VIN must still replace the prior
+            // observation and invalidate the selected vehicle's OEM topology.
+            val laterConflictingVin = FunctionalTestPlanner.withObservedIdentity(matched, ford)
+            assertEquals(ford, laterConflictingVin.context?.observedVin)
+            assertEquals(FunctionalTestOutcome.FAILED,
+                laterConflictingVin.checks.first { it.key == "service:vin-profile-match" }.outcome)
+            assertTrue(laterConflictingVin.checks.none { it.group == "ecu" })
+
             val unselected = FunctionalTestPlanner.withObservedIdentity(
                 state.copy(context = state.context?.copy(selectedVin = "")), ford)
             assertTrue(unselected.checks.none { it.group == "ecu" || it.key == "service:vin-profile-match" })
