@@ -12,7 +12,8 @@ internal object FlexFuelVatCandidateCsv {
         isReading: Boolean,
         readFailed: Boolean,
         failureReason: FlexFuelVatFailureReason?,
-        failureDetail: String?
+        failureDetail: String?,
+        latestAttemptAcquisitionGeneration: Long? = null
     ): String = buildString {
         // UTF-8 BOM helps spreadsheet applications preserve accents and detect UTF-8.
         append('\uFEFF')
@@ -37,8 +38,11 @@ internal object FlexFuelVatCandidateCsv {
                 "transport_session_epoch=" + (report.transportSessionEpoch?.toString() ?: "NOT_CAPTURED_IN_REPORT"),
             "VIN and OSID observations do not independently identify E39 versus E39A or supply missing ECU identifiers.")
         val reportProvenance = if (isLatestAttempt) "LATEST_ATTEMPT" else "HISTORICAL"
+        val reportBelongsToLatestAttempt = latestAttemptAcquisitionGeneration != null &&
+            report.acquisitionGeneration == latestAttemptAcquisitionGeneration
         val latestAttemptStatus = when {
             isReading -> "IN_PROGRESS"
+            !isLatestAttempt && reportBelongsToLatestAttempt -> "LATEST_ATTEMPT_REPORT_RETAINED_AS_HISTORICAL"
             !isLatestAttempt && readFailed -> "LATEST_ATTEMPT_FAILED_PRIOR_REPORT_RETAINED"
             !isLatestAttempt -> "NO_REPORT_FOR_LATEST_ATTEMPT"
             readFailed -> failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION"
@@ -59,7 +63,9 @@ internal object FlexFuelVatCandidateCsv {
                 ";transport=" + (report.transportKind ?: "UNKNOWN_NOT_RECORDED") +
                 ";transport_session_epoch=" + (report.transportSessionEpoch?.toString() ?: "UNKNOWN_NOT_RECORDED") +
                 ";connection_generation=" + (report.connectionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
-                ";acquisition_generation=" + (report.acquisitionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED"),
+                ";acquisition_generation=" + (report.acquisitionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
+                ";latest_attempt_acquisition_generation=" + (latestAttemptAcquisitionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
+                ";report_matches_latest_attempt=" + reportBelongsToLatestAttempt,
             "acquisition_started_at_epoch_ms=" + report.acquisitionStartedAtEpochMillis +
                 ";report_captured_at_epoch_ms=" + report.capturedAtEpochMillis +
                 ";simulated=false;source=selected_physical_uds_session")
