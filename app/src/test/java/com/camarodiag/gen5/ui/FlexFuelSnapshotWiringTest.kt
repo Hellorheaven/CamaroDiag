@@ -341,7 +341,7 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(acquisition.indexOf("disconnectIfCurrent(epoch)") < acquisition.indexOf("throw FlexFuelCandidateReadIncompleteException(observed)"))
     }
 
-    @Test fun synchronizedE39IdentityTimeoutDoesNotRetireJ2534OrReportLinkLoss() {
+    @Test fun synchronizedE39TimeoutFallbackDoesNotRetireJ2534OrReportLinkLoss() {
         val manager=File("../communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
         val acquisition=manager.substringAfter("suspend fun readSelectedFlexFuelVatCandidates(")
             .substringBefore("private suspend fun <T> withElmUdsReadSession(")
