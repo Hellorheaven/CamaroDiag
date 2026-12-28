@@ -3438,13 +3438,18 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val profile = _vehicle.value
         val observation = _calibrationWorkspace.value
         val expectedVin = profile.vin.trim().uppercase(java.util.Locale.ROOT)
+        val connectionGeneration = connectionAttemptGeneration
         val baselineOsCapture = observation.fuelOsIdentityBaseline?.takeIf {
             it.identity.vin == expectedVin
         }
-        val currentOsCapture = observation.fuelOsIdentityCurrent?.takeIf {
+        val retainedOsCapture = observation.fuelOsIdentityCurrent?.takeIf {
             it.identity.vin == expectedVin && it.identity == observation.gmlanIdentity
         }
-        val connectionGeneration = connectionAttemptGeneration
+        val currentOsCapture = retainedOsCapture?.takeIf {
+            it.connectionGeneration == connectionGeneration &&
+                hasCurrentFlexFuelOperatingSystemRoute(it)
+        }
+        val historicalOsCapture = retainedOsCapture?.takeIf { it != currentOsCapture }
         val mode09Generation = calibrationIdentityGeneration
         val gmGeneration = gmlanIdentityGeneration
         fun current(): Boolean {
@@ -3457,6 +3462,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 latest.gmlanIdentity == observation.gmlanIdentity &&
                 latest.fuelOsIdentityCurrent == observation.fuelOsIdentityCurrent &&
                 latest.fuelOsIdentityBaseline == observation.fuelOsIdentityBaseline
+                (currentOsCapture == null || hasCurrentFlexFuelOperatingSystemRoute(currentOsCapture))
         }
         calibrationScope.launch(Dispatchers.IO) {
             try {
@@ -3497,10 +3503,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     put("readOnly", true)
                 }
                 val osComparisonStatus = when {
-                    baselineOsCapture != null && currentOsCapture != null ->
+                    baselineOsCapture != null && currentOsCapture != null && baselineOsCapture != currentOsCapture ->
                         Lfx2012IdentityComparison.compareOperatingSystem(baselineOsCapture, currentOsCapture).name
+                    baselineOsCapture != null && currentOsCapture != null -> "BASELINE_AND_CURRENT_SAME_CAPTURE"
+                    baselineOsCapture != null && historicalOsCapture == baselineOsCapture ->
+                        "BASELINE_AND_HISTORICAL_SAME_CAPTURE"
+                    baselineOsCapture != null && historicalOsCapture != null -> "BASELINE_AND_HISTORICAL_CAPTURE"
                     baselineOsCapture != null -> "BASELINE_ONLY"
                     currentOsCapture != null -> "CURRENT_ONLY"
+                    historicalOsCapture != null -> "HISTORICAL_CAPTURE_ONLY"
                     else -> "NO_CAPTURE"
                 }
                 val report = JSONObject().apply {
@@ -3529,10 +3540,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                             put("operatingSystemId", identity.operatingSystemId)
                             put("osDid", identity.osDid)
                             put("responseCanId", identity.responseCanId)
-                            observation.fuelOsIdentityCurrent?.takeIf {
-                                it.identity == identity
-                            }?.let { capture ->
+                            put("observationStatus", if (currentOsCapture != null) "CURRENT_ROUTE_MATCHED" else "HISTORICAL_OR_UNROUTED")
+                            retainedOsCapture?.let { capture ->
                                 put("acquisition", JSONObject().apply {
+                                    put("role", if (capture == currentOsCapture) "CURRENT_CAPTURE" else "HISTORICAL_CAPTURE")
+                                    put("routeCurrent", capture == currentOsCapture)
                                     put("source", "GMLAN-1A-read-only")
                                     put("capturedAtUtcMillis", capture.capturedAtUtcMillis)
                                     put("connectionGeneration", capture.connectionGeneration)
@@ -3563,6 +3575,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         } ?: JSONObject.NULL)
                         put("current", currentOsCapture?.let {
                             encodeOperatingSystemCapture(it, "CURRENT_CAPTURE")
+                        } ?: JSONObject.NULL)
+                        put("historicalCapture", historicalOsCapture?.let {
+                            encodeOperatingSystemCapture(it, "HISTORICAL_CAPTURE")
                         } ?: JSONObject.NULL)
                         put("interpretation", "OSID comparison only; not proof of calibration contents, FlexFuel activation, firmware compatibility, or programming.")
                     })

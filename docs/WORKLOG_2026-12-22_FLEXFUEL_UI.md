@@ -4025,3 +4025,14 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Revue statique : identité GMLAN identique/différente ; génération de connexion ancienne ; epoch de transport changé ; adaptateur remplacé ; protocole ou CAN ID différent ; session J2534/ELM ; nouvelle lecture GMLAN ; nouvelle lecture VAT qui conserve l'observation OSID historique ; changement de véhicule ou de licence. Contrat statique ajouté, non exécuté.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Prochaine action : vérifier les exports d'identité épinglée et les transitions qui conservent les baselines, puis terminer le raccordement des parcours FlexFuel restants.
+
+## 28 décembre 2026 — préserver l'OSID historique dans l'export sans le déclarer courant
+
+- Revue du parcours export : `canExportEcuIdentification` → instantané véhicule/compte/identité → construction JSON → métadonnées de capture OSID → contrôle `beforePublish` du stockage → publication du fichier.
+- Lacune confirmée : `exportEcuIdentification` étiquetait toute capture OSID conservée avec le VIN attendu comme `CURRENT_CAPTURE`, même si sa génération de connexion ou sa route transport/adaptateur/epoch/protocole/CAN ID ne correspondait plus à la session active. Le statut de comparaison pouvait aussi comparer un baseline à lui-même.
+- Correction : séparation entre `retainedOsCapture`, `currentOsCapture` et `historicalOsCapture`. Une capture n'est courante que si son identité correspond à `gmlanIdentity`, sa génération de connexion est actuelle et son snapshot de route correspond encore au manager. Sinon elle reste exportée comme historique, avec rôle explicite et statut de route. La garde d'export revérifie la route jusqu'à `beforePublish`. Le même objet baseline/current reçoit un statut distinct et n'est pas comparé à lui-même.
+- Fichiers étudiés : `CalibrationViewModel.kt`, `FlexFuelSnapshotWiringTest.kt`, `Lfx2012IdentityComparison.kt` et `BluetoothObdManager.kt`.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelSnapshotWiringTest.kt`, `FLEXFUEL_LFX2012_OBD_PARAMETER_WORKFLOW_FR.md` et présent journal.
+- Revue statique : capture courante avec route identique ; route devenue obsolète avant export ; route changée pendant la préparation du fichier ; capture sans provenance complète ; baseline seule ; baseline et capture distinctes ; même objet épinglé et courant ; capture conservée historique après déconnexion. Contrat statique ajouté, non exécuté.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Prochaine action : vérifier les transitions de baseline sur les changements de VIN, de compte et de profil, puis finaliser les derniers raccordements FlexFuel.

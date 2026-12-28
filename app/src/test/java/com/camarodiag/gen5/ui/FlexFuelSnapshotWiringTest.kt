@@ -650,6 +650,13 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(export.contains("PINNED_HISTORICAL_BASELINE"))
         assertTrue(export.contains("CURRENT_CAPTURE"))
         assertTrue(export.contains("compareOperatingSystem("))
+        assertTrue(export.contains("val retainedOsCapture"))
+        assertTrue(export.contains("hasCurrentFlexFuelOperatingSystemRoute(it)"))
+        assertTrue(export.contains("val historicalOsCapture"))
+        assertTrue(export.contains("historicalCapture"))
+        assertTrue(export.contains("CURRENT_ROUTE_MATCHED"))
+        assertTrue(export.contains("BASELINE_AND_CURRENT_SAME_CAPTURE"))
+        assertTrue(export.contains("currentOsCapture == null || hasCurrentFlexFuelOperatingSystemRoute(currentOsCapture)"))
         for (field in listOf(
             "capturedAtUtcMillis", "connectionGeneration", "acquisitionGeneration",
             "transportSessionEpoch", "adapterHardwareId", "protocolNumber",
