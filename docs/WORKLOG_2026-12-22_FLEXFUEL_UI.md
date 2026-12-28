@@ -4062,3 +4062,12 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Fichiers étudiés : `CamaroDiagApp.kt`, `CalibrationWorkspaceScreen.kt`, `FlexFuelIdentityAuditPanel.kt`, `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelObdParameterTransaction.kt`, `MainViewModel.kt`, `VehicleViewModel.kt`, `ConnectionViewModel.kt` et `CalibrationViewModel.kt`.
 - Aucun code modifié dans cette revue. Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Prochaine action : revue finale de la séparation entre le parcours OBD ciblé et le parcours firmware complet, puis reprise des corrections 2.1.2 déjà identifiées pour la console CAN, le kilométrage et le pilotage.
+
+## 28 décembre 2026 — revue de séparation OBD ciblé / calibration firmware
+
+- `FlexFuelObdParameterPlan` reste un plan de statut/documentation : `implementsEcuWrite=false`, exigences de profil exact, identité complète et qualification indépendante ; les offsets BIN et libellés HP Tuners ne sont jamais transformés en DID/adresses ECU.
+- `FlexFuelObdParameterTransaction` contient le moteur transactionnel de sécurité (identité exacte, route physique réservée, backup durable, consentement distinct, relecture et résultat explicite), mais `qualifiedEditorNumbers` reste vide et aucune définition OEM de production n'est installée. Aucun appel de production ni bouton d'écriture FlexFuel n'est raccordé dans le panneau d'identité/statut.
+- Le parcours calibration/fichier/DoIP reste distinct du plan OBD ciblé FlexFuel ; aucune des sept correspondances BIN n'est utilisée pour déclencher un service de programmation ou une écriture mémoire. La validation physique ultérieure ne bloque pas la préparation logicielle.
+- Cette revue confirme la limite logicielle actuelle : les lectures d'identité et VAT documentées sont raccordées ; les écritures ciblées attendent toujours une qualification OEM indépendante des adresses/procédures (issues #142/#143). Aucun bouton fictif n'est ajouté pour masquer cette limite.
+- Aucun code modifié dans cette revue. Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Prochaine action : reprendre le lot de correction CAN console déjà identifié pour 2.1.2, après analyse complète du cycle de sélection du mode de communication, démarrage, annulation et restauration du profil OBD.
