@@ -617,13 +617,20 @@ class FlexFuelSnapshotWiringTest {
     @Test fun historicalVatReportIsNotExportedAsANoReportFailureForItsOwnAttempt() {
         val panel = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
         assertTrue(panel.contains("val latestVatAttemptHasReport = state.flexFuelVatRead?.let { report ->"))
+        assertTrue(panel.contains("state.flexFuelVatAttemptConnectionGeneration != null"))
+        assertTrue(panel.contains("report.connectionGeneration == state.flexFuelVatAttemptConnectionGeneration"))
         assertTrue(panel.contains("report.acquisitionGeneration == state.flexFuelVatAttemptAcquisitionGeneration"))
+        assertEquals(3, Regex("latestAttemptConnectionGeneration = state.flexFuelVatAttemptConnectionGeneration")
+            .findAll(panel).count())
         assertTrue(panel.contains("!latestVatAttemptHasReport"))
         assertEquals(3, Regex("latestAttemptAcquisitionGeneration = state.flexFuelVatAttemptAcquisitionGeneration")
             .findAll(panel).count())
 
         val csv = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt").readText()
         assertTrue(csv.contains("report.acquisitionGeneration == latestAttemptAcquisitionGeneration"))
+        assertTrue(csv.contains("report.connectionGeneration == latestAttemptConnectionGeneration"))
+        assertTrue(csv.contains("latest_attempt_connection_generation="))
+        assertTrue(csv.contains("val reportIsCurrentAttempt = isLatestAttempt && reportBelongsToLatestAttempt"))
         assertTrue(csv.contains("LATEST_ATTEMPT_REPORT_RETAINED_AS_HISTORICAL"))
         assertTrue(csv.contains("report_matches_latest_attempt="))
     }

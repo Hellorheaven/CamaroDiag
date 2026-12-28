@@ -59,7 +59,9 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
     // A disconnected report may be historical while still belonging to the latest VAT attempt.
     // Compare acquisition generations so that this is not exported again as a no-report failure.
     val latestVatAttemptHasReport = state.flexFuelVatRead?.let { report ->
-        report.vin == selected && state.flexFuelVatAttemptAcquisitionGeneration != null &&
+        report.vin == selected && state.flexFuelVatAttemptConnectionGeneration != null &&
+            report.connectionGeneration == state.flexFuelVatAttemptConnectionGeneration &&
+            state.flexFuelVatAttemptAcquisitionGeneration != null &&
             report.acquisitionGeneration == state.flexFuelVatAttemptAcquisitionGeneration
     } == true
     val current = state.fuelIdentityCurrent?.takeIf { it.vin == selected }
@@ -180,6 +182,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                     readFailed = state.flexFuelVatReadFailed,
                                     failureReason = state.flexFuelVatFailureReason,
                                     failureDetail = state.flexFuelVatFailureDetail,
+                                    latestAttemptConnectionGeneration = state.flexFuelVatAttemptConnectionGeneration,
                                     latestAttemptAcquisitionGeneration = state.flexFuelVatAttemptAcquisitionGeneration
                                 )
                             ))
@@ -199,6 +202,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                     readFailed = state.flexFuelVatReadFailed,
                                     failureReason = state.flexFuelVatFailureReason,
                                     failureDetail = state.flexFuelVatFailureDetail,
+                                    latestAttemptConnectionGeneration = state.flexFuelVatAttemptConnectionGeneration,
                                     latestAttemptAcquisitionGeneration = state.flexFuelVatAttemptAcquisitionGeneration
                                 )
                         val pickerOpened = runCatching {
@@ -221,6 +225,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                                     readFailed = state.flexFuelVatReadFailed,
                                     failureReason = state.flexFuelVatFailureReason,
                                     failureDetail = state.flexFuelVatFailureDetail,
+                                    latestAttemptConnectionGeneration = state.flexFuelVatAttemptConnectionGeneration,
                                     latestAttemptAcquisitionGeneration = state.flexFuelVatAttemptAcquisitionGeneration
                                 )
                         val share = Intent(Intent.ACTION_SEND).apply {

@@ -13,6 +13,7 @@ internal object FlexFuelVatCandidateCsv {
         readFailed: Boolean,
         failureReason: FlexFuelVatFailureReason?,
         failureDetail: String?,
+        latestAttemptConnectionGeneration: Long? = null,
         latestAttemptAcquisitionGeneration: Long? = null
     ): String = buildString {
         // UTF-8 BOM helps spreadsheet applications preserve accents and detect UTF-8.
@@ -37,14 +38,19 @@ internal object FlexFuelVatCandidateCsv {
                 "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED;" +
                 "transport_session_epoch=" + (report.transportSessionEpoch?.toString() ?: "NOT_CAPTURED_IN_REPORT"),
             "VIN and OSID observations do not independently identify E39 versus E39A or supply missing ECU identifiers.")
-        val reportProvenance = if (isLatestAttempt) "LATEST_ATTEMPT" else "HISTORICAL"
-        val reportBelongsToLatestAttempt = latestAttemptAcquisitionGeneration != null &&
+        val reportBelongsToLatestAttempt = latestAttemptConnectionGeneration != null &&
+            latestAttemptAcquisitionGeneration != null &&
+            report.connectionGeneration == latestAttemptConnectionGeneration &&
             report.acquisitionGeneration == latestAttemptAcquisitionGeneration
+        val reportIsCurrentAttempt = isLatestAttempt && reportBelongsToLatestAttempt
+        val reportProvenance = if (reportIsCurrentAttempt) "LATEST_ATTEMPT" else "HISTORICAL"
         val latestAttemptStatus = when {
             isReading -> "IN_PROGRESS"
-            !isLatestAttempt && reportBelongsToLatestAttempt -> "LATEST_ATTEMPT_REPORT_RETAINED_AS_HISTORICAL"
-            !isLatestAttempt && readFailed -> "LATEST_ATTEMPT_FAILED_PRIOR_REPORT_RETAINED"
-            !isLatestAttempt -> "NO_REPORT_FOR_LATEST_ATTEMPT"
+            !reportIsCurrentAttempt && reportBelongsToLatestAttempt ->
+                "LATEST_ATTEMPT_REPORT_RETAINED_AS_HISTORICAL"
+            !reportBelongsToLatestAttempt && readFailed ->
+                "LATEST_ATTEMPT_FAILED_PRIOR_REPORT_RETAINED"
+            !reportBelongsToLatestAttempt -> "NO_REPORT_FOR_LATEST_ATTEMPT"
             readFailed -> failureReason?.name ?: "FAILED_WITHOUT_CLASSIFICATION"
             report.stoppedOnUnresolvedResponse -> "STOPPED_UNRESOLVED_RESPONSE"
             !report.finalIdentityMatched -> "COMPLETED_IDENTITY_UNCONFIRMED"
@@ -64,6 +70,7 @@ internal object FlexFuelVatCandidateCsv {
                 ";transport_session_epoch=" + (report.transportSessionEpoch?.toString() ?: "UNKNOWN_NOT_RECORDED") +
                 ";connection_generation=" + (report.connectionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
                 ";acquisition_generation=" + (report.acquisitionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
+                ";latest_attempt_connection_generation=" + (latestAttemptConnectionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
                 ";latest_attempt_acquisition_generation=" + (latestAttemptAcquisitionGeneration?.toString() ?: "UNKNOWN_NOT_RECORDED") +
                 ";report_matches_latest_attempt=" + reportBelongsToLatestAttempt,
             "acquisition_started_at_epoch_ms=" + report.acquisitionStartedAtEpochMillis +
