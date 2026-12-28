@@ -79,6 +79,8 @@ internal sealed partial class J2534Device : IDisposable
     private bool _deviceOpened;
     private bool _channelConnected;
     private bool _opened;
+    private byte[]? _automaticDiscoveryReply;
+    internal byte[]? AutomaticDiscoveryReply => _automaticDiscoveryReply?.ToArray();
 
     public J2534Device(J2534Adapter adapter, J2534MemoryReadScope? memoryReadScope = null)
     {
@@ -174,6 +176,7 @@ internal sealed partial class J2534Device : IDisposable
             throw new InvalidOperationException(
                 "Automatic J2534 discovery cannot be used with a profile-bound ECU memory scope.");
 
+        _automaticDiscoveryReply = null;
         var candidates = can29Bit ? new[] { 34, 36 } : new[] { 33, 35 };
         foreach (var candidate in candidates)
         {
@@ -181,8 +184,12 @@ internal sealed partial class J2534Device : IDisposable
             try
             {
                 Open(requestCanId, responseCanId, can29Bit, candidate, automaticDiscovery: true);
-                if (ConfirmStandardObdProfile(1800, ensureCurrent))
+                var reply = ConfirmStandardObdProfile(1800, ensureCurrent);
+                if (reply is not null)
+                {
+                    _automaticDiscoveryReply = reply;
                     return candidate;
+                }
 
                 // A connected driver channel without a positive ECU response
                 // is not a detected profile. Release it before the next candidate.
@@ -656,7 +663,7 @@ internal sealed partial class J2534Device : IDisposable
     /// a fresh, correlated read-only Mode 01 PID 00 response. An open driver
     /// channel, timeout or negative response alone is not physical evidence.
     /// </summary>
-    internal bool ConfirmStandardObdProfile(int timeoutMs, Action? ensureCurrent = null)
+    internal byte[]? ConfirmStandardObdProfile(int timeoutMs, Action? ensureCurrent = null)
     {
         ensureCurrent?.Invoke();
         EnsureOpen();
@@ -665,10 +672,11 @@ internal sealed partial class J2534Device : IDisposable
         ClearNativeReceiveQueue();
         try
         {
-            return IsStandardObdProfileReply(ExchangeCore(
-                [0x01, 0x00], timeoutMs, nativeBenchReply: false, ensureCurrent: ensureCurrent));
+            var reply = ExchangeCore(
+                [0x01, 0x00], timeoutMs, nativeBenchReply: false, ensureCurrent: ensureCurrent);
+            return IsStandardObdProfileReply(reply) ? reply : null;
         }
-        catch (TimeoutException) { return false; }
+        catch (TimeoutException) { return null; }
     }
 
     internal static bool IsStandardObdProfileReply(ReadOnlySpan<byte> reply) =>
@@ -910,6 +918,7 @@ internal sealed partial class J2534Device : IDisposable
         _channelConnected = false;
         _opened = false;
         _memoryReadVinVerified = false;
+        _automaticDiscoveryReply = null;
         if (_library != IntPtr.Zero)
         {
             try { NativeLibrary.Free(_library); }
