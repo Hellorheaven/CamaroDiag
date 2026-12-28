@@ -192,11 +192,18 @@ internal sealed class BridgeServer
                             device.Open(requestId, responseId, can29, protocolNumber);
                         }
                         var baudRate = J2534Device.ProfileBaudRate(protocolNumber);
+                        var discoveryReply = automaticDiscovery
+                            ? device.AutomaticDiscoveryReply
+                                ?? throw new InvalidOperationException("Automatic J2534 discovery did not retain its ECU reply.")
+                            : null;
                         await writer.WriteLineAsync(JsonSerializer.Serialize(new
                         {
                             ok = true,
                             automaticDiscovery,
-                            ecuResponseConfirmed = automaticDiscovery,
+                            ecuResponseConfirmed = discoveryReply is not null,
+                            discoveryRequestPayloadHex = automaticDiscovery ? "0100" : null,
+                            discoveryResponsePayloadHex = discoveryReply is null ? null : Convert.ToHexString(discoveryReply),
+                            discoveryResponseCanId = discoveryReply is null ? null : device.ResponseCanIdLabel,
                             adapter = device.AdapterName,
                             driver = Path.GetFileName(device.DriverPath),
                             protocol = protocolNumber is 63 or 64 ? "SW-ISO15765" : "ISO15765",
