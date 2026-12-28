@@ -2507,7 +2507,8 @@ class BluetoothObdManager(context: Context) {
                 j2534BridgeTransport = bridge
                 j2534BridgeRequestCanId = requestCanId
                 j2534BridgeResponseCanId = responseCanId
-                j2534BridgeProtocolNumber = protocolNumber
+                j2534BridgeProtocolNumber = bridge.negotiatedProtocolNumber
+                    ?: error("The J2534 bridge did not publish its admitted physical profile.")
                 j2534BridgeCan29Bit = can29Bit
                 activeTransport = "J2534_BRIDGE"
                 isDemoMode = false
