@@ -475,6 +475,7 @@ fun CalibrationWorkspaceScreen(
     var udsResponseCanId by remember(vehicle) { mutableStateOf("") }
     var udsDid by remember { mutableStateOf("F190") }
     var udsCanProtocol by remember { mutableStateOf("33") }
+    var j2534AutomaticDiscovery by remember { mutableStateOf(true) }
     var udsProfileMenuExpanded by remember { mutableStateOf(false) }
     var j2534Host by remember { mutableStateOf("192.168.1.100") }
     var j2534Port by remember { mutableStateOf("35001") }
@@ -521,6 +522,15 @@ fun CalibrationWorkspaceScreen(
     val canIdsMatchProfile = J2534CanProfileValidation.isValid(
         udsRequestCanId, udsResponseCanId, udsCanProtocol
     )
+    val automaticCanWidthProfile = when (udsRequestCanId.trim().removePrefix("0x").removePrefix("0X").length) {
+        3 -> 33
+        8 -> 34
+        else -> null
+    }
+    val j2534CanIdsAvailable = if (j2534AutomaticDiscovery) {
+        automaticCanWidthProfile != null &&
+            J2534CanProfileValidation.isValid(udsRequestCanId, udsResponseCanId, automaticCanWidthProfile)
+    } else canIdsMatchProfile
     val filteredObdbSignals = state.obdbSignals.filter {
         obdbSignalSearch.isBlank() ||
             it.name.contains(obdbSignalSearch, true) ||
@@ -1534,6 +1544,15 @@ fun CalibrationWorkspaceScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                             )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = j2534AutomaticDiscovery,
+                                    onCheckedChange = { j2534AutomaticDiscovery = it },
+                                    enabled = !state.isJ2534BridgeConnecting
+                                )
+                                Text(stringResource(R.string.cal_j2534_auto_discovery),
+                                    color = TextPrimary, fontSize = 12.sp)
+                            }
                             OutlinedTextField(
                                 value = j2534Token,
                                 onValueChange = { j2534Token = it.trim().take(128) },
@@ -1548,13 +1567,14 @@ fun CalibrationWorkspaceScreen(
                                     onClick = {
                                         onConnectJ2534Bridge(
                                             j2534Host, j2534Port, j2534Token,
-                                            udsRequestCanId, udsResponseCanId, udsCanProtocol
+                                            udsRequestCanId, udsResponseCanId,
+                                            if (j2534AutomaticDiscovery) "0" else udsCanProtocol
                                         )
                                     },
                                     enabled = !state.isJ2534BridgeConnecting &&
                                         j2534Host.isNotBlank() && j2534Port.isNotBlank() &&
-                                        J2534BridgePairingCodeFormat.isValid(j2534Token) && canIdsMatchProfile &&
-                                        udsCanProtocol in setOf("33", "34", "35", "36", "63", "64"),
+                                        J2534BridgePairingCodeFormat.isValid(j2534Token) && j2534CanIdsAvailable &&
+                                        (j2534AutomaticDiscovery || udsCanProtocol in setOf("33", "34", "35", "36", "63", "64")),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     if (state.isJ2534BridgeConnecting) CircularProgressIndicator()
