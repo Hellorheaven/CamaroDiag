@@ -1788,6 +1788,8 @@
     <string name="can_monitor_command_rejected">Cet adaptateur a refusé la commande de surveillance CAN passive. Les lectures OBD standard restent disponibles ; reconnectez-le pour réessayer.</string>
     <string name="obd_mode09_addressed_notice">Les noms, CAL ID et CVN ci-dessous sont déclarés par les calculateurs via OBD standard, sans authentification constructeur.</string>
     <string name="obd_mode09_addressed_partial">Réponse incomplète ou invalide de %1$s ; identité non attribuée.</string>
+    <string name="obd_mode09_field_no_record">Aucun enregistrement exploitable n’a été retourné pour ce champ.</string>
+    <string name="obd_mode09_field_unattributed">Aucun enregistrement complet n’a pu être attribué à un calculateur ; les échanges bruts restent dans l’export.</string>
     <string name="obd_mode09_headerless_notice">Les identifiants sans en-tête sont affichés séparément ; aucune adresse CAN ne peut en être déduite.</string>
     <string name="obd_combustion_applicability_notice">La pertinence des PID du moteur thermique n’est pas confirmée pour ce véhicule. Une valeur nulle ou en limite de codage ne prouve pas une mesure physique ni un état moteur.</string>
     <string name="obd_fuel_trim_encoding_limit">Limite de codage de correction carburant (brut %1$s) ; vérifier la pertinence et les conditions de fonctionnement.</string>
