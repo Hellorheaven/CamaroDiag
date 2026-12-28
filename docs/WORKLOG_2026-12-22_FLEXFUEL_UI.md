@@ -3852,3 +3852,5 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Contrats statiques ajoutés/ajustés, non exécutés. Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Publication : PR #139, branche `chore/unified-ci`.
 - Suite : poursuivre le contrôle des actions expertes Calibration et leurs raccordements, puis revenir à la finalisation FlexFuel 2.1.2 sans dépendre d'une identité UDS E39/E39A non documentée.
+
+- Revue statique post-publication du lot : correction du contrat source qui conservait encore l'ancien nom local `decodeGeneration` après renommage de la génération commune ; ajout de contrôles statiques ordonnés pour vérifier les gardes après calcul du BIN et après écriture du fichier temporaire. Aucun test exécuté.
