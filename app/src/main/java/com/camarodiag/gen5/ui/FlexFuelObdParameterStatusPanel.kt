@@ -102,20 +102,22 @@ internal fun FlexFuelObdParameterStatusPanel(
             color = TextMuted, fontSize = 11.sp)
         Text(stringResource(R.string.flexfuel_obd_parameters_candidate_note),
             color = TextMuted, fontSize = 11.sp)
-        Text(stringResource(R.string.flexfuel_bin_parameter_qualification_title),
-            color = CamaroAmber, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-        Text(stringResource(R.string.flexfuel_bin_parameter_qualification_summary),
-            color = TextMuted, fontSize = 11.sp)
-        FlexFuelObdParameterPlan.qualifiedBinCalibrationParameters.forEach { parameter ->
-            Text(stringResource(
-                R.string.flexfuel_bin_parameter_qualification_row,
-                parameter.editorNumber,
-                parameter.binOffset,
-                parameter.observedComparisons.joinToString(" · ")
-            ), color = TextMuted, fontSize = 11.sp)
+        if (modelYear == 2012) {
+            Text(stringResource(R.string.flexfuel_bin_parameter_qualification_title),
+                color = CamaroAmber, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Text(stringResource(R.string.flexfuel_bin_parameter_qualification_summary),
+                color = TextMuted, fontSize = 11.sp)
+            FlexFuelObdParameterPlan.qualifiedBinCalibrationParameters.forEach { parameter ->
+                Text(stringResource(
+                    R.string.flexfuel_bin_parameter_qualification_row,
+                    parameter.editorNumber,
+                    parameter.binOffset,
+                    parameter.observedComparisons.joinToString(" · ")
+                ), color = TextMuted, fontSize = 11.sp)
+            }
+            Text(stringResource(R.string.flexfuel_bin_parameter_cross_observation),
+                color = TextMuted, fontSize = 11.sp)
         }
-        Text(stringResource(R.string.flexfuel_bin_parameter_cross_observation),
-            color = TextMuted, fontSize = 11.sp)
         if (missingIdentityFields.isNotEmpty()) {
             Text(stringResource(R.string.flexfuel_obd_identity_fields_missing),
                 color = CamaroAmber, fontSize = 12.sp)

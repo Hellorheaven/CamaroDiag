@@ -126,4 +126,20 @@ class FlexFuelObdParameterStatusPanelTest {
         }
     }
 
+
+
+    @Test fun flexFuelIdentityPanelCoversSupportedLfxYearsWithoutLeaking2012BinOrVatScope() {
+        val screen = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+        val identityPanel = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        val identityFr = File("src/main/res/values-fr/flexfuel_identity_audit_strings.xml").readText()
+        val identityEn = File("src/main/res/values/flexfuel_identity_audit_strings.xml").readText()
+        assertTrue(screen.contains("vehicle.engine.rpo == \"LFX\" && vehicle.modelYear in FlexFuelObdParameterPlan.supportedModelYears"))
+        assertTrue(screen.contains("if (vehicle.modelYear == 2012)"))
+        assertTrue(screen.contains("showGmlanReadAction = vehicle.modelYear != 2012 || !state.isJ2534BridgeConnected"))
+        assertTrue(source.contains("if (modelYear == 2012)"))
+        assertTrue(identityPanel.contains("if (modelYear == 2012 && onReadVatCandidates != null)"))
+        assertTrue(identityPanel.contains("flexfuel_identity_vat_2012_scope_notice"))
+        assertTrue(identityFr.contains("name=\"flexfuel_identity_vat_2012_scope_notice\""))
+        assertTrue(identityEn.contains("name=\"flexfuel_identity_vat_2012_scope_notice\""))
+    }
 }

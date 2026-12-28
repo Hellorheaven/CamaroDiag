@@ -93,4 +93,5 @@
     <string name="flexfuel_identity_vat_documentary_section">Documentary BIN comparison (not a live measurement)</string>
     <string name="flexfuel_identity_vat_ecu_replies_section">Raw ECU replies</string>
     <string name="flexfuel_identity_vat_projection_not_available">No documentary projection can be calculated from this report; consult the raw ECU observations above.</string>
+    <string name="flexfuel_identity_vat_2012_scope_notice">VAT candidate reads 0x20A3/0x4D04 are scoped to the Camaro 2012 LFX reference profile, OSID 12648907. This read path is not run for model years 2013–2015.</string>
 </resources>

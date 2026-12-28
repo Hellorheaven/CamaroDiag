@@ -1326,9 +1326,10 @@ fun CalibrationWorkspaceScreen(
                 )
             }
         }
-        if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
-            item(key = "lfx") {
-                Lfx2012FlexFuelCard(state, vehicle, isConnected, canReadIdentification, canExportEcuIdentity, onReadIdentification,
+        if (vehicle.engine.rpo == "LFX" && vehicle.modelYear in FlexFuelObdParameterPlan.supportedModelYears) {
+            item(key = "flexfuel") {
+                if (vehicle.modelYear == 2012) {
+                    Lfx2012FlexFuelCard(state, vehicle, isConnected, canReadIdentification, canExportEcuIdentity, onReadIdentification,
                     onExportIdentification, onReadLfx2012FuelSnapshot, onStopLfx2012FuelSnapshot,
                     onExportLfx2012FuelHistory, busy = consoleBusy || state.isUdsReading || state.doIpReading ||
                         state.isReading || state.isGmlanReading || state.isFuelSnapshotReading ||
@@ -1339,6 +1340,7 @@ fun CalibrationWorkspaceScreen(
                     onPinFuelReference=onPinFuelReference,onClearFuelReference=onClearFuelReference,
                     canPinFuelReference=canPinFuelReference,canClearFuelReference=canClearFuelReference,
                     onExportFuelComparison=onExportFuelComparison,fuelModelAccountUid=fuelModelAccountUid)
+                }
                 FlexFuelIdentityAuditPanel(
                     state = state,
                     selectedVin = vehicle.vin,
@@ -1357,7 +1359,7 @@ fun CalibrationWorkspaceScreen(
                     vatReadAvailable = canReadFlexFuelVatCandidates,
                     onReadVatCandidates = onReadFlexFuelVatCandidates,
                     onCancelVatCandidates = onCancelFlexFuelVatCandidates,
-                    showGmlanReadAction = !state.isJ2534BridgeConnected
+                    showGmlanReadAction = vehicle.modelYear != 2012 || !state.isJ2534BridgeConnected
                 )
             }
         }

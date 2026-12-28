@@ -93,4 +93,5 @@
     <string name="flexfuel_identity_vat_documentary_section">Rapprochement documentaire du BIN (pas une mesure en direct)</string>
     <string name="flexfuel_identity_vat_ecu_replies_section">Réponses brutes du calculateur</string>
     <string name="flexfuel_identity_vat_projection_not_available">Aucune projection documentaire ne peut être calculée à partir de ce relevé ; consulter les observations brutes du calculateur ci-dessus.</string>
+    <string name="flexfuel_identity_vat_2012_scope_notice">La lecture des candidats VAT 0x20A3/0x4D04 est limitée au profil de référence Camaro 2012 LFX, OSID 12648907. Ce parcours n’est pas exécuté pour les millésimes 2013 à 2015.</string>
 </resources>

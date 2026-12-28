@@ -136,7 +136,7 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 Text(stringResource(R.string.cal_gmlan_vin_can, it.vin, it.responseCanId), fontSize = 11.sp)
             }
             }
-            if (onReadVatCandidates != null) {
+            if (modelYear == 2012 && onReadVatCandidates != null) {
                 OutlinedButton(onClick = onReadVatCandidates,
                     enabled = canStartPhysicalRead && vatReadAvailable, modifier = Modifier.fillMaxWidth()) {
                     if (state.isFlexFuelVatReading) {
@@ -388,6 +388,10 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                     }
                 }
             }
+            if (modelYear in 2013..2015) Text(
+                stringResource(R.string.flexfuel_identity_vat_2012_scope_notice),
+                color = TextMuted, fontSize = 11.sp
+            )
             val osBaseline = state.fuelOsIdentityBaseline?.takeIf { it.identity.vin == selected }
             val osCurrent = state.fuelOsIdentityCurrent?.takeIf { it.identity.vin == selected }
             if (osBaseline != null || osCurrent != null) {
