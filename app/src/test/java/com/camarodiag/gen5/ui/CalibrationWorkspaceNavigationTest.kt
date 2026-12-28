@@ -5,6 +5,50 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CalibrationWorkspaceNavigationTest {
+    @Test fun flexFuelExpertActionsRequireRealCallbacksAndViewModelDelegates() {
+        val directory = java.io.File("src/main/java/com/camarodiag/gen5/ui")
+        val screen = directory.resolve("CalibrationWorkspaceScreen.kt").readText()
+        val app = directory.resolve("CamaroDiagApp.kt").readText()
+        val host = directory.resolve("MainViewModel.kt").readText()
+        val signature = screen.substringAfter("fun CalibrationWorkspaceScreen(")
+            .substringBefore(") {")
+        val callbacks = listOf(
+            "onReadFlexFuelVatCandidates",
+            "onCancelFlexFuelVatCandidates",
+            "onPinFlexFuelIdentityBaseline",
+            "onClearFlexFuelIdentityBaseline",
+            "onPinFlexFuelOperatingSystemBaseline",
+            "onClearFlexFuelOperatingSystemBaseline"
+        )
+        for (callback in callbacks) {
+            assertTrue(signature.contains("$callback:"))
+            assertTrue(!signature.contains("$callback: () -> Unit = {}"))
+            assertTrue(app.contains("$callback = viewModel::"))
+        }
+        for (capability in listOf(
+            "canReadFlexFuelVatCandidates",
+            "canPinFlexFuelIdentityBaseline",
+            "canClearFlexFuelIdentityBaseline",
+            "canPinFlexFuelOperatingSystemBaseline",
+            "canClearFlexFuelOperatingSystemBaseline"
+        )) {
+            assertTrue(signature.contains("$capability: Boolean"))
+            assertTrue(app.contains("$capability = viewModel."))
+        }
+        for (action in listOf(
+            "readFlexFuelVatCandidates",
+            "cancelFlexFuelVatCandidates",
+            "pinFlexFuelIdentityBaseline",
+            "clearFlexFuelIdentityBaseline",
+            "pinFlexFuelOperatingSystemBaseline",
+            "clearFlexFuelOperatingSystemBaseline"
+        )) {
+            assertTrue(host.contains("calibrationViewModel.$action("))
+        }
+        assertTrue(screen.contains("onReadVatCandidates = onReadFlexFuelVatCandidates"))
+        assertTrue(screen.contains("onCancelVatCandidates = onCancelFlexFuelVatCandidates"))
+    }
+
     @Test fun flexFuelOperatingSystemCaptureKeepsItsOwnSessionProvenance() {
         val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
         val panel = java.io.File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()

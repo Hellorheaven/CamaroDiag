@@ -1416,6 +1416,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun readFlexFuelVatCandidates() { return calibrationViewModel.readFlexFuelVatCandidates()
     }
 
+    /** Cancel only the currently owned read-only VAT observation. */
+    fun cancelFlexFuelVatCandidates() { return calibrationViewModel.cancelFlexFuelVatCandidates()
+    }
+
     /** Keep the legacy GM observation separate from generic OBD Mode 09. */
     fun readGmlanIdentification() { return calibrationViewModel.readGmlanIdentification()
     }

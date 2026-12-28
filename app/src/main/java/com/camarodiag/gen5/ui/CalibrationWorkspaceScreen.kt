@@ -385,17 +385,17 @@ fun CalibrationWorkspaceScreen(
     onDiscardMap: () -> Unit,
     onExportFile: () -> Unit,
     onClearFile: () -> Unit,
-    onReadFlexFuelVatCandidates: () -> Unit = {},
-    onCancelFlexFuelVatCandidates: () -> Unit = {},
-    canReadFlexFuelVatCandidates: Boolean = false,
-    onPinFlexFuelIdentityBaseline: () -> Unit = {},
-    onClearFlexFuelIdentityBaseline: () -> Unit = {},
-    onPinFlexFuelOperatingSystemBaseline: () -> Unit = {},
-    onClearFlexFuelOperatingSystemBaseline: () -> Unit = {},
-    canPinFlexFuelIdentityBaseline: Boolean = false,
-    canClearFlexFuelIdentityBaseline: Boolean = false,
-    canPinFlexFuelOperatingSystemBaseline: Boolean = false,
-    canClearFlexFuelOperatingSystemBaseline: Boolean = false
+    onReadFlexFuelVatCandidates: () -> Unit,
+    onCancelFlexFuelVatCandidates: () -> Unit,
+    canReadFlexFuelVatCandidates: Boolean,
+    onPinFlexFuelIdentityBaseline: () -> Unit,
+    onClearFlexFuelIdentityBaseline: () -> Unit,
+    onPinFlexFuelOperatingSystemBaseline: () -> Unit,
+    onClearFlexFuelOperatingSystemBaseline: () -> Unit,
+    canPinFlexFuelIdentityBaseline: Boolean,
+    canClearFlexFuelIdentityBaseline: Boolean,
+    canPinFlexFuelOperatingSystemBaseline: Boolean,
+    canClearFlexFuelOperatingSystemBaseline: Boolean
 ) {
     var doIpHost by remember(vehicle) { mutableStateOf("") }
     var doIpDiscoveryEid by remember(vehicle) { mutableStateOf("") }

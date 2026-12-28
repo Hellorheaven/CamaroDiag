@@ -3909,3 +3909,15 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Limite restante #143 : cette avancée complète la provenance de l'identité GMLAN partielle ; elle ne crée toujours ni profil UDS E39/E39A, ni producteur de capture complète HW PN/CALID/CVN/famille. L'issue reste ouverte.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Publication : lot cohérent sur chore/unified-ci, PR #139.
+
+## 28 décembre 2026 — raccorder explicitement les actions expertes FlexFuel de Calibration
+
+- Revue du parcours complet : CalibrationWorkspaceScreen → FlexFuelIdentityAuditPanel → callbacks de CamaroDiagApp → délégations MainViewModel → opérations de CalibrationViewModel pour lecture/annulation VAT et épinglage/effacement des deux références d'identité.
+- Défauts confirmés : les six callbacks FlexFuel et les cinq indicateurs de capacité de la page possédaient des valeurs par défaut silencieuses ({}/false), alors que les boutons correspondants restaient affichables. En outre, CamaroDiagApp référençait viewModel::cancelFlexFuelVatCandidates, mais MainViewModel ne possédait aucune méthode de délégation correspondante : l'action d'annulation n'était donc pas raccordée au propriétaire CalibrationViewModel.
+- Correction : les six callbacks et les cinq indicateurs sont désormais des paramètres obligatoires de CalibrationWorkspaceScreen. Ajout de la délégation MainViewModel.cancelFlexFuelVatCandidates() vers CalibrationViewModel.cancelFlexFuelVatCandidates(). Le seul appelant applicatif fournit les six callbacks et les capacités recalculées depuis le ViewModel.
+- Le contrôle de capacité reste distinct de l'action : lecture VAT toujours conditionnée par la licence et les vérifications techniques de cible/session ; annulation déléguée à l'acquisition en cours ; les opérations de baseline conservent leurs contrôles de contexte physique et de génération. Le verrou functionalCampaignBlocked a été conservé car il arbitre les opérations concurrentes sur le transport partagé et n'est pas un verrou de campagne arbitraire.
+- Fichiers étudiés : CalibrationWorkspaceScreen.kt, FlexFuelIdentityAuditPanel.kt, CamaroDiagApp.kt, MainViewModel.kt, CalibrationViewModel.kt, CalibrationWorkspaceNavigationTest.kt.
+- Fichiers modifiés : CalibrationWorkspaceScreen.kt, MainViewModel.kt, CalibrationWorkspaceNavigationTest.kt, présent journal.
+- Contrôle statique : unique appel applicatif repéré ; les six callbacks sont transmis comme références réelles viewModel::..., les cinq capacités proviennent du ViewModel et les six méthodes MainViewModel délèguent maintenant au propriétaire CalibrationViewModel. Contrat source ajouté pour interdire les valeurs par défaut silencieuses et vérifier chaque délégation. Aucun test exécuté.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Suite : poursuivre le parcours FlexFuel logiciel après la provenance GMLAN, en ciblant les écarts de statut/acquisition/export qui peuvent être résolus sans profil UDS OEM E39/E39A.
