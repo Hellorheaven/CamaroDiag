@@ -669,6 +669,7 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(acquisition.contains("capture.routeMetadata == routeMetadataAtAttemptStart"))
         assertTrue(acquisition.contains("identityCaptureAtAttemptStart = identityCaptureAtAttemptStart"))
         assertTrue(acquisition.contains("identityObservationPresentAtAttemptStart = identityObservationPresentAtAttemptStart"))
+        assertTrue(acquisition.contains("identityObservationPresentAtAttemptStart = beforeRead.gmlanIdentity != null"))
         assertTrue(panel.contains("attemptContext.identityCaptureAtAttemptStart"))
         assertFalse(panel.contains("identityContext = failedIdentity"))
         val failedExport = csv.substringAfter("fun encodeAttemptWithoutReport(")

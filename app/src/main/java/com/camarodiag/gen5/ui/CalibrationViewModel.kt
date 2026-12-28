@@ -1044,8 +1044,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 routeMetadataAtAttemptStart != null &&
                 capture.routeMetadata == routeMetadataAtAttemptStart
         }
-        val identityObservationPresentAtAttemptStart =
-            beforeRead.gmlanIdentity?.vin == selectedVin
+        val identityObservationPresentAtAttemptStart = beforeRead.gmlanIdentity != null
         val attemptContext = FlexFuelVatAttemptContext(
             selectedVehicleVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT),
             selectedModelYear = vehicle.modelYear,
