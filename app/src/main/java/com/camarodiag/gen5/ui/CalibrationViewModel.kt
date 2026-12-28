@@ -1035,6 +1035,17 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val routeMetadataAtAttemptStart = obdManager.captureGmlanIdentityRouteMetadata(
             requestCanId = 0x7E0, responseCanId = 0x7E8, protocolNumber = 33
         )
+        val selectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        val identityCaptureAtAttemptStart = beforeRead.fuelOsIdentityCurrent?.takeIf { capture ->
+            vehicle.modelYear in 2012..2015 && vehicle.engine.rpo.equals("LFX", ignoreCase = true) &&
+                capture.identity == beforeRead.gmlanIdentity &&
+                capture.identity.vin == selectedVin &&
+                capture.connectionGeneration == connection &&
+                routeMetadataAtAttemptStart != null &&
+                capture.routeMetadata == routeMetadataAtAttemptStart
+        }
+        val identityObservationPresentAtAttemptStart =
+            beforeRead.gmlanIdentity?.vin == selectedVin
         val attemptContext = FlexFuelVatAttemptContext(
             selectedVehicleVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT),
             selectedModelYear = vehicle.modelYear,
@@ -1042,7 +1053,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             startedAtEpochMillis = System.currentTimeMillis(),
             connectionGeneration = connection,
             acquisitionGeneration = generation,
-            routeMetadataAtAttemptStart = routeMetadataAtAttemptStart
+            routeMetadataAtAttemptStart = routeMetadataAtAttemptStart,
+            identityCaptureAtAttemptStart = identityCaptureAtAttemptStart,
+            identityObservationPresentAtAttemptStart = identityObservationPresentAtAttemptStart
         )
         fun contextCurrent() = isCurrentAccountGeneration(account) &&
             connection==connectionAttemptGeneration && generation==gmlanIdentityGeneration &&

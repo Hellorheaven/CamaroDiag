@@ -327,12 +327,10 @@ internal fun FlexFuelIdentityAuditPanel(state: CalibrationWorkspaceState, select
                 !latestVatAttemptHasReport) {
                 state.flexFuelVatAttemptContext
                     ?.takeIf { it.selectedVehicleVin == selected }?.let { attemptContext ->
-                    val failedIdentity = state.flexFuelVatFailureIdentity
-                        ?.takeIf { it.vin == selected }
-                    val identityLabel = failedIdentity?.operatingSystemId?.toString() ?: "identity-unresolved"
+                    val identityLabel = attemptContext.identityCaptureAtAttemptStart
+                        ?.identity?.operatingSystemId?.toString() ?: "identity-unresolved"
                     val failedCsv = FlexFuelVatCandidateCsv.encodeAttemptWithoutReport(
                         attemptContext = attemptContext,
-                        identityContext = failedIdentity,
                         failureReason = state.flexFuelVatFailureReason,
                         failureDetail = state.flexFuelVatFailureDetail
                     )

@@ -653,6 +653,36 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(export.contains("activationVerified"))
         assertTrue(export.contains("firmwareCompatibilityValidated"))
     }
+
+    @Test fun noReportVatExportKeepsPriorIdentityOnlyWithMatchingCaptureProvenance() {
+        val screen = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+        val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val panel = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        val csv = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt").readText()
+        assertTrue(screen.contains("identityCaptureAtAttemptStart: Lfx2012IdentityComparison.OperatingSystemCapture? = null"))
+        assertTrue(screen.contains("identityObservationPresentAtAttemptStart: Boolean = false"))
+        val acquisition = model.substringAfter("fun readFlexFuelVatCandidates()")
+            .substringBefore("fun readGmlanIdentification()")
+        assertTrue(acquisition.contains("beforeRead.fuelOsIdentityCurrent?.takeIf"))
+        assertTrue(acquisition.contains("capture.identity == beforeRead.gmlanIdentity"))
+        assertTrue(acquisition.contains("capture.connectionGeneration == connection"))
+        assertTrue(acquisition.contains("capture.routeMetadata == routeMetadataAtAttemptStart"))
+        assertTrue(acquisition.contains("identityCaptureAtAttemptStart = identityCaptureAtAttemptStart"))
+        assertTrue(acquisition.contains("identityObservationPresentAtAttemptStart = identityObservationPresentAtAttemptStart"))
+        assertTrue(panel.contains("attemptContext.identityCaptureAtAttemptStart"))
+        assertFalse(panel.contains("identityContext = failedIdentity"))
+        val failedExport = csv.substringAfter("fun encodeAttemptWithoutReport(")
+            .substringBefore("private fun StringBuilder.appendBinCalibrationEvidence()")
+        assertTrue(failedExport.contains("PARTIAL_IDENTITY_NOT_BOUND_TO_ATTEMPT_ROUTE"))
+        assertTrue(failedExport.contains("GMLAN_OSID_CAPTURE_AT_ATTEMPT_START"))
+        for (field in listOf(
+            "capturedAtUtcMillis", "connectionGeneration", "acquisitionGeneration",
+            "transportSessionEpoch", "adapterHardwareId", "protocolNumber",
+            "requestCanId", "responseCanId", "extendedCanId"
+        )) assertTrue("Missing prior GMLAN capture provenance: $field", failedExport.contains(field))
+        assertTrue(failedExport.contains("not a VAT response, complete ECU fingerprint"))
+    }
+
     @Test fun noReportVatExportLabelsAttemptStartRouteWithoutClaimingSessionAdmission() {
         val screen = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
         val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()

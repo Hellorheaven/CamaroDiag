@@ -120,7 +120,11 @@ data class FlexFuelVatAttemptContext(
     val connectionGeneration: Long,
     val acquisitionGeneration: Long,
     /** Physical route snapshot at the user action boundary; not proof of session admission. */
-    val routeMetadataAtAttemptStart: GmlanIdentityRouteMetadata? = null
+    val routeMetadataAtAttemptStart: GmlanIdentityRouteMetadata? = null,
+    /** Prior partial OSID capture, retained only when its full route still matches this attempt. */
+    val identityCaptureAtAttemptStart: Lfx2012IdentityComparison.OperatingSystemCapture? = null,
+    /** True when a raw GMLAN identity existed but could not be tied to the attempt route. */
+    val identityObservationPresentAtAttemptStart: Boolean = false
 )
 
 data class CalibrationWorkspaceState(

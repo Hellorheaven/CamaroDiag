@@ -1,7 +1,6 @@
 package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.data.obd.GmlanFlexFuelCandidateRead
-import com.camarodiag.gen5.data.obd.GmlanIdentityEvidence
 import com.camarodiag.gen5.data.obd.FlexFuelObdParameterPlan
 import java.util.Locale
 
@@ -121,7 +120,6 @@ internal object FlexFuelVatCandidateCsv {
     /** Export a failed first attempt without promoting selected-vehicle data to ECU identity. */
     fun encodeAttemptWithoutReport(
         attemptContext: FlexFuelVatAttemptContext,
-        identityContext: GmlanIdentityEvidence?,
         failureReason: FlexFuelVatFailureReason?,
         failureDetail: String?,
     ): String = buildString {
@@ -142,21 +140,43 @@ internal object FlexFuelVatCandidateCsv {
             "model_year=" + attemptContext.selectedModelYear +
                 ";engine_rpo=" + attemptContext.selectedEngineRpo +
                 ";source=selected_vehicle_profile;not_an_ecu_identity_observation")
-        if (identityContext != null) {
-            row("identity_scope", identityContext.vin, identityContext.operatingSystemId, "", "", identityContext.responseCanId,
-                "", "", "", "", "GMLAN_IDENTITY_CONTEXT_AT_ATTEMPT_START", "identity_basis",
-                "source=GMLAN_UDS_READ_ONLY;vin_osid_from_retained_identity_observation;" +
-                    "ecu_family=UNCONFIRMED;hardware_part_number=NOT_CAPTURED;" +
-                    "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED;" +
-                    "transport_session_epoch=NOT_CAPTURED_NO_REPORT",
-                "Identity was observed before the VAT attempt; it is context only and not an observation produced by the failed VAT attempt.")
-        } else {
-            row("identity_scope", "", "", "", "", "", "", "", "", "",
-                "NOT_OBSERVED", "identity_basis",
-                "vin=NOT_OBSERVED;osid=NOT_OBSERVED;response_can_id=NOT_OBSERVED;" +
-                    "ecu_family=UNCONFIRMED;hardware_part_number=NOT_CAPTURED;" +
-                    "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED",
-                "No GMLAN identity observation is available for this failure export.")
+        val identityCapture = attemptContext.identityCaptureAtAttemptStart
+        when {
+            identityCapture != null -> {
+                val identity = identityCapture.identity
+                val route = identityCapture.routeMetadata
+                row("identity_scope", identity.vin, identity.operatingSystemId,
+                    identityCapture.capturedAtUtcMillis, canId(route.requestCanId),
+                    canId(route.responseCanId), route.extendedCanId, route.protocolNumber,
+                    "", "", "GMLAN_OSID_CAPTURE_AT_ATTEMPT_START", "identity_basis",
+                    "source=GMLAN_UDS_READ_ONLY;capture_scope=PARTIAL_OSID_ONLY;" +
+                        "connection_generation=" + identityCapture.connectionGeneration +
+                        ";identity_acquisition_generation=" + identityCapture.acquisitionGeneration +
+                        ";transport=" + identityCapture.transport +
+                        ";transport_kind=" + route.transportKind +
+                        ";adapter_kind=" + route.adapterKind +
+                        ";adapter_hardware_id=" + (route.adapterHardwareId ?: "NOT_RECORDED") +
+                        ";transport_session_epoch=" + route.transportSessionEpoch +
+                        ";protocol=" + route.protocolNumber +
+                        ";request_can_id=" + canId(route.requestCanId) +
+                        ";response_can_id=" + canId(route.responseCanId) +
+                        ";extended_can_id=" + route.extendedCanId +
+                        ";ecu_family=UNCONFIRMED;hardware_part_number=NOT_CAPTURED;" +
+                        "calibration_id=NOT_CAPTURED;cvn=NOT_CAPTURED",
+                    "Independent GMLAN OSID capture from the same route and connection generation as the attempt start; it is not a VAT response, complete ECU fingerprint, or write authorization.")
+            }
+            attemptContext.identityObservationPresentAtAttemptStart -> {
+                row("identity_scope", "", "", "", "", "", "", "", "", "",
+                    "PARTIAL_IDENTITY_NOT_BOUND_TO_ATTEMPT_ROUTE", "identity_basis",
+                    "gmlan_identity_observation_present=true;vin_osid_not_exported_as_route_bound_evidence",
+                    "A GMLAN identity observation existed, but no complete route-bound capture matching the attempt-start route was available. Its identity fields are deliberately not attributed.")
+            }
+            else -> {
+                row("identity_scope", "", "", "", "", "", "", "", "", "",
+                    "NOT_OBSERVED", "identity_basis",
+                    "vin=NOT_OBSERVED;osid=NOT_OBSERVED;response_can_id=NOT_OBSERVED",
+                    "No GMLAN identity observation is available for this failure export.")
+            }
         }
         row("acquisition", "", "", attemptContext.startedAtEpochMillis, "", "", "", "", "", "",
             "NO_REPORT", "latest_attempt_status",
