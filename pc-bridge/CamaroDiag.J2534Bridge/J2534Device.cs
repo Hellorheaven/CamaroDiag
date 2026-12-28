@@ -177,7 +177,7 @@ internal sealed partial class J2534Device : IDisposable
                 "Automatic J2534 discovery cannot be used with a profile-bound ECU memory scope.");
 
         _automaticDiscoveryReply = null;
-        var candidates = can29Bit ? new[] { 34, 36 } : new[] { 33, 35 };
+        var candidates = AutomaticProfileCandidates(can29Bit);
         var confirmedProfiles = new List<int>();
 
         // Check every width-compatible HS-CAN candidate. Selecting the first
@@ -233,6 +233,9 @@ internal sealed partial class J2534Device : IDisposable
             throw;
         }
     }
+
+    internal static int[] AutomaticProfileCandidates(bool can29Bit) =>
+        can29Bit ? new[] { 34, 36 } : new[] { 33, 35 };
 
     public void Open(int requestCanId, int responseCanId, bool can29Bit, int protocolNumber,
         bool automaticDiscovery = false)
