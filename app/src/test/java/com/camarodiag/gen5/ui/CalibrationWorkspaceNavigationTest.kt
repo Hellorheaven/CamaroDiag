@@ -158,4 +158,25 @@ class CalibrationWorkspaceNavigationTest {
         )) assertTrue("Missing calibration export context guard: $guard", export.contains(guard))
         assertEquals(2, "if (current()) _calibrationWorkspace.update".toRegex().findAll(export).count())
     }
+
+    @Test fun expertBinaryActionsRejectPendingEditsAndSupersededImports() {
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val preview = source.substringAfter("fun previewPartialCalibrationWrite(")
+            .substringBefore("fun exportCalibrationDefinitionTemplate(")
+        assertTrue(preview.contains("latest.mapDirty == snapshot.mapDirty"))
+        assertTrue(preview.contains("!snapshot.mapDirty"))
+        assertTrue(preview.contains("fileGeneration == calibrationFileImportGeneration"))
+        val export = source.substringAfter("fun exportExternalDumpPair(")
+            .substringBefore("fun exportCalibrationFile(")
+        for (guard in listOf(
+            "val fileGeneration = calibrationFileImportGeneration",
+            "fileGeneration == calibrationFileImportGeneration",
+            "snapshot.comparisonIdentical != true || snapshot.mapDirty",
+            "latest.comparisonIdentical == true && !latest.mapDirty",
+            "beforePublish = { check(current()) }"
+        )) assertTrue("Missing external dump export context guard: $guard", export.contains(guard))
+        val screen = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+        assertTrue(screen.contains("state.comparisonFilePath != null && !state.mapDirty"))
+        assertTrue(screen.contains("!state.mapDirty && expertAccessMethod.permitsRegion(expertMemoryRegion)"))
+    }
 }

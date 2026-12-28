@@ -3800,3 +3800,16 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Revue statique : export nominal ; nouvel import principal ou de comparaison en cours ; remplacement du fichier actif par application d'une table ; suppression du workspace ; modification de cellule pendant l'export ; changement de compte, licence ou véhicule ; erreur de lecture et erreur de stockage. Un résultat obsolète ne peut plus être publié dans l'espace courant.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Publication : lot unique sur `chore/unified-ci`, PR #139.
+
+
+## 2026-12-28 — lier les actions expertes binaires à l'état réel du workspace
+
+- Revue du parcours complet : panneau expert de `CalibrationWorkspaceScreen` → callbacks de `CamaroDiagApp` → `CalibrationViewModel.previewPartialCalibrationWrite` et `exportExternalDumpPair` → `EcuPartialWritePlanner.preview` / `EcuExternalDumpPair.export` → publication des résultats et exports.
+- Défaut confirmé : la prévisualisation d'impact pouvait continuer et publier son résultat après que l'utilisateur avait modifié des cellules de table sans appliquer ces changements. Le calcul porte sur les BIN persistés, pas sur les cellules en attente ; l'état `mapDirty` n'était ni inclus dans la garde du workspace ni exigé à l'entrée.
+- Défaut connexe : l'export ZIP des deux dumps identiques ne capturait pas la génération d'import. Le démarrage d'un nouvel import de comparaison incrémente cette génération avant de remplacer le chemin courant ; l'export déjà en cours pouvait donc publier l'ancienne paire pendant cette fenêtre. L'interface laissait aussi l'action visible avec des éditions de table non enregistrées.
+- Correction : la prévisualisation compare désormais l'état `mapDirty` au snapshot et refuse une planification tant que les éditions ne sont pas appliquées ou abandonnées. Le bouton correspondant suit la même règle. L'export des dumps capture la génération d'import, vérifie dès l'entrée le snapshot exact (deux chemins, format brut, comparaison identique, aucune édition en attente), puis revalide la génération, les chemins et l'état avant publication et retour UI. Le bouton d'export applique le même critère.
+- Les données sources, les archives BIN, les méthodes d'accès et les régions mémoire ne sont pas modifiées. L'export conserve l'origine `IMPORTED_FILE` et ne certifie toujours ni acquisition physique indépendante, ni carte mémoire ECU, ni sauvegarde/restauration ECU. Aucun accès transport ou écriture ECU n'a été ajouté.
+- Contrat statique ajouté à `CalibrationWorkspaceNavigationTest.kt` pour les gardes de génération, les éditions en attente et la cohérence UI/ViewModel. Contrat ajouté mais non exécuté.
+- Revue statique du lot : édition de table avant clic ; édition pendant prévisualisation ; nouvel import de comparaison pendant export ; remplacement/suppression du BIN ; changement de compte, licence ou véhicule ; paire non identique ; format non brut ; retour UI après invalidation. Les résultats obsolètes ne peuvent plus être publiés.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication : lot cohérent sur `chore/unified-ci`, PR #139.

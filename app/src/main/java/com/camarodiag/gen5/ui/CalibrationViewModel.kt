@@ -2506,7 +2506,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             latest.importedFilePath == snapshot.importedFilePath &&
                 latest.activeFilePath == snapshot.activeFilePath &&
                 latest.comparisonFilePath == snapshot.comparisonFilePath &&
-                latest.inspectionFormat == snapshot.inspectionFormat
+                latest.inspectionFormat == snapshot.inspectionFormat &&
+                latest.mapDirty == snapshot.mapDirty
 
         fun current(latest: CalibrationWorkspaceState = _calibrationWorkspace.value) =
             previewGeneration == partialWritePreviewGeneration &&
@@ -2531,7 +2532,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             try {
                 if (!current()) return@launch
                 require(snapshot.inspectionFormat == "RAW_BINARY" &&
-                    snapshot.comparisonFilePath != null) { "Two raw BIN files are required." }
+                    snapshot.comparisonFilePath != null && !snapshot.mapDirty) {
+                    "Apply or discard pending table edits before planning a binary write preview."
+                }
                 val original = File(
                     snapshot.activeFilePath ?: snapshot.importedFilePath
                     ?: error("No original image is available.")
@@ -2965,12 +2968,23 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val generation = accountSessionGeneration
         val profile = _vehicle.value
         val snapshot = _calibrationWorkspace.value
-        fun current() = canResumeExport(generation, owner) &&
-            _vehicle.value == profile && hasPremiumLicense() &&
-            _calibrationWorkspace.value.importedFilePath == originalPath &&
-            _calibrationWorkspace.value.activeFilePath == originalPath &&
-            _calibrationWorkspace.value.comparisonFilePath == comparisonPath &&
-            _calibrationWorkspace.value.comparisonIdentical == true
+        val fileGeneration = calibrationFileImportGeneration
+        if (snapshot.importedFilePath != originalPath ||
+            snapshot.activeFilePath != originalPath ||
+            snapshot.comparisonFilePath != comparisonPath ||
+            snapshot.inspectionFormat != "RAW_BINARY" ||
+            snapshot.comparisonIdentical != true || snapshot.mapDirty) return
+        fun current(): Boolean {
+            val latest = _calibrationWorkspace.value
+            return canResumeExport(generation, owner) &&
+                fileGeneration == calibrationFileImportGeneration &&
+                _vehicle.value == profile && hasPremiumLicense() &&
+                latest.importedFilePath == originalPath &&
+                latest.activeFilePath == originalPath &&
+                latest.comparisonFilePath == comparisonPath &&
+                latest.inspectionFormat == snapshot.inspectionFormat &&
+                latest.comparisonIdentical == true && !latest.mapDirty
+        }
         calibrationScope.launch(Dispatchers.IO) {
             try {
                 if (!current()) return@launch
