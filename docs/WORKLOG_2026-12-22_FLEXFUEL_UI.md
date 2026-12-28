@@ -3880,3 +3880,18 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Revue statique : les contrôles de fichiers distincts, format RAW, égalité binaire, taille, adresse, compatibilité méthode/région, génération d'import, compte/licence/véhicule et état des éditions non enregistrées restent inchangés. Aucun chemin d'écriture ou accès ECU n'est ajouté.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Publication : PR #139, branche `chore/unified-ci`.
+
+
+## 28 décembre 2026 — provenance propre de la capture OSID GMLAN FlexFuel
+
+- Revue du parcours : bouton de lecture GMLAN dans l'audit FlexFuel → CalibrationViewModel.readGmlanIdentification → BluetoothObdManager (route OBD physique ou pont J2534) → GmlanIdentityEvidence → Lfx2012IdentityComparison.OperatingSystemCapture → affichage baseline/courante et export JSON d'identité ECU.
+- Défaut : la capture OSID partielle conservait le VIN, l'OSID, le DID, le répondant et l'heure, mais perdait la génération de connexion, la génération d'acquisition et le transport lorsqu'elle était épinglée comme baseline. Le JSON d'identité exportait le transport courant mais pas l'horodatage ni les générations de la capture elle-même.
+- Correction : OperatingSystemCapture porte maintenant explicitement connectionGeneration, acquisitionGeneration et un transport typé (BLUETOOTH_OBD / J2534_BRIDGE). Les valeurs proviennent du contexte capturé au démarrage de la lecture et du transport réellement choisi. Les captures refusent une génération d'acquisition nulle ou une génération de connexion négative.
+- L'écran d'audit affiche ces métadonnées pour les captures courantes et épinglées. L'export JSON les ajoute sous gmlanIdentity.acquisition. Les informations non fournies par ce parcours (transport-session epoch, adaptateur matériel, protocole et CAN ID de requête) restent explicitement null dans ce bloc, sans emprunt depuis un autre relevé.
+- Aucun champ hardware part number, CAL ID, CVN, famille E39/E39A ni capture UDS complète n'est créé. Les champs absents restent absents ; la capture GMLAN demeure partielle et documentaire. Aucune identité de deux sessions n'est fusionnée. La comparaison baseline/courante reste possible entre générations différentes, avec leur provenance conservée.
+- Fichiers étudiés : CalibrationViewModel.kt, CalibrationWorkspaceScreen.kt, FlexFuelIdentityAuditPanel.kt, Lfx2012IdentityComparison.kt, Lfx2012IdentityComparisonTest.kt, CalibrationWorkspaceNavigationTest.kt, ressources FR/EN et issue #143.
+- Fichiers modifiés : Lfx2012IdentityComparison.kt, Lfx2012IdentityComparisonTest.kt, CalibrationViewModel.kt, FlexFuelIdentityAuditPanel.kt, CalibrationWorkspaceNavigationTest.kt, ressources FR/EN, présent journal.
+- Revue statique : capture OBD Bluetooth et capture J2534 ; générations valides/invalides ; comparaison entre sessions distinctes ; invalidation de la capture courante ; conservation des captures épinglées ; export d'une capture courante et absence de métadonnées fabriquées lorsqu'aucune capture OSID LFX n'existe. Les tests statiques ont été ajoutés/ajustés mais non exécutés.
+- Limite restante de l'issue #143 : aucun profil UDS de production E39/E39A ni producteur de capture complète six champs n'est disponible. Cette modification améliore la traçabilité de l'identité GMLAN partielle, sans débloquer ni simuler l'identité UDS complète.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication prévue sur chore/unified-ci, PR #139 ; le HEAD sera vérifié avant déplacement de la référence.

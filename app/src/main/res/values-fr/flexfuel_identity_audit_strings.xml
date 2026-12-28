@@ -57,6 +57,7 @@
     <string name="flexfuel_identity_cal_limit">Comparaison documentaire de deux relevés distincts ; aucun appariement CAL/CVN individuel, aucune activation ni autorisation d’écriture.</string>
     <string name="flexfuel_identity_cal_cvn_limit">Inventaire CAL ID inchangé, valeurs CVN différentes. Le CAL ID seul ne suffit pas à identifier le contenu. Aucun segment ni aucune activation E85 ne sont déduits.</string>
     <string name="flexfuel_identity_os_details">OSID : %1$s · DID %2$s · CAN RX %3$s</string>
+    <string name="flexfuel_identity_os_provenance">Transport %1$s · génération de connexion %2$d · génération d’acquisition %3$d</string>
     <string name="flexfuel_identity_os_missing">OS absent du catalogue public embarqué.</string>
     <string name="flexfuel_identity_os_family">Famille documentaire : %1$s</string>
     <string name="flexfuel_identity_os_conflicts">Sources contradictoires : %1$s</string>

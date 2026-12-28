@@ -5,6 +5,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CalibrationWorkspaceNavigationTest {
+    @Test fun flexFuelOperatingSystemCaptureKeepsItsOwnSessionProvenance() {
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val panel = java.io.File("src/main/java/com/camarodiag/gen5/ui/FlexFuelIdentityAuditPanel.kt").readText()
+        val export = source.substringAfter("fun exportEcuIdentification")
+        assertTrue(source.contains("connectionGeneration = connection"))
+        assertTrue(source.contains("acquisitionGeneration = generation"))
+        assertTrue(source.contains("OperatingSystemTransport.J2534_BRIDGE"))
+        assertTrue(source.contains("OperatingSystemTransport.BLUETOOTH_OBD"))
+        assertTrue(export.contains("put(\"connectionGeneration\", capture.connectionGeneration)"))
+        assertTrue(export.contains("put(\"acquisitionGeneration\", capture.acquisitionGeneration)"))
+        assertTrue(export.contains("put(\"capturedAtUtcMillis\", capture.capturedAtUtcMillis)"))
+        assertTrue(panel.contains("capture.connectionGeneration"))
+        assertTrue(panel.contains("capture.acquisitionGeneration"))
+        assertTrue(panel.contains("capture.transport.name"))
+    }
+
     @Test fun localMapWorkflowKeepsWriteOperationsOutOfQuickActions() {
         val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
             .substringAfter("item(key = \"workspace\")").substringBefore("if (showDoIp) item")

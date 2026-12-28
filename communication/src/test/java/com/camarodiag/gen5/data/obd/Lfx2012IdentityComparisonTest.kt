@@ -35,10 +35,13 @@ class Lfx2012IdentityComparisonTest {
 
     @Test fun operatingSystemComparisonRequiresSameVinResponderDidAndChronology() {
         fun os(id: Long = 12664221, time: Long = 1L, did: Int = 0xC1,
-            responder: String = "7E8", target: String = vin) =
+            responder: String = "7E8", target: String = vin,
+            connection: Long = 4L, acquisition: Long = time,
+            transport: Lfx2012IdentityComparison.OperatingSystemTransport =
+                Lfx2012IdentityComparison.OperatingSystemTransport.BLUETOOTH_OBD) =
             Lfx2012IdentityComparison.captureOperatingSystem(
                 GmlanIdentityEvidence.validate(target, id, did, responder, responder, true, true, false),
-                vin, time)
+                vin, time, connection, acquisition, transport)
         val before = requireNotNull(os())
         assertEquals(Lfx2012IdentityComparison.Status.MATCHED_IDENTIFIERS,
             Lfx2012IdentityComparison.compareOperatingSystem(before, requireNotNull(os(time = 2L))))
@@ -51,6 +54,17 @@ class Lfx2012IdentityComparisonTest {
         assertNull(os(time = 0L))
         assertNull(os(responder = "7E9"))
         assertNull(os(target = vin.dropLast(1) + "2"))
+        assertNull(os(connection = -1L))
+        assertNull(os(acquisition = 0L))
+        val bridge = requireNotNull(os(time = 3L, connection = 5L, acquisition = 3L,
+            transport = Lfx2012IdentityComparison.OperatingSystemTransport.J2534_BRIDGE))
+        assertEquals(4L, before.connectionGeneration)
+        assertEquals(5L, bridge.connectionGeneration)
+        assertEquals(1L, before.acquisitionGeneration)
+        assertEquals(Lfx2012IdentityComparison.OperatingSystemTransport.BLUETOOTH_OBD, before.transport)
+        assertEquals(Lfx2012IdentityComparison.OperatingSystemTransport.J2534_BRIDGE, bridge.transport)
+        assertEquals(Lfx2012IdentityComparison.Status.MATCHED_IDENTIFIERS,
+            Lfx2012IdentityComparison.compareOperatingSystem(before, bridge))
         assertFalse(before.identity.flashQualified)
     }
 

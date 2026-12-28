@@ -106,17 +106,30 @@ object Lfx2012IdentityComparison {
 
     data class Acquisition(val identity: ObdEcuIdentification, val fingerprint: Capture?)
 
-    /** GMLAN OSID is a separate, dated read, never merged into a Mode 09
-     * fingerprint as though both values were captured simultaneously. */
+    /** Transport source for a partial, read-only GMLAN OS identity capture. */
+    enum class OperatingSystemTransport { BLUETOOTH_OBD, J2534_BRIDGE }
+
+    /**
+     * GMLAN OSID is a separate, dated partial capture, never merged into a
+     * Mode 09 fingerprint or promoted to the complete profiled UDS identity.
+     * Application generations bind this observation to its physical session;
+     * they do not represent the adapter's private transport epoch.
+     */
     data class OperatingSystemCapture internal constructor(
         val identity: GmlanIdentityEvidence,
-        val capturedAtUtcMillis: Long
+        val capturedAtUtcMillis: Long,
+        val connectionGeneration: Long,
+        val acquisitionGeneration: Long,
+        val transport: OperatingSystemTransport
     )
 
     fun captureOperatingSystem(
         evidence: GmlanIdentityEvidence,
         expectedVin: String,
         capturedAtUtcMillis: Long,
+        connectionGeneration: Long,
+        acquisitionGeneration: Long,
+        transport: OperatingSystemTransport,
         modelYear: Int = 2012,
         engineRpo: String = "LFX"
     ): OperatingSystemCapture? {
@@ -126,10 +139,12 @@ object Lfx2012IdentityComparison {
             normalizedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
             com.camarodiag.gen5.domain.model.VehicleVinMatcher.isCamaroCandidate(normalizedVin) &&
             com.camarodiag.gen5.domain.model.VehicleVinMatcher.modelYearFromVin(normalizedVin) == modelYear
-        return if (capturedAtUtcMillis > 0L && validVehicleIdentity &&
+        return if (capturedAtUtcMillis > 0L && connectionGeneration >= 0L &&
+            acquisitionGeneration > 0L && validVehicleIdentity &&
             evidence.vin == normalizedVin &&
             evidence.responseCanId in setOf("7E8", "18DAF110") && !evidence.flashQualified)
-            OperatingSystemCapture(evidence, capturedAtUtcMillis) else null
+            OperatingSystemCapture(evidence, capturedAtUtcMillis, connectionGeneration,
+                acquisitionGeneration, transport) else null
     }
 
     fun compareOperatingSystem(before: OperatingSystemCapture, after: OperatingSystemCapture): Status {

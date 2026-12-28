@@ -552,6 +552,9 @@ private fun OperatingSystemDetails(title: String, capture: Lfx2012IdentityCompar
         identity.osDid.toString(16).uppercase(java.util.Locale.ROOT),identity.responseCanId), fontSize = 12.sp)
     Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(capture.capturedAtUtcMillis)),
         color = TextMuted, fontSize = 11.sp)
+    Text(stringResource(R.string.flexfuel_identity_os_provenance,
+        capture.transport.name, capture.connectionGeneration, capture.acquisitionGeneration),
+        color = TextMuted, fontSize = 11.sp)
     val assessment = com.camarodiag.gen5.data.obd.Lfx2012OperatingSystemReferences.lookup(identity.operatingSystemId)
     Text(when(assessment.candidates.size){
         0 -> stringResource(R.string.flexfuel_identity_os_missing)

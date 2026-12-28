@@ -1295,6 +1295,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                                         evidence = identity,
                                         expectedVin = expectedVin,
                                         capturedAtUtcMillis = System.currentTimeMillis(),
+                                        connectionGeneration = connection,
+                                        acquisitionGeneration = generation,
+                                        transport = when (identityTransport) {
+                                            GmlanIdentityTransport.BLUETOOTH_OBD ->
+                                                Lfx2012IdentityComparison.OperatingSystemTransport.BLUETOOTH_OBD
+                                            GmlanIdentityTransport.J2534_BRIDGE ->
+                                                Lfx2012IdentityComparison.OperatingSystemTransport.J2534_BRIDGE
+                                        },
                                         modelYear = vehicle.modelYear,
                                         engineRpo = vehicle.engine.rpo
                                     )
@@ -3412,6 +3420,22 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                             put("operatingSystemId", identity.operatingSystemId)
                             put("osDid", identity.osDid)
                             put("responseCanId", identity.responseCanId)
+                            observation.fuelOsIdentityCurrent?.takeIf {
+                                it.identity == identity
+                            }?.let { capture ->
+                                put("acquisition", JSONObject().apply {
+                                    put("source", "GMLAN-1A-read-only")
+                                    put("capturedAtUtcMillis", capture.capturedAtUtcMillis)
+                                    put("connectionGeneration", capture.connectionGeneration)
+                                    put("acquisitionGeneration", capture.acquisitionGeneration)
+                                    put("transport", capture.transport.name)
+                                    put("transportSessionEpoch", JSONObject.NULL)
+                                    put("adapterKind", JSONObject.NULL)
+                                    put("adapterHardwareId", JSONObject.NULL)
+                                    put("protocolNumber", JSONObject.NULL)
+                                    put("requestCanId", JSONObject.NULL)
+                                })
+                            }
                             put("physicalRead", true)
                             put("readOnly", true)
                             put("flashQualified", false)
