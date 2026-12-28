@@ -628,4 +628,29 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(csv.contains("report_matches_latest_attempt="))
     }
 
+    @Test fun ecuIdentityExportPreservesPinnedOsidBaselineAsSeparateHistoricalEvidence() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val export = model.substringAfter("fun exportEcuIdentification(fileName: String)")
+            .substringBefore("Reads and decodes one read-only Camaro signal")
+        val workspace = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+        assertTrue(workspace.contains("fuelOsIdentityBaseline != null"))
+        assertTrue(model.contains("state.fuelOsIdentityBaseline?.identity?.vin == selectedVin"))
+        assertTrue(export.contains("val baselineOsCapture = observation.fuelOsIdentityBaseline?.takeIf"))
+        assertTrue(export.contains("it.identity.vin == expectedVin"))
+        assertTrue(export.contains("latest.fuelOsIdentityBaseline == observation.fuelOsIdentityBaseline"))
+        assertTrue(export.contains("latest.fuelOsIdentityCurrent == observation.fuelOsIdentityCurrent"))
+        assertTrue(export.contains("gmlanOperatingSystemEvidence"))
+        assertTrue(export.contains("PINNED_HISTORICAL_BASELINE"))
+        assertTrue(export.contains("CURRENT_CAPTURE"))
+        assertTrue(export.contains("compareOperatingSystem("))
+        for (field in listOf(
+            "capturedAtUtcMillis", "connectionGeneration", "acquisitionGeneration",
+            "transportSessionEpoch", "adapterHardwareId", "protocolNumber",
+            "requestCanId", "responseCanId", "extendedCanId"
+        )) assertTrue("Missing OSID capture provenance: $field", export.contains(field))
+        assertTrue(export.contains("comparisonScope"))
+        assertTrue(export.contains("OSID_ONLY"))
+        assertTrue(export.contains("activationVerified"))
+        assertTrue(export.contains("firmwareCompatibilityValidated"))
+    }
 }

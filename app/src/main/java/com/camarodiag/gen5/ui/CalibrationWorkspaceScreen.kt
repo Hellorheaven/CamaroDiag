@@ -251,7 +251,8 @@ data class CalibrationWorkspaceState(
             calibrationIdResponse.isNotBlank() || cvnResponse.isNotBlank()
 
     val canExportIdentification: Boolean
-        get() = !isReading && !isGmlanReading && (hasMode09Identification || gmlanIdentity != null)
+        get() = !isReading && !isGmlanReading &&
+            (hasMode09Identification || gmlanIdentity != null || fuelOsIdentityBaseline != null)
 }
 
 

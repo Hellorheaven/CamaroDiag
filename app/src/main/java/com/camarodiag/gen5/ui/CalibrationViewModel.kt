@@ -3388,9 +3388,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun canExportEcuIdentification(): Boolean {
         val owner = authenticatedAccountUid ?: return false
-        return hasPremiumLicense() &&
-            canResumeExport(accountSessionGeneration, owner) &&
-            _calibrationWorkspace.value.canExportIdentification
+        val state = _calibrationWorkspace.value
+        val selectedVin = _vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
+        val hasSelectedVehicleEvidence = state.hasMode09Identification || state.gmlanIdentity != null ||
+            state.fuelOsIdentityBaseline?.identity?.vin == selectedVin
+        return hasPremiumLicense() && canResumeExport(accountSessionGeneration, owner) &&
+            state.canExportIdentification && hasSelectedVehicleEvidence
     }
 
     fun exportEcuIdentification(fileName: String) {
@@ -3400,26 +3403,84 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!canResumeExport(accountGeneration, accountUid)) return
         val profile = _vehicle.value
         val observation = _calibrationWorkspace.value
+        val expectedVin = profile.vin.trim().uppercase(java.util.Locale.ROOT)
+        val baselineOsCapture = observation.fuelOsIdentityBaseline?.takeIf {
+            it.identity.vin == expectedVin
+        }
+        val currentOsCapture = observation.fuelOsIdentityCurrent?.takeIf {
+            it.identity.vin == expectedVin && it.identity == observation.gmlanIdentity
+        }
         val connectionGeneration = connectionAttemptGeneration
         val mode09Generation = calibrationIdentityGeneration
         val gmGeneration = gmlanIdentityGeneration
-        fun current() = canResumeExport(accountGeneration, accountUid) &&
-            connectionGeneration == connectionAttemptGeneration &&
-            mode09Generation == calibrationIdentityGeneration &&
-            gmGeneration == gmlanIdentityGeneration &&
-            _vehicle.value == profile && hasPremiumLicense()
+        fun current(): Boolean {
+            val latest = _calibrationWorkspace.value
+            return canResumeExport(accountGeneration, accountUid) &&
+                connectionGeneration == connectionAttemptGeneration &&
+                mode09Generation == calibrationIdentityGeneration &&
+                gmGeneration == gmlanIdentityGeneration &&
+                _vehicle.value == profile && hasPremiumLicense() &&
+                latest.gmlanIdentity == observation.gmlanIdentity &&
+                latest.fuelOsIdentityCurrent == observation.fuelOsIdentityCurrent &&
+                latest.fuelOsIdentityBaseline == observation.fuelOsIdentityBaseline
+        }
         calibrationScope.launch(Dispatchers.IO) {
             try {
                 if (!current()) return@launch
-                require(observation.canExportIdentification) { "No completed ECU identity can be exported." }
+                require(observation.canExportIdentification &&
+                    (observation.hasMode09Identification || observation.gmlanIdentity != null ||
+                        baselineOsCapture != null)) {
+                    "No current or pinned ECU identity evidence can be exported."
+                }
                 fun lines(value: String) = JSONArray(value.lines().map(String::trim).filter(String::isNotEmpty))
+                fun encodeOperatingSystemCapture(
+                    capture: Lfx2012IdentityComparison.OperatingSystemCapture,
+                    role: String
+                ) = JSONObject().apply {
+                    put("role", role)
+                    put("source", "GMLAN-1A-read-only")
+                    put("identity", JSONObject().apply {
+                        put("vin", capture.identity.vin)
+                        put("operatingSystemId", capture.identity.operatingSystemId)
+                        put("osDid", capture.identity.osDid)
+                        put("responseCanId", capture.identity.responseCanId)
+                        put("flashQualified", false)
+                    })
+                    put("acquisition", JSONObject().apply {
+                        put("capturedAtUtcMillis", capture.capturedAtUtcMillis)
+                        put("connectionGeneration", capture.connectionGeneration)
+                        put("acquisitionGeneration", capture.acquisitionGeneration)
+                        put("transport", capture.transport.name)
+                        put("transportKind", capture.routeMetadata.transportKind)
+                        put("transportSessionEpoch", capture.routeMetadata.transportSessionEpoch)
+                        put("adapterKind", capture.routeMetadata.adapterKind)
+                        put("adapterHardwareId", capture.routeMetadata.adapterHardwareId ?: JSONObject.NULL)
+                        put("protocolNumber", capture.routeMetadata.protocolNumber)
+                        put("requestCanId", "0x" + capture.routeMetadata.requestCanId.toString(16).uppercase(java.util.Locale.ROOT))
+                        put("responseCanId", "0x" + capture.routeMetadata.responseCanId.toString(16).uppercase(java.util.Locale.ROOT))
+                        put("extendedCanId", capture.routeMetadata.extendedCanId)
+                    })
+                    put("readOnly", true)
+                }
+                val osComparisonStatus = when {
+                    baselineOsCapture != null && currentOsCapture != null ->
+                        Lfx2012IdentityComparison.compareOperatingSystem(baselineOsCapture, currentOsCapture).name
+                    baselineOsCapture != null -> "BASELINE_ONLY"
+                    currentOsCapture != null -> "CURRENT_ONLY"
+                    else -> "NO_CAPTURE"
+                }
                 val report = JSONObject().apply {
                     put("format", "CamaroDiag-ecu-identity-v1")
-                    put("source", if (observation.hasMode09Identification)
-                        "SAE-J1979-Mode09-read-only" else "GMLAN-1A-read-only")
+                    put("source", when {
+                        observation.hasMode09Identification -> "SAE-J1979-Mode09-read-only"
+                        observation.gmlanIdentity != null -> "GMLAN-1A-read-only"
+                        baselineOsCapture != null -> "GMLAN-1A-pinned-historical-baseline"
+                        else -> "NO_IDENTITY_SOURCE"
+                    })
                     put("sources", JSONArray(buildList {
                         if (observation.hasMode09Identification) add("SAE-J1979-Mode09-read-only")
                         if (observation.gmlanIdentity != null) add("GMLAN-1A-read-only")
+                        if (baselineOsCapture != null) add("GMLAN-1A-pinned-historical-baseline")
                     }))
                     observation.gmlanIdentity?.let { identity ->
                         put("gmlanIdentity", JSONObject().apply {
@@ -3458,6 +3519,19 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                             put("flashQualified", false)
                         })
                     }
+                    put("gmlanOperatingSystemEvidence", JSONObject().apply {
+                        put("comparisonStatus", osComparisonStatus)
+                        put("comparisonScope", "OSID_ONLY")
+                        put("activationVerified", false)
+                        put("firmwareCompatibilityValidated", false)
+                        put("baseline", baselineOsCapture?.let {
+                            encodeOperatingSystemCapture(it, "PINNED_HISTORICAL_BASELINE")
+                        } ?: JSONObject.NULL)
+                        put("current", currentOsCapture?.let {
+                            encodeOperatingSystemCapture(it, "CURRENT_CAPTURE")
+                        } ?: JSONObject.NULL)
+                        put("interpretation", "OSID comparison only; not proof of calibration contents, FlexFuel activation, firmware compatibility, or programming.")
+                    })
                     put("exportedAtUtcMillis", System.currentTimeMillis())
                     put("vehicleYear", profile.modelYear)
                     put("vehicleEngine", profile.engine.rpo)

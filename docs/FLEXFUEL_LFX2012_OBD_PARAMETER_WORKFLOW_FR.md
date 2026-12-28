@@ -42,3 +42,11 @@ Pour chaque version matérielle et logicielle E39 ou E39A réellement observée 
 - **Interdiction de substitution :** si la méthode ciblée n'est pas démontrée, **ne pas remplacer silencieusement ce parcours par une reconstruction/réinjection du firmware entier**.
 
 Cette note constitue un contrat produit et une grille de qualification, **pas** une validation ECU, une découverte de DID ni une autorisation d'écriture.
+
+## Capture OSID GMLAN et export d'identité
+
+L'audit GMLAN conserve séparément la capture OSID courante et la référence historique explicitement épinglée. L'export d'identité ECU (`CamaroDiag-ecu-identity-v1`) peut être généré à partir d'une identité Mode 09/GMLAN courante ou, si elle n'est plus disponible après une reconnexion, de la référence OSID épinglée correspondant toujours au VIN sélectionné.
+
+Le bloc JSON `gmlanOperatingSystemEvidence` distingue `baseline` (`PINNED_HISTORICAL_BASELINE`) et `current` (`CURRENT_CAPTURE`). Chaque capture conserve son propre VIN, OSID, DID, répondant, horodatage, génération de connexion et d'acquisition, transport, epoch de transport, adaptateur, protocole, CAN IDs et mode CAN 11/29 bits. Les captures ne sont jamais fusionnées. Le statut de comparaison est `MATCHED_IDENTIFIERS`, `DIFFERENT_IDENTIFIERS`, `INCOMPARABLE`, `BASELINE_ONLY`, `CURRENT_ONLY` ou `NO_CAPTURE`.
+
+Cette comparaison porte uniquement sur l'OSID observé. Elle ne démontre ni le contenu de calibration, ni la compatibilité firmware, ni l'activation FlexFuel, ni une capacité de programmation. Une modification de la référence pendant la génération de l'export invalide sa publication ; l'export ne peut donc pas publier une baseline devenue obsolète.
