@@ -31,6 +31,18 @@ internal class J2534SessionRevokedException(message: String) : java.io.IOExcepti
  * Certificate-pinned TLS (JSON lines) client for the Windows J2534 bridge.
  * J2534 performs ISO-TP framing on the PC; this class exchanges complete UDS payloads.
  */
+data class J2534ProfileDiscoveryEvidence(
+    val requestCanId: String,
+    val responseCanId: String,
+    val protocolNumber: Int,
+    val requestPayloadHex: String,
+    val responsePayloadHex: String
+)
+
+/**
+ * The evidence is scoped to the current pinned TLS/J2534 connection only.
+ * It is cleared on close/reconnect and is never carried into a later session.
+ */
 class J2534BridgeTransport(
     private val host: String,
     private val port: Int,
@@ -43,6 +55,8 @@ class J2534BridgeTransport(
     private var writer: BufferedWriter? = null
     @Volatile private var opened = false
     @Volatile var negotiatedProtocolNumber: Int? = null
+        private set
+    @Volatile var negotiatedProfileEvidence: J2534ProfileDiscoveryEvidence? = null
         private set
     private var connectedResponseCanId: String? = null
     private var standardObdAdapterInfo: Map<String, String> = emptyMap()
@@ -142,8 +156,18 @@ class J2534BridgeTransport(
                 val selectedProtocolNumber = response.optInt("protocolNumber", -1)
                 val autoProfileMatchesWidth = selectedProtocolNumber in
                     if (can29Bit) setOf(34, 36) else setOf(33, 35)
+                val discoveryRequestHex = response.opt("discoveryRequestPayloadHex") as? String
+                val discoveryResponseHex = response.opt("discoveryResponsePayloadHex") as? String
+                val discoveryResponder = response.opt("discoveryResponseCanId") as? String
+                val discoveryReply = discoveryResponseHex?.let { hex ->
+                    runCatching { J2534BridgeProtocol.decodeObservedPayload(hex) }.getOrNull()
+                }
                 val automaticDiscoveryConfirmed = response.opt("automaticDiscovery") == true &&
-                    response.opt("ecuResponseConfirmed") == true && autoProfileMatchesWidth
+                    response.opt("ecuResponseConfirmed") == true && autoProfileMatchesWidth &&
+                    discoveryRequestHex == "0100" && discoveryResponder == responseLabel &&
+                    discoveryReply?.let {
+                        it.size == 6 && it[0] == 0x41.toByte() && it[1] == 0x00.toByte()
+                    } == true
                 check(response.opt("readOnly") == true &&
                     response.optString("requestCanId") == requestLabel &&
                     response.optString("responseCanId") == responseLabel &&
@@ -152,6 +176,13 @@ class J2534BridgeTransport(
                 ) { "The PC bridge did not confirm the selected read-only CAN channel and ECU response." }
                 connectedResponseCanId = responseLabel
                 negotiatedProtocolNumber = selectedProtocolNumber
+                negotiatedProfileEvidence = if (protocolNumber == 0) J2534ProfileDiscoveryEvidence(
+                    requestCanId = requestLabel,
+                    responseCanId = responseLabel,
+                    protocolNumber = selectedProtocolNumber,
+                    requestPayloadHex = checkNotNull(discoveryRequestHex),
+                    responsePayloadHex = checkNotNull(discoveryResponseHex)
+                ) else null
                 rawUdsConsoleAvailable = response.opt("rawUdsConsoleAvailable") == true
                 mileageObservationAvailable = response.opt("mileageObservationAvailable") == true
                 e39BootPartReadAvailable = J2534BridgeProtocol.supportsE39ReferenceRead(
@@ -211,7 +242,7 @@ class J2534BridgeTransport(
                 val backupWarning = if (memoryAllowed && approvedMemoryReadScope == null)
                     " • Sauvegarde ECU désactivée : profil de lecture non confirmé par ce pont PC."
                     else ""
-                "$adapter • ${if (protocolNumber == 0) "profil auto confirmé $selectedProtocolNumber" else "profil $selectedProtocolNumber"} • ${response.optString("protocol", "ISO15765")} • ${response.optInt("baudRate")} bit/s$voltageLabel$backupWarning"
+                "$adapter • ${if (protocolNumber == 0) "profil auto confirmé $selectedProtocolNumber (0100 → $discoveryResponseHex sur $responseLabel)" else "profil $selectedProtocolNumber"} • ${response.optString("protocol", "ISO15765")} • ${response.optInt("baudRate")} bit/s$voltageLabel$backupWarning"
             } catch (error: Exception) {
                 closeInternal()
                 throw error
@@ -836,6 +867,7 @@ class J2534BridgeTransport(
         socket = null
         connectedResponseCanId = null
         negotiatedProtocolNumber = null
+        negotiatedProfileEvidence = null
         standardObdAdapterInfo = emptyMap()
         opened = false
         scopedMemoryReadEnabled = false
