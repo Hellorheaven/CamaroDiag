@@ -3870,3 +3870,13 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Prochaine action : poursuivre le contrôle des raccordements des actions expertes Calibration, puis reprendre les fonctions FlexFuel logicielles indépendantes des identifiants OEM absents.
 
 - Revue statique post-publication du lot : l'unification du propriétaire de Job avait rendu obsolètes trois assertions textuelles héritées des anciens appels directs à la génération/annulation. Les contrats statiques ont été alignés sur le helper commun et sur le nouveau propriétaire de Job. Aucun test exécuté.
+
+## 28 décembre 2026 — préserver l'absence d'identité ECU dans les dumps importés
+
+- Revue du parcours : action ZIP des dumps externes dans `CalibrationWorkspaceScreen` → callback `CamaroDiagApp` → délégation `MainViewModel` → `CalibrationViewModel.exportExternalDumpPair` → `EcuExternalDumpPair.export` → manifeste `EcuBackupManifest`.
+- Défaut confirmé : le manifeste de fichiers importés recevait `controllerLabel = profile.engine.ecmType + " / " + method.name`. Le profil moteur sélectionné et la méthode d'accès choisie par l'opérateur ne démontrent ni le calculateur source des BIN ni leur correspondance avec le véhicule.
+- Correction : l'export des deux dumps n'attribue plus de `controllerLabel`. L'origine reste `IMPORTED_FILE`, la couverture reste partielle et la provenance matérielle reste explicitement non vérifiée. Le VIN et le canal physique restent absents de cet export hors véhicule.
+- Contrat statique ajouté à `CalibrationWorkspaceNavigationTest.kt` pour interdire la réintroduction d'une identité déduite du profil dans ce parcours.
+- Revue statique : les contrôles de fichiers distincts, format RAW, égalité binaire, taille, adresse, compatibilité méthode/région, génération d'import, compte/licence/véhicule et état des éditions non enregistrées restent inchangés. Aucun chemin d'écriture ou accès ECU n'est ajouté.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication : PR #139, branche `chore/unified-ci`.

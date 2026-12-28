@@ -231,4 +231,14 @@ class CalibrationWorkspaceNavigationTest {
         assertTrue(import.contains("invalidateCalibrationMapOperation()"))
     }
 
+    @Test fun importedDumpPairDoesNotInferControllerIdentityFromSelectedVehicle() {
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val export = source.substringAfter("fun exportExternalDumpPair(")
+            .substringBefore("fun exportCalibrationFile(")
+        assertTrue(export.contains("Imported files and the selected vehicle profile do not attest"))
+        assertTrue(!export.contains("controllerLabel = profile.engine.ecmType"))
+        assertTrue(!export.contains("controllerLabel ="))
+        assertTrue(export.contains("EcuExternalDumpPair.export("))
+    }
+
 }

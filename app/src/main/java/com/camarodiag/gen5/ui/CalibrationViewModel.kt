@@ -3034,9 +3034,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 ) { output ->
                     original.inputStream().use { first ->
                         repeated.inputStream().use { second ->
-                            EcuExternalDumpPair.export(output, first, second, method, region,
-                                startAddress, length.toInt(),
-                                controllerLabel = profile.engine.ecmType + " / " + method.name)
+                            // Imported files and the selected vehicle profile do not attest
+                            // which controller produced these bytes. Keep controllerLabel absent.
+                            EcuExternalDumpPair.export(
+                                output, first, second, method, region, startAddress, length.toInt()
+                            )
                         }
                     }
                 }
