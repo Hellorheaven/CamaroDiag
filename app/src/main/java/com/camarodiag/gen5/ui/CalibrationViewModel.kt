@@ -2191,9 +2191,17 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     @Volatile private var calibrationFileImportGeneration = 0L
     @Volatile private var calibrationMapOperationGeneration = 0L
-    @Volatile private var calibrationMapDecodeJob: Job? = null
+    @Volatile private var calibrationMapOperationJob: Job? = null
     @Volatile private var partialWritePreviewGeneration = 0L
     @Volatile private var partialWritePreviewJob: Job? = null
+
+    /** Invalidates and cancels the latest table operation before its source workspace is replaced. */
+    private fun invalidateCalibrationMapOperation(): Long {
+        val generation = ++calibrationMapOperationGeneration
+        calibrationMapOperationJob?.cancel()
+        calibrationMapOperationJob = null
+        return generation
+    }
 
     fun importCalibrationFile(uri: Uri) {
         if (!requirePremiumLicense()) return
@@ -2202,6 +2210,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val accountGeneration = accountSessionGeneration
         val profile = _vehicle.value
         val importGeneration = ++calibrationFileImportGeneration
+        invalidateCalibrationMapOperation()
         fun current() = canResumeExport(accountGeneration, owner) &&
             _vehicle.value == profile && importGeneration == calibrationFileImportGeneration &&
             hasPremiumLicense()
@@ -2650,14 +2659,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val generation = accountSessionGeneration
         val profile = _vehicle.value
         val fileGeneration = calibrationFileImportGeneration
-        val operationGeneration = ++calibrationMapOperationGeneration
-        calibrationMapDecodeJob?.cancel()
-        calibrationMapDecodeJob = null
         val current = _calibrationWorkspace.value
+        if (current.mapDirty) return
+        val operationGeneration = invalidateCalibrationMapOperation()
         fun stillCurrent() = operationGeneration == calibrationMapOperationGeneration &&
             canResumeExport(generation, owner) && hasPremiumLicense() &&
             _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
-        if (current.mapDirty) return
         val job = calibrationScope.launch(Dispatchers.IO) {
             var binaryBytes: ByteArray? = null
             try {
@@ -2746,9 +2753,9 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 binaryBytes?.fill(0)
             }
         }
-        calibrationMapDecodeJob = job
+        calibrationMapOperationJob = job
         job.invokeOnCompletion {
-            if (calibrationMapDecodeJob === job) calibrationMapDecodeJob = null
+            if (calibrationMapOperationJob === job) calibrationMapOperationJob = null
         }
     }
 
@@ -2760,14 +2767,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val generation = accountSessionGeneration
         val profile = _vehicle.value
         val fileGeneration = calibrationFileImportGeneration
-        val operationGeneration = ++calibrationMapOperationGeneration
-        calibrationMapDecodeJob?.cancel()
-        calibrationMapDecodeJob = null
         val current = _calibrationWorkspace.value
+        if (current.mapDirty && (!discardEdits || mapId != current.selectedMapId)) return
+        val operationGeneration = invalidateCalibrationMapOperation()
         fun stillCurrent() = operationGeneration == calibrationMapOperationGeneration &&
             canResumeExport(generation, owner) && hasPremiumLicense() &&
             _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
-        if (current.mapDirty && (!discardEdits || mapId != current.selectedMapId)) return
         val job = calibrationScope.launch(Dispatchers.IO) {
             var binaryBytes: ByteArray? = null
             try {
@@ -2808,17 +2813,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 binaryBytes?.fill(0)
             }
         }
-        calibrationMapDecodeJob = job
+        calibrationMapOperationJob = job
         job.invokeOnCompletion {
-            if (calibrationMapDecodeJob === job) calibrationMapDecodeJob = null
+            if (calibrationMapOperationJob === job) calibrationMapOperationJob = null
         }
     }
 
     fun updateCalibrationCell(row: Int, column: Int, value: String) {
         if (!requirePremiumLicense()) return
-        calibrationMapOperationGeneration++
-        calibrationMapDecodeJob?.cancel()
-        calibrationMapDecodeJob = null
+        invalidateCalibrationMapOperation()
         val current = _calibrationWorkspace.value
         if (row !in current.mapValues.indices || column !in current.mapValues[row].indices) return
         val updated = current.mapValues.mapIndexed { rowIndex, cells ->
@@ -2842,13 +2845,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val fileGeneration = calibrationFileImportGeneration
         val current = _calibrationWorkspace.value
         if (!current.mapDirty) return
-        val operationGeneration = ++calibrationMapOperationGeneration
-        calibrationMapDecodeJob?.cancel()
-        calibrationMapDecodeJob = null
+        val operationGeneration = invalidateCalibrationMapOperation()
         fun stillCurrent() = operationGeneration == calibrationMapOperationGeneration &&
             canResumeExport(generation, owner) && hasPremiumLicense() &&
             _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
-        calibrationScope.launch(Dispatchers.IO) {
+        val job = calibrationScope.launch(Dispatchers.IO) {
             var createdFile: File? = null
             var sourceBytes: ByteArray? = null
             var modifiedBytes: ByteArray? = null
@@ -2936,10 +2937,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 createdFile?.let { runCatching { it.delete() } }
             }
         }
+        calibrationMapOperationJob = job
+        job.invokeOnCompletion {
+            if (calibrationMapOperationJob === job) calibrationMapOperationJob = null
+        }
     }
 
     fun clearCalibrationFile() {
         calibrationFileImportGeneration++
+        invalidateCalibrationMapOperation()
         _calibrationWorkspace.value.importedFilePath?.let { path -> runCatching { File(path).delete() } }
         _calibrationWorkspace.value.activeFilePath?.takeIf { it != _calibrationWorkspace.value.importedFilePath }?.let { path ->
             runCatching { File(path).delete() }
