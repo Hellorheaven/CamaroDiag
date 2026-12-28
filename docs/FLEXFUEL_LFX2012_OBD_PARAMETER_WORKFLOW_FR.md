@@ -65,3 +65,5 @@ Toute modification du niveau de licence ou du profil de simulation invalide les 
 ### Couverture d'interface par millésime LFX
 
 Le panneau d'identité FlexFuel est présenté pour les Camaro LFX 2012 à 2015. La carte de relevé carburant et les sept correspondances de calibration HP Tuners/BIN restent limitées au périmètre de référence 2012 LFX / OSID 12648907. La lecture VAT `0x20A3` / `0x4D04` reste également limitée à ce profil ; pour 2013–2015, l'interface expose uniquement le parcours d'identité disponible et n'affiche pas ces données 2012 comme des paramètres de l'année sélectionnée. L'accès GMLAN reste disponible sur Bluetooth et J2534, sans doublon avec la commande déjà présente dans la carte carburant 2012.
+
+Une capture OSID épinglée comme référence doit encore correspondre à l'identité GMLAN courante, à la génération de connexion et à la route physique capturée (transport, adaptateur, epoch, protocole et CAN IDs). Une capture conservée mais issue d'une autre route ou d'une ancienne génération ne peut pas être promue en nouvelle référence ; elle reste une observation historique.

@@ -725,4 +725,22 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(transition.contains("accessContextCleanupJobs"))
         assertTrue(transition.contains("accessContextConnectionGeneration"))
     }
+
+
+    @Test fun operatingSystemBaselinePinRequiresTheSameLiveIdentityAndPhysicalRoute() {
+        val source = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val helper = source.substringAfter("private fun hasCurrentFlexFuelOperatingSystemRoute(")
+            .substringBefore("fun canPinFlexFuelOperatingSystemBaseline()")
+        val canPin = source.substringAfter("fun canPinFlexFuelOperatingSystemBaseline()")
+            .substringBefore("fun pinFlexFuelOperatingSystemBaseline()")
+        val pin = source.substringAfter("fun pinFlexFuelOperatingSystemBaseline()")
+            .substringBefore("fun canClearFlexFuelOperatingSystemBaseline()")
+        assertTrue(helper.contains("capture.connectionGeneration != connectionAttemptGeneration"))
+        assertTrue(helper.contains("captureGmlanIdentityRouteMetadata("))
+        assertTrue(helper.contains(") == route"))
+        assertTrue(canPin.contains("state.gmlanIdentity == current.identity"))
+        assertTrue(canPin.contains("hasCurrentFlexFuelOperatingSystemRoute(current)"))
+        assertTrue(pin.contains("latest.gmlanIdentity == captured.identity"))
+        assertTrue(pin.contains("hasCurrentFlexFuelOperatingSystemRoute(captured)"))
+    }
 }

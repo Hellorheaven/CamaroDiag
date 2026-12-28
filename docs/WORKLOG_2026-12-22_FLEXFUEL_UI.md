@@ -4014,3 +4014,14 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Tous les commits sont publiés sur `chore/unified-ci` et la PR `#139` ; PR toujours ouverte, en brouillon et non fusionnée. HEAD après ces lots : `a0439b1c7837f949e368eb1b41c3bfef5f7a67df`.
 - Issue #143 actualisée avec les avancées de provenance, d'invalidation du contexte d'accès et de couverture d'interface ; elle reste ouverte faute de producteur applicatif UDS profilé complet et de profil OEM E39/E39A. Issue #142 reste ouverte : aucune nouvelle preuve d'adresse mémoire ECU n'a été obtenue.
 - Aucun test, build, compilation ou CI exécuté ; aucune opération ECU, écriture, action Firebase ou fusion réalisée.
+
+## 28 décembre 2026 — rattacher l'épinglage OSID à l'identité et à la route encore courantes
+
+- Revue du parcours d'épinglage : `readGmlanIdentification` → `captureOperatingSystem` avec route avant/après → stockage de `fuelOsIdentityCurrent` et `gmlanIdentity` → `canPinFlexFuelOperatingSystemBaseline` → transaction atomique de pin → comparaison et affichage du baseline.
+- Lacune confirmée : les contrôles de pin vérifiaient le VIN, le répondant, le transport disponible et la génération de connexion au moment de la demande, mais ne vérifiaient pas explicitement que la capture OSID était toujours la même identité GMLAN courante et que sa route metadata correspondait encore à la route du manager.
+- Correction : ajout d'un contrôle commun qui exige la même génération de connexion et l'égalité exacte du snapshot de route (transport, adaptateur, epoch, protocole, CAN IDs et mode étendu). `canPinFlexFuelOperatingSystemBaseline` et la mise à jour atomique revérifient également que `gmlanIdentity` est exactement l'identité contenue dans la capture épinglée. Les captures non liées restent consultables comme historiques mais ne sont pas promues en référence courante.
+- Fichiers étudiés : `CalibrationViewModel.kt`, `Lfx2012IdentityComparison.kt`, `BluetoothObdManager.kt`, `FlexFuelIdentityAuditPanel.kt` et contrats statiques FlexFuel.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelSnapshotWiringTest.kt`, `FLEXFUEL_LFX2012_OBD_PARAMETER_WORKFLOW_FR.md` et présent journal.
+- Revue statique : identité GMLAN identique/différente ; génération de connexion ancienne ; epoch de transport changé ; adaptateur remplacé ; protocole ou CAN ID différent ; session J2534/ELM ; nouvelle lecture GMLAN ; nouvelle lecture VAT qui conserve l'observation OSID historique ; changement de véhicule ou de licence. Contrat statique ajouté, non exécuté.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Prochaine action : vérifier les exports d'identité épinglée et les transitions qui conservent les baselines, puis terminer le raccordement des parcours FlexFuel restants.

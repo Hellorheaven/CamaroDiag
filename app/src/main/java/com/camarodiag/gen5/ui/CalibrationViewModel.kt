@@ -1663,6 +1663,18 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
     }
 
+    private fun hasCurrentFlexFuelOperatingSystemRoute(
+        capture: Lfx2012IdentityComparison.OperatingSystemCapture
+    ): Boolean {
+        if (capture.connectionGeneration != connectionAttemptGeneration) return false
+        val route = capture.routeMetadata
+        return obdManager.captureGmlanIdentityRouteMetadata(
+            requestCanId = route.requestCanId,
+            responseCanId = route.responseCanId,
+            protocolNumber = route.protocolNumber
+        ) == route
+    }
+
     fun canPinFlexFuelOperatingSystemBaseline(): Boolean {
         val selected = _vehicle.value
         val state = _calibrationWorkspace.value
@@ -1678,6 +1690,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             hasMatchingPhysicalCamaro() &&
             state.physicalEcmVinMode09Matched && state.vinComparison?.matches == true &&
             state.ecuVinResponse.trim().equals(current.identity.vin, ignoreCase = true) &&
+            state.gmlanIdentity == current.identity &&
+            hasCurrentFlexFuelOperatingSystemRoute(current) &&
             current.identity.responseCanId == "7E8" &&
             isLfxFlexFuelIdentityVehicle(selected) &&
             state.vinModelYear == selected.modelYear &&
@@ -1706,6 +1720,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             val samePhysicalIdentity = latest.fuelOsIdentityCurrent == captured &&
                 latest.fuelOsIdentityBaseline == snapshot.fuelOsIdentityBaseline &&
                 latest.gmlanIdentity == snapshot.gmlanIdentity &&
+                latest.gmlanIdentity == captured.identity &&
+                hasCurrentFlexFuelOperatingSystemRoute(captured) &&
                 !latest.ecuIdentityFromSimulation &&
                 !obdManager.isSimulationActive && !obdManager.isDemoMode &&
                 (obdManager.isJ2534BridgeConnected() ||
