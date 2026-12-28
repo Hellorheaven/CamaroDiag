@@ -2995,8 +2995,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             snapshot.comparisonFilePath != comparisonPath ||
             snapshot.inspectionFormat != "RAW_BINARY" ||
             snapshot.comparisonIdentical != true || snapshot.mapDirty) return
-        fun current(): Boolean {
-            val latest = _calibrationWorkspace.value
+        fun current(latest: CalibrationWorkspaceState = _calibrationWorkspace.value): Boolean {
             return canResumeExport(generation, owner) &&
                 fileGeneration == calibrationFileImportGeneration &&
                 _vehicle.value == profile && hasPremiumLicense() &&
@@ -3028,14 +3027,18 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         }
                     }
                 }
-                if (current()) _calibrationWorkspace.update {
-                    it.copy(message = localizedContext.getString(R.string.export_folder_success) + "\n" + savedPath)
+                _calibrationWorkspace.update { latest ->
+                    if (current(latest)) latest.copy(
+                        message = localizedContext.getString(R.string.export_folder_success) + "\n" + savedPath
+                    ) else latest
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (current()) _calibrationWorkspace.update {
-                    it.copy(message = localizedContext.getString(R.string.export_folder_failed))
+                _calibrationWorkspace.update { latest ->
+                    if (current(latest)) latest.copy(
+                        message = localizedContext.getString(R.string.export_folder_failed)
+                    ) else latest
                 }
             }
         }
@@ -3050,8 +3053,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (workspace.mapDirty) return
         val fileGeneration = calibrationFileImportGeneration
         val selectedPath = workspace.activeFilePath ?: workspace.importedFilePath
-        fun current(): Boolean {
-            val latest = _calibrationWorkspace.value
+        fun current(latest: CalibrationWorkspaceState = _calibrationWorkspace.value): Boolean {
             return canResumeExport(exportGeneration, owner) &&
                 _vehicle.value == profile && hasPremiumLicense() &&
                 fileGeneration == calibrationFileImportGeneration &&
@@ -3069,14 +3071,18 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 val savedPath = CamaroDiagExportStorage.write(host.getApplication<Application>(), fileName, "application/octet-stream",
                     category = CamaroDiagExportStorage.Category.CALIBRATIONS, beforePublish = { check(current()) }
                 ) { target -> source.inputStream().use { it.copyTo(target) } }
-                if (current()) _calibrationWorkspace.update {
-                    it.copy(message = localizedContext.getString(R.string.msg_cal_file_exported) + "\n" + savedPath)
+                _calibrationWorkspace.update { latest ->
+                    if (current(latest)) latest.copy(
+                        message = localizedContext.getString(R.string.msg_cal_file_exported) + "\n" + savedPath
+                    ) else latest
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (current()) _calibrationWorkspace.update {
-                    it.copy(message = localizedContext.getString(R.string.msg_cal_file_export_failed))
+                _calibrationWorkspace.update { latest ->
+                    if (current(latest)) latest.copy(
+                        message = localizedContext.getString(R.string.msg_cal_file_export_failed)
+                    ) else latest
                 }
             }
         }

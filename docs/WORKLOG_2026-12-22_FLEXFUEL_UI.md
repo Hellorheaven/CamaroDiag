@@ -3825,3 +3825,17 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Revue statique : sélection A puis B avant fin de A ; import de définitions puis sélection ; sélection puis import de définitions ; édition pendant lecture ; changement de compte/licence/véhicule ; remplacement ou suppression du BIN ; échec et annulation. Une réponse ancienne ne peut plus publier après une demande plus récente.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Publication : lot cohérent sur `chore/unified-ci`, PR #139.
+
+
+## 2026-12-28 — protéger le retour UI des exports experts par le snapshot atomique
+
+- Revue du parcours complet : boutons d'export expert de `CalibrationWorkspaceScreen` → callbacks de `CamaroDiagApp` (sélection du dossier et capture des chemins) → délégations `MainViewModel` → `CalibrationViewModel.exportExternalDumpPair` / `exportCalibrationFile` → `CamaroDiagExportStorage.write` et publication du message dans `CalibrationWorkspaceState`.
+- Défaut confirmé dans les deux exports : les gardes de génération de compte, licence, véhicule, import et chemins étaient vérifiées avant l'appel à `MutableStateFlow.update`, mais l'état pouvait changer entre cette vérification et la transformation atomique. Un message de réussite/échec pouvait donc être associé à un workspace remplacé.
+- Correction regroupée : `current` accepte désormais le snapshot reçu par la transformation `update`; les branches succès et erreur ne modifient le message que si ce snapshot satisfait encore les gardes de compte/licence/véhicule/génération/chemins et l'absence d'éditions non enregistrées. Les contrôles précédant la lecture et la publication du fichier restent inchangés.
+- Les octets exportés, les reçus, les métadonnées ECU, les sources et les critères de publication ne changent pas. Le correctif ne crée aucune capacité de lecture ou d'écriture ECU.
+- Contrats statiques ajustés dans `CalibrationWorkspaceNavigationTest.kt` pour les deux branches de retour UI des deux exports. Contrats non exécutés.
+- Fichiers étudiés : `CalibrationWorkspaceScreen.kt`, `CamaroDiagApp.kt`, `MainViewModel.kt`, `CalibrationViewModel.kt`, `CalibrationWorkspaceNavigationTest.kt` et les appels existants à `CamaroDiagExportStorage`.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `CalibrationWorkspaceNavigationTest.kt`, présent journal.
+- Revue statique : export nominal ; erreur de lecture/écriture ; changement de compte/licence/véhicule ; import/remplacement/suppression du BIN ; édition de table pendant l'export ; changement de workspace entre la vérification initiale et le retour UI. Une publication de message obsolète est désormais rejetée dans la transformation d'état.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication : PR #139, branche `chore/unified-ci`.
