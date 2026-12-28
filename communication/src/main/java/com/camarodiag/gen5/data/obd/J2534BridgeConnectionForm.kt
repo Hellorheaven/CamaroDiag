@@ -76,11 +76,11 @@ object J2534BridgeConnectionForm {
             "Bridge CAN request and response identifiers must be distinct and use the same width"
         }
         val protocol = protocolText.trim().toIntOrNull()
-        require(protocol != null && protocol in setOf(33, 34, 35, 36, 63, 64)) {
+        require(protocol != null && (protocol == 0 || protocol in setOf(33, 34, 35, 36, 63, 64))) {
             "Unsupported J2534 connection profile"
         }
         val extended = requestWidth == 8
-        require(extended == (protocol in setOf(34, 36, 64))) {
+        if (protocol != 0) require(extended == (protocol in setOf(34, 36, 64))) {
             "CAN identifier width does not match the J2534 profile"
         }
         return Validated(host, port, pairing, request, response, extended, protocol)
