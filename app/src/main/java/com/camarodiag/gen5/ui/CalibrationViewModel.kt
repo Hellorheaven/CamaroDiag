@@ -2190,6 +2190,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     @Volatile private var calibrationFileImportGeneration = 0L
+    @Volatile private var calibrationMapDecodeGeneration = 0L
+    @Volatile private var calibrationMapDecodeJob: Job? = null
     @Volatile private var partialWritePreviewGeneration = 0L
     @Volatile private var partialWritePreviewJob: Job? = null
 
@@ -2648,11 +2650,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val generation = accountSessionGeneration
         val profile = _vehicle.value
         val fileGeneration = calibrationFileImportGeneration
+        val decodeGeneration = ++calibrationMapDecodeGeneration
+        calibrationMapDecodeJob?.cancel()
+        calibrationMapDecodeJob = null
         val current = _calibrationWorkspace.value
-        fun stillCurrent() = canResumeExport(generation, owner) && hasPremiumLicense() &&
+        fun stillCurrent() = decodeGeneration == calibrationMapDecodeGeneration &&
+            canResumeExport(generation, owner) && hasPremiumLicense() &&
             _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
         if (current.mapDirty) return
-        calibrationScope.launch(Dispatchers.IO) {
+        val job = calibrationScope.launch(Dispatchers.IO) {
             var binaryBytes: ByteArray? = null
             try {
                 check(stillCurrent())
@@ -2740,6 +2746,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 binaryBytes?.fill(0)
             }
         }
+        calibrationMapDecodeJob = job
+        job.invokeOnCompletion {
+            if (calibrationMapDecodeJob === job) calibrationMapDecodeJob = null
+        }
     }
 
     fun selectCalibrationMap(mapId: String) = loadCalibrationMap(mapId, discardEdits = false)
@@ -2750,11 +2760,15 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val generation = accountSessionGeneration
         val profile = _vehicle.value
         val fileGeneration = calibrationFileImportGeneration
+        val decodeGeneration = ++calibrationMapDecodeGeneration
+        calibrationMapDecodeJob?.cancel()
+        calibrationMapDecodeJob = null
         val current = _calibrationWorkspace.value
-        fun stillCurrent() = canResumeExport(generation, owner) && hasPremiumLicense() &&
+        fun stillCurrent() = decodeGeneration == calibrationMapDecodeGeneration &&
+            canResumeExport(generation, owner) && hasPremiumLicense() &&
             _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
         if (current.mapDirty && (!discardEdits || mapId != current.selectedMapId)) return
-        calibrationScope.launch(Dispatchers.IO) {
+        val job = calibrationScope.launch(Dispatchers.IO) {
             var binaryBytes: ByteArray? = null
             try {
             check(stillCurrent())
@@ -2794,10 +2808,17 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 binaryBytes?.fill(0)
             }
         }
+        calibrationMapDecodeJob = job
+        job.invokeOnCompletion {
+            if (calibrationMapDecodeJob === job) calibrationMapDecodeJob = null
+        }
     }
 
     fun updateCalibrationCell(row: Int, column: Int, value: String) {
         if (!requirePremiumLicense()) return
+        calibrationMapDecodeGeneration++
+        calibrationMapDecodeJob?.cancel()
+        calibrationMapDecodeJob = null
         val current = _calibrationWorkspace.value
         if (row !in current.mapValues.indices || column !in current.mapValues[row].indices) return
         val updated = current.mapValues.mapIndexed { rowIndex, cells ->

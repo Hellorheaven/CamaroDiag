@@ -179,4 +179,24 @@ class CalibrationWorkspaceNavigationTest {
         assertTrue(screen.contains("state.comparisonFilePath != null && !state.mapDirty"))
         assertTrue(screen.contains("!state.mapDirty && expertAccessMethod.permitsRegion(expertMemoryRegion)"))
     }
+
+    @Test fun calibrationMapDecodesAreLatestRequestWins() {
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        assertTrue(source.contains("@Volatile private var calibrationMapDecodeGeneration"))
+        assertTrue(source.contains("@Volatile private var calibrationMapDecodeJob"))
+        val definitions = source.substringAfter("fun importCalibrationDefinitions(")
+            .substringBefore("fun selectCalibrationMap(")
+        val selection = source.substringAfter("private fun loadCalibrationMap(")
+            .substringBefore("fun updateCalibrationCell(")
+        for ((name, block) in listOf("definition import" to definitions, "map selection" to selection)) {
+            assertTrue("$name lacks a request generation", block.contains("val decodeGeneration = ++calibrationMapDecodeGeneration"))
+            assertTrue("$name does not cancel the previous decode", block.contains("calibrationMapDecodeJob?.cancel()"))
+            assertTrue("$name does not guard publication by request generation", block.contains("decodeGeneration == calibrationMapDecodeGeneration"))
+            assertTrue("$name does not clear only its own completed job", block.contains("if (calibrationMapDecodeJob === job) calibrationMapDecodeJob = null"))
+        }
+        val edit = source.substringAfter("fun updateCalibrationCell(")
+            .substringBefore("fun discardCalibrationTableChanges(")
+        assertTrue(edit.contains("calibrationMapDecodeGeneration++"))
+        assertTrue(edit.contains("calibrationMapDecodeJob?.cancel()"))
+    }
 }

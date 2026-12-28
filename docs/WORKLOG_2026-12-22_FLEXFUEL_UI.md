@@ -3813,3 +3813,15 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Revue statique du lot : édition de table avant clic ; édition pendant prévisualisation ; nouvel import de comparaison pendant export ; remplacement/suppression du BIN ; changement de compte, licence ou véhicule ; paire non identique ; format non brut ; retour UI après invalidation. Les résultats obsolètes ne peuvent plus être publiés.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Publication : lot cohérent sur `chore/unified-ci`, PR #139.
+
+
+## 2026-12-28 — empêcher les décodages de tables obsolètes dans Calibration
+
+- Revue du parcours : import de définitions TSV et sélection d'une table → lecture bornée du BIN actif → décodage `CalibrationTableCodec` → publication atomique dans `CalibrationWorkspaceState` ; interactions avec édition de cellule, application des modifications, import/remplacement de BIN, compte, licence et véhicule.
+- Défaut confirmé : deux sélections rapides de tables (ou une sélection concurrente à l'import d'un fichier de définitions) pouvaient capturer le même état initial. Le premier décodage terminé gagnait le compare-and-set, même si une demande plus récente avait été formulée entre-temps. Le compare-and-set empêchait l'écrasement d'un état déjà modifié, mais ne garantissait pas la priorité de la dernière intention utilisateur lorsque les requêtes partaient du même snapshot.
+- Correction : génération de requête partagée entre import de définitions et sélection/décodage de table ; chaque nouvelle demande annule la précédente et protège ses publications/ses erreurs. Une édition de cellule invalide immédiatement un décodage en attente. Le nettoyage du job ne peut pas effacer la référence d'une demande plus récente.
+- Les gardes existantes compte/profil/licence/génération d'import, le compare-and-set du workspace et l'effacement des buffers BIN sont conservés. Aucun format de définition, contenu BIN, donnée ECU ou parcours de programmation n'est modifié.
+- Contrat statique ajouté à `CalibrationWorkspaceNavigationTest.kt` pour la priorité de la dernière demande, l'annulation et l'invalidation par édition. Non exécuté.
+- Revue statique : sélection A puis B avant fin de A ; import de définitions puis sélection ; sélection puis import de définitions ; édition pendant lecture ; changement de compte/licence/véhicule ; remplacement ou suppression du BIN ; échec et annulation. Une réponse ancienne ne peut plus publier après une demande plus récente.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication : lot cohérent sur `chore/unified-ci`, PR #139.
