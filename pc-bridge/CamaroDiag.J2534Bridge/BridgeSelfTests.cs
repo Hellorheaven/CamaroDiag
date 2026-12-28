@@ -513,6 +513,10 @@ internal static class BridgeSelfTests
 
         // Auto detection needs a complete positive Mode 01 PID 00 response,
         // not a driver acknowledgement, malformed payload or ECU error.
+        Assert(J2534Device.AutomaticProfileCandidates(false).SequenceEqual(new[] { 33, 35 }),
+            "Automatic 11-bit HS-CAN candidates");
+        Assert(J2534Device.AutomaticProfileCandidates(true).SequenceEqual(new[] { 34, 36 }),
+            "Automatic 29-bit HS-CAN candidates");
         Assert(J2534Device.IsStandardObdProfileReply([0x41,0x00,0x80,0,0,0]),
             "Valid PID 00 discovery response");
         foreach (byte[] invalid in new byte[][] { [], [0x41,0], [0x7F,1,0x12],
