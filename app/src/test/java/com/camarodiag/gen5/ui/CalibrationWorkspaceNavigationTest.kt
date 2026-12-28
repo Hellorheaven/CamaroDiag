@@ -142,4 +142,20 @@ class CalibrationWorkspaceNavigationTest {
         assertTrue(export.contains("msg_cal_template_exported"))
         assertTrue(export.contains("msg_cal_template_export_failed"))
     }
+    @Test fun calibrationFileExportRemainsBoundToItsCapturedWorkspace() {
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val export = source.substringAfter("fun exportCalibrationFile(")
+            .substringBefore("// Enhanced UDS operations reuse the parent’s single transport admission slot.")
+        for (guard in listOf(
+            "val workspace = _calibrationWorkspace.value",
+            "val fileGeneration = calibrationFileImportGeneration",
+            "fileGeneration == calibrationFileImportGeneration",
+            "latest.importedFilePath == workspace.importedFilePath",
+            "latest.activeFilePath == workspace.activeFilePath",
+            "!latest.mapDirty",
+            "(latest.activeFilePath ?: latest.importedFilePath) == selectedPath",
+            "beforePublish = { check(current()) }"
+        )) assertTrue("Missing calibration export context guard: $guard", export.contains(guard))
+        assertEquals(2, "if (current()) _calibrationWorkspace.update".toRegex().findAll(export).count())
+    }
 }

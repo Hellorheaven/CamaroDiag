@@ -3787,3 +3787,16 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Revue statique du lot : export réussi, échec de stockage, changement de compte avant publication (refus par `beforePublish`) et changement de compte après publication mais avant retour UI (message supprimé). Aucun contenu de définition, BIN, identité ECU ou provenance n'est modifié.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Publication : lot unique sur `chore/unified-ci`, PR #139.
+
+ 
+## 2026-12-28 — lier l'export BIN au workspace réellement exporté
+
+- Revue du parcours : action Exporter le fichier depuis le workflow local et la section Fichiers → `CamaroDiagApp` → `MainViewModel.exportCalibrationFile` → `CalibrationViewModel.exportCalibrationFile` → `CamaroDiagExportStorage.write`.
+- Défaut confirmé : l'export capturait le chemin du BIN, mais sa garde ne vérifiait que le compte, la licence et le véhicule. Un nouvel import, un remplacement du fichier actif ou l'apparition d'éditions non enregistrées pouvait donc laisser l'export publier une image devenue obsolète par rapport au workspace courant.
+- Correction : capture du snapshot du workspace et de la génération d'import au clic ; les gardes avant lecture, avant publication et avant retour UI exigent désormais le même BIN importé/actif, la même génération, l'absence d'éditions non enregistrées et le même chemin sélectionné. Les branches succès et erreur n'écrivent plus dans un workspace remplacé.
+- Le comportement UI existant est conservé : l'export reste indisponible lorsque des modifications de table ne sont pas enregistrées. Aucun contenu de BIN ni mécanisme de programmation n'est modifié.
+- Contrat statique ajouté à `CalibrationWorkspaceNavigationTest.kt` pour les chemins importé/actif, la génération d'import, l'état d'édition et les gardes de publication/retour. Contrat ajouté mais non exécuté.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/test/java/com/camarodiag/gen5/ui/CalibrationWorkspaceNavigationTest.kt`, présent journal.
+- Revue statique : export nominal ; nouvel import principal ou de comparaison en cours ; remplacement du fichier actif par application d'une table ; suppression du workspace ; modification de cellule pendant l'export ; changement de compte, licence ou véhicule ; erreur de lecture et erreur de stockage. Un résultat obsolète ne peut plus être publié dans l'espace courant.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication : lot unique sur `chore/unified-ci`, PR #139.

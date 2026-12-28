@@ -3008,14 +3008,23 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun exportCalibrationFile(fileName: String) {
         if (!requirePremiumLicense()) return
-        if (_calibrationWorkspace.value.mapDirty) return
         val owner = authenticatedAccountUid ?: return
         val exportGeneration = accountSessionGeneration
         val profile = _vehicle.value
-        fun current() = canResumeExport(exportGeneration, owner) &&
-            _vehicle.value == profile && hasPremiumLicense()
         val workspace = _calibrationWorkspace.value
+        if (workspace.mapDirty) return
+        val fileGeneration = calibrationFileImportGeneration
         val selectedPath = workspace.activeFilePath ?: workspace.importedFilePath
+        fun current(): Boolean {
+            val latest = _calibrationWorkspace.value
+            return canResumeExport(exportGeneration, owner) &&
+                _vehicle.value == profile && hasPremiumLicense() &&
+                fileGeneration == calibrationFileImportGeneration &&
+                latest.importedFilePath == workspace.importedFilePath &&
+                latest.activeFilePath == workspace.activeFilePath &&
+                !latest.mapDirty &&
+                (latest.activeFilePath ?: latest.importedFilePath) == selectedPath
+        }
         calibrationScope.launch(Dispatchers.IO) {
             try {
                 if (!current()) return@launch
