@@ -653,4 +653,23 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(export.contains("activationVerified"))
         assertTrue(export.contains("firmwareCompatibilityValidated"))
     }
+    @Test fun noReportVatExportLabelsAttemptStartRouteWithoutClaimingSessionAdmission() {
+        val screen = File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+        val model = File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val csv = File("src/main/java/com/camarodiag/gen5/ui/FlexFuelVatCandidateCsv.kt").readText()
+        assertTrue(screen.contains("routeMetadataAtAttemptStart: GmlanIdentityRouteMetadata? = null"))
+        val acquisition = model.substringAfter("fun readFlexFuelVatCandidates()")
+            .substringBefore("fun readGmlanIdentification()")
+        assertTrue(acquisition.contains("captureGmlanIdentityRouteMetadata("))
+        assertTrue(acquisition.contains("routeMetadataAtAttemptStart = routeMetadataAtAttemptStart"))
+        val failedExport = csv.substringAfter("fun encodeAttemptWithoutReport(")
+            .substringBefore("private fun StringBuilder.appendBinCalibrationEvidence()")
+        assertTrue(failedExport.contains("attemptContext.routeMetadataAtAttemptStart?.let"))
+        assertTrue(failedExport.contains("ATTEMPT_START_SNAPSHOT"))
+        assertTrue(failedExport.contains("session_admission=NOT_CONFIRMED"))
+        assertTrue(failedExport.contains("configured_request_can_id"))
+        assertTrue(failedExport.contains("configured_response_can_id"))
+        assertTrue(failedExport.contains("transport_session_epoch=NOT_CAPTURED_NO_REPORT"))
+        assertTrue(failedExport.contains("does not prove session admission or ECU request transmission"))
+    }
 }

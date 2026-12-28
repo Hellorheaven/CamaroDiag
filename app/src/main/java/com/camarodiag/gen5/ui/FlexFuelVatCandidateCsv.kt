@@ -166,8 +166,24 @@ internal object FlexFuelVatCandidateCsv {
             "ATTEMPT_CONTEXT", "application_generations",
             "connection_generation=" + attemptContext.connectionGeneration +
                 ";acquisition_generation=" + attemptContext.acquisitionGeneration +
-                ";transport_session_epoch=NOT_CAPTURED_NO_REPORT;adapter=NOT_CAPTURED_NO_REPORT;transport=NOT_CAPTURED_NO_REPORT",
-            "Attempt timestamp and generations are application context only; no physical UDS report/session provenance was published.")
+                ";transport_session_epoch=NOT_CAPTURED_NO_REPORT;adapter=NOT_CAPTURED_NO_REPORT;transport=NOT_CAPTURED_NO_REPORT" +
+                ";attempt_start_route_snapshot=" +
+                if (attemptContext.routeMetadataAtAttemptStart != null) "CAPTURED" else "NOT_CAPTURED",
+            "No physical UDS report/session provenance was published. A separate attempt-start route snapshot, if present, does not prove session admission or ECU request transmission.")
+        attemptContext.routeMetadataAtAttemptStart?.let { route ->
+            row("attempt_route_snapshot", "", "", attemptContext.startedAtEpochMillis, "", "", "", "", "", "",
+                "ATTEMPT_START_SNAPSHOT", "configured_route",
+                "transport_kind=" + route.transportKind +
+                    ";adapter_kind=" + route.adapterKind +
+                    ";adapter_hardware_id=" + (route.adapterHardwareId ?: "NOT_RECORDED") +
+                    ";transport_session_epoch=" + route.transportSessionEpoch +
+                    ";configured_protocol_number=" + route.protocolNumber +
+                    ";configured_request_can_id=" + canId(route.requestCanId) +
+                    ";configured_response_can_id=" + canId(route.responseCanId) +
+                    ";configured_extended_can_id=" + route.extendedCanId +
+                    ";session_admission=NOT_CONFIRMED",
+                "Physical route metadata snapshot at the start of the user attempt only; it is not an ECU identity observation and does not prove any request was transmitted.")
+        }
         row("report", "", "", "", "", "", "", "", "", "",
             "NO_REPORT", "", "", "no_observation_report_published")
         appendBinCalibrationEvidence()

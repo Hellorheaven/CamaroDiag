@@ -90,6 +90,7 @@ import com.camarodiag.gen5.data.obd.EcuBenchExpertPlan
 import com.camarodiag.gen5.data.obd.CamaroDiagConnectorWiringGuide
 import com.camarodiag.gen5.data.obd.EcuBackupManifest
 import com.camarodiag.gen5.data.obd.GmlanIdentityEvidence
+import com.camarodiag.gen5.data.obd.GmlanIdentityRouteMetadata
 import com.camarodiag.gen5.data.obd.EcuBackupCoverage
 import com.camarodiag.gen5.data.obd.CalibrationAxisDefinition
 import com.camarodiag.gen5.data.obd.CalibrationMapDefinition
@@ -117,7 +118,9 @@ data class FlexFuelVatAttemptContext(
     val selectedEngineRpo: String,
     val startedAtEpochMillis: Long,
     val connectionGeneration: Long,
-    val acquisitionGeneration: Long
+    val acquisitionGeneration: Long,
+    /** Physical route snapshot at the user action boundary; not proof of session admission. */
+    val routeMetadataAtAttemptStart: GmlanIdentityRouteMetadata? = null
 )
 
 data class CalibrationWorkspaceState(

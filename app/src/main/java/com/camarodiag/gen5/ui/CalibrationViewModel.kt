@@ -1030,13 +1030,19 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         // a replacement identity read must invalidate an older scan's result.
         val physicalIdentityGeneration=calibrationIdentityGeneration
         val generation=++gmlanIdentityGeneration
+        // This is a local snapshot of the selected physical route at the action boundary.
+        // It is deliberately not treated as proof that the later UDS session was admitted.
+        val routeMetadataAtAttemptStart = obdManager.captureGmlanIdentityRouteMetadata(
+            requestCanId = 0x7E0, responseCanId = 0x7E8, protocolNumber = 33
+        )
         val attemptContext = FlexFuelVatAttemptContext(
             selectedVehicleVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT),
             selectedModelYear = vehicle.modelYear,
             selectedEngineRpo = vehicle.engine.rpo,
             startedAtEpochMillis = System.currentTimeMillis(),
             connectionGeneration = connection,
-            acquisitionGeneration = generation
+            acquisitionGeneration = generation,
+            routeMetadataAtAttemptStart = routeMetadataAtAttemptStart
         )
         fun contextCurrent() = isCurrentAccountGeneration(account) &&
             connection==connectionAttemptGeneration && generation==gmlanIdentityGeneration &&
