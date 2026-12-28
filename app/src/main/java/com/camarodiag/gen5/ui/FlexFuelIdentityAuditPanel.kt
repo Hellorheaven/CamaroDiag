@@ -555,6 +555,14 @@ private fun OperatingSystemDetails(title: String, capture: Lfx2012IdentityCompar
     Text(stringResource(R.string.flexfuel_identity_os_provenance,
         capture.transport.name, capture.connectionGeneration, capture.acquisitionGeneration),
         color = TextMuted, fontSize = 11.sp)
+    val route = capture.routeMetadata
+    Text(stringResource(R.string.flexfuel_identity_os_route_provenance,
+        route.transportKind, route.adapterKind, route.adapterHardwareId ?: "—",
+        route.protocolNumber,
+        "0x" + route.requestCanId.toString(16).uppercase(java.util.Locale.ROOT),
+        "0x" + route.responseCanId.toString(16).uppercase(java.util.Locale.ROOT),
+        route.transportSessionEpoch),
+        color = TextMuted, fontSize = 11.sp)
     val assessment = com.camarodiag.gen5.data.obd.Lfx2012OperatingSystemReferences.lookup(identity.operatingSystemId)
     Text(when(assessment.candidates.size){
         0 -> stringResource(R.string.flexfuel_identity_os_missing)

@@ -38,10 +38,24 @@ class Lfx2012IdentityComparisonTest {
             responder: String = "7E8", target: String = vin,
             connection: Long = 4L, acquisition: Long = time,
             transport: Lfx2012IdentityComparison.OperatingSystemTransport =
-                Lfx2012IdentityComparison.OperatingSystemTransport.BLUETOOTH_OBD) =
+                if (responder == "18DAF110") Lfx2012IdentityComparison.OperatingSystemTransport.J2534_BRIDGE
+                else Lfx2012IdentityComparison.OperatingSystemTransport.BLUETOOTH_OBD,
+            routeMetadata: GmlanIdentityRouteMetadata = if (
+                transport == Lfx2012IdentityComparison.OperatingSystemTransport.J2534_BRIDGE ||
+                responder == "18DAF110"
+            ) {
+                val extended = responder == "18DAF110"
+                GmlanIdentityRouteMetadata("J2534_BRIDGE", "J2534_BRIDGE", null,
+                    connection, if (extended) 34 else 33,
+                    if (extended) 0x18DA10F1 else 0x7E0,
+                    if (extended) 0x18DAF110 else 0x7E8, extended)
+            } else {
+                GmlanIdentityRouteMetadata("BLUETOOTH", "ELM_COMPATIBLE", "ELM-TEST",
+                    connection, 33, 0x7E0, 0x7E8, false)
+            }) =
             Lfx2012IdentityComparison.captureOperatingSystem(
                 GmlanIdentityEvidence.validate(target, id, did, responder, responder, true, true, false),
-                vin, time, connection, acquisition, transport)
+                vin, time, connection, acquisition, transport, routeMetadata)
         val before = requireNotNull(os())
         assertEquals(Lfx2012IdentityComparison.Status.MATCHED_IDENTIFIERS,
             Lfx2012IdentityComparison.compareOperatingSystem(before, requireNotNull(os(time = 2L))))
@@ -56,6 +70,9 @@ class Lfx2012IdentityComparisonTest {
         assertNull(os(target = vin.dropLast(1) + "2"))
         assertNull(os(connection = -1L))
         assertNull(os(acquisition = 0L))
+        assertNull(os(routeMetadata = GmlanIdentityRouteMetadata(
+            "BLUETOOTH", "ELM_COMPATIBLE", "ELM-TEST", 4L, 33, 0x7E0, 0x7E9, false
+        )))
         val bridge = requireNotNull(os(time = 3L, connection = 5L, acquisition = 3L,
             transport = Lfx2012IdentityComparison.OperatingSystemTransport.J2534_BRIDGE))
         assertEquals(4L, before.connectionGeneration)
@@ -63,6 +80,14 @@ class Lfx2012IdentityComparisonTest {
         assertEquals(1L, before.acquisitionGeneration)
         assertEquals(Lfx2012IdentityComparison.OperatingSystemTransport.BLUETOOTH_OBD, before.transport)
         assertEquals(Lfx2012IdentityComparison.OperatingSystemTransport.J2534_BRIDGE, bridge.transport)
+        assertEquals(33, before.routeMetadata.protocolNumber)
+        assertEquals(0x7E0, before.routeMetadata.requestCanId)
+        assertEquals(0x7E8, before.routeMetadata.responseCanId)
+        assertEquals(4L, before.routeMetadata.transportSessionEpoch)
+        assertEquals("ELM-TEST", before.routeMetadata.adapterHardwareId)
+        assertEquals(33, bridge.routeMetadata.protocolNumber)
+        assertFalse(bridge.routeMetadata.extendedCanId)
+        assertEquals(0x7E8, bridge.routeMetadata.responseCanId)
         assertEquals(Lfx2012IdentityComparison.Status.MATCHED_IDENTIFIERS,
             Lfx2012IdentityComparison.compareOperatingSystem(before, bridge))
         assertFalse(before.identity.flashQualified)

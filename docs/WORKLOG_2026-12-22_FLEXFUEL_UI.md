@@ -3895,3 +3895,17 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Limite restante de l'issue #143 : aucun profil UDS de production E39/E39A ni producteur de capture complète six champs n'est disponible. Cette modification améliore la traçabilité de l'identité GMLAN partielle, sans débloquer ni simuler l'identité UDS complète.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Publication effective : commit `6bc5e478d3931862f9e29dad89ed7f41dc9c3c30` (`feat(flexfuel): preserve GMLAN OS capture provenance`) sur `chore/unified-ci`, PR #139. Issue #143 actualisée par commentaire GitHub `8153305493` ; issue maintenue ouverte.
+
+## 28 décembre 2026 — compléter la provenance physique des captures OSID GMLAN
+
+- Revue du parcours complet : lecture GMLAN depuis l'audit FlexFuel → réservation/epoch de BluetoothObdManager → route OBD ELM/STN/BLE/USB/Wi-Fi ou pont J2534 → GmlanIdentityEvidence → OperatingSystemCapture → baseline, affichage et export JSON.
+- Lacune confirmée dans le lot précédent : les captures conservaient le transport logique et les générations applicatives, mais l'export inscrivait systématiquement à null l'epoch du transport, le type/identifiant matériel d'adaptateur, le protocole et le CAN ID de requête, alors que le gestionnaire possède ces informations pour la session physique active.
+- Correction : ajout d'un instantané immuable GmlanIdentityRouteMetadata produit depuis l'état du gestionnaire, avec transport, classe d'adaptateur, identifiant matériel lorsqu'il existe, epoch, protocole, IDs CAN et mode 11/29 bits. Le pont J2534 conserve maintenant aussi son indicateur 29 bits réellement configuré.
+- Le ViewModel capture cet instantané avant et après la lecture. Il ne l'attache à l'OSID que si les deux snapshots sont identiques ; un changement/rebranchement d'adaptateur ou de profil pendant la lecture laisse la capture OSID non épinglable plutôt que de lui attribuer les métadonnées d'une autre session.
+- OperatingSystemCapture, son affichage et l'export JSON portent désormais les champs réels de route. Les valeurs non fournies par le connecteur (notamment hardware ID J2534) restent nulles ; aucune valeur n'est déduite d'un autre relevé. L'identité GMLAN reste partielle et distincte de Mode 09 et de l'identité UDS profilée.
+- Fichiers étudiés : BluetoothObdManager.kt, GmlanIdentityEvidence.kt, CalibrationViewModel.kt, Lfx2012IdentityComparison.kt, FlexFuelIdentityAuditPanel.kt, ressources FR/EN et contrats statiques.
+- Fichiers modifiés : les fichiers ci-dessus, Lfx2012IdentityComparisonTest.kt, GmlanIdentityEvidenceTest.kt, CalibrationWorkspaceNavigationTest.kt et présent journal.
+- Revue statique : route Bluetooth OBD et route J2534 ; adaptateur STN/ELM ; ID matériel absent ; transport epoch remplacé entre les deux snapshots ; CAN IDs 11/29 bits ; cohérence du répondant avec l'identité ; invalidation de la capture courante ; export JSON et affichage d'une capture épinglée. Les contrats ont été ajoutés/ajustés mais non exécutés.
+- Limite restante #143 : cette avancée complète la provenance de l'identité GMLAN partielle ; elle ne crée toujours ni profil UDS E39/E39A, ni producteur de capture complète HW PN/CALID/CVN/famille. L'issue reste ouverte.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication : lot cohérent sur chore/unified-ci, PR #139.

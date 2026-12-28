@@ -58,6 +58,7 @@
     <string name="flexfuel_identity_cal_cvn_limit">Unchanged CAL ID inventory, different CVN values. CAL ID alone cannot identify contents. No segment or E85 activation is inferred.</string>
     <string name="flexfuel_identity_os_details">OSID: %1$s · DID %2$s · CAN RX %3$s</string>
     <string name="flexfuel_identity_os_provenance">Transport %1$s · connection generation %2$d · acquisition generation %3$d</string>
+    <string name="flexfuel_identity_os_route_provenance">Link %1$s · adapter %2$s (%3$s) · protocol %4$d · CAN %5$s → %6$s · epoch %7$d</string>
     <string name="flexfuel_identity_os_missing">OS absent from embedded public catalogue.</string>
     <string name="flexfuel_identity_os_family">Documented family: %1$s</string>
     <string name="flexfuel_identity_os_conflicts">Conflicting sources: %1$s</string>

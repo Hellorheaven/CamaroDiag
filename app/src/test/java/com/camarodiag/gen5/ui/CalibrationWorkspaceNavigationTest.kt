@@ -11,14 +11,22 @@ class CalibrationWorkspaceNavigationTest {
         val export = source.substringAfter("fun exportEcuIdentification")
         assertTrue(source.contains("connectionGeneration = connection"))
         assertTrue(source.contains("acquisitionGeneration = generation"))
+        assertTrue(source.contains("captureGmlanIdentityRouteMetadata"))
+        assertTrue(source.contains("val stableRouteMetadata = routeBefore?.takeIf { it == routeAfter }"))
+        assertTrue(source.contains("stableRouteMetadata != null"))
         assertTrue(source.contains("OperatingSystemTransport.J2534_BRIDGE"))
         assertTrue(source.contains("OperatingSystemTransport.BLUETOOTH_OBD"))
         assertTrue(export.contains("put(\"connectionGeneration\", capture.connectionGeneration)"))
         assertTrue(export.contains("put(\"acquisitionGeneration\", capture.acquisitionGeneration)"))
         assertTrue(export.contains("put(\"capturedAtUtcMillis\", capture.capturedAtUtcMillis)"))
+        assertTrue(export.contains("capture.routeMetadata.transportSessionEpoch"))
+        assertTrue(export.contains("capture.routeMetadata.adapterHardwareId"))
+        assertTrue(export.contains("capture.routeMetadata.protocolNumber"))
+        assertTrue(export.contains("capture.routeMetadata.requestCanId"))
         assertTrue(panel.contains("capture.connectionGeneration"))
         assertTrue(panel.contains("capture.acquisitionGeneration"))
         assertTrue(panel.contains("capture.transport.name"))
+        assertTrue(panel.contains("capture.routeMetadata"))
     }
 
     @Test fun localMapWorkflowKeepsWriteOperationsOutOfQuickActions() {

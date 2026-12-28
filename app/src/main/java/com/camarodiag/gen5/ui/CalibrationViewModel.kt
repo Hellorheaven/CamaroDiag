@@ -1251,11 +1251,19 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     if (!current() || !canReadGmlanIdentification(allowOwnRead = true, excludingJob = ownJob))
                         throw CancellationException("GMLAN identity context changed")
                 }
-                // Capture the route actually selected for this read. The identity
-                // export must not label Bluetooth OBD observations as J2534.
+                // Capture route provenance on both sides of the physical read.
+                // A reconnect, adapter replacement or CAN-profile change makes
+                // the snapshots differ and prevents this read from being pinned.
                 val identityTransport = if (obdManager.isJ2534BridgeConnected())
                     GmlanIdentityTransport.J2534_BRIDGE
                 else GmlanIdentityTransport.BLUETOOTH_OBD
+                val routeRequestCanId = if (identityTransport == GmlanIdentityTransport.J2534_BRIDGE) null else 0x7E0
+                val routeResponseCanId = if (identityTransport == GmlanIdentityTransport.J2534_BRIDGE) null else 0x7E8
+                val routeProtocolNumber = if (identityTransport == GmlanIdentityTransport.J2534_BRIDGE) null else 33
+                guard()
+                val routeBefore = obdManager.captureGmlanIdentityRouteMetadata(
+                    routeRequestCanId, routeResponseCanId, routeProtocolNumber
+                )
                 val identity = if (identityTransport == GmlanIdentityTransport.J2534_BRIDGE) {
                     obdManager.readGmlanIdentification(guard)
                 } else {
@@ -1266,6 +1274,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                         0x7E0, 0x7E8, 33, guard
                     )
                 }
+                guard()
+                val routeAfter = obdManager.captureGmlanIdentityRouteMetadata(
+                    routeRequestCanId, routeResponseCanId, routeProtocolNumber
+                )
+                val stableRouteMetadata = routeBefore?.takeIf { it == routeAfter }
                 if (current() && canReadGmlanIdentification(allowOwnRead = true, excludingJob = ownJob)) {
                     check(VehicleVinMatcher.admitsCamaroSpecificRead(vehicle.vin, identity.vin)) {
                         "GMLAN identity differs from selected physical Camaro."
@@ -1290,7 +1303,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                                 gmlanIdentityTransport = identityTransport,
                                 fuelOsIdentityCurrent = if (
                                     isLfxFlexFuelIdentityVehicle(vehicle) && physicalEcmIdentityMatched &&
-                                    identity.responseCanId == "7E8")
+                                    identity.responseCanId == "7E8" && stableRouteMetadata != null)
                                     Lfx2012IdentityComparison.captureOperatingSystem(
                                         evidence = identity,
                                         expectedVin = expectedVin,
@@ -1303,6 +1316,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                                             GmlanIdentityTransport.J2534_BRIDGE ->
                                                 Lfx2012IdentityComparison.OperatingSystemTransport.J2534_BRIDGE
                                         },
+                                        routeMetadata = stableRouteMetadata,
                                         modelYear = vehicle.modelYear,
                                         engineRpo = vehicle.engine.rpo
                                     )
@@ -3429,11 +3443,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                                     put("connectionGeneration", capture.connectionGeneration)
                                     put("acquisitionGeneration", capture.acquisitionGeneration)
                                     put("transport", capture.transport.name)
-                                    put("transportSessionEpoch", JSONObject.NULL)
-                                    put("adapterKind", JSONObject.NULL)
-                                    put("adapterHardwareId", JSONObject.NULL)
-                                    put("protocolNumber", JSONObject.NULL)
-                                    put("requestCanId", JSONObject.NULL)
+                                    put("transportKind", capture.routeMetadata.transportKind)
+                                    put("transportSessionEpoch", capture.routeMetadata.transportSessionEpoch)
+                                    put("adapterKind", capture.routeMetadata.adapterKind)
+                                    put("adapterHardwareId", capture.routeMetadata.adapterHardwareId ?: JSONObject.NULL)
+                                    put("protocolNumber", capture.routeMetadata.protocolNumber)
+                                    put("requestCanId", "0x" + capture.routeMetadata.requestCanId.toString(16).uppercase(java.util.Locale.ROOT))
+                                    put("responseCanId", "0x" + capture.routeMetadata.responseCanId.toString(16).uppercase(java.util.Locale.ROOT))
+                                    put("extendedCanId", capture.routeMetadata.extendedCanId)
                                 })
                             }
                             put("physicalRead", true)

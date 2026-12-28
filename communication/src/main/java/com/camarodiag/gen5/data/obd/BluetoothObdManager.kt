@@ -97,6 +97,7 @@ class BluetoothObdManager(context: Context) {
     private var j2534BridgeRequestCanId: Int? = null
     private var j2534BridgeResponseCanId: Int? = null
     private var j2534BridgeProtocolNumber: Int? = null
+    private var j2534BridgeCan29Bit: Boolean? = null
     @Volatile private var activeTransport: String = "BLUETOOTH"
     /** Atomic, testable identity for transport work across disconnect/reconnect. */
     private val transportSessionEpoch = ObdTransportSessionEpoch()
@@ -110,6 +111,68 @@ class BluetoothObdManager(context: Context) {
     /** Capture the active transport before disconnect() resets its identity. */
     val currentTransportKind: String
         get() = activeTransport
+
+    /**
+     * Snapshot the exact physical route metadata used by a GMLAN identity read.
+     * Call before and after the read and retain it only when both snapshots match;
+     * a reconnect or adapter replacement must never relabel the ECU observation.
+     */
+    fun captureGmlanIdentityRouteMetadata(
+        requestCanId: Int? = null,
+        responseCanId: Int? = null,
+        protocolNumber: Int? = null
+    ): GmlanIdentityRouteMetadata? = synchronized(adapterLifecycleLock) {
+        val epoch = transportSessionEpoch.capture()
+        if (isDemoMode || isSimulationActive) return@synchronized null
+        if (activeTransport == "J2534_BRIDGE") {
+            if (!isJ2534BridgeConnected()) return@synchronized null
+            val request = j2534BridgeRequestCanId ?: return@synchronized null
+            val response = j2534BridgeResponseCanId ?: return@synchronized null
+            val protocol = j2534BridgeProtocolNumber ?: return@synchronized null
+            val extended = j2534BridgeCan29Bit ?: return@synchronized null
+            if ((requestCanId != null && requestCanId != request) ||
+                (responseCanId != null && responseCanId != response) ||
+                (protocolNumber != null && protocolNumber != protocol)) return@synchronized null
+            return@synchronized runCatching {
+                GmlanIdentityRouteMetadata(
+                    transportKind = "J2534_BRIDGE",
+                    adapterKind = "J2534_BRIDGE",
+                    adapterHardwareId = null,
+                    transportSessionEpoch = epoch,
+                    protocolNumber = protocol,
+                    requestCanId = request,
+                    responseCanId = response,
+                    extendedCanId = extended
+                )
+            }.getOrNull()
+        }
+
+        val request = requestCanId ?: return@synchronized null
+        val response = responseCanId ?: return@synchronized null
+        val protocol = protocolNumber ?: return@synchronized null
+        val capabilities = activeAdapterCapabilities ?: return@synchronized null
+        if (!isObdCommandChannelAvailable ||
+            protocol !in availableUdsReadProfiles(request, response)) return@synchronized null
+        val adapterKind = when {
+            StnUdsSessionAdmission.allowsReadCandidate(
+                capabilities, isObdCommandChannelAvailable, protocol
+            ) -> "STN"
+            isElmUdsReadCandidate -> "ELM_COMPATIBLE"
+            else -> return@synchronized null
+        }
+        runCatching {
+            GmlanIdentityRouteMetadata(
+                transportKind = activeTransport,
+                adapterKind = adapterKind,
+                adapterHardwareId = capabilities.hardwareId?.takeIf(String::isNotBlank),
+                transportSessionEpoch = epoch,
+                protocolNumber = protocol,
+                requestCanId = request,
+                responseCanId = response,
+                extendedCanId = request > 0x7FF || response > 0x7FF
+            )
+        }.getOrNull()
+    }
 
     /** Actual read-only UDS availability for the currently connected STN hardware. */
     val isStnUdsReadAvailable: Boolean
@@ -2445,6 +2508,7 @@ class BluetoothObdManager(context: Context) {
                 j2534BridgeRequestCanId = requestCanId
                 j2534BridgeResponseCanId = responseCanId
                 j2534BridgeProtocolNumber = protocolNumber
+                j2534BridgeCan29Bit = can29Bit
                 activeTransport = "J2534_BRIDGE"
                 isDemoMode = false
                 isSimulationActive = false
@@ -3661,6 +3725,7 @@ class BluetoothObdManager(context: Context) {
             j2534BridgeRequestCanId = null
             j2534BridgeResponseCanId = null
             j2534BridgeProtocolNumber = null
+            j2534BridgeCan29Bit = null
             // Closing RFCOMM first interrupts pending native reads/writes.
             runCatching { socket?.close() }
             runCatching { inputStream?.close() }
