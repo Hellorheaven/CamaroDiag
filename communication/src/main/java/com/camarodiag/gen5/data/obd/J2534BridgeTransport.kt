@@ -90,12 +90,14 @@ class J2534BridgeTransport(
             require(port in 1024..65535) { "Port du pont PC invalide." }
             // Parse before network I/O: legacy token-only pairing must fail closed.
             val pairing = tlsPairing
-            require(protocolNumber in setOf(33, 34, 35, 36, 63, 64)) { "Profil CAN J2534 non pris en charge." }
+            require(protocolNumber == 0 || protocolNumber in setOf(33, 34, 35, 36, 63, 64)) {
+                "Profil CAN J2534 non pris en charge."
+            }
             val maxId = if (can29Bit) 0x1FFFFFFF else 0x7FF
             require(requestCanId in 0..maxId && responseCanId in 0..maxId && requestCanId != responseCanId) {
                 "Identifiants CAN incompatibles avec le format sélectionné."
             }
-            require(can29Bit == (protocolNumber in setOf(34, 36, 64))) {
+            if (protocolNumber != 0) require(can29Bit == (protocolNumber in setOf(34, 36, 64))) {
                 "La largeur des identifiants CAN ne correspond pas au profil sélectionné."
             }
             pairing.localBridgeIpv4(host) // no DNS or public network target
@@ -135,16 +137,22 @@ class J2534BridgeTransport(
                 )
                 val requestLabel = requestCanId.toString(16).uppercase().padStart(if (can29Bit) 8 else 3, '0')
                 val responseLabel = responseCanId.toString(16).uppercase().padStart(if (can29Bit) 8 else 3, '0')
+                val selectedProtocolNumber = response.optInt("protocolNumber", -1)
+                val autoProfileMatchesWidth = selectedProtocolNumber in
+                    if (can29Bit) setOf(34, 36) else setOf(33, 35)
+                val automaticDiscoveryConfirmed = response.opt("automaticDiscovery") == true &&
+                    response.opt("ecuResponseConfirmed") == true && autoProfileMatchesWidth
                 check(response.opt("readOnly") == true &&
                     response.optString("requestCanId") == requestLabel &&
                     response.optString("responseCanId") == responseLabel &&
-                    response.optInt("protocolNumber", -1) == protocolNumber
-                ) { "The PC bridge did not confirm the selected read-only CAN channel." }
+                    (if (protocolNumber == 0) automaticDiscoveryConfirmed
+                     else selectedProtocolNumber == protocolNumber)
+                ) { "The PC bridge did not confirm the selected read-only CAN channel and ECU response." }
                 connectedResponseCanId = responseLabel
                 rawUdsConsoleAvailable = response.opt("rawUdsConsoleAvailable") == true
                 mileageObservationAvailable = response.opt("mileageObservationAvailable") == true
                 e39BootPartReadAvailable = J2534BridgeProtocol.supportsE39ReferenceRead(
-                    can29Bit, requestCanId, responseCanId, protocolNumber,
+                    can29Bit, requestCanId, responseCanId, selectedProtocolNumber,
                     response.opt("e39BootPartReadAvailable")
                 )
                 val memoryAllowed = response.opt("scopedPhysicalMemoryRead") == true
@@ -182,7 +190,7 @@ class J2534BridgeTransport(
                 }.getOrNull() else null
                 scopedMemoryReadEnabled = approvedMemoryReadScope != null
                 standardObdPhysicalReadEnabled = response.opt("standardObdPhysicalRead") == true &&
-                    J2534StandardObd.supportsChannel(requestCanId, responseCanId, protocolNumber)
+                    J2534StandardObd.supportsChannel(requestCanId, responseCanId, selectedProtocolNumber)
                 standardObdClearEnabled = standardObdPhysicalReadEnabled &&
                     J2534StandardObd.supportsPrimaryChannel(requestCanId, responseCanId, protocolNumber) &&
                     response.opt("standardObdClear") == true
@@ -191,7 +199,7 @@ class J2534BridgeTransport(
                 val voltage = response.optLong("batteryMillivolts", -1L)
                 standardObdAdapterInfo = buildMap {
                     put("IDENTIFICATION", adapter)
-                    put("PROTOCOL", "J2534 / ISO 15765-4 • " + response.optInt("baudRate") + " bit/s")
+                    put("PROTOCOL", "J2534 / ISO 15765-4 • profil $selectedProtocolNumber • " + response.optInt("baudRate") + " bit/s")
                     if (voltage >= 0) put("VOLTAGE", String.format(Locale.ROOT, "%.2f V", voltage / 1000.0))
                 }
                 val voltageLabel = if (voltage >= 0) {
@@ -200,7 +208,7 @@ class J2534BridgeTransport(
                 val backupWarning = if (memoryAllowed && approvedMemoryReadScope == null)
                     " • Sauvegarde ECU désactivée : profil de lecture non confirmé par ce pont PC."
                     else ""
-                "$adapter • ${response.optString("protocol", "ISO15765")} • ${response.optInt("baudRate")} bit/s$voltageLabel$backupWarning"
+                "$adapter • ${if (protocolNumber == 0) "profil auto confirmé $selectedProtocolNumber" else "profil $selectedProtocolNumber"} • ${response.optString("protocol", "ISO15765")} • ${response.optInt("baudRate")} bit/s$voltageLabel$backupWarning"
             } catch (error: Exception) {
                 closeInternal()
                 throw error
