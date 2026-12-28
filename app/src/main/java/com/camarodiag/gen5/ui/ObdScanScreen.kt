@@ -346,6 +346,26 @@ internal fun ObdScanScreen(
                                 }
                             }
                         }
+                        // A field can have a recorded attempt but no parseable responder at all.
+                        // Do not let the presence of other Mode 09 fields hide that gap.
+                        fieldLabels.forEach { (type, label) ->
+                            identityFields[type]?.let { field ->
+                                val hasFieldEvidence =
+                                    field.recordsByResponder.values.any { it.isNotEmpty() } ||
+                                    field.nonstandardEcuNamesByResponder.values.any { it.isNotEmpty() } ||
+                                    field.unresolvedResponders.isNotEmpty() ||
+                                    field.headerlessValues.isNotEmpty() ||
+                                    field.nonstandardHeaderlessEcuNames.isNotEmpty()
+                                if (!hasFieldEvidence) {
+                                    val status = if (field.physicalAttributionIncomplete)
+                                        R.string.obd_mode09_field_unattributed
+                                    else R.string.obd_mode09_field_no_record
+                                    Text("$label: " + stringResource(status),
+                                        color = if (field.physicalAttributionIncomplete) CamaroAmber else TextMuted,
+                                        fontSize = 11.sp)
+                                }
+                            }
+                        }
                         if (identityFields.values.any { it.headerlessValues.isNotEmpty() || it.nonstandardHeaderlessEcuNames.isNotEmpty() }) {
                             Text(stringResource(R.string.obd_mode09_headerless_notice), color = TextMuted, fontSize = 11.sp)
                             fieldLabels.forEach { (type, label) ->
