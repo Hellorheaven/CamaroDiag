@@ -132,4 +132,14 @@ class CalibrationWorkspaceNavigationTest {
         assertTrue(preview.contains("compareAndSet(latest, updated)"))
         assertTrue(preview.contains("mapVerifiedForTargetEcu = false"))
     }
+    @Test fun definitionTemplateExportDoesNotPublishIntoAReplacedAccountWorkspace() {
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        val export = source.substringAfter("fun exportCalibrationDefinitionTemplate(")
+            .substringBefore("fun importCalibrationDefinitions(")
+        assertTrue(export.contains("fun current() = isCurrentAccountGeneration(exportGeneration) && hasPremiumLicense()"))
+        assertTrue(export.contains("beforePublish = { check(current()) }"))
+        assertEquals(2, Regex("if \\(current\\(\\)\\) state\\.copy\\(").findAll(export).count())
+        assertTrue(export.contains("msg_cal_template_exported"))
+        assertTrue(export.contains("msg_cal_template_export_failed"))
+    }
 }

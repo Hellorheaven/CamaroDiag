@@ -3775,3 +3775,15 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/test/java/com/camarodiag/gen5/ui/CalibrationWorkspaceNavigationTest.kt`, présent journal.
 - Revue statique du lot effectuée sur les transitions compte, véhicule, import BIN, import comparaison, édition de table et suppression du workspace. Aucune publication tardive ne peut survivre aux gardes compte/véhicule/génération/chemins ; une nouvelle demande invalide immédiatement la précédente.
 - Publication dans la PR #139, branche `chore/unified-ci`. Aucun test, build, compilation ou CI exécuté.
+
+ 
+## 2026-12-28 — isoler le retour UI de l'export du modèle de tables
+
+- Revue du parcours expert concerné : bouton d'export du modèle TSV dans `CalibrationWorkspaceScreen` → `CamaroDiagApp` → `MainViewModel` → `CalibrationViewModel.exportCalibrationDefinitionTemplate` → `CamaroDiagExportStorage.write`.
+- Défaut concret : le stockage vérifiait déjà le compte et la licence juste avant publication du fichier, mais les branches succès et erreur mettaient ensuite à jour `CalibrationWorkspaceState` sans revérifier la génération. Si le compte changeait pendant l'opération, l'ancien export pouvait donc afficher son message de succès/erreur dans l'espace Calibration du nouveau compte.
+- Correction : une même garde `current()` (génération de compte et licence) est maintenant utilisée avant publication et dans les deux mises à jour d'état. Le fichier modèle générique reste exportable comme auparavant ; seul le retour UI d'une opération devenue obsolète est supprimé.
+- Contrat statique ajouté à `CalibrationWorkspaceNavigationTest.kt` pour vérifier la garde de publication et les deux branches de retour UI. Contrat ajouté mais non exécuté.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/test/java/com/camarodiag/gen5/ui/CalibrationWorkspaceNavigationTest.kt`, présent journal.
+- Revue statique du lot : export réussi, échec de stockage, changement de compte avant publication (refus par `beforePublish`) et changement de compte après publication mais avant retour UI (message supprimé). Aucun contenu de définition, BIN, identité ECU ou provenance n'est modifié.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Publication : lot unique sur `chore/unified-ci`, PR #139.

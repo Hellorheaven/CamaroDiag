@@ -2615,20 +2615,25 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     fun exportCalibrationDefinitionTemplate(fileName: String) {
         if (!requirePremiumLicense()) return
         val exportGeneration = accountSessionGeneration
+        fun current() = isCurrentAccountGeneration(exportGeneration) && hasPremiumLicense()
         calibrationScope.launch {
             try {
                 val savedPath = CamaroDiagExportStorage.write(host.getApplication<Application>(), fileName, "text/tab-separated-values",
-                    category = CamaroDiagExportStorage.Category.CALIBRATIONS, beforePublish = { check(isCurrentAccountGeneration(exportGeneration) && hasPremiumLicense()) }
+                    category = CamaroDiagExportStorage.Category.CALIBRATIONS, beforePublish = { check(current()) }
                 ) { it.write(CalibrationTableCodec.template.toByteArray(Charsets.UTF_8)) }
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    message = localizedContext.getString(R.string.msg_cal_template_exported) + "\n" + savedPath
-                )
+                _calibrationWorkspace.update { state ->
+                    if (current()) state.copy(
+                        message = localizedContext.getString(R.string.msg_cal_template_exported) + "\n" + savedPath
+                    ) else state
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    mapError = localizedContext.getString(R.string.msg_cal_template_export_failed)
-                )
+                _calibrationWorkspace.update { state ->
+                    if (current()) state.copy(
+                        mapError = localizedContext.getString(R.string.msg_cal_template_export_failed)
+                    ) else state
+                }
             }
         }
     }
