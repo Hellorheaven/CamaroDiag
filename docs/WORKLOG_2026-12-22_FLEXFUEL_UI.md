@@ -4052,3 +4052,13 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Issue #143 mise à jour avec ces trois commits et le maintien explicite de l'absence de capture UDS profilée complète. Issue #142 reste ouverte, sans nouvelle preuve d'adresse mémoire ECU.
 - PR #139 reste ouverte, en brouillon et non fusionnée ; branche `chore/unified-ci`, HEAD `37306996763734c0056faa97d1bf985c2a34aad5`.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase ou merge exécuté.
+
+## 28 décembre 2026 — audit des transitions de baseline et des actions exposées FlexFuel
+
+- Transitions vérifiées : `onAccountSessionChanged` incrémente la génération de compte et appelle `clearVehicleEvidence` ; les changements de véhicule/VIN passent également par ce nettoyage et effacent les baselines locales. Les changements de niveau de licence/profil invalident les preuves courantes ; un baseline OSID déjà épinglé reste une référence historique lorsque le niveau reste Premium. Une déconnexion simple invalide l'identité courante mais conserve le rapport VAT comme historique et le baseline OSID séparé.
+- Raccordements d'interface vérifiés de `CamaroDiagApp` jusqu'à `MainViewModel` / `CalibrationViewModel` : lecture Mode 09, lecture GMLAN, lecture/annulation VAT, épinglage/effacement des baselines OSID et identité, relevé carburant 2012, arrêt, épinglage/effacement du relevé et export. Chaque bouton d'action affiché possède un callback réel.
+- Le champ `manualServiceNumber` est une transcription locale `remember(selectedVin)` limitée à la carte 2012 ; il n'envoie aucune commande, n'est pas persisté ni partagé et ne sert qu'à l'évaluation documentaire de famille. Aucun bouton de lecture/écriture fictif n'est exposé dans le panneau FlexFuel.
+- Le panneau FlexFuel affiche le statut ciblé mais n'expose aucune écriture OBD : les paramètres HP Tuners/BIN restent des observations de calibration et `NOT_ATTEMPTED_NO_VERIFIED_ECU_ADDRESS_MAP` reste explicite. Les issues #142 et #143 demeurent ouvertes et ne bloquent pas les autres travaux logiciels 2.1.2.
+- Fichiers étudiés : `CamaroDiagApp.kt`, `CalibrationWorkspaceScreen.kt`, `FlexFuelIdentityAuditPanel.kt`, `FlexFuelObdParameterStatusPanel.kt`, `FlexFuelObdParameterTransaction.kt`, `MainViewModel.kt`, `VehicleViewModel.kt`, `ConnectionViewModel.kt` et `CalibrationViewModel.kt`.
+- Aucun code modifié dans cette revue. Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
+- Prochaine action : revue finale de la séparation entre le parcours OBD ciblé et le parcours firmware complet, puis reprise des corrections 2.1.2 déjà identifiées pour la console CAN, le kilométrage et le pilotage.
