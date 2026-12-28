@@ -710,4 +710,19 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(failedExport.contains("transport_session_epoch=NOT_CAPTURED_NO_REPORT"))
         assertTrue(failedExport.contains("does not prove session admission or ECU request transmission"))
     }
+
+
+    @Test fun flexFuelEvidenceIsInvalidatedOnEveryLicenseTierOrProfileChange() {
+        val main = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val access = main.substringAfter("fun setLicenseLevel(")
+            .substringBefore("internal fun hasPremiumLicense()")
+        val transition = access.substringAfter("else if (previous.profile != next.profile || previous.level != next.level)")
+        assertTrue(access.contains("previous.level != next.level"))
+        assertTrue(access.contains("previous.profile != next.profile || previous.level != next.level"))
+        assertTrue(transition.contains("calibrationViewModel.invalidateCalibrationIdentity()"))
+        assertTrue(transition.contains("calibrationViewModel.invalidateGmlanIdentity()"))
+        assertTrue(transition.contains("invalidateFuelHistoryForConnectionChange()"))
+        assertTrue(transition.contains("accessContextCleanupJobs"))
+        assertTrue(transition.contains("accessContextConnectionGeneration"))
+    }
 }

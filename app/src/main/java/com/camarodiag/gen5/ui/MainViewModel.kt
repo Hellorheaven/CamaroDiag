@@ -186,23 +186,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     connectionViewModel.markAdapterDisconnected(disconnectTransport = false)
                 }
             }
-        } else if (previous.profile != next.profile) {
-            // A preview change is a new permission context even when both
-            // profiles admit Premium reads. A VAT read is bound to the exact
-            // profile captured at admission, so cancel it before it can publish
-            // observations under the replacement preview.
+        } else if (previous.profile != next.profile || previous.level != next.level) {
+            // Any license-tier or preview-profile change is a new permission
+            // context, including transitions between two tiers that both admit
+            // Premium reads. A VAT read is bound to the exact access context
+            // captured at admission and must not publish under its replacement.
             val calibrationReadJob = calibrationViewModel.calibrationIdentityJob?.takeIf { !it.isCompleted }
             val gmlanReadJob = calibrationViewModel.gmlanIdentityJob?.takeIf { !it.isCompleted }
             val fuelReadJob = fuelSnapshotJob?.takeIf { !it.isCompleted }
-            val profileConnectionGeneration = connectionAttemptGeneration
-            // Completed VAT reports and live GMLAN identity are also scoped to
-            // the access/simulation profile. Clear them on every profile change,
-            // not only when a VAT coroutine happens to be active; otherwise a
-            // report acquired under the previous preview remains visible/exportable.
+            val accessContextConnectionGeneration = connectionAttemptGeneration
+            // Completed VAT reports and live GMLAN identity are scoped to the
+            // access context. Clear them on every tier/profile change, not only
+            // when a VAT coroutine is active; otherwise evidence acquired under
+            // the previous entitlement or preview remains visible/exportable.
             // Mode 09 VIN/responder evidence is the admission basis for GMLAN
-            // and VAT reads. Invalidate it on profile changes too, including an
-            // in-flight identity request that could otherwise publish under the
-            // replacement preview.
+            // and VAT reads. Invalidate it too, including in-flight reads that
+            // could otherwise publish under the replacement access context.
             calibrationViewModel.invalidateCalibrationIdentity()
             calibrationViewModel.invalidateGmlanIdentity()
             // Fuel observations and an in-flight physical survey are also
@@ -215,11 +214,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // had entered an ELM/STN/J2534 session. Wait for every captured job
             // before reflecting channel availability; a queued job that never
             // entered a session must not disconnect an otherwise usable link.
-            val profileCleanupJobs = listOfNotNull(calibrationReadJob, gmlanReadJob, fuelReadJob).distinct()
-            if (profileCleanupJobs.isNotEmpty()) viewModelScope.launch {
-                profileCleanupJobs.forEach { it.join() }
+            val accessContextCleanupJobs = listOfNotNull(calibrationReadJob, gmlanReadJob, fuelReadJob).distinct()
+            if (accessContextCleanupJobs.isNotEmpty()) viewModelScope.launch {
+                accessContextCleanupJobs.forEach { it.join() }
                 if (accessSnapshot == next &&
-                    connectionAttemptGeneration == profileConnectionGeneration &&
+                    connectionAttemptGeneration == accessContextConnectionGeneration &&
                     !obdManager.isObdCommandChannelAvailable &&
                     !obdManager.isJ2534BridgeConnected()) {
                     connectionViewModel.markAdapterDisconnected(disconnectTransport = false)

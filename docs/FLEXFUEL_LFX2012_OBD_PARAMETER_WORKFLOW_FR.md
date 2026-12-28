@@ -57,3 +57,7 @@ Lorsqu'une tentative VAT échoue avant la publication du moindre rapport, son CS
 
 
 Pour un rapport VAT publié, l'export ne rattache le rapport à la tentative courante que si la génération de connexion **et** la génération d'acquisition du rapport correspondent toutes deux à celles de la tentative conservée dans l'état. Les deux valeurs sont exportées séparément. Après une déconnexion, un rapport conservé peut donc rester attribué à sa tentative d'origine tout en étant marqué `HISTORICAL` ; une génération absente ou différente ne peut jamais le promouvoir en `LATEST_ATTEMPT`.
+
+### Invalidation lors d'un changement de contexte d'accès
+
+Toute modification du niveau de licence ou du profil de simulation invalide les identités Mode 09/GMLAN et les rapports VAT courants, y compris lors d'un passage entre deux niveaux qui autorisent tous deux les lectures Premium. Les lectures en cours sont annulées puis laissées terminer leur nettoyage de transport avant toute synchronisation d'état. Un changement de compte, de véhicule ou de VIN efface également le contexte de preuve associé. Une simple déconnexion conserve au contraire le rapport VAT déjà acquis comme historique, sans conserver l'identité ECU comme identité courante.
