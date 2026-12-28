@@ -376,6 +376,20 @@ internal fun ObdScanScreen(
                             }
                         }
                     }
+                        // Show each Mode 09 identity exchange next to its field.
+                        // rawAttempts is already in acquisition order; do not merge retries.
+                        fieldLabels.forEach { (type, _) ->
+                            val attempts = identityFields[type]?.rawAttempts.orEmpty()
+                            if (attempts.isNotEmpty()) {
+                                Text(stringResource(R.string.obd_mode09_raw, type),
+                                    color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                attempts.forEachIndexed { index, raw ->
+                                    val visible = raw.take(1024) + if (raw.length > 1024) " …" else ""
+                                    Text("${index + 1}/${attempts.size}: $visible",
+                                        color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                                }
+                            }
+                        }
                     if (report.liveData.any { it.pid == 0x5B }) {
                         Text(stringResource(R.string.obd_combustion_applicability_notice),
                             color = CamaroAmber, fontSize = 11.sp)
