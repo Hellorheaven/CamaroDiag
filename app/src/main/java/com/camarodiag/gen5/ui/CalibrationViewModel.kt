@@ -2190,7 +2190,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     @Volatile private var calibrationFileImportGeneration = 0L
-    @Volatile private var calibrationMapDecodeGeneration = 0L
+    @Volatile private var calibrationMapOperationGeneration = 0L
     @Volatile private var calibrationMapDecodeJob: Job? = null
     @Volatile private var partialWritePreviewGeneration = 0L
     @Volatile private var partialWritePreviewJob: Job? = null
@@ -2650,11 +2650,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val generation = accountSessionGeneration
         val profile = _vehicle.value
         val fileGeneration = calibrationFileImportGeneration
-        val decodeGeneration = ++calibrationMapDecodeGeneration
+        val operationGeneration = ++calibrationMapOperationGeneration
         calibrationMapDecodeJob?.cancel()
         calibrationMapDecodeJob = null
         val current = _calibrationWorkspace.value
-        fun stillCurrent() = decodeGeneration == calibrationMapDecodeGeneration &&
+        fun stillCurrent() = operationGeneration == calibrationMapOperationGeneration &&
             canResumeExport(generation, owner) && hasPremiumLicense() &&
             _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
         if (current.mapDirty) return
@@ -2760,11 +2760,11 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val generation = accountSessionGeneration
         val profile = _vehicle.value
         val fileGeneration = calibrationFileImportGeneration
-        val decodeGeneration = ++calibrationMapDecodeGeneration
+        val operationGeneration = ++calibrationMapOperationGeneration
         calibrationMapDecodeJob?.cancel()
         calibrationMapDecodeJob = null
         val current = _calibrationWorkspace.value
-        fun stillCurrent() = decodeGeneration == calibrationMapDecodeGeneration &&
+        fun stillCurrent() = operationGeneration == calibrationMapOperationGeneration &&
             canResumeExport(generation, owner) && hasPremiumLicense() &&
             _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
         if (current.mapDirty && (!discardEdits || mapId != current.selectedMapId)) return
@@ -2816,7 +2816,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     fun updateCalibrationCell(row: Int, column: Int, value: String) {
         if (!requirePremiumLicense()) return
-        calibrationMapDecodeGeneration++
+        calibrationMapOperationGeneration++
         calibrationMapDecodeJob?.cancel()
         calibrationMapDecodeJob = null
         val current = _calibrationWorkspace.value
@@ -2841,9 +2841,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val profile = _vehicle.value
         val fileGeneration = calibrationFileImportGeneration
         val current = _calibrationWorkspace.value
-        fun stillCurrent() = canResumeExport(generation, owner) && hasPremiumLicense() &&
-            _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
         if (!current.mapDirty) return
+        val operationGeneration = ++calibrationMapOperationGeneration
+        calibrationMapDecodeJob?.cancel()
+        calibrationMapDecodeJob = null
+        fun stillCurrent() = operationGeneration == calibrationMapOperationGeneration &&
+            canResumeExport(generation, owner) && hasPremiumLicense() &&
+            _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
         calibrationScope.launch(Dispatchers.IO) {
             var createdFile: File? = null
             var sourceBytes: ByteArray? = null
@@ -2873,11 +2877,13 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     originalBytes, definition, editedValues, current.mapDefinitions
                 )
                 modifiedBytes = editedBytes
+                check(stillCurrent())
                 val directory = File(host.getApplication<Application>().filesDir, "calibrations")
                 check(directory.exists() || directory.mkdirs()) { "Impossible de créer le dossier de cartographies." }
                 val name = current.importedFileName.orEmpty().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "calibration.bin" }
                 createdFile = File.createTempFile("edited_", "_${name.take(100)}", directory)
                 createdFile!!.writeBytes(editedBytes)
+                check(stillCurrent())
                 val digest = MessageDigest.getInstance("SHA-256").digest(editedBytes)
                 val hash = try {
                     digest.joinToString("") { "%02x".format(it) }
@@ -2886,6 +2892,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 }
                 val inspection = CalibrationFileInspector.inspect(current.importedFileName ?: "calibration.bin", editedBytes)
                 val decoded = CalibrationTableCodec.decode(editedBytes, definition)
+                check(stillCurrent())
                 val next = current.copy(
                     activeFilePath = createdFile!!.absolutePath,
                     importedFileSize = editedBytes.size.toLong(),
