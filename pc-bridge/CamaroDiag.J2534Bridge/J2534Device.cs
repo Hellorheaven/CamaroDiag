@@ -161,6 +161,51 @@ internal sealed partial class J2534Device : IDisposable
     internal static bool IsDiscoveryProfileRejection(uint status) =>
         status is 0x03 or 0x06 or 0x19;
 
+    /// <summary>
+    /// Probe only the two HS-CAN ISO15765 profiles matching the operator's
+    /// explicit CAN-ID width. A profile is selected only after a fresh,
+    /// correlated Mode 01 PID 00 positive response from the requested ECU ID.
+    /// SW-CAN remains manual because it requires a dedicated pin configuration.
+    /// </summary>
+    internal int OpenAutomatic(int requestCanId, int responseCanId, bool can29Bit,
+        Action ensureCurrent)
+    {
+        if (_memoryReadScope is not null)
+            throw new InvalidOperationException(
+                "Automatic J2534 discovery cannot be used with a profile-bound ECU memory scope.");
+
+        var candidates = can29Bit ? new[] { 34, 36 } : new[] { 33, 35 };
+        foreach (var candidate in candidates)
+        {
+            ensureCurrent();
+            try
+            {
+                Open(requestCanId, responseCanId, can29Bit, candidate, automaticDiscovery: true);
+                if (ConfirmStandardObdProfile(1800, ensureCurrent))
+                    return candidate;
+
+                // A connected driver channel without a positive ECU response
+                // is not a detected profile. Release it before the next candidate.
+                CloseChecked();
+            }
+            catch (DiscoveryProfileRejectedException)
+            {
+                // Only the documented PassThruConnect profile-rejection statuses
+                // permit trying the next candidate.
+                continue;
+            }
+            catch
+            {
+                if (_library != IntPtr.Zero || _deviceOpened || _channelConnected || _opened)
+                    CloseChecked();
+                throw;
+            }
+        }
+
+        throw new InvalidOperationException(
+            "No compatible HS-CAN J2534 profile returned a complete positive Mode 01 PID 00 response.");
+    }
+
     public void Open(int requestCanId, int responseCanId, bool can29Bit, int protocolNumber,
         bool automaticDiscovery = false)
     {
@@ -344,8 +389,9 @@ internal sealed partial class J2534Device : IDisposable
 
     // The future isolated bench caller uses a separate reply dialect.
     // The public network exchange above always remains read-only.
-    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false, bool qualifiedReply = false, Func<bool>? qualifiedBeforeSend = null, Action? qualifiedOnSend = null, bool e39CalibrationObservation = false, bool e39BootPartObservation = false)
+    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false, bool qualifiedReply = false, Func<bool>? qualifiedBeforeSend = null, Action? qualifiedOnSend = null, bool e39CalibrationObservation = false, bool e39BootPartObservation = false, Action? ensureCurrent = null)
     {
+        ensureCurrent?.Invoke();
         EnsureOpen();
         var deadline = Stopwatch.GetTimestamp() + (long)(Math.Clamp(timeoutMs, 100, 10000) / 1000.0 * Stopwatch.Frequency);
         if (qualifiedReply || observation || NeedsFreshReceiveQueue(nativeBenchReply, _memoryReadScope is not null))
@@ -368,6 +414,7 @@ internal sealed partial class J2534Device : IDisposable
         var pendingResponses = 0;
         while (Stopwatch.GetTimestamp() < deadline)
         {
+            ensureCurrent?.Invoke();
             var received = new[] { NewMessage() };
             uint receivedCount = 1;
             var remainingMs = (int)Math.Clamp((deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency, 1, 250);
@@ -609,15 +656,17 @@ internal sealed partial class J2534Device : IDisposable
     /// a fresh, correlated read-only Mode 01 PID 00 response. An open driver
     /// channel, timeout or negative response alone is not physical evidence.
     /// </summary>
-    internal bool ConfirmStandardObdProfile(int timeoutMs)
+    internal bool ConfirmStandardObdProfile(int timeoutMs, Action? ensureCurrent = null)
     {
+        ensureCurrent?.Invoke();
         EnsureOpen();
         if (!IsStandardObdReadEnabled || _memoryReadScope is not null)
             throw new InvalidOperationException("Automatic detection requires a standard physical OBD address pair.");
         ClearNativeReceiveQueue();
         try
         {
-            return IsStandardObdProfileReply(Exchange([0x01, 0x00], timeoutMs));
+            return IsStandardObdProfileReply(ExchangeCore(
+                [0x01, 0x00], timeoutMs, nativeBenchReply: false, ensureCurrent: ensureCurrent));
         }
         catch (TimeoutException) { return false; }
     }
