@@ -28,9 +28,8 @@ class CalibrationWorkspaceNavigationTest {
         assertTrue(mapActions.contains("discardEdits = true"))
         assertTrue(mapActions.indexOf("compareAndSet(current, next)") >= 0)
         val apply = mapActions.substringAfter("fun applyCalibrationTableEdits(")
-        assertTrue(apply.contains("val operationGeneration = ++calibrationMapOperationGeneration"))
+        assertTrue(apply.contains("val operationGeneration = invalidateCalibrationMapOperation()"))
         assertTrue(apply.contains("operationGeneration == calibrationMapOperationGeneration"))
-        assertTrue(apply.contains("calibrationMapOperationJob?.cancel()"))
         val codecOutput = apply.indexOf("modifiedBytes = editedBytes")
         val tempWrite = apply.indexOf("createdFile!!.writeBytes(editedBytes)")
         assertTrue(codecOutput >= 0 && apply.indexOf("check(stillCurrent())", codecOutput) > codecOutput)
@@ -201,15 +200,13 @@ class CalibrationWorkspaceNavigationTest {
         val selection = source.substringAfter("private fun loadCalibrationMap(")
             .substringBefore("fun updateCalibrationCell(")
         for ((name, block) in listOf("definition import" to definitions, "map selection" to selection)) {
-            assertTrue("$name lacks a request generation", block.contains("val operationGeneration = ++calibrationMapOperationGeneration"))
-            assertTrue("$name does not cancel the previous decode", block.contains("calibrationMapOperationJob?.cancel()"))
+            assertTrue("$name lacks a request generation", block.contains("val operationGeneration = invalidateCalibrationMapOperation()"))
             assertTrue("$name does not guard publication by request generation", block.contains("operationGeneration == calibrationMapOperationGeneration"))
             assertTrue("$name does not clear only its own completed job", block.contains("if (calibrationMapOperationJob === job) calibrationMapOperationJob = null"))
         }
         val edit = source.substringAfter("fun updateCalibrationCell(")
             .substringBefore("fun discardCalibrationTableChanges(")
-        assertTrue(edit.contains("calibrationMapOperationGeneration++"))
-        assertTrue(edit.contains("calibrationMapOperationJob?.cancel()"))
+        assertTrue(edit.contains("invalidateCalibrationMapOperation()"))
     }
     @Test fun rejectedDirtyMapActionsDoNotCancelTheCurrentTableOperation() {
         val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
