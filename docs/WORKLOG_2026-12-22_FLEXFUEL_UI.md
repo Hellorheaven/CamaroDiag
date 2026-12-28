@@ -4004,3 +4004,13 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Revue statique : LFX 2012 Bluetooth/J2534 ; LFX 2013–2015 Bluetooth/J2534 ; non-LFX et millésimes hors plage ; séparation carte carburant 2012 ; absence des correspondances BIN 2012 sur les années ultérieures ; absence du bouton VAT hors OSID de référence ; disponibilité GMLAN sans doublon J2534 en 2012. Contrat statique ajouté, non exécuté.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Prochaine action : poursuivre le contrôle des raccordements FlexFuel, notamment la cohérence du statut d'identité avec les exports et les captures épinglées, puis terminer les autres lots logiciels 2.1.2.
+
+## Publications et suivi GitHub — 28 décembre 2026
+
+- `6f42f4b7ebc2a46dadf572e351a405cb02159202` — `fix(flexfuel): preserve unbound identity observations`.
+- `b9cef36bb2d25b026c27009357e4184be46399df` — `fix(flexfuel): bind VAT report exports to session generations`.
+- `71e9e5e5209d355c193607f67731622ad2ec9144` — `fix(flexfuel): invalidate evidence on license tier changes`.
+- `a0439b1c7837f949e368eb1b41c3bfef5f7a67df` — `fix(flexfuel): expose identity audit across LFX years`.
+- Tous les commits sont publiés sur `chore/unified-ci` et la PR `#139` ; PR toujours ouverte, en brouillon et non fusionnée. HEAD après ces lots : `a0439b1c7837f949e368eb1b41c3bfef5f7a67df`.
+- Issue #143 actualisée avec les avancées de provenance, d'invalidation du contexte d'accès et de couverture d'interface ; elle reste ouverte faute de producteur applicatif UDS profilé complet et de profil OEM E39/E39A. Issue #142 reste ouverte : aucune nouvelle preuve d'adresse mémoire ECU n'a été obtenue.
+- Aucun test, build, compilation ou CI exécuté ; aucune opération ECU, écriture, action Firebase ou fusion réalisée.
