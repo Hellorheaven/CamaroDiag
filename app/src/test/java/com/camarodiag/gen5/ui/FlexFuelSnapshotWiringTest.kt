@@ -657,6 +657,7 @@ class FlexFuelSnapshotWiringTest {
         assertTrue(export.contains("CURRENT_ROUTE_MATCHED"))
         assertTrue(export.contains("BASELINE_AND_CURRENT_SAME_CAPTURE"))
         assertTrue(export.contains("currentOsCapture == null || hasCurrentFlexFuelOperatingSystemRoute(currentOsCapture)"))
+        assertTrue(export.contains("latest.fuelOsIdentityBaseline == observation.fuelOsIdentityBaseline &&"))
         for (field in listOf(
             "capturedAtUtcMillis", "connectionGeneration", "acquisitionGeneration",
             "transportSessionEpoch", "adapterHardwareId", "protocolNumber",

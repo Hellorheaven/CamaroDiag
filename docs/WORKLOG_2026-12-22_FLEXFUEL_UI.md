@@ -4036,3 +4036,10 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Revue statique : capture courante avec route identique ; route devenue obsolète avant export ; route changée pendant la préparation du fichier ; capture sans provenance complète ; baseline seule ; baseline et capture distinctes ; même objet épinglé et courant ; capture conservée historique après déconnexion. Contrat statique ajouté, non exécuté.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase, merge ou release.
 - Prochaine action : vérifier les transitions de baseline sur les changements de VIN, de compte et de profil, puis finaliser les derniers raccordements FlexFuel.
+
+## 28 décembre 2026 — correction de la garde de publication de l'export OSID
+
+- La revue du diff publié de `fdab9acc` a détecté une conjonction `&&` manquante entre la vérification du baseline inchangé et la vérification de route courante dans `current()`.
+- Correction appliquée immédiatement avant toute exécution de test/build : la garde de publication reste une chaîne de conditions booléennes valide et continue de revalider la route jusqu'à `beforePublish`. Le contrat statique d'export vérifie désormais explicitement cette conjonction.
+- Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelSnapshotWiringTest.kt` et présent journal. Aucun test, build, compilation ou CI exécuté.
+- Revue statique refaite sur la garde `current()`, les filtres `retained/current/historical`, les statuts de comparaison et les trois emplacements JSON d'identité.

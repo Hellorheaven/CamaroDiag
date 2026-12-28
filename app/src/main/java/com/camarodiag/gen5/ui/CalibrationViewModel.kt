@@ -3461,7 +3461,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 _vehicle.value == profile && hasPremiumLicense() &&
                 latest.gmlanIdentity == observation.gmlanIdentity &&
                 latest.fuelOsIdentityCurrent == observation.fuelOsIdentityCurrent &&
-                latest.fuelOsIdentityBaseline == observation.fuelOsIdentityBaseline
+                latest.fuelOsIdentityBaseline == observation.fuelOsIdentityBaseline &&
                 (currentOsCapture == null || hasCurrentFlexFuelOperatingSystemRoute(currentOsCapture))
         }
         calibrationScope.launch(Dispatchers.IO) {
