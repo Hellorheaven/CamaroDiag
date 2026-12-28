@@ -17,7 +17,7 @@ internal object J2534BridgeConnectionPreflight {
         require(port in 1024..65535) { "Invalid J2534 LAN bridge port" }
         val pairing = J2534BridgeTlsPairing.parse(pairingCode)
         pairing.localBridgeIpv4(host) // numeric private LAN only; no DNS lookup.
-        require(protocolNumber in setOf(33, 34, 35, 36, 63, 64)) {
+        require(protocolNumber == 0 || protocolNumber in setOf(33, 34, 35, 36, 63, 64)) {
             "Unsupported J2534 physical connection profile"
         }
         val maxId = if (can29Bit) 0x1FFFFFFF else 0x7FF
@@ -25,7 +25,7 @@ internal object J2534BridgeConnectionPreflight {
             requestCanId != responseCanId) {
             "Invalid J2534 request and response CAN identifiers"
         }
-        require(can29Bit == (protocolNumber in setOf(34, 36, 64))) {
+        if (protocolNumber != 0) require(can29Bit == (protocolNumber in setOf(34, 36, 64))) {
             "J2534 CAN identifier width does not match the selected profile"
         }
     }
