@@ -4043,3 +4043,12 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Correction appliquée immédiatement avant toute exécution de test/build : la garde de publication reste une chaîne de conditions booléennes valide et continue de revalider la route jusqu'à `beforePublish`. Le contrat statique d'export vérifie désormais explicitement cette conjonction.
 - Fichiers modifiés : `CalibrationViewModel.kt`, `FlexFuelSnapshotWiringTest.kt` et présent journal. Aucun test, build, compilation ou CI exécuté.
 - Revue statique refaite sur la garde `current()`, les filtres `retained/current/historical`, les statuts de comparaison et les trois emplacements JSON d'identité.
+
+## Publications complémentaires — 28 décembre 2026
+
+- `7bd53f512da2857f224c841bb5c9de7ffd5ff15c` — `fix(flexfuel): verify current route before pinning OSID`.
+- `fdab9accda7626ec1cb1cff18b46204b802bb9e5` — `fix(flexfuel): preserve stale OSID captures as historical exports`.
+- `37306996763734c0056faa97d1bf985c2a34aad5` — `fix(flexfuel): keep OSID export guard valid`.
+- Issue #143 mise à jour avec ces trois commits et le maintien explicite de l'absence de capture UDS profilée complète. Issue #142 reste ouverte, sans nouvelle preuve d'adresse mémoire ECU.
+- PR #139 reste ouverte, en brouillon et non fusionnée ; branche `chore/unified-ci`, HEAD `37306996763734c0056faa97d1bf985c2a34aad5`.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, action Firebase ou merge exécuté.
