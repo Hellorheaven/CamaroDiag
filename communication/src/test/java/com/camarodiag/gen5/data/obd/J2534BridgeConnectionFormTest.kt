@@ -43,6 +43,17 @@ class J2534BridgeConnectionFormTest {
         assertEquals(0x18DAF110, extended.requestCanId)
     }
 
+    @Test fun acceptsAutomaticDiscoveryForExplicit11And29BitAddressPairs() {
+        val standard = parse(profile = "0")
+        assertFalse(standard.can29Bit)
+        assertEquals(0, standard.protocolNumber)
+        val extended = parse(
+            request = "18DA10F1", response = "18DAF110", profile = "0"
+        )
+        assertTrue(extended.can29Bit)
+        assertEquals(0, extended.protocolNumber)
+    }
+
     @Test fun rejectsUnsafeHostAndMalformedPairingBeforeNetwork() {
         for (host in listOf(
             "", "localhost", "127.0.0.1", "8.8.8.8",
