@@ -3720,3 +3720,16 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Commits publiés sur chore/unified-ci : a6e4b427 (affichage), b0d0f113 (ressources anglaises), ef154ca4 (ressources françaises). PR #139 conservée ouverte en brouillon, sans fusion.
 - Non réalisés : tests, build, compilation, CI, communication ECU, écriture ECU, action Firebase, modification des issues #142/#143, merge ou release.
 - Suite technique immédiate : poursuivre la revue statique des champs Mode 09 sur le parcours applicatif complet et de leur présentation exportée, puis reprendre le raccordement UDS profilé uniquement à partir d'une capture réellement produite ; aucun DID/profil E39/E39A ne sera inventé.
+
+
+## 2026-12-28 — visibilité des tentatives d'identification Mode 09 dans OBD Scan
+
+- Revue du parcours existant : Obd2FeatureEngine conserve les échanges indépendants dans ObdMode09IdentityEvidence.rawAttempts en ordre d'acquisition ; ObdScanJsonExport exporte déjà cette liste par type d'information ; ObdScanScreen affichait les valeurs décodées, les répondants et les états incomplets, mais pas les tentatives brutes regroupées par champ.
+- Modification de ObdScanScreen.kt : affichage de chaque tentative brute pour VIN (0x02), CAL ID (0x04), CVN (0x06) et nom ECU (0x0A), sous le champ correspondant. L'ordre de la liste est conservé et les tentatives ne sont ni concaténées ni fusionnées. Chaque réponse est limitée à 1 024 caractères dans l'interface, avec une ellipse visible si elle est plus longue ; le modèle et l'export JSON restent inchangés et conservent la réponse complète.
+- Aucun changement de décodage, d'attribution physique, d'identité agrégée, de provenance, de statut OEM ou de transport. Aucune nouvelle requête ECU ; le rendu consomme exclusivement les preuves déjà présentes dans le rapport.
+- Fichier modifié : app/src/main/java/com/camarodiag/gen5/ui/ObdScanScreen.kt. Journal mis à jour.
+- Revue statique : contrôle du point d'insertion dans la carte Identification véhicule / ECU ; lecture de rawAttempts uniquement depuis mode09IdentityEvidence[type] ; parcours forEachIndexed sans tri ; affichage borné à 1 024 caractères ; l'export ObdScanJsonExport conserve déjà JSONArray(evidence.rawAttempts). Aucun test, build, compilation ou CI exécuté.
+- Publication : commit 2aea2d1a370a853150a7fe8925d68a0734847a66 sur chore/unified-ci, PR #139. Aucun nouveau branchement, aucune fusion, aucun changement de version.
+- Aucun accès ECU, écriture ECU, action Firebase, merge ou release.
+- Issues #142 et #143 inchangées : aucune adresse mémoire ECU, DID, profil E39/E39A ou capture UDS OEM de production nouvellement qualifiée.
+- Suite technique : poursuivre la revue statique du parcours d'identité UDS profilée et de ses producteurs réels, sans créer de profil OEM artificiel ni exposer une capture non produite par une session physique admissible.
