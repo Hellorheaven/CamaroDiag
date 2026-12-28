@@ -42,6 +42,8 @@ class J2534BridgeTransport(
     private var reader: BufferedReader? = null
     private var writer: BufferedWriter? = null
     @Volatile private var opened = false
+    @Volatile var negotiatedProtocolNumber: Int? = null
+        private set
     private var connectedResponseCanId: String? = null
     private var standardObdAdapterInfo: Map<String, String> = emptyMap()
     @Volatile private var scopedMemoryReadEnabled = false
@@ -149,13 +151,14 @@ class J2534BridgeTransport(
                      else selectedProtocolNumber == protocolNumber)
                 ) { "The PC bridge did not confirm the selected read-only CAN channel and ECU response." }
                 connectedResponseCanId = responseLabel
+                negotiatedProtocolNumber = selectedProtocolNumber
                 rawUdsConsoleAvailable = response.opt("rawUdsConsoleAvailable") == true
                 mileageObservationAvailable = response.opt("mileageObservationAvailable") == true
                 e39BootPartReadAvailable = J2534BridgeProtocol.supportsE39ReferenceRead(
                     can29Bit, requestCanId, responseCanId, selectedProtocolNumber,
                     response.opt("e39BootPartReadAvailable")
                 )
-                val memoryAllowed = response.opt("scopedPhysicalMemoryRead") == true
+                val memoryAllowed = protocolNumber != 0 && response.opt("scopedPhysicalMemoryRead") == true
                 approvedMemoryReadScope = if (memoryAllowed) runCatching {
                     // Older or malformed PC bridges may not supply physical
                     // profile evidence. Refuse memory privileges rather than
@@ -192,7 +195,7 @@ class J2534BridgeTransport(
                 standardObdPhysicalReadEnabled = response.opt("standardObdPhysicalRead") == true &&
                     J2534StandardObd.supportsChannel(requestCanId, responseCanId, selectedProtocolNumber)
                 standardObdClearEnabled = standardObdPhysicalReadEnabled &&
-                    J2534StandardObd.supportsPrimaryChannel(requestCanId, responseCanId, protocolNumber) &&
+                    J2534StandardObd.supportsPrimaryChannel(requestCanId, responseCanId, selectedProtocolNumber) &&
                     response.opt("standardObdClear") == true
                 opened = true
                 val adapter = response.optString("adapter", "J2534")
@@ -832,6 +835,7 @@ class J2534BridgeTransport(
         writer = null
         socket = null
         connectedResponseCanId = null
+        negotiatedProtocolNumber = null
         standardObdAdapterInfo = emptyMap()
         opened = false
         scopedMemoryReadEnabled = false
