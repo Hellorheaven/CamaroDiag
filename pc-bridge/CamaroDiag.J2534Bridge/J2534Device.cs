@@ -178,21 +178,18 @@ internal sealed partial class J2534Device : IDisposable
 
         _automaticDiscoveryReply = null;
         var candidates = can29Bit ? new[] { 34, 36 } : new[] { 33, 35 };
+        var confirmedProfiles = new List<int>();
+
+        // Check every width-compatible HS-CAN candidate. Selecting the first
+        // responder would hide an ambiguous physical setup.
         foreach (var candidate in candidates)
         {
             ensureCurrent();
             try
             {
                 Open(requestCanId, responseCanId, can29Bit, candidate, automaticDiscovery: true);
-                var reply = ConfirmStandardObdProfile(1800, ensureCurrent);
-                if (reply is not null)
-                {
-                    _automaticDiscoveryReply = reply;
-                    return candidate;
-                }
-
-                // A connected driver channel without a positive ECU response
-                // is not a detected profile. Release it before the next candidate.
+                if (ConfirmStandardObdProfile(1800, ensureCurrent) is not null)
+                    confirmedProfiles.Add(candidate);
                 CloseChecked();
             }
             catch (DiscoveryProfileRejectedException)
@@ -209,8 +206,32 @@ internal sealed partial class J2534Device : IDisposable
             }
         }
 
-        throw new InvalidOperationException(
-            "No compatible HS-CAN J2534 profile returned a complete positive Mode 01 PID 00 response.");
+        if (confirmedProfiles.Count != 1)
+            throw new InvalidOperationException(confirmedProfiles.Count == 0
+                ? "No compatible HS-CAN J2534 profile returned a complete positive Mode 01 PID 00 response."
+                : "More than one HS-CAN J2534 profile returned a positive ECU response; automatic selection is ambiguous. Use the manual profile selection.");
+
+        // Reopen and reconfirm the unique candidate after all other candidate
+        // channels have been closed. The retained evidence belongs to this final
+        // channel, not to an earlier probe or a previous connection generation.
+        ensureCurrent();
+        var selected = confirmedProfiles[0];
+        try
+        {
+            Open(requestCanId, responseCanId, can29Bit, selected, automaticDiscovery: true);
+            var reply = ConfirmStandardObdProfile(1800, ensureCurrent);
+            if (reply is null)
+                throw new InvalidOperationException(
+                    "The uniquely responding J2534 profile did not answer the final confirmation request.");
+            _automaticDiscoveryReply = reply;
+            return selected;
+        }
+        catch
+        {
+            if (_library != IntPtr.Zero || _deviceOpened || _channelConnected || _opened)
+                CloseChecked();
+            throw;
+        }
     }
 
     public void Open(int requestCanId, int responseCanId, bool can29Bit, int protocolNumber,
