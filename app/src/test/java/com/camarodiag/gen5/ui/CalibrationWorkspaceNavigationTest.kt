@@ -109,4 +109,27 @@ class CalibrationWorkspaceNavigationTest {
             assertEquals(keys.indexOf("maps") + 1, keys.indexOf("memory"))
         }
     }
+
+    @Test fun partialWritePreviewPublishesOnlyForItsCapturedRequestAndWorkspace() {
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt").readText()
+        assertTrue(source.contains("@Volatile private var partialWritePreviewGeneration"))
+        assertTrue(source.contains("@Volatile private var partialWritePreviewJob"))
+        val preview = source.substringAfter("fun previewPartialCalibrationWrite(")
+            .substringBefore("fun exportCalibrationDefinitionTemplate(")
+        assertTrue(preview.indexOf("val snapshot = _calibrationWorkspace.value") <
+            preview.indexOf("calibrationScope.launch(Dispatchers.IO)"))
+        assertTrue(preview.contains("val previewGeneration = ++partialWritePreviewGeneration"))
+        assertTrue(preview.contains("partialWritePreviewJob?.cancel()"))
+        for (guard in listOf(
+            "previewGeneration == partialWritePreviewGeneration",
+            "isCurrentAccountGeneration(ownerGeneration)",
+            "hasPremiumLicense()",
+            "_vehicle.value == profile",
+            "fileGeneration == calibrationFileImportGeneration",
+            "workspaceMatches(latest)"
+        )) assertTrue("Missing preview publication guard: $guard", preview.contains(guard))
+        assertTrue(preview.contains("if (current(latest)) latest.copy("))
+        assertTrue(preview.contains("compareAndSet(latest, updated)"))
+        assertTrue(preview.contains("mapVerifiedForTargetEcu = false"))
+    }
 }

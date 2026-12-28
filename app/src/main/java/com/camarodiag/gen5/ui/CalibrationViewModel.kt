@@ -2190,6 +2190,8 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
     }
 
     @Volatile private var calibrationFileImportGeneration = 0L
+    @Volatile private var partialWritePreviewGeneration = 0L
+    @Volatile private var partialWritePreviewJob: Job? = null
 
     fun importCalibrationFile(uri: Uri) {
         if (!requirePremiumLicense()) return
@@ -2490,13 +2492,44 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         programBlockBytes: Int
     ) {
         if (!requirePremiumLicense()) return
+        // Capture every input on the caller thread. A queued IO coroutine must not
+        // silently bind old geometry to a newer file or vehicle workspace.
+        val previewGeneration = ++partialWritePreviewGeneration
+        partialWritePreviewJob?.cancel()
+        partialWritePreviewJob = null
         val ownerGeneration = accountSessionGeneration
-        calibrationScope.launch(Dispatchers.IO) {
-            val snapshot = _calibrationWorkspace.value
+        val profile = _vehicle.value
+        val fileGeneration = calibrationFileImportGeneration
+        val snapshot = _calibrationWorkspace.value
+
+        fun workspaceMatches(latest: CalibrationWorkspaceState) =
+            latest.importedFilePath == snapshot.importedFilePath &&
+                latest.activeFilePath == snapshot.activeFilePath &&
+                latest.comparisonFilePath == snapshot.comparisonFilePath &&
+                latest.inspectionFormat == snapshot.inspectionFormat
+
+        fun current(latest: CalibrationWorkspaceState = _calibrationWorkspace.value) =
+            previewGeneration == partialWritePreviewGeneration &&
+                isCurrentAccountGeneration(ownerGeneration) &&
+                hasPremiumLicense() &&
+                _vehicle.value == profile &&
+                fileGeneration == calibrationFileImportGeneration &&
+                workspaceMatches(latest)
+
+        _calibrationWorkspace.update { latest ->
+            if (current(latest)) latest.copy(
+                partialWriteSummary = null,
+                partialWriteChangedBytes = null,
+                partialWriteSectorAddresses = emptyList()
+            ) else latest
+        }
+
+        val job = calibrationScope.launch(Dispatchers.IO) {
             var originalBytes: ByteArray? = null
             var modifiedBytes: ByteArray? = null
             var sectorPlan: EcuPartialWritePlanner.Preview? = null
             try {
+                if (!current()) return@launch
                 require(snapshot.inspectionFormat == "RAW_BINARY" &&
                     snapshot.comparisonFilePath != null) { "Two raw BIN files are required." }
                 val original = File(
@@ -2511,12 +2544,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 val planningContext = currentCoroutineContext()
                 fun requirePlanningContextCurrent() {
                     planningContext.ensureActive()
-                    val latest = _calibrationWorkspace.value
-                    if (!isCurrentAccountGeneration(ownerGeneration) || !hasPremiumLicense() ||
-                        latest.comparisonFilePath != snapshot.comparisonFilePath ||
-                        latest.importedFilePath != snapshot.importedFilePath ||
-                        latest.activeFilePath != snapshot.activeFilePath
-                    ) throw CancellationException("Calibration context changed during image read")
+                    if (!current()) throw CancellationException("Calibration preview context changed")
                 }
                 val originalImage = readBoundedCalibrationFile(original, guard = ::requirePlanningContextCurrent)
                 originalBytes = originalImage
@@ -2545,11 +2573,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 val addresses = plan.affectedSectors.take(16).map {
                     "0x" + it.absoluteAddress.toString(16).uppercase()
                 }
-                // Do not publish a plan calculated from an old image onto a
-                // workspace concurrently changed after the context check.
+                // Compare-and-set plus the request token prevents a slower,
+                // superseded preview from replacing the newest result.
                 while (true) {
-                    requirePlanningContextCurrent()
                     val latest = _calibrationWorkspace.value
+                    if (!current(latest)) throw CancellationException(
+                        "Calibration preview was superseded before publication")
                     val updated = latest.copy(
                         partialWriteSummary = summary,
                         partialWriteChangedBytes = plan.changedBytes,
@@ -2560,13 +2589,14 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (!isCurrentAccountGeneration(ownerGeneration)) return@launch
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    partialWriteSummary = host.getApplication<Application>()
-                        .getString(R.string.cal_expert_patch_invalid),
-                    partialWriteChangedBytes = null,
-                    partialWriteSectorAddresses = emptyList()
-                )
+                _calibrationWorkspace.update { latest ->
+                    if (current(latest)) latest.copy(
+                        partialWriteSummary = host.getApplication<Application>()
+                            .getString(R.string.cal_expert_patch_invalid),
+                        partialWriteChangedBytes = null,
+                        partialWriteSectorAddresses = emptyList()
+                    ) else latest
+                }
             } finally {
                 sectorPlan?.affectedSectors?.forEach { sector ->
                     sector.originalBytes.fill(0)
@@ -2575,6 +2605,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 originalBytes?.fill(0)
                 modifiedBytes?.fill(0)
             }
+        }
+        partialWritePreviewJob = job
+        job.invokeOnCompletion {
+            if (partialWritePreviewJob === job) partialWritePreviewJob = null
         }
     }
 

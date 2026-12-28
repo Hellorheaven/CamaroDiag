@@ -3763,3 +3763,15 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Point de conformité existant laissé intact : `FirmwareUpdatesViewModel.firstInstallConnectorFirmware` appelle la fonction Firebase `checkConnectorFirstInstallOwner` pour l'installation initiale du firmware du boîtier. Ce n'est pas un appel de licence. Aucun appel ni changement Firebase n'a été effectué ; une décision explicite est nécessaire avant toute modification de ce service, conformément à la règle Firebase du projet.
 - Aucun changement fonctionnel de code dans cette revue. Aucun test, build, compilation, CI, communication ECU, écriture physique, flash, action Firebase ou merge.
 - Prochaine action : poursuivre le raccordement FlexFuel logiciel qui peut être finalisé sans profil OEM, en reprenant les actions expert de la page Calibration et leurs prévisualisations/exportations, sans les confondre avec une programmation ECU active.
+
+
+## 2026-12-28 — correction du cycle de vie des prévisualisations d'écriture partielle
+
+- Parcours complet vérifié : bouton `CalibrationWorkspaceScreen.onPreviewPartialWrite` → `CamaroDiagApp` → `MainViewModel.previewPartialCalibrationWrite` → `CalibrationViewModel.previewPartialCalibrationWrite` → `EcuPartialWritePlanner.preview`. Cette action ne programme rien : elle calcule uniquement les secteurs d'effacement impactés à partir de deux BIN locaux et d'une géométrie saisie par l'utilisateur, toujours non vérifiée.
+- Défaut démontré : les appels pouvaient s'exécuter en parallèle ; l'ancien calcul pouvait publier son résultat ou son erreur après une demande plus récente. Le snapshot des fichiers était également lu à l'intérieur de la coroutine IO, après le clic, et non au déclenchement de la demande.
+- Correction : capture du véhicule, de la génération d'import, des chemins/format du workspace et de la génération de demande avant lancement ; annulation du calcul précédent ; publication et erreur conditionnées par le même jeton, le compte/licence, le véhicule et les chemins de fichiers ; comparaison-and-set pour empêcher l'écrasement d'un état plus récent. Les tableaux d'octets et secteurs temporaires continuent d'être effacés dans `finally`.
+- Contrat statique ajouté à `CalibrationWorkspaceNavigationTest.kt` pour la capture avant lancement, le jeton de dernière demande, les gardes de contexte et le maintien de `mapVerifiedForTargetEcu = false`. Test non exécuté.
+- Aucun service de lecture/écriture ECU ajouté ; aucune autorisation de programmation déduite de cette prévisualisation.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/test/java/com/camarodiag/gen5/ui/CalibrationWorkspaceNavigationTest.kt`, présent journal.
+- Revue statique du lot effectuée sur les transitions compte, véhicule, import BIN, import comparaison, édition de table et suppression du workspace. Aucune publication tardive ne peut survivre aux gardes compte/véhicule/génération/chemins ; une nouvelle demande invalide immédiatement la précédente.
+- Publication dans la PR #139, branche `chore/unified-ci`. Aucun test, build, compilation ou CI exécuté.
