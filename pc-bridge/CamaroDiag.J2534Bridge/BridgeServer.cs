@@ -179,13 +179,24 @@ internal sealed class BridgeServer
                         var requestId = ParseHexId(root, "requestCanId");
                         var responseId = ParseHexId(root, "responseCanId");
                         var can29 = root.TryGetProperty("can29Bit", out var canElement) && canElement.GetBoolean();
-                        var protocolNumber = root.TryGetProperty("protocolNumber", out var protocolElement)
+                        var requestedProtocolNumber = root.TryGetProperty("protocolNumber", out var protocolElement)
                             ? protocolElement.GetInt32() : 33;
+                        var automaticDiscovery = requestedProtocolNumber == 0;
+                        int protocolNumber;
+                        if (automaticDiscovery)
+                            protocolNumber = device.OpenAutomatic(requestId, responseId, can29,
+                                () => EnsureClientConnected(client));
+                        else
+                        {
+                            protocolNumber = requestedProtocolNumber;
+                            device.Open(requestId, responseId, can29, protocolNumber);
+                        }
                         var baudRate = J2534Device.ProfileBaudRate(protocolNumber);
-                        device.Open(requestId, responseId, can29, protocolNumber);
                         await writer.WriteLineAsync(JsonSerializer.Serialize(new
                         {
                             ok = true,
+                            automaticDiscovery,
+                            ecuResponseConfirmed = automaticDiscovery,
                             adapter = device.AdapterName,
                             driver = Path.GetFileName(device.DriverPath),
                             protocol = protocolNumber is 63 or 64 ? "SW-ISO15765" : "ISO15765",
@@ -448,6 +459,15 @@ internal sealed class BridgeServer
                 throw new InvalidDataException("Noncanonical bridge request framing.");
             line.Append(character[0]);
         }
+    }
+
+    private static void EnsureClientConnected(TcpClient client)
+    {
+        var socket = client.Client;
+        if (!client.Connected ||
+            (socket.Poll(0, SelectMode.SelectRead) && socket.Available == 0))
+            throw new OperationCanceledException(
+                "The Android client cancelled J2534 profile discovery.");
     }
 
     internal static bool IsPrivateNetworkAddress(IPAddress address)
