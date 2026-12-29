@@ -26,7 +26,7 @@ Le 74HC125 est un composant THT DIP-14 : il respecte la contrainte de ne pas fai
 
 | Élément | Connexion proposée | État |
 |---|---|---|
-| ESP32-S3 GPIO4 | TWAI_TX → entrée A1 du 74HC125 (broche 2) | candidat, à confirmer sur la carte exacte |
+| ESP32-S3 GPIO5 | TWAI_RX ← RXD du SN65HVD230 | candidat, à confirmer |
 | ESP32-S3 GPIO5 | TWAI_RX ← RXD du SN65HVD230 | candidat, à confirmer |
 | ESP32-S3 GPIO6 | commande /OE1 du 74HC125 (broche 1) | candidat ; haut = TX bloqué, bas = TX autorisé |
 | 74HC125 broche 3 | sortie Y1 → TXD du SN65HVD230 | liaison série de transmission |
@@ -39,7 +39,7 @@ Le 74HC125 est un composant THT DIP-14 : il respecte la contrainte de ne pas fai
 | J1962 pin 4 | masse châssis | séparée, non raccordée dans ce prototype |
 | J1962 pin 16 | VBAT | **non connecté** |
 
-Les broches non utilisées du 74HC125 doivent être fixées à des niveaux logiques définis ; aucune entrée CMOS ne doit flotter. Le mapping GPIO reste à confirmer avec la révision exacte de la DevKitC-1 et les broches déjà utilisées par le firmware USB.
+Les broches non utilisées du 74HC125 doivent être fixées à des niveaux logiques définis ; aucune entrée CMOS ne doit flotter. Le pinout constructeur expose GPIO4/5/6 sur J1 et réserve GPIO19/20 au USB natif. Le profil firmware `esp32s3_devkitc1_n16r8_profile.h` retient donc GPIO4/5/6 pour TX/RX/TX_GATE_N. Vérifier la référence N16R8 et la continuité physique à réception avant montage ; cette vérification de réception n'est pas un essai véhicule.
 
 **Logique de sécurité du TX gate :** /OE haut = sortie du buffer haute impédance ; la résistance sur TXD maintient le transceiver à l'état recessif. /OE bas = transmission possible. La résistance externe maintient l'émission bloquée pendant reset, boot ou perte de commande GPIO. Ce gate n'est ni une isolation galvanique ni une protection contre les surtensions.
 
