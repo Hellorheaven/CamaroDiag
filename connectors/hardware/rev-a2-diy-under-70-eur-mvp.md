@@ -57,7 +57,7 @@ Les broches non utilisées du 74HC125 doivent être fixées à des niveaux logiq
 | Gaine, câblage et petites fournitures | 2–4 € |
 | **Sous-total indicatif** | **32,53–41,63 €** |
 | Réserve livraison multi-fournisseurs | 8–15 € |
-| **Total estimé livré** | **40,48–56,48 €** |
+| **Total estimé livré** | **40,53–56,63 €** |
 
 Les prix et stocks ont été consultés le 29 décembre 2026. Les frais de port exacts et le connecteur J1962 doivent être confirmés avant achat. Le total reste volontairement sous 70 € avec une marge de sécurité. Aucun achat n'a été effectué.
 
