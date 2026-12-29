@@ -145,7 +145,7 @@ object GmlanFlexFuelCandidateRead {
         fun report(matched:Boolean,stopped:Boolean,
             identityStatus:FinalIdentityStatus=if(matched) FinalIdentityStatus.MATCHED
                 else FinalIdentityStatus.UNCONFIRMED,
-            transportSynchronizedAfterObservationTimeout:Boolean=false)=Report(before.vin,before.osid,
+            transportSynchronizedAfterObservationTimeout:Boolean=false)=Report(before.vin,verifiedOsid,
             observations.toList(),matched,stopped,
             bootAvailable,
             bootBefore,bootAfter,requestCanId=client.physicalRequestCanId,
