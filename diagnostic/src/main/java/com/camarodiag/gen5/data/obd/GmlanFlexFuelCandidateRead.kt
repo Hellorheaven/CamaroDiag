@@ -130,7 +130,11 @@ object GmlanFlexFuelCandidateRead {
     suspend fun acquire(client:UdsClient, expectedVin:String, requireCurrent:()->Unit,
         onProgress:(Report)->Unit = {}):Report {
         val before=GmlanReadOnlyIdentity.readStable(client,expectedVin,requireCurrent)
-        require(before.osid==REFERENCE_OS) { "This candidate read is scoped to OS 12648907." }
+        val verifiedOsid = before.osid
+            ?: error("No E39/E39A OEM module-to-DID definition currently verifies an operating-system identifier; VAT candidate reads are not attempted.")
+        require(verifiedOsid == REFERENCE_OS) {
+            "This candidate read is scoped to verified OS 12648907; observed OS $verifiedOsid is different."
+        }
         fun hex(bytes:ByteArray)=bytes.joinToString("") {
             "%02X".format(java.util.Locale.ROOT,it.toInt() and 255)
         }
