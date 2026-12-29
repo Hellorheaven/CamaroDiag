@@ -4636,3 +4636,10 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Correction des contradictions internes du pin allocation : les GPIO READY/heartbeats/modes/retours sécurité sont maintenant référencées à la section 7, les états reset et gates matériels restent à détailler. La documentation ne dit plus que ces GPIO sont « non allouées ».
 - Aucun schéma KiCad/PCB ni fichier de fabrication n'est encore présent. Aucun test/build/CI/mesure ou essai véhicule.
 - Commits : 0c921a26896c5cc590be17656a9201a39b4408f3 ; f67cd42178fc143f8a5ef7c4b463da03c56e64bf.
+
+
+## 2026-12-29 — contrainte d'entrée LM5176 / protection VBAT
+
+- Revue croisée des plages VIN du chemin de puissance : LM74800-Q1 est limité à 65 V, alors que le LM5176-Q1 de la sortie programmable accepte 4,2–55 V. Ajout d'une exigence explicite : l'OVP réel du rail U_PROG doit rester sous 55 V avec marges/tolérances, et la sortie programmable doit être matériellement inhibée si VBAT chute sous 4,2 V pendant le démarrage moteur. Le buck 5 V principal LM65635-Q1 conserve sa plage 3–65 V / transitoire 70 V <100 ms.
+- Mise à jour de rev-a2-power-tree-candidates.md ; aucun seuil OVP, TVS, MOSFET ou calcul transitoire n'est encore figé.
+- Commit : 786dce2c255049e537e73001e7ab381281ee4945.
