@@ -10,6 +10,7 @@
 6. Adaptateurs MCU internes BOOT/BDM/Nexus/JTAG en option, selon référence exacte ; ne pas assimiler un MCU à une EEPROM SPI.
 
 ## Dossiers de conception
+- [Arbre d'alimentation Rev A2](rev-a2-power-tree-candidates.md) — références candidates pour l'entrée VBAT, les rails 5/3,3 V et la sortie programmable J2534 ; valeurs et protections externes encore à dimensionner.
 - [Allocation STM32G474RET6 Rev A2](rev-a2-stm32g474-pin-allocation.md) — trois contrôleurs FDCAN, mapping LQFP64 des trois réseaux Camaro 2012 LFX et correction du conflit SPI CS/FDCAN2.
 - [Architecture physique J2534 / GMLAN Rev A2](rev-a2-j2534-gmlan-architecture.md) — matrice DLC corrigée, ressources J2534-1, extensions GM, architecture des voies physiques et livrables requis avant fabrication.
 - [Architecture d'interconnexion Rev A](rev-a-interconnect.md) — blocs fonctionnels et liaisons candidates.
