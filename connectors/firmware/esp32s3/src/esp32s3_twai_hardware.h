@@ -33,13 +33,14 @@ class Esp32S3TwaiHardware {
     gate.pull_down_en=GPIO_PULLDOWN_DISABLE;
     gate.intr_type=GPIO_INTR_DISABLE;
     if(gpio_config(&gate)!=ESP_OK||gpio_set_level(pins_.txGateN,1)!=ESP_OK)return fail();
-    return gpio_get_level(pins_.txGateN)==1;
+    initialized_=gpio_get_level(pins_.txGateN)==1;
+    return initialized_;
   }
 
   // Called only by the already-admitted local owner after durable intent.
   // TWAI starts with the external TX gate closed; the gate opens last.
   bool start(const J1979UsbCampaign::Profile& profile){
-    if(recovery_||installed_||running_||!qualified_||!qualified_()||
+    if(!initialized_||recovery_||installed_||running_||!qualified_||!qualified_()||
        !admitted_||!admitted_()||!J1979CanReadSession::physicalPair(
           profile.tx,profile.rx,profile.extended)||profile.extended||profile.freeze||profile.live||
        profile.budgetMs<1||profile.budgetMs>600000u||!validPins())return false;
@@ -90,7 +91,7 @@ class Esp32S3TwaiHardware {
   bool running()const{return running_&&!recovery_;}
   bool recoveryRequired()const{return recovery_;}
   bool txInhibited()const{
-    return pins_.txGateN!=GPIO_NUM_NC&&gpio_get_level(pins_.txGateN)==1;
+    return initialized_&&pins_.txGateN!=GPIO_NUM_NC&&gpio_get_level(pins_.txGateN)==1;
   }
 
  private:
@@ -100,6 +101,6 @@ class Esp32S3TwaiHardware {
   }
   bool fail(){recovery_=true;(void)stopAndVerify();recovery_=true;return false;}
   Pins pins_;Qualified qualified_;Admission admitted_;
-  bool installed_=false,running_=false,recovery_=false;
+  bool initialized_=false,installed_=false,running_=false,recovery_=false;
 };
 }
