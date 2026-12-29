@@ -4679,3 +4679,15 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Sources : https://www.nxp.com/products/TJA1055T ; https://www.nxp.com/docs/en/data-sheet/TJA1055.pdf ; https://www.nxp.com/products/TJA1054A ; https://www.seattleautomotive.com/files/EL06-7401SEM-1.pdf.
 - Aucun achat, schéma KiCad, calcul thermique, test, build, CI ou mesure électrique.
 - Commits : a951a6bae7e7b84ce57aaadba2c868666c4ac757 ; 259cce53cef36061e426243a7f150ff5a0895755.
+
+
+## 2026-12-29 — re-baseline CamaroDiagConnector sur VXDIAG VCX FD
+
+- À la demande de l'utilisateur, le benchmark matériel est corrigé : la référence est le **VXDIAG VCX FD**, pas le VCX PLUS.
+- Relecture de l'état réel de la branche et de la PR : branche `chore/unified-ci`, PR #139 ouverte/draft/non fusionnée, HEAD initial `5d8f29d263e893e7d027c48428ea97047fcb9e9a). Le worklog principal a été relu avant modification.
+- Sources fabricant consultées : comparaison officielle VCX, page produit VCX FD et FAQ officielle. La FAQ indique que le VCX FD est actuellement centré sur GM et Ford/Mazda ; il ne faut donc pas présenter la licence comme une activation instantanée de toutes les marques. La page produit/fabricant annonce double processeur, DoIP, CAN FD, USB-C/WLAN/Ethernet et alimentation 9–36 V. La fiche Automan annonce trois canaux CAN FD simultanés jusqu'à 5 Mbit/s ; ce chiffre est conservé comme cible de benchmark, à confirmer contractuellement.
+- Nouveau document `connectors/hardware/rev-a2-vcx-fd-reference-architecture.md` : matrice fonctionnelle, distinction matériel/licence/API OEM, architecture processeur réseau + protocole, blocs électriques, règles de commutation DLC et critères de gel BOM/PCB.
+- Nouveau diagramme logique `connectors/hardware/rev-a2-vcx-fd-block-architecture.mmd` : entrée DLC, matrice protégée, trois canaux CAN FD, PHY legacy séparés, DoIP, double domaine processeur, alimentation et superviseur de sécurité.
+- README, architecture J2534/GMLAN et pin allocation STM32G474 complétés pour marquer les anciennes hypothèses comme provisoires. Le STM32G474 reste un candidat de prototype trois-FDCAN ; ESP32-S3 n'est plus figé comme processeur réseau final.
+- Les documents Rev A1/Rev A2 restent des études : aucun schéma KiCad, PCB, matrice DLC détaillée, PHY DoIP, BOM finale ni qualification des composants n'est déclaré terminé.
+- Aucun achat, fabrication, test, build, CI, mesure électrique ou essai véhicule exécuté. Aucun firmware, Firebase, licence ou donnée ECU modifié.
