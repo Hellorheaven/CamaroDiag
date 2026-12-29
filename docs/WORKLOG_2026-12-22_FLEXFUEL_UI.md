@@ -4496,3 +4496,12 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Correction de la feuille SWCAN et du registre BOM : distinction entre la plage de caractérisation 5–27 V, le fonctionnement complet 6–18 V, le fonctionnement à tension réduite entre 5 et 6 V et la limite 18–27 V (une minute à 85 °C), conformément à la section VBAT de la datasheet onsemi NCV7356/D Rev.14.
 - La broche 5 reste alimentée par un net batterie protégé dédié, jamais par le rail logique +5V_SYS. Les limites absolues du transceiver ne qualifient pas l'entrée d'alimentation globale du Connector.
 - Fichiers modifiés : `rev-a1-swc-can-sheet.md`, `rev-a1-pinout-bom.md`, et ce journal. Revue documentaire uniquement ; aucun schéma KiCad, ERC/DRC, PCB, Gerber, build, test, mesure ou raccordement effectué.
+
+
+## 29 décembre 2026 — contrat électrique détaillé de l'interlock Rev A1
+
+- Création de `connectors/hardware/rev-a1-power-interlock.md` comme spécification de capture de la feuille superviseur/interlock : nets de surveillance, logique de permission TX, table OFF/STARTUP/IDLE/READ_SESSION/FAULT, séquencement et testpoints.
+- Recoupement du mode sûr SWCAN avec la feuille NCV7356D1R2G : MODE0=0 et MODE1=0 maintiennent le transceiver en Sleep Mode ; le HS-CAN conserve STB haut en standby. Les gates TX restent indépendantes du contrôle logiciel.
+- Le premier PCB reste limité au diagnostic OBD ; TARGET_VCC_SW et BENCH_BUF_OE sont réservés à une future carte fille et restent hors DLC.
+- Aucune temporisation, valeur de composant, GPIO de production ou MPN d'interlock n'a été inventé. La sélection du watchdog, des gates, des protections et du régulateur dépend encore des datasheets et du budget électrique.
+- Mise à jour de `connectors/hardware/README.md`. Revue documentaire et logique uniquement ; aucun KiCad, footprint, PCB, Gerber, BOM achetable, ERC/DRC, build, test, mesure, flash, communication ECU ou fabrication.
