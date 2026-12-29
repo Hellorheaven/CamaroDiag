@@ -4569,3 +4569,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Source : https://charm.li/Chevrolet/2012/Camaro%20V6-3.6L/Repair%20and%20Diagnosis/Powertrain%20Management/Computers%20and%20Control%20Systems/Information%20Bus/Diagrams/Electrical%20Diagrams/ (schémas de communication OEM reproduits dans la documentation de service).
 - Aucun brochage ECM complet, MPN de PHY, schéma KiCad ou routage PCB n'est déclaré validé par cette seule source. Pas de tests/build/CI/mesures ou essai véhicule.
 - Commit : f0f48886b18f247cca285b80dc3d9eef9a9c7c6b.
+
+
+## 2026-12-29 — allocation MCU des trois réseaux Camaro 2012 LFX
+
+- Vérification directe de la datasheet officielle ST DS12288 Rev 6 : STM32G474RET6 dispose de trois contrôleurs FDCAN indépendants, pas seulement un ou deux. Le pinout LQFP64 confirme FDCAN1 RX/TX sur PA11/PA12 (pads 45/46), FDCAN2 RX/TX sur PB5/PB6 (pads 58/59) et FDCAN3 RX/TX sur PA8/PA15 (pads 42/51).
+- Décision matérielle : conserver STM32G474RET6 pour piloter sans contrôleur CAN externe les trois réseaux observés dans les schémas Camaro 2012 V6-3.6L : HS-GMLAN principal, HS-GMLAN Bus 2/chassis et Low-Speed GMLAN/SWCAN. Chaque contrôleur garde son transceiver physique et son gate TX indépendant.
+- Création de connectors/hardware/rev-a2-stm32g474-pin-allocation.md avec le mapping complet candidat. Détection d'un conflit dans le registre Rev A1 : PB6 était attribué au SPI CS alors qu'il est nécessaire à FDCAN2_TX. Le CS candidat est déplacé vers PB7 (pad 60), à intégrer au firmware/Board HAL avant activation. Les GPIO READY/heartbeats/interlock restent à allouer après table complète.
+- README matériel et architecture Rev A2 mis à jour pour référencer cette décision. Le firmware actuel n'est pas déclaré compatible avec FDCAN2/FDCAN3 : leur intégration logicielle reste à faire.
+- Source fabricant : https://www.st.com/resource/en/datasheet/stm32g474re.pdf (Table 1, trois FDCAN ; Table 12, AF/pads LQFP64). Aucun test FDCAN, build, CI, mesure électrique ou essai véhicule n'a été exécuté.
+- Commits : 66bd8221cea4e1e7b8f08a4fee5e5ba08eaba0cf ; a166d9eadaa0986b4d79aead956c7fd13ed6ac14 ; 1dbdc973be3d11699fac531ed5d83bb46a6581cf.
