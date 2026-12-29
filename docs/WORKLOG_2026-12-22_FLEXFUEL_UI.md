@@ -4813,7 +4813,7 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 ## 29 décembre 2026 — CamaroDiagConnector : sécurisation du MVP DIY sous 70 €
 
 ### Décision de conception
-- Confirmation du véritable objectif : interface DIY fonctionnelle nettement moins chère que le VXDIAG VCX FD (~150 €), budget matériel livré visé 43–57 €, plafond absolu 70 €.
+- Confirmation du véritable objectif : interface DIY fonctionnelle nettement moins chère que le VXDIAG VCX FD (~150 €), budget matériel livré estimé 40–56 €, plafond absolu 70 €.
 - Pas de fabricant, pas de sous-traitance PCBA, pas de CMS à souder par l'utilisateur, pas d'ELM327 obligatoire.
 - Le MVP reste un seul canal CAN classique pour la Camaro Gen 5 LFX ; CAN FD, SWCAN, K-Line, J1850, Mid-Speed, DoIP et J2534 restent hors périmètre initial.
 
@@ -4828,7 +4828,7 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Waveshare SN65HVD230 : 4,75 € TTC affichés, stock affiché par Go Tronic.
 - 74HC125N DIP-14 THT : 0,73 € TTC affichés.
 - J1962, boîtier, câbles et petites fournitures : estimations à reconfirmer.
-- Total estimé livré : 41,48–56,48 €, sous le plafond de 70 €. Aucun achat effectué.
+- Total estimé livré : 40,03–55,63 €, sous le plafond de 70 €. Aucun achat effectué.
 
 ### Fichiers modifiés / créés
 - Modifié : `connectors/hardware/rev-a2-diy-under-70-eur-mvp.md` — architecture, TX gate, budget, périmètre et limites électriques.
