@@ -4589,3 +4589,12 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Sources fabricant : pages produit TI LM74800-Q1, LM65635-Q1, TPS62133A-Q1 et LM5176-Q1. Les MPN exacts sont des candidats actifs repérés ; les stocks ne sont pas confirmés et aucune commande n'est passée.
 - Aucun schéma de puissance KiCad, calcul thermique/transitoire final, ERC/DRC, build, test ou mesure n'a été exécuté.
 - Commits : dbbe8a8cd4f9aa72e1b35c4f2238f12e300e7e0e ; 185f61a0920c5fe726b5075c2e8adf9a714ebde2 ; 682e07ae65e994e1ac24f75b7f22ef9b216a5be0.
+
+
+## 2026-12-29 — validation documentaire du PHY K-Line
+
+- Vérification de la page produit ST et de la datasheet L9637 : le MPN automobile E-L9637D013TR est actif, SO-8, interface ISO 9141, VS 4,5–36 V (40 V transitoires), VCC 3–7 V, entrée TX TTL, sorties RX/LO référencées à VCC et limite K typique 60 mA.
+- La conception peut étudier VCC=3,3 V pour les GPIO STM32, mais la datasheet indique les essais caractéristiques à 5 V et garantit la plage VCC par conception : la revue détaillée des seuils reste requise. L9637 n'est pas assimilé à un driver L-Line complet : LI/LO forment le comparateur L, un étage de sortie L-Line externe reste à concevoir.
+- Mise à jour de rev-a2-j2534-gmlan-architecture.md avec MPN exact et limites. Pas d'achat recommandé, pas de footprint ni de schéma K/L final.
+- Source : https://www.st.com/resource/en/datasheet/l9637.pdf ; https://www.st.com/en/automotive-analog-and-power/l9637.html.
+- Commit : f7feaaaa5eb5c54db3ff3f311ff5e3215ba5c232.
