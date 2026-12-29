@@ -4661,3 +4661,11 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Mise à jour du bloc conséquences PCB de rev-a2-stm32g474-pin-allocation.md : trois voies internes FDCAN1/2/3 vers HS principal, chassis et SWCAN ; quatrième voie DLC3/11 optionnelle via MCP2518FD/SPI2 avec son PHY dédié et son enable propre. L'interlock global coupe les quatre voies.
 - Aucun autre mapping de pin n'a été changé dans cette correction.
 - Commit : a7813736d71ba67155061f8e81b34e23d2a8bd86.
+
+
+## 2026-12-29 — correction pinout SPI2 / GPIO expander
+
+- Revue de la table d'allocation après ajout MCP2518FD : suppression du doublon J1850_PWM_RX qui était encore listé PB14 alors que PB14 est maintenant SPI2_MISO. La capture PWM RX est conservée uniquement sur PC5 en entrée EXTI.
+- Ajout des sources Microchip MCP2518FD et TI TCA9539-Q1 dans le pinout ; documentation des pads SPI2 PB13/PB14/PB15, CS PB12, INT PB1, I2C logiciel PB10/PB11 et PC5 EXTI. README mis à jour pour refléter trois FDCAN internes + contrôleur externe optionnel.
+- Aucun test de conflit pin, configuration CubeMX, schéma KiCad ou ERC/DRC exécuté ; allocation candidate uniquement.
+- Commits : 67e405c8ac1f2a8984b0570e17eb189cb983f4bf ; 0b234e1065d119d20b23f618aa8a6e8ecdd88ba7.
