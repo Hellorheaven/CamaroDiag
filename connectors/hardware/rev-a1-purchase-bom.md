@@ -88,3 +88,28 @@ Aucun MPN n'est figé pour ces fonctions tant que les profils de surtension, cou
 6. Aucun achat des composants d'alimentation/supervision ni fabrication PCB avant clôture de leurs calculs et choix de références exactes.
 
 **Statut final de cette liste :** elle permet de constituer le banc de développement numérique et d'évaluer séparément les couches physiques HS-CAN/SWCAN. Elle ne constitue pas une BOM de fabrication, ne valide aucune compatibilité Camaro et n'autorise aucun raccordement véhicule.
+
+## 7. Limite de périmètre — GMLAN multi-réseaux et J2534
+
+**Cette liste d'achat ne constitue pas une BOM complète GMLAN ni une interface J2534.** Elle ne couvre actuellement que les composants de banc et les candidats pour une voie HS-CAN et une voie SWCAN. Ne pas commander sur cette base les composants de la VCI finale.
+
+Le dossier de câblage réserve les broches DLC 1, 3, 11, 12 et 13 sans leur affecter de circuits. Les documents de service GM peuvent distinguer Low Speed GMLAN (DLC 1), High Speed GMLAN (6/14), Mid Speed GMLAN (3/11) et Chassis High Speed GMLAN (12/13). Cette allocation doit être vérifiée dans le schéma électrique GM correspondant exactement au millésime, marché et équipement avant routage. La présence d'une broche dans la documentation générique ne prouve pas qu'elle soit câblée ou active sur la Camaro visée.
+
+Pour une architecture complète, la conception devra donc évaluer :
+- une deuxième voie physique HS-CAN isolable pour le réseau châssis, si le schéma Camaro confirme son usage ;
+- la couche physique et les modes requis pour le réseau mid-speed GM, sans présumer qu'un transceiver SWCAN donné convient à tous les débits/modes ;
+- les autres voies DLC confirmées par le schéma exact ;
+- les voies J1850 VPW/PWM et ISO 9141/KWP uniquement si elles sont incluses dans le périmètre J2534 annoncé et réellement nécessaires ;
+- commutation matérielle, protection, filtrage, détection de court-circuit et isolement entre réseaux.
+
+**J2534 n'est pas un composant électronique.** C'est une interface Pass-Thru normalisée comprenant matériel, firmware, transport hôte et pilote/API PC. Le produit devra choisir explicitement les éditions J2534-1/J2534-2 prises en charge, les protocoles et fonctions implémentés, puis fournir le pilote Windows et les API hôtes compatibles. La conformité ne peut pas être déduite de la présence d'un transceiver CAN ou d'une fonction nommée J2534 dans le firmware.
+
+### Décision d'achat
+
+Aucun transceiver VPW/PWM, K-Line, commutateur de réseau, relais de routage, deuxième canal CAN ni composant de multiplexage n'est ajouté à la liste achetable tant que :
+1. le schéma électrique GM de la Camaro 2012–2015 cible n'a pas confirmé les réseaux et broches réellement utilisés ;
+2. les spécifications électriques et modes de chaque protocole ne sont pas définis ;
+3. l'architecture d'accès simultané/sélection des réseaux n'est pas établie ;
+4. les MPN, boîtiers, brochages, contraintes de protection et footprints ne sont pas vérifiés.
+
+La première cible logicielle/matérielle reste le diagnostic ECM E39/E39A sur le réseau confirmé, sans prétendre couvrir tous les bus du véhicule ni revendiquer une conformité J2534 complète.

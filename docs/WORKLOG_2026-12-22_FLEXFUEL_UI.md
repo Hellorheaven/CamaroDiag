@@ -4525,3 +4525,12 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Fichiers modifiés : `connectors/hardware/rev-a1-purchase-bom.md` (créé), `connectors/hardware/README.md`, et ce journal.
 - Revue documentaire et statique uniquement. Aucun schéma KiCad, footprint, ERC/DRC, build, test, CI, mesure électrique, flash, communication ECU, fabrication ou achat réel effectué. Aucun raccordement à la Camaro.
 - Prochaine action : finaliser le choix documenté du superviseur/watchdog et des gates TX, puis dimensionner l'entrée VBAT et les rails avant de créer les feuilles CAO détaillées. La liste d'achat prototype ne vaut pas BOM de production.
+
+## 29 décembre 2026 — clarification du périmètre GMLAN/J2534 du Connector
+
+- Après revue du registre de câblage DLC, clarification que la liste d'achat prototype Rev A1 ne couvre que les voies candidates HS-CAN et SWCAN ; elle n'est pas une BOM complète GMLAN ni une interface J2534.
+- Ajout à la BOM d'une section bloquant explicitement les achats de transceivers/multiplexeurs supplémentaires tant que les schémas électriques GM exacts de la Camaro cible et les protocoles J2534 retenus ne sont pas confirmés.
+- Réseaux à vérifier sur la cible : DLC 1 Low Speed GMLAN, 6/14 High Speed GMLAN, 3/11 Mid Speed GMLAN et 12/13 Chassis High Speed GMLAN. Ce sont des allocations documentaires GM à confirmer sur le schéma exact du véhicule, pas des affirmations que chaque réseau est présent.
+- Rappel architectural ajouté : J2534 est un contrat Pass-Thru matériel/firmware/driver/API, pas un composant à acheter. La conformité exige un périmètre de versions, protocoles et fonctions implémentés et documentés.
+- Aucun composant additionnel n'est déclaré achetable ; aucun MPN VPW/PWM/K-Line/multiplexage n'est inventé.
+- Aucun test, build, CI, mesure électrique, connexion véhicule ou fabrication effectués.
