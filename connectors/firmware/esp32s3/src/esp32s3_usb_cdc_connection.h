@@ -15,9 +15,15 @@ class Esp32S3UsbCdcConnection {
   Esp32S3UsbCdcConnection& operator=(const Esp32S3UsbCdcConnection&)=delete;
 
   bool begin(){
-    if(registered_)return false;
-    cdc_.onEvent(ARDUINO_USB_CDC_ANY_EVENT,&eventThunk);
+    if(active_&&active_!=this)return false;
+    active_=this;
+    portENTER_CRITICAL(&mux_);
+    const bool alreadyRegistered=registered_;
     registered_=true;
+    portEXIT_CRITICAL(&mux_);
+    if(alreadyRegistered)return false;
+    // Arduino-ESP32 registers its USBCDC object as the callback argument.
+    cdc_.onEvent(ARDUINO_USB_CDC_ANY_EVENT,&eventThunk);
     if(static_cast<bool>(cdc_))markConnected();
     return true;
   }
@@ -38,8 +44,9 @@ class Esp32S3UsbCdcConnection {
 
  private:
   static void eventThunk(void* context,esp_event_base_t,int32_t eventId,void*){
-    auto* self=static_cast<Esp32S3UsbCdcConnection*>(context);
-    if(!self)return;
+    auto* cdc=static_cast<USBCDC*>(context);
+    auto* self=active_;
+    if(!self||cdc!=&self->cdc_)return;
     if(eventId==ARDUINO_USB_CDC_CONNECTED_EVENT)self->markConnected();
     else if(eventId==ARDUINO_USB_CDC_DISCONNECTED_EVENT)self->markDisconnected();
   }
@@ -65,5 +72,8 @@ class Esp32S3UsbCdcConnection {
   uint64_t generation_=0;
   bool connected_=false;
   bool registered_=false;
+  // The Arduino USBCDC event API supplies its USBCDC object as callback
+  // context, not a caller-provided context. This adapter is single-instance.
+  inline static Esp32S3UsbCdcConnection* active_=nullptr;
 };
 }
