@@ -81,7 +81,7 @@ Le support d'une constante API ou d'un ProtocolID ne suffit pas à déclarer le 
 7. **SWCAN :** DLC 1, transceiver SAE J2411 et réseau LOAD/CANH fabricant.
 8. **J1850 :** étages VPW et PWM séparés, chacun inhibé matériellement ; ne pas fusionner les deux PHY.
 9. **K-Line/L-Line :** PHY K-Line, driver L-Line et sélection/mesure des lignes.
-10. **Programmable voltage / pin supply :** génération et mesure de tension programmable conforme au profil J2534 retenu, limité en courant et haute impédance lorsqu'inactif.
+10. **Programmable voltage / pin supply :** génération et mesure de tension programmable J2534, limitée en courant, sélectionnable par broche et haute impédance lorsqu'inactive.
 11. **MCU temps réel :** contrôleur(s) CAN/FDCAN, capture d'horodatage, gestion des buffers et supervision des voies.
 12. **MCU hôte :** USB device, Wi-Fi/BLE optionnel, protocole de contrôle et transport.
 13. **Safety supervisor :** watchdog indépendant, PGOOD, fault latch, gates TX par PHY, arbitrage des broches, désactivation sur perte de session.
@@ -165,4 +165,9 @@ Aucun de ces fichiers de fabrication ne doit être généré à partir de la seu
 - **K-Line :** ST L9637 est un composant actif annoncé par ST pour interface ISO 9141. Il constitue un candidat de départ pour le bloc K-Line, mais le brochage, les niveaux, le mode L-Line, les protections externes et la compatibilité avec les timings ISO 14230 restent à vérifier avant BOM.
 
 Conséquence achat : ne pas commander AU5780A (obsolète), ni des composants discrets J1850/PWM sur la base de schémas de tiers. L9637 reste un candidat documentaire, pas une référence de production approuvée.
+
+
+## 10.1 Exigences de l'alimentation programmable J2534-1:2022
+
+Pour revendiquer la conformité à la révision J2534-1:2022, l'étage programmable ne peut pas être remplacé par un simple rail 5 V. La spécification consultée indique : sortie 5 à 20 V, pas de 0,1 V, précision ±2 %, source jusqu'à 150 mA, capacité de sink jusqu'à 300 mA uniquement pour SHORT_TO_GROUND sur DLC 15, et état PIN_OFF à haute impédance (500 kΩ). La tension doit être affectable par logiciel à une seule broche à la fois parmi les broches prescrites par la norme ; les ressources de broches et les fonctions de bus doivent être mutuellement exclusives. La carte doit mesurer la tension réellement délivrée et la couper matériellement sur reset, défaut, déconnexion ou conflit. Ces chiffres sont des exigences de conception à implémenter et vérifier, pas des mesures déjà réalisées.
 
