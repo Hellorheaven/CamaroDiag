@@ -4916,3 +4916,30 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Aucun build, test, CI, essai matériel, achat, raccordement véhicule, écriture ECU, merge ou release.
 - Le composant reste non qualifié tant que son profil de carte et son Board concret ne sont pas raccordés et revus.
 - Prochaine action : implémenter le stockage durable NVS du read-guard avec lecture de retour, puis construire le Board ESP32-S3 concret autour de cette couche TWAI, sans inventer d'identité USB ou de secret de production.
+
+
+## 29 décembre 2026 — persistance NVS du verrou de session lecture
+
+### Développement effectué
+- Création de `connectors/firmware/esp32s3/src/esp32s3_nvs_read_guard_store.h` :
+  - implémentation concrète de `J1979ReadGuard::Store` avec Preferences/NVS ;
+  - lecture refusée si l'enregistrement est absent ou de taille incorrecte ;
+  - écriture suivie d'une relecture et comparaison octet par octet ;
+  - aucune création implicite d'un état CLEAN au premier démarrage ;
+  - provisionnement initial explicite possible uniquement si le TX gate a été initialisé et vérifié inhibé, si TWAI est arrêté et si aucun enregistrement n'existe déjà ;
+  - un enregistrement existant, même corrompu, n'est jamais écrasé par le provisionnement.
+- Renforcement de `Esp32S3TwaiHardware` : le démarrage TWAI et le provisionnement NVS exigent désormais que l'initialisation du TX gate ait réellement été effectuée et que son niveau haut ait été relu.
+
+### Limites restantes
+- Le Board concret n'est pas encore assemblé : il doit implémenter l'identité USB non falsifiable, le snapshot d'approbation/qualification, la gestion du secret HMAC par génération, l'entropie et l'assemblage du TWAI + read guard + owner.
+- Le provisionnement NVS est une primitive ; aucune procédure de fabrication ou d'initialisation de carte n'est encore intégrée à `main.cpp`.
+- Aucun profil GPIO réel n'est défini ; la révision de carte et les broches USB/JTAG doivent être vérifiées.
+- Le canal USB diagnostique natif n'est toujours pas activé dans le firmware de démarrage.
+
+### Fichiers modifiés
+- `connectors/firmware/esp32s3/src/esp32s3_nvs_read_guard_store.h` (créé)
+- `connectors/firmware/esp32s3/src/esp32s3_twai_hardware.h`
+
+### Vérifications
+- Aucun build, test, CI, essai matériel, achat ou raccordement véhicule. Aucun changement de version, aucune fusion ni release.
+- Prochaine action : réaliser l'adaptateur de stockage/identité et le Board concret sans stocker de clé par défaut ni prétendre qu'une connexion USB CDC équivaut à une identité de câble/hôte fiable.
