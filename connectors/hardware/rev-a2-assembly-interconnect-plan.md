@@ -26,7 +26,7 @@ Ne pas relier arbitrairement les pins 4 et 5 ensemble. La masse signal et la mas
 
 ## Liaison ESP32-S3 / TWAI / transceiver
 
-**Aucun numéro GPIO n'est encore retenu.** Les broches TX, RX et TX_GATE_N sont désormais injectées dans `Esp32S3TwaiHardware::Pins` par un profil de carte explicite. Le profil ne doit être créé qu'après vérification de la révision exacte de la DevKitC-1, des broches réellement exposées et des fonctions USB/JTAG réservées. Les anciens GPIO4/5/6 ne sont que des candidats non qualifiés et ne doivent pas être câblés sur cette seule base.
+**Profil retenu pour la BOM ESP32-S3-DevKitC-1 N16R8 :** GPIO4 = TWAI_TX, GPIO5 = TWAI_RX, GPIO6 = TX_GATE_N. Ces trois GPIO sont exposés sur l'en-tête J1 de la DevKitC-1 ; le port USB natif conserve GPIO19/20. Le mapping est codé dans `esp32s3_devkitc1_n16r8_profile.h` et injecté dans `Esp32S3TwaiHardware::Pins`. À réception, vérifier le marquage N16R8, l'orientation et la continuité des broches avant câblage ; les variantes de révision peuvent différer sur d'autres signaux (LED RGB), sans changer ces trois GPIO selon le pinout constructeur.
 
 Rôle des trois signaux :
 - TWAI_TX : entrée A1 du 74HC125, broche 2.
