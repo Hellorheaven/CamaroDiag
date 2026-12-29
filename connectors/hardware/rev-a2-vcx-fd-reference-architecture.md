@@ -146,3 +146,7 @@ La matrice DLC est spécifiée dans rev-a2-dlc-routing-matrix.md, avec le net sc
 Point important : DoIP sur le connecteur J1962 est défini par ISO 13400-3 sur **100BASE-TX**, et ISO 13400-4 définit deux affectations de broches (options 1 et 2). Ce n'est pas un lien 100BASE-T1 directement raccordé aux broches J1962. Le TJA1103 100BASE-T1 ne doit donc pas être retenu comme PHY direct du DLC DoIP ; il ne concerne qu'une éventuelle interface séparée vers un réseau embarqué 100BASE-T1. Le routage option 1/2 utilise pin 8 comme ligne d'activation et des paires différentes (pins 3/11 ou 1/9 pour Rx, pins 12/13 pour Tx). La matrice doit empêcher les conflits avec les usages OEM de ces broches discrétionnaires.
 
 La technologie de commutation (relais / relais reed / switch protégé) n'est pas encore choisie. Les relais signal non qualifiés AEC ne sont pas validés pour production ; aucune référence de commutation ne passe au statut BOM finale.
+
+## 12. PHY DoIP au connecteur J1962
+
+Le PHY DLC DoIP est à traiter en 100BASE-TX selon ISO 13400-3. Le candidat principal documenté est TI DP83848Q-Q1 (actif, AEC-Q100 Grade 2, MII/RMII, 10/100BASE-TX) ; il ne comprend ni le MAC, ni les magnétics, ni la protection de ligne. Le domaine réseau doit fournir un MAC MII/RMII et MDC/MDIO. L'ESP32-S3 ne doit pas être présumé avoir un MAC MII/RMII natif adapté ; un MAC/bridge externe doit être justifié si ce SoC est conservé. Voir rev-a2-doip-phy-study.md. La présélection n'est pas une validation de schéma ni une autorisation d'achat.
