@@ -4514,3 +4514,14 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Le diagramme reprend le mapping USB confirmé GPIO19 = D− et GPIO20 = D+. Il ne donne aucune dimension, empreinte, largeur de piste ou clearance non calculée ; il est explicitement non à l'échelle.
 - Le schéma fonctionnel Mermaid `rev-a1-wiring-topology.mmd` reste la vue de connectivité ; ce SVG ajoute uniquement l'intention d'implantation PCB.
 - Aucun fichier KiCad, footprint, PCB routé, Gerber, ERC/DRC, BOM fabricable, mesure, test/build/CI, raccordement ECU ou fabrication effectué.
+
+## 29 décembre 2026 — liste d'achat prototype CamaroDiagConnector Rev A1
+
+- Relecture du dossier matériel Rev A1, du pinout/BOM, des feuilles HS-CAN/SWCAN et du contrat d'interlock avant préparation de l'approvisionnement.
+- Création de `connectors/hardware/rev-a1-purchase-bom.md` : séparation entre achat prototype de banc, composants de couche physique, équipement de mesure et composants interdits d'achat avant dimensionnement. Quantités proposées : une ESP32-S3-DevKitC-1-N8R8, une NUCLEO-G474RE, une TCAN-SOIC8-EVM, deux TCAN1042VDRQ1, deux NCV7356D1R2G, deux ESD2CANFD36DBZRQ1 et deux SZNUP1105LT1G (ces derniers après confirmation de la variante et du brochage).
+- Point de vigilance d'approvisionnement ajouté : ne pas confondre NCV7356D1R2G avec NCV7356D1G. La fiche onsemi et les distributeurs n'expriment pas le statut de conditionnement de la même façon ; l'achat doit conserver le code exact, la traçabilité et le lot. Le TCAN1042DEVM historique est indiqué obsolète par TI ; la TCAN-SOIC8-EVM est retenue comme carte d'évaluation actuelle.
+- Les composants d'entrée VBAT, TVS load-dump, eFuse, buck, superviseur, watchdog, gates TX, USB-C et connecteurs PCB restent exclus de l'achat : leurs profils électriques, valeurs et MPN ne sont pas encore dimensionnés.
+- Mise à jour de `connectors/hardware/README.md` pour référencer la liste d'achat.
+- Fichiers modifiés : `connectors/hardware/rev-a1-purchase-bom.md` (créé), `connectors/hardware/README.md`, et ce journal.
+- Revue documentaire et statique uniquement. Aucun schéma KiCad, footprint, ERC/DRC, build, test, CI, mesure électrique, flash, communication ECU, fabrication ou achat réel effectué. Aucun raccordement à la Camaro.
+- Prochaine action : finaliser le choix documenté du superviseur/watchdog et des gates TX, puis dimensionner l'entrée VBAT et les rails avant de créer les feuilles CAO détaillées. La liste d'achat prototype ne vaut pas BOM de production.

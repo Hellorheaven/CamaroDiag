@@ -12,6 +12,7 @@
 - [Rev A0 banc de développement](rev-a0-bench.md) — câblage des cartes de développement et simulateur, non destiné au véhicule.
 - [Avant-projet électrique Rev A1](rev-a1-electrical-design.md) — domaines d'alimentation, nets, connecteurs, placement PCB, câblage broche-à-broche des voies HS-CAN/SWCAN et points de décision avant schéma CAO.
 - [Nomenclature de câblage et registre BOM Rev A1](rev-a1-pinout-bom.md) — raccordement prototype pin-à-pin, mapping DLC fonctionnel, domaines USB/alimentation et BOM candidate non fabricable.
+- [Liste d'achat prototype et BOM de production](rev-a1-purchase-bom.md) — références d'achat prioritaires, quantités, sources fabricant/distributeur et composants à ne pas commander avant dimensionnement.
 - [Cahier de câblage et net schedule Rev A1](rev-a1-wiring-net-schedule.md) — mapping module ESP32-S3-WROOM-1, STM32G474RET6, nets de sécurité réservés, règles de routage et structure des feuilles KiCad.
 - [Feuille de conception HS-CAN Rev A1](rev-a1-hs-can-sheet.md) — brochage TCAN1042VDRQ1, rails VCC/VIO, STB, interlock TX, protection différentielle et testpoints.
 - [Feuille de conception SWCAN Rev A1](rev-a1-swc-can-sheet.md) — brochage NCV7356D1R2G, réseau CANH/LOAD, alimentation VBAT et niveaux logiques côté STM32.
