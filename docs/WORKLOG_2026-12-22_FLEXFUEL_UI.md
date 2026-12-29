@@ -4628,3 +4628,11 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Le mapping est candidat de capture ; il reste à importer dans CubeMX et à confronter au firmware Board HAL. Aucun firmware modifié, build, test, CI, mesure ou essai véhicule.
 - Source : ST DS12288 Rev 6, Table 12 (pins/AF LQFP64) et Table 13 (AF), https://www.st.com/resource/en/datasheet/stm32g474re.pdf.
 - Commit : 51d34745aee5490a1c2b39d4ff70478db47f4d27.
+
+
+## 2026-12-29 — harmonisation README et pinout Rev A2
+
+- Mise à jour du README matériel : retrait du descriptif Rev A1 devenu obsolète (contrôleur temps réel optionnel, un seul transceiver HS-CAN/SWCAN) et remplacement par l'architecture Rev A2 : ESP32-S3 hôte, STM32G474RET6 trois FDCAN, trois PHY Camaro LFX, canaux J2534 additionnels, matrice DLC haute impédance et alimentation programmable protégée.
+- Correction des contradictions internes du pin allocation : les GPIO READY/heartbeats/modes/retours sécurité sont maintenant référencées à la section 7, les états reset et gates matériels restent à détailler. La documentation ne dit plus que ces GPIO sont « non allouées ».
+- Aucun schéma KiCad/PCB ni fichier de fabrication n'est encore présent. Aucun test/build/CI/mesure ou essai véhicule.
+- Commits : 0c921a26896c5cc590be17656a9201a39b4408f3 ; f67cd42178fc143f8a5ef7c4b463da03c56e64bf.
