@@ -4560,3 +4560,12 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Aucun achat recommandé pour AU5780A ou les étages discrets J1850 avant conception et revue. Aucun composant VPW/PWM final, aucun PHY Mid-Speed, aucune protection d'entrée ou alimentation finale n'est encore sélectionné.
 - Aucun schéma KiCad, footprint, PCB, Gerber ou BOM de fabrication n'est revendiqué. Aucun test, build, CI, mesure électrique ou essai véhicule n'a été exécuté.
 - Commit : b4441e5c6b25b2bd2fe61849c8e3da8a38a2b192.
+
+
+## 2026-12-29 — première matrice réseau OEM Camaro LFX
+
+- Consultation des schémas de service 2012 Chevrolet Camaro V6-3.6L (moteur LFX) : le manuel présente séparément High Speed GMLAN, High Speed GMLAN Bus 2 et Low Speed GMLAN. Les schémas X84 associent la voie low-speed à DLC 1, la voie HS principale à DLC 6/14 et la seconde voie HS à DLC 12/13. Aucun Mid-Speed/Object GMLAN DLC 3/11 n'apparaît dans les schémas de communication 2012 V6 consultés.
+- Mise à jour de la section données véhicule de rev-a2-j2534-gmlan-architecture.md : le premier lot LFX ne doit pas recevoir un PHY 3/11 sans preuve OEM ; la carte garde une architecture modulaire, mais la présence des réseaux 2013–2015 et des variantes marché/options reste à vérifier individuellement.
+- Source : https://charm.li/Chevrolet/2012/Camaro%20V6-3.6L/Repair%20and%20Diagnosis/Powertrain%20Management/Computers%20and%20Control%20Systems/Information%20Bus/Diagrams/Electrical%20Diagrams/ (schémas de communication OEM reproduits dans la documentation de service).
+- Aucun brochage ECM complet, MPN de PHY, schéma KiCad ou routage PCB n'est déclaré validé par cette seule source. Pas de tests/build/CI/mesures ou essai véhicule.
+- Commit : f0f48886b18f247cca285b80dc3d9eef9a9c7c6b.
