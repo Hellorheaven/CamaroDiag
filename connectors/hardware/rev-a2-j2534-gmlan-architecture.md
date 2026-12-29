@@ -194,3 +194,14 @@ Conséquences :
 Le VCX FD n'est pas annoncé comme universel en licences : la FAQ VXDIAG indique une couverture actuelle GM/Ford/Mazda pour cette variante. Les API J2534, ISO 22900 et RP1210 ne remplacent ni les licences OEM ni les comptes en ligne. Voir les sources et les distinctions dans le document de référence.
 
 Le diagramme de blocs `rev-a2-vcx-fd-block-architecture.mmd` est une topologie logique destinée à guider la future capture hiérarchique. Il ne représente pas encore un schéma électrique.
+
+
+## 12. Budget de contrôleurs corrigé pour trois CAN FD simultanés
+
+La première allocation A2 consommait FDCAN3 pour SWCAN et réservait un seul contrôleur externe pour Mid-Speed. Elle ne pouvait donc pas fournir trois CAN FD simultanés. Ce mapping est remplacé par la matrice `rev-a2-vcx-fd-channel-controller-matrix.md` :
+- FDCAN1/2/3 exclusivement réservés à CAN-FD A/B/C ;
+- un contrôleur externe indépendant pour SWCAN + PHY NCV7356 ;
+- un second contrôleur externe indépendant pour Mid-Speed + PHY TJA1055 ;
+- DoIP par Ethernet véhicule séparé.
+
+Budget provisoire : cinq contrôleurs CAN indépendants pour cinq réseaux CAN pouvant être simultanés. Le MCP2518FD reste un candidat pour les deux contrôleurs externes, mais il en faudrait deux composants distincts ; les MPN automotive exacts et le budget SPI/IRQ ne sont pas encore validés. Les anciennes affectations de FDCAN3 au SWCAN sont supersédées.
