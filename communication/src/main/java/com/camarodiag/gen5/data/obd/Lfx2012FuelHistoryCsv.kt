@@ -211,12 +211,14 @@ object Lfx2012FuelHistoryCsv {
         }
         val discovery = identity.j2534Discovery
         evidenceRow("transport.j2534_automatic_discovery.status",
-            if (discovery == null) "NO_AUTOMATIC_DISCOVERY_EVIDENCE" else "CURRENT_SESSION_PROFILE_CONFIRMED","label")
+            if (discovery != null) "CURRENT_SESSION_PROFILE_CONFIRMED"
+            else if (identity.source == Lfx2012FuelReadOnly.Source.J2534) "J2534_MANUAL_OR_UNAVAILABLE"
+            else "NOT_APPLICABLE_NON_J2534","label")
         evidenceRow("transport.j2534_automatic_discovery.ecu_identity_established","false","boolean")
         if (discovery != null) {
             evidenceRow("transport.j2534_automatic_discovery.source","WINDOWS_J2534_MODE01_PID00","label")
             evidenceRow("transport.j2534_automatic_discovery.session_epoch",
-                identity.j2534TransportSessionEpoch.toString())
+                checkNotNull(identity.j2534TransportSessionEpoch).toString())
             evidenceRow("transport.j2534_automatic_discovery.request_can_id",discovery.requestCanId,"hex")
             evidenceRow("transport.j2534_automatic_discovery.response_can_id",discovery.responseCanId,"hex")
             evidenceRow("transport.j2534_automatic_discovery.protocol_number",discovery.protocolNumber.toString())
