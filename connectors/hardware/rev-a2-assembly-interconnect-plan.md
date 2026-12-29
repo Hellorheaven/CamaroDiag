@@ -1,19 +1,23 @@
-# CamaroDiagConnector Rev A2 — plan d'interconnexion modulaire sans soudure utilisateur
+# CamaroDiagConnector Rev A2 — plan d'interconnexion et d'assemblage mixte
 
-**Statut :** architecture d'assemblage préliminaire. Ce document prépare le passage de la stratégie sans CMS utilisateur à une architecture physique modulaire. Il ne constitue ni un schéma électrique, ni une BOM d'achat, ni un dossier de fabrication.
+**Statut :** architecture d'assemblage préliminaire. L'utilisateur sait souder les composants traversants (THT), mais ne réalise pas de soudure CMS. Les CMS sont assemblés en usine ; les THT peuvent être montés par l'utilisateur ou par le fabricant selon le sous-ensemble. Il ne constitue ni un schéma électrique, ni une BOM d'achat, ni un dossier de fabrication.
 
 ## 1. Contrat d'assemblage utilisateur
 
-L'utilisateur ne doit avoir à réaliser :
+L'utilisateur peut réaliser, s'il le souhaite et si l'assemblage est conçu pour cela :
+- la soudure de composants traversants (THT) clairement identifiés et accessibles ;
+- la soudure de connecteurs THT simples sur des cartes de prototypage non critiques.
+
+L'utilisateur ne doit jamais avoir à réaliser :
 - aucune soudure CMS ;
-- aucune soudure THT ou de broche de module ;
+- aucun remplacement ou reprise de composant CMS ;
 - aucun sertissage de contact ;
 - aucune reprise de piste ou de composant ;
 - aucun câblage volant sur les réseaux véhicule.
 
-Les opérations prévues côté utilisateur sont limitées au montage mécanique, au branchement de faisceaux préfabriqués et détrompés, au serrage de borniers protégés lorsqu'ils sont nécessaires, et au raccordement USB/Ethernet.
+Les opérations prévues côté utilisateur peuvent inclure le montage THT explicitement prévu, le montage mécanique, le branchement de faisceaux préfabriqués et détrompés, le serrage de borniers protégés et le raccordement USB/Ethernet. Aucun travail CMS ou reprise fine n'est attendu.
 
-Les modules achetés doivent être livrés avec leurs connecteurs déjà montés. Une carte de développement avec des pastilles ou des barrettes non soudées n'est pas considérée comme prête à assembler par l'utilisateur.
+Les modules achetés doivent être livrés avec leurs connecteurs déjà montés, sauf si l'ajout d'un connecteur THT simple est explicitement prévu comme opération utilisateur. Une carte de développement avec des pastilles CMS non montées ou une opération CMS à réaliser n'est pas acceptable.
 
 ## 2. Découpage physique proposé
 
@@ -63,7 +67,7 @@ Le premier prototype doit être réalisé avec des cartes déjà assemblées, su
 
 ## 5. Version intégrée : assemblage industriel
 
-Pour la version compacte, les cartes qui portent des fonctions critiques (protection VBAT, commutation DLC, PHY, interlocks et drivers) seront livrées en PCBA assemblée et inspectée. Les connecteurs THT peuvent être montés par le fabricant lors du même processus ; ils ne sont pas une tâche de soudure utilisateur.
+Pour la version compacte, les cartes qui portent des fonctions critiques (protection VBAT, commutation DLC, PHY, interlocks et drivers) seront livrées en PCBA assemblée et inspectée. Les CMS seront toujours montés par le fabricant. Les THT peuvent être montés en usine ou laissés à l'utilisateur uniquement si leur soudure est simple, accessible, non critique et documentée.
 
 Le dossier de commande PCBA devra inclure, après conception :
 - schémas et netlists cohérents ;
@@ -84,7 +88,7 @@ L'assemblage final doit être possible avec des outils courants :
 - ordinateur et câbles USB/Ethernet standards ;
 - multimètre pour les contrôles de continuité/absence de court-circuit explicitement prévus.
 
-Aucune station à air chaud, fer à souder, microscope, pochoir, pâte à braser, outil de sertissage ou programmateur nécessitant un raccordement sur pastilles n'est attendu côté utilisateur. Les opérations spécialisées sont confiées au fournisseur PCBA ou au fabricant des faisceaux.
+Aucune station à air chaud, microscope, pochoir ou pâte à braser n'est attendue côté utilisateur. Un fer à souder classique peut être utilisé pour les THT explicitement prévus. Aucun outil de sertissage n'est attendu : les faisceaux sont livrés terminés. Les opérations CMS spécialisées sont confiées au fournisseur PCBA.
 
 ## 7. Points à fermer avant choix des connecteurs et achats
 
@@ -100,7 +104,7 @@ Aucune référence de connecteur, aucun câble, aucune carte d'évaluation et au
 
 ## 8. État de réalisation
 
-**Décidé :** zéro soudure utilisateur, y compris THT et broches de modules ; cartes critiques assemblées en usine ; faisceaux préfabriqués et détrompés.
+**Décidé :** zéro soudure CMS utilisateur ; soudure THT utilisateur autorisée si simple et explicitement prévue ; fonctions critiques CMS assemblées en usine ; faisceaux préfabriqués et détrompés.
 
 **Préparé :** découpage physique fonctionnel, règles de connectique, séquence de montage du prototype de banc et contrat de livraison PCBA.
 
