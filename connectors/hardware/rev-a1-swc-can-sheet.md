@@ -27,22 +27,25 @@
 
 ## 3. Topologie de principe issue du circuit d'application onsemi
 
-~~~mermaid
-flowchart LR
-  J1[J_OBD pin 1] --> ESD[Protection ESD SWCAN] --> BUS[SWCAN_BUS]
-  BUS --> L47[47 uH série] --> CANH[U5 pin 7 CANH]
-  R1K[1 kOhm] -. parallèle à L47 .- L47
-  CANH --> RLOAD[6.49 kOhm] --> LOAD[U5 pin 6 LOAD]
-  VBAT[VBAT_IN protégé] --> DREV[Protection série] --> VBATSW[VBAT_SWCAN_PROT] --> U5P[U5 pin 5 VBAT]
-  VBATSW --> C1[Capacité >1 uF recommandée]
-  VBATSW --> C2[100 nF local]
-  RX[U5 pin 4 RxD] --> RPU[2.7 kOhm typique] --> VIO[+3V3_SYS candidat]
-  TX[STM32 TX via interlock] --> U5T[U5 pin 1 TxD]
-  M0[MODE0 rappel bas] --> U5M0[U5 pin 2]
-  M1[MODE1 rappel bas] --> U5M1[U5 pin 3]
+~~~text
+J_OBD-1 -- protection ESD -- BUS_NODE --+-- L_SW 47 uH --+-- U5 pin 7 CANH
+                                        |                 |
+                                        +-- R_BYP 1 kOhm -+
+
+U5 pin 7 CANH -- R_LOAD 6.49 kOhm -- U5 pin 6 LOAD
+VBAT_IN -- D_REV -- VBAT_SWCAN_PROT -- U5 pin 5 VBAT
+                           |
+                           +-- C_VBAT >1 uF -- GND
+                           +-- C_DEC 100 nF -- GND
+                           +-- C_CANH 100 pF -- U5 pin 7 CANH
+BUS_NODE -- C_BUS 100 pF -- GND
+BUS_NODE -- D_ESD -- GND
+U5 pin 4 RxD -- R_RX 2.7 kOhm -- +3V3_SYS (candidate, to be confirmed)
+STM32 TX -- independent TX gate -- U5 pin 1 TxD
+supervisor-gated MODE0/MODE1 -- U5 pins 2/3; both pulled low by default
 ~~~
 
-Le dessin Mermaid représente les fonctions et la topologie, pas la connectivité complète de chaque nœud de filtrage. Dans le schéma CAO, reprendre explicitement le circuit d'application fabricant : capacité 100 pF entre VBAT et CANH, réseau CANH–LOAD, inductance 47 µH avec résistance 1 kΩ en parallèle, capacité 100 pF côté bus et protection ESD. La protection de bus devra être re-sélectionnée selon la capacité, la tension de service, l'énergie et le profil de transitoires réellement visé.
+Ce schéma textuel explicite les branches série/parallèle pour éviter toute ambiguïté de lecture. Dans la feuille CAO, reprendre explicitement le circuit d'application fabricant : capacité 100 pF entre VBAT et CANH, réseau CANH–LOAD, inductance 47 µH avec résistance 1 kΩ en parallèle, capacité 100 pF côté bus et protection ESD. La protection de bus devra être re-sélectionnée selon la capacité, la tension de service, l'énergie et le profil de transitoires réellement visé.
 
 ## 4. Valeurs et comportement relevés dans la fiche onsemi
 

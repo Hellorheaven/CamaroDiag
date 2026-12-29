@@ -4423,3 +4423,5 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Mise à jour de connectors/hardware/README.md pour référencer cette feuille. Le registre de câblage Rev A1 conserve les corrections de brochage TXU0304 et d'en-tête DevKitC-1 introduites sur la branche pendant cette session.
 - Sources fabricant consultées : datasheet onsemi NCV7356 Rev. 14, notamment brochage SOIC-8, caractéristiques TXD/MODE/RXD, plage VBAT et circuit d'application Figure 11. Les valeurs d'application restent à recalculer/qualifier avec le profil de protection véhicule retenu.
 - Revue documentaire et statique uniquement. Aucun fichier KiCad, footprint, PCB, Gerber, BOM achetable, ERC/DRC, build, test, mesure électrique, flash, communication ECU ou fabrication créé/exécuté. Aucun raccordement véhicule autorisé par cette documentation.
+
+- Précision de la feuille SWCAN : remplacement du diagramme de flux par un schéma textuel de nœuds et de branches série/parallèle afin que le réseau 47 µH / 1 kΩ et les condensateurs soient lisibles sans interprétation graphique ambiguë.
