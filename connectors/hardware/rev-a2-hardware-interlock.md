@@ -75,7 +75,7 @@ La ligne SWCAN est particulièrement importante : onsemi spécifie MODE0=MODE1=0
 - séparation des domaines 5 V PHY, 3,3 V logique, VBAT, USB VBUS et rail programmable ;
 - testpoints pour WDI, WDO, PGOOD, SAFETY_OK, FAULT_LATCH et chaque enable.
 
-Aucun MPN de portes logiques, superviseur PGOOD, transistor de coupure, latch externe ou valeur de pull n'est encore figé.
+Pour le MVP ESP32-S3, le 74HC125 piloté directement par GPIO6 n'est qu'un verrouillage sûr au reset : un GPIO bloqué bas peut maintenir le buffer actif. Il ne satisfait donc pas encore l'exigence d'interlock indépendant. Ajouter un watchdog matériel externe dont la sortie autorise TX uniquement pendant des battements valides ; l'autorisation finale doit être une combinaison matérielle de la demande MCU et du signal watchdog. Aucun MPN de portes logiques, watchdog dédié MVP, superviseur PGOOD, latch externe ou valeur de pull n'est encore figé.
 
 ## 7. Références fabricant
 
