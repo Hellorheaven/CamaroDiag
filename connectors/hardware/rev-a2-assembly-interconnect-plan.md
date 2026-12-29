@@ -1,39 +1,65 @@
 # CamaroDiagConnector — plan d'interconnexion MVP DIY <70 €
 
-## Modules
-- ESP32-S3-DevKitC-1 (headers déjà soudés).
-- Module Waveshare SN65HVD230 3,3 V préassemblé.
-- Connecteur J1962 mâle à câbler.
-- USB, faisceau court, boîtier isolant.
+## Modules retenus
 
-## Brochage de principe
+- ESP32-S3-DevKitC-1 avec headers déjà soudés.
+- Module Waveshare SN65HVD230 3,3 V préassemblé, borniers CAN et broches mâles.
+- 74HC125N en boîtier DIP-14 THT pour l'inhibition matérielle de TX.
+- Résistances THT 10 kΩ, petite plaque de prototypage THT et fils courts.
+- Connecteur J1962 mâle câblé, câble USB adapté et boîtier isolant.
 
-| J1962 | Fonction | Connexion |
+## Brochage DLC de principe
+
+| J1962 | Fonction | Connexion MVP |
 |---:|---|---|
-| 4 | masse châssis | masse selon schéma final |
-| 5 | masse signal | masse selon schéma final |
+| 4 | masse châssis | séparée ; non raccordée dans le prototype initial |
+| 5 | masse signal | GND de référence du transceiver, après revue de masse |
 | 6 | CAN-H | CANH du SN65HVD230 |
 | 14 | CAN-L | CANL du SN65HVD230 |
 | 16 | +12 V véhicule | **non connecté** |
 | 1 | GM SWCAN | non connecté |
 | 2 / 10 | J1850 | non connecté |
 | 7 / 15 | K/L-Line | non connecté |
+| autres | discrétionnaires | non connectées |
 
-## Liaison ESP32-S3 / module CAN
-- TWAI_TX de l'ESP32-S3 vers TXD du module.
-- TWAI_RX de l'ESP32-S3 depuis RXD du module.
-- 3V3 et GND selon la fiche module.
-- La broche RS/standby du module doit avoir un état sûr documenté au reset ; ne pas la laisser flottante.
-- Les broches GPIO TWAI seront figées après vérification de la carte exacte et des fonctions déjà réservées dans le firmware.
+Ne pas relier arbitrairement les pins 4 et 5 ensemble. La masse signal et la masse châssis restent deux domaines distincts jusqu'à validation du schéma final.
+
+## Liaison ESP32-S3 / TWAI / transceiver
+
+GPIO proposés, à confirmer sur la révision exacte de la DevKitC-1 :
+- GPIO4 : TWAI_TX vers l'entrée A1 du 74HC125, broche 2.
+- GPIO5 : TWAI_RX depuis RXD du SN65HVD230.
+- GPIO6 : commande de /OE1 du 74HC125, broche 1 ; haut = transmission bloquée, bas = transmission autorisée.
+
+SN65HVD230 :
+- 3V3 et GND depuis la DevKitC-1 ;
+- RXD vers GPIO5 ;
+- TXD depuis la sortie Y1 du 74HC125 (broche 3) ;
+- CANH/CANL vers le bornier puis J1962 pins 6/14.
+
+74HC125N DIP-14 :
+- broche 14 vers 3V3 ;
+- broche 7 vers GND ;
+- broche 2 (A1) depuis GPIO4 / TWAI_TX ;
+- broche 3 (Y1) vers TXD du transceiver ;
+- broche 1 (/OE1) vers GPIO6 avec résistance 10 kΩ de rappel vers 3V3 ;
+- résistance 10 kΩ de rappel entre TXD du transceiver et 3V3 pour garantir l'état recessif lorsque Y1 est en haute impédance ;
+- entrées des canaux inutilisés fixées à un niveau logique défini ; /OE inutilisés au niveau haut ; sorties inutilisées non connectées.
+
+Au reset, GPIO6 est en haute impédance et le rappel matériel maintient /OE1 haut : le buffer est désactivé. TXD est tiré au niveau recessif par sa résistance. Le firmware ne peut autoriser TX qu'en tirant GPIO6 bas après acquisition du propriétaire de session et admission matérielle. Ce circuit n'est pas une isolation galvanique et ne remplace pas les protections de ligne.
 
 ## Liaison hôte
-USB de l'ESP32-S3 vers CamaroDiag. Le firmware actuel expose la découverte USB mais n'a pas encore branché le chemin diagnostic direct TWAI au service USB authentifié. Cette intégration est un livrable logiciel requis.
 
-## Sécurité
-- Ne pas connecter J1962 pin 16.
+USB de l'ESP32-S3 vers CamaroDiag. Le connecteur USB exact (USB natif ou USB-UART) dépend de la variante de carte et doit être figé avec le firmware. Le firmware actuel expose la découverte USB mais n'a pas encore branché le chemin diagnostic direct TWAI au service USB authentifié.
+
+## Règles électriques
+
+- Ne jamais connecter J1962 pin 16.
 - Ne pas ajouter de résistance 120 Ω : le véhicule est déjà terminé.
 - Pas de fils volants exposés côté véhicule.
-- Le module SN65HVD230 annonce une protection antistatique ; elle ne remplace pas une revue de transitoires automobiles.
-- Ne pas connecter au véhicule avant revue du brochage, du niveau logique, de RS, des masses et des protections.
+- Le module SN65HVD230 annonce une protection antistatique ; ce n'est pas une qualification automobile complète aux transitoires.
+- Le module n'est pas isolé galvaniquement.
+- Le 74HC125 assure uniquement une inhibition matérielle de TX ; il ne protège pas CANH/CANL contre les surtensions.
+- Ne pas connecter au véhicule avant revue du brochage, du niveau logique, des masses, du TX gate, des protections et du faisceau.
 
-**Statut :** principe de câblage, pas encore schéma final ni autorisation de raccordement.
+**Statut :** interconnexion de principe actualisée avec inhibition TX THT. Ce n'est pas encore un schéma final ni une autorisation de raccordement.
