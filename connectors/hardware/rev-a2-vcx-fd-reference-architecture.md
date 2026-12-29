@@ -133,3 +133,8 @@ La BOM actuelle reste une liste de candidats et de composants de banc, pas une l
 ## 9. État de maturité
 
 **Architecture benchmark documentée ; schéma électrique détaillé non commencé dans KiCad ; PCB non commencé ; BOM finale non établie.** Les fonctions annoncées par VXDIAG sont des références de capacité, pas des preuves que CamaroDiagConnector les implémente. Aucune mesure, aucun test, aucun build, aucune CI, aucune validation électrique ou physique n'a été exécuté dans le cadre de cette révision.
+
+
+## 10. Budget de contrôleurs CAN — clarification de simultanéité
+
+La cible trois CAN FD ne peut pas partager FDCAN3 avec SWCAN. Le budget logique est donc de cinq contrôleurs CAN indépendants : trois contrôleurs CAN FD internes dédiés, un contrôleur externe SWCAN et un second contrôleur externe Mid-Speed/fault-tolerant. Le détail des contrôleurs/PHY et des contraintes SPI/IRQ est dans `rev-a2-vcx-fd-channel-controller-matrix.md`. Le nombre reste provisoire jusqu'à confirmation des réseaux simultanés du périmètre produit.
