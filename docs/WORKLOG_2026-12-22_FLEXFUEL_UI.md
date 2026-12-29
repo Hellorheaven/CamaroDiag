@@ -4242,3 +4242,13 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Limites maintenues : matrice indicative par familles tant que les sources OEM modèle/année/ECU manquent ; aucun brochage universel déduit ; ESP32-S3/STM32G4 et transceivers restent candidats ; pas de schéma de fabrication, PCB/BOM de production ou firmware diagnostic complet revendiqué.
 - Aucun test, build, compilation, CI, essai matériel ou ECU exécuté ; aucune écriture physique, aucun changement Firebase, aucun merge/release.
 - Prochaine action 2.1.2 : reprendre l'issue #143 et le raccordement de l'identité UDS profilée au statut FlexFuel ; ne pas élargir le lot à la VCI matérielle. Les suivis matériels/firmware restent dans #80–#93.
+
+
+## 2026-12-29 — recentrage Chevrolet Camaro LFX et preuves GM
+
+- Reprise confirmée sur `chore/unified-ci`, HEAD précédent `ba28b5cf3936ebbcad07a3696b8f0be5e3965503`, PR #139 toujours ouverte/non fusionnée. Le périmètre de cette reprise est Chevrolet Camaro, en priorité Gen 5 2012–2015 V6 3.6 LFX / ECM E39-E39A ; la recherche Ford ne pilote pas ce lot.
+- Relecture de l'issue #143 et de ses commentaires : le raccordement `ProfiledUdsIdentityCapture` n'a toujours pas de producteur applicatif FlexFuel. Le validateur UDS profilé exige déjà un profil complet et ne découvre pas les DIDs ni les valeurs. Le parcours GM actuel fournit séparément VIN/OSID, tandis que les lectures VAT restent des observations distinctes.
+- Sources GM supplémentaires vérifiées : le tableau officiel GDS2 inclut Camaro 2012 ; le bulletin GM 09-06-04-026I couvre explicitement Camaro 2012–2015 V6 LFX ; la procédure GDS2 Calibration History expose l'historique CAL ID/CVN ; le manuel 2012 Camaro V6 présente plusieurs réseaux GMLAN/LIN ; GMW3110 distingue les services GM legacy `0x1A` (lecture) et `0x3B` (écriture), avec DIDs définis au niveau projet.
+- Mise à jour de `connectors/docs/MULTIBRAND_PROTOCOL_MATRIX_AND_CONNECTOR_ARCHITECTURE.md` : ajout d'une sous-matrice GM spécifique Camaro LFX, des preuves GDS2/CAL ID/CVN et des conséquences pour la provenance. Clarification explicite : la procédure GDS2 n'est pas une définition de trame/DID, les données Mode 09/GMLAN/VAT/GDS2/BIN restent séparées, aucun DID FlexFuel ou identifiant d'écriture E39/E39A n'est inféré.
+- Aucun changement fonctionnel de l'application dans cette étape : l'absence de profil OEM E39/E39A complet et de producteur de capture profilée demeure un blocage exact de #143. La suite doit chercher la définition GM applicable à l'OSID exact, sans fabriquer de valeurs. Les tâches applicatives indépendantes restent dans 2.1.2 / PR #139.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, essai matériel, action Firebase, merge ou release exécuté.

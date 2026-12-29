@@ -61,6 +61,34 @@ Cette matrice est un inventaire de familles et de travaux à mener, pas une list
 
 **Règle de preuve GM :** le nom GMLAN ne permet pas de déduire le transceiver. Pour chaque ECU, déterminer le réseau réel sur schéma OEM et documentation de service du VIN/modèle/année. Le DLC peut exposer plusieurs réseaux, mais le routage et la passerelle varient. Le DLC 1/6/14 ne doit pas être câblé comme universel sans confirmation du véhicule ciblé.
 
+### 3.1.1 Preuves GM spécifiques — Camaro Gen 5 LFX 2012–2015
+
+Cette sous-matrice est prioritaire sur les lignes multimarques générales pour le chantier CamaroDiag 2.1.2. Elle ne transforme pas les observations de service en compatibilité d'écriture.
+
+| Sujet | Preuve documentaire disponible | Ce que cela établit | Limite à conserver |
+|---|---|---|---|
+| Outil constructeur | Le tableau GM « GDS2 Supported Vehicles by Model Year » place explicitement Chevrolet Camaro dans les véhicules GDS2 de l'année-modèle 2012 ; la documentation GM de support indique que 2014 et années ultérieures sont couvertes par GDS2. | GDS2 est la voie diagnostic constructeur à considérer pour la Camaro 2012 et les années ultérieures couvertes par le tableau. | Le tableau d'outils ne prouve pas qu'une interface tierce ou chaque fonction GDS2 est interopérable. |
+| Périmètre moteur | Le bulletin GM 09-06-04-026I/J nomme explicitement la Chevrolet Camaro 2012–2015 V6 RPO LFX dans sa procédure d'identification des calibrations moteur non-GM avec Tech 2/GDS2. | Le couple modèle/années/moteur LFX est bien un périmètre GM traité par ses procédures de calibration/diagnostic. | Le bulletin ne définit pas un service OBD ciblé d'activation FlexFuel. |
+| CAL ID et CVN | La procédure GDS2 « Calibration History » documentée par GM indique l'accès au VIN, au nombre d'événements, à l'historique des numéros de pièces de calibration et à l'historique des CVN. Le bulletin 09-06-04-026I/J couvre explicitement le Camaro LFX. | CAL ID/CVN peuvent être obtenus dans un parcours GDS2 constructeur et doivent rester associés à leur rapport, VIN, module et historique d'acquisition. | Ne pas assimiler ces valeurs à des réponses Mode 09 anonymes ou à une capture UDS profilée ; ne pas fusionner des valeurs non attribuées au répondant ECM physique. |
+| Réseaux du véhicule | Le manuel de service 2012 Camaro V6-3.6L présente des schémas distincts High Speed GMLAN, High Speed GMLAN Bus 2, Low Speed GMLAN, circuit Communications Enable et plusieurs bus LIN. Le parcours diagnostic ECM est rattaché au système de données série du véhicule. | Le modèle doit être traité comme une architecture multi-réseaux GM, pas comme un unique CAN OBD générique. | Les schémas de réseau ne donnent pas à eux seuls les adresses UDS/GMLAN, les DIDs FlexFuel ou la compatibilité d'une VCI tierce. Les affectations et brochages doivent être repris du schéma exact correspondant au VIN/RPO et à la variante de carrosserie. |
+| Identité GM | GMW3110 décrit le service GM `0x1A` pour la lecture de DIDs et `0x3B` pour l'écriture ; les DIDs corporate et applicatifs sont définis par les spécifications de projet. | Une lecture GM legacy `0x1A` ne doit pas être confondue automatiquement avec UDS `0x22` ; la sémantique dépend du DID et de la définition projet. | La norme générale ne fournit pas la table des identifiants spécifiques de l'ECM E39/E39A Camaro. Aucun DID HW PN/CALID/CVN/FlexFuel ne doit être ajouté par analogie. |
+
+#### Conséquences directes pour l'implémentation CamaroDiag 2.1.2
+
+1. **Garder les sources séparées.** VIN/nom ECU/CAL ID/CVN SAE Mode 09, identité GM GMLAN (`0x1A`), lectures VAT (`0x22`), historique GDS2, comparaison BIN et libellés HP Tuners sont des observations de nature différente. Un champ n'en complète pas un autre sans preuve de provenance et d'attribution au même ECM physique.
+2. **L'identité partielle actuelle reste partielle.** La lecture stable GM VIN/OSID sur l'endpoint ECM peut confirmer le VIN et l'OSID observés ; elle ne fournit pas automatiquement HW PN, CAL ID, CVN, famille matérielle E39/E39A ou un profil de programmation.
+3. **GDS2 Calibration History est une référence de résultat, pas une définition de trame.** Les procédures GM montrent où l'outil constructeur obtient l'historique CAL ID/CVN ; elles ne publient pas ici le DID ou le service exact que CamaroDiag pourrait envoyer pour reproduire chaque valeur.
+4. **Pas d'écriture FlexFuel inventée.** GMW3110 distingue les services et impose une définition des DIDs applicable au projet. Les numéros de paramètres HP Tuners et les offsets BIN déjà consignés restent des observations de calibration fichier, jamais des DIDs ou adresses runtime.
+5. **Priorité de recherche suivante :** obtenir la définition de diagnostic E39/E39A applicable à l'OSID exact (notamment 12648907) et les profils de lecture/attribution GM correspondants ; à défaut, conserver les champs absents et poursuivre les éléments applicatifs indépendants de cette définition.
+
+Sources :
+- GM, GDS2 Supported Vehicles by Model Year : https://service-info.gm.com/gsi/image-proxy/userguides/GDS2_Supported_Vehicles.pdf
+- GM/ACDelco, GDS2 Scan Tool-Supported Vehicles : https://www.gmparts.com/content/dam/gmparts/na/us/en/index/technical-resources/diagnostic-support-resources/02-pdfs/gds2-scan-tool-sheet.pdf
+- GM Corporate Bulletin 09-06-04-026I, NHTSA-hosted PDF (Camaro 2012–2015 V6 LFX) : https://static.nhtsa.gov/odi/tsbs/2014/MC-10114245-9999.pdf
+- GM Corporate Bulletin 09-06-04-026J, calibration identification procedure and GDS2 Calibration History : https://oemdtc.com/tsb/10139412/
+- 2012 Chevrolet Camaro V6-3.6L, Information Bus / electrical diagrams : https://charm.li/Chevrolet/2012/Camaro%20V6-3.6L/Repair%20and%20Diagnosis/Diagrams/Electrical%20Diagrams/Powertrain%20Management/Information%20Bus/
+- GM GMW3110, GM LAN Diagnostic Test Mode Specification (service/DID definitions are project-specific) : https://studylib.net/doc/26158328/gmw3110
+
 ## 4. Couches protocolaires à séparer
 
 1. **Connectique et protection :** DLC/J1962, faisceaux spécifiques, protection ESD/transitoires, limitation de courant, mesure d'alimentation, protections d'inversion et de surtension.
