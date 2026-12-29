@@ -61,3 +61,52 @@ Les GPIO CD_SPI_READY, ESP_HEARTBEAT, STM_HEARTBEAT, CD_TX_ALLOW_REQ, CD_TX_ALLO
 - Schéma NUCLEO-G474RE MB1367 Rev C05 : https://www.st.com/resource/en/schematic_pack/mb1367-g474re-c05_schematic.pdf
 
 Aucun schéma KiCad, ERC/DRC, test FDCAN simultané ou mesure de transceiver n'a été exécuté à ce stade.
+
+
+## 7. Allocation étendue des périphériques et contrôles (candidate)
+
+| Fonction | Broche STM32 | Pad LQFP64 | Périphérique / rôle | Notes |
+|---|---|---:|---|---|
+| KLINE_TX | PA2 | 14 | USART2_TX | vers TX L9637, niveau inactif haut garanti par gate externe |
+| KLINE_RX | PA3 | 17 | USART2_RX | depuis RX L9637 |
+| J2534_VPROG_SET | PA4 | 18 | DAC1_OUT1 | consigne analogique LM5176 via réseau de contrôle protégé |
+| VBAT_SENSE | PA0 | 12 | ADC12_IN1 | diviseur et protection analogique à calculer |
+| VPROG_SENSE | PA1 | 13 | ADC12_IN2 | mesure indépendante sortie programmable |
+| VPROG_CURRENT_SENSE | PC0 | 8 | ADC12_IN6 | sortie amplificateur shunt |
+| J1850_RAIL_SENSE | PC1 | 9 | ADC12_IN7 | contrôle rail 5/7 V |
+| 5V_MON | PC2 | 10 | ADC12_IN8 | surveillance rail logique/PHY |
+| 3V3_MON | PC3 | 11 | ADC12_IN9 | surveillance rail MCU |
+| VBAT_CURRENT_SENSE | PC4 | 22 | ADC2_IN5 | mesure courant d'entrée candidate |
+| J1850_VPW_TX | PC6 | 38 | TIM3_CH1 | capture/génération matérielle |
+| J1850_VPW_RX | PC7 | 39 | TIM3_CH2 | entrée capture après comparateur |
+| J1850_PWM_BUSP_TX | PC8 | 40 | TIM3_CH3 | driver BUS+ |
+| J1850_PWM_BUSM_TX | PC9 | 41 | TIM3_CH4 | driver BUS− |
+| J1850_PWM_RX | PB14 | 36 | TIM15_CH1 | capture sortie comparateur différentiel |
+| STM_WDI | PB0 | 24 | GPIO | heartbeat STM32 vers watchdog externe |
+| CD_SPI_READY | PB2 | 26 | GPIO | disponibilité du slave SPI STM32 |
+| CAN1_STB_REQ | PB10 | 30 | GPIO | demande d'état du transceiver HS principal |
+| CAN2_STB_REQ | PB11 | 33 | GPIO | demande d'état du transceiver chassis |
+| SWCAN_MODE0_REQ | PB12 | 34 | GPIO | mode NCV7356, gate externe vers sleep par défaut |
+| SWCAN_MODE1_REQ | PB13 | 35 | GPIO | mode NCV7356, gate externe vers sleep par défaut |
+| J1850_PHY_EN_REQ | PB15 | 37 | GPIO | autorisation logique des drivers VPW/PWM |
+| KLINE_PHY_EN_REQ | PC10 | 52 | GPIO | autorisation du canal K-Line |
+| LLINE_PHY_EN_REQ | PC11 | 53 | GPIO | driver externe L-Line |
+| J2534_PROG_EN_REQ | PC12 | 54 | GPIO | matrice de la sortie programmable |
+| J2534_SHORT_GND_REQ | PA9 | 43 | GPIO | MOSFET de sink pin 15, limite matérielle |
+| PWR_GOOD_IN | PA10 | 44 | GPIO input | retour superviseur rails |
+| SAFETY_OK_IN | PC13 | 7 | GPIO input | retour logique de l'interlock matériel |
+
+ESP_WDI reste raccordé directement entre ESP32-S3 et son watchdog dédié ; le watchdog STM32 reçoit STM_WDI sur PB0. Les sorties WDO des deux watchdogs restent dans la logique matérielle, elles ne transitent pas par le MCU.
+
+## 8. Vérification des conflits de broches
+
+- Aucun conflit entre les trois paires FDCAN, SPI1, USART2, DAC1, ADC et TIM3/TIM15 dans cette allocation candidate.
+- PB6 reste FDCAN2_TX ; SPI CS reste PB7. Ne pas réintroduire PB6 comme CS.
+- PA11/PA12 ont aussi les fonctions USB_DM/DP du STM32, mais l'USB hôte est fourni par ESP32-S3 ; l'USB STM32 n'est pas utilisé.
+- PA15 est FDCAN3_TX et broche JTAG ; la configuration de debug doit conserver SWD (PA13/PA14) et désactiver JTAG. La gate TX et le pull du transceiver gardent le bus inactif pendant reset.
+- PB8-BOOT0 est réservé au boot ; ne pas l'utiliser comme GPIO de commande.
+- PC13 est un GPIO du domaine backup avec capacité de sortie limitée ; il est utilisé uniquement en entrée statique SAFETY_OK_IN.
+- Les GPIO de commande ne pilotent jamais directement les lignes véhicule : ils commandent les gates/enable physiques avec résistances d'état sûr. Les valeurs de pulls et la polarité doivent être vérifiées sur le schéma.
+- Les fonctions TIM3_CH1..CH4 et TIM15_CH1 doivent être confirmées dans STM32CubeMX pour la variante exacte et le package choisi avant gel du pinout.
+
+Cette allocation permet de poursuivre la capture du schéma hiérarchique, mais ne constitue pas encore une configuration CubeMX, un firmware opérationnel ou une validation ERC/DRC.
