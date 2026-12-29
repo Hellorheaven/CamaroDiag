@@ -73,6 +73,27 @@ Cette sous-matrice est prioritaire sur les lignes multimarques générales pour 
 | Réseaux du véhicule | Le manuel de service 2012 Camaro V6-3.6L présente des schémas distincts High Speed GMLAN, High Speed GMLAN Bus 2, Low Speed GMLAN, circuit Communications Enable et plusieurs bus LIN. Le parcours diagnostic ECM est rattaché au système de données série du véhicule. | Le modèle doit être traité comme une architecture multi-réseaux GM, pas comme un unique CAN OBD générique. | Les schémas de réseau ne donnent pas à eux seuls les adresses UDS/GMLAN, les DIDs FlexFuel ou la compatibilité d'une VCI tierce. Les affectations et brochages doivent être repris du schéma exact correspondant au VIN/RPO et à la variante de carrosserie. |
 | Identité GM | GMW3110 décrit le service GM `0x1A` pour la lecture de DIDs et `0x3B` pour l'écriture ; les DIDs corporate et applicatifs sont définis par les spécifications de projet. | Une lecture GM legacy `0x1A` ne doit pas être confondue automatiquement avec UDS `0x22` ; la sémantique dépend du DID et de la définition projet. | La norme générale ne fournit pas la table des identifiants spécifiques de l'ECM E39/E39A Camaro. Aucun DID HW PN/CALID/CVN/FlexFuel ne doit être ajouté par analogie. |
 
+#### Point critique sur les identifiants GM C1–CA
+
+La révision GMW3110 consultée est intitulée **Global A Electrical Architecture Only; No Replacement**. Son annexe C donne une sémantique précise aux identifiants :
+- `0xC0` : numéro de pièce du logiciel de démarrage (Boot Software Part Number) ;
+- `0xC1` à `0xCA` : identifiants de modules logiciels (SWMI), un DID par emplacement de module ; le standard précise que seuls les DIDs correspondant aux SWMI valides de l'ECU sont requis ;
+- `0xCB` : End Model Part Number, qui représente la combinaison matérielle + boot + logiciels/calibrations présents ;
+- `0xCC` : Base Model Part Number, combinaison matérielle et logiciels non reprogrammables ;
+- `0xDD` : liste des DIDs supplémentaires de SWMI/SWMIAC lorsque plus de dix modules sont présents.
+
+**Conséquence sur le code actuel :** `GmlanReadOnlyIdentity` et `NativeGmlanIdentification` lisent `0xC1`, puis `0xC9` en repli, et nomment la valeur obtenue « OSID ». Or GMW3110 décrit ces deux identifiants comme les emplacements SWMI n°1 et n°9, pas comme un DID générique « Operating System ID ». Une valeur de quatre octets stable ne suffit donc pas à prouver que le module lu est le module OS/calibration du ECM E39. Le repli C1→C9 ne peut pas être validé sans la définition E39/E39A applicable au programme concerné.
+
+En conséquence :
+- ne pas utiliser automatiquement la réponse C9 comme substitut de C1 ;
+- ne pas renommer ou promouvoir une valeur SWMI en OSID qualifié avant d'avoir la table de correspondance module→DID du profil ECM ;
+- étudier C0/CB/CC comme identifiants GM documentés potentiellement utiles à l'empreinte, mais ne pas les ajouter au parcours actif tant que la disponibilité, la définition et l'attribution à l'ECM LFX exact ne sont pas établies ;
+- ne pas assimiler CB ou CC à une référence de pièce matérielle brute : leur sémantique couvre des combinaisons de composants logiciels et matériels.
+
+Ce point est une **anomalie de sémantique à résoudre dans le parcours d'identité**, pas une autorisation d'envoyer d'autres requêtes sur le véhicule. La correction doit être faite dans les modèles Android, les exports et le pont Windows de manière cohérente, après confirmation du profil E39/E39A exact. Aucun changement de code n'est fait dans ce lot documentaire.
+
+Source : GM GMW3110 (2018), sections 9.3.2 et annexe C, notamment tables C31–C34 et C41–C42 : https://studylib.net/doc/26158328/gmw3110
+
 #### Conséquences directes pour l'implémentation CamaroDiag 2.1.2
 
 1. **Garder les sources séparées.** VIN/nom ECU/CAL ID/CVN SAE Mode 09, identité GM GMLAN (`0x1A`), lectures VAT (`0x22`), historique GDS2, comparaison BIN et libellés HP Tuners sont des observations de nature différente. Un champ n'en complète pas un autre sans preuve de provenance et d'attribution au même ECM physique.

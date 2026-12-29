@@ -4252,3 +4252,11 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Mise à jour de `connectors/docs/MULTIBRAND_PROTOCOL_MATRIX_AND_CONNECTOR_ARCHITECTURE.md` : ajout d'une sous-matrice GM spécifique Camaro LFX, des preuves GDS2/CAL ID/CVN et des conséquences pour la provenance. Clarification explicite : la procédure GDS2 n'est pas une définition de trame/DID, les données Mode 09/GMLAN/VAT/GDS2/BIN restent séparées, aucun DID FlexFuel ou identifiant d'écriture E39/E39A n'est inféré.
 - Aucun changement fonctionnel de l'application dans cette étape : l'absence de profil OEM E39/E39A complet et de producteur de capture profilée demeure un blocage exact de #143. La suite doit chercher la définition GM applicable à l'OSID exact, sans fabriquer de valeurs. Les tâches applicatives indépendantes restent dans 2.1.2 / PR #139.
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, essai matériel, action Firebase, merge ou release exécuté.
+
+
+## 2026-12-29 — revue sémantique des DID GM d'identité E39
+
+- Analyse complémentaire de GMW3110 (édition 2018, Global A uniquement) : `0xC0` = Boot Software Part Number ; `0xC1` à `0xCA` = Software Module Identifiers par emplacement ; `0xCB` = End Model Part Number (combinaison matériel + boot + logiciels/calibrations) ; `0xCC` = Base Model Part Number (matériel + logiciels non reprogrammables) ; `0xDD` = liste de SWMI additionnels au-delà de dix modules.
+- Constat important dans les sources CamaroDiag : Android `GmlanReadOnlyIdentity` et le pont Windows `NativeGmlanIdentification` traitent actuellement `0xC1` puis `0xC9` comme un « OSID » générique. La norme GM décrit ces identifiants comme les emplacements SWMI 1 et 9 ; elle ne permet pas, seule, de conclure que l'un des deux est le module OS/calibration principal de l'ECM E39. Le repli C1→C9 est donc à vérifier contre la définition E39/E39A spécifique.
+- Ajout dans la matrice Chevrolet d'une alerte sémantique et des DID corporate potentiellement pertinents. Aucun DID supplémentaire n'est envoyé, aucune valeur existante n'est requalifiée et aucun code n'est modifié avant d'avoir la correspondance OEM module→DID exacte. Cette prudence évite de publier une identité ECM faussement qualifiée.
+- Aucun test, build, compilation, CI, communication ECU, écriture ECU, essai matériel, action Firebase, merge ou release exécuté.
