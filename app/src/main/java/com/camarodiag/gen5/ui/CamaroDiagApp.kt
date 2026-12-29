@@ -997,7 +997,7 @@ fun CamaroDiagApp(
                     val auditBlocked = diagnosticAdmissionBlocked || isBusy || mileageAuditBusy || isObdScanning ||
                         functionalTests.running || mileageExploreBusy || liveCanMonitorState.isCapturing ||
                         liveCanMonitorState.isSendingRequest || liveCanMonitorState.isDoIpActive
-                    var autoAuditRequested by remember(accountUid, connectionGeneration, vehicle, simulationProfile) {
+                    var autoAuditRequested by remember(accountUid, connectionGeneration, vehicle, licenseLevel, licenseConfirmed, simulationProfile) {
                         mutableStateOf(false)
                     }
                     LaunchedEffect(accountUid, connectionGeneration, vehicle, licenseLevel, licenseConfirmed,
@@ -3044,7 +3044,7 @@ fun CanSnifferScreen(
                             // the hardware could start passive CAN capture.
                             // Standard OBD access remains separate/available.
                             DropdownMenuItem(text = { Text(stringResource(R.string.can_auto_profile)) },
-                                enabled = !state.autoCanProfileLocked && availableRawCanProfiles.isNotEmpty(),
+                                enabled = isAvailable && !state.autoCanProfileLocked && availableRawCanProfiles.isNotEmpty(),
                                 onClick = {
                                     onAutomaticProfile()
                                     monitorFormatMenuExpanded = false

@@ -127,4 +127,13 @@ class MileageAuditScreenContractTest {
         assertTrue(vm.contains("rawPidAttempts=physical.rawPidAttempts"))
         assertTrue(vm.contains("return raw ?: attempts.singleOrNull() ?: when"))
     }
+
+    @Test fun automaticMileageAuditRetriesWhenLicenseResolutionChanges() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val entry = ui.substringAfter("DiagTab.MILEAGE -> {").substringBefore("DiagTab.UPDATES ->")
+        val gate = entry.substringAfter("var autoAuditRequested by remember")
+            .substringBefore("LaunchedEffect(accountUid, connectionGeneration, vehicle, licenseLevel, licenseConfirmed,")
+        assertTrue(gate.contains("licenseLevel"))
+        assertTrue(gate.contains("licenseConfirmed"))
+    }
 }

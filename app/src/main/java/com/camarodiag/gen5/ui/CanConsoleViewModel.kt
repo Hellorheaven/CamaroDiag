@@ -219,7 +219,8 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
 
     fun availableMonitorCanProfiles(): Set<Int> = obdManager.availableMonitorCanProfiles()
 
-    fun canMonitorAvailable(): Boolean = availableMonitorCanProfiles().isNotEmpty()
+    fun canMonitorAvailable(): Boolean = !obdManager.passiveCanMonitorExplicitlyRefused &&
+        availableMonitorCanProfiles().isNotEmpty()
 
     /** The capture button may be disabled before startCanMonitor() is called.
      * Explain the real admission reason in the screen as well as the journal. */
@@ -382,6 +383,21 @@ internal class CanConsoleViewModel(cacheDir: File, private val host: MainViewMod
         }
         if (_liveCanMonitorState.value.isSendingRequest) {
             reportConsoleBusy()
+            return
+        }
+        // An explicit passive-monitor refusal is terminal for this adapter
+        // session. Do not retry the monitor command under another profile;
+        // standard OBD remains available and the operator can reconnect.
+        if (obdManager.passiveCanMonitorExplicitlyRefused) {
+            val message = localizedContext.getString(R.string.can_monitor_command_rejected)
+            appendCanConsoleSystemEvent(message, succeeded = false)
+            _liveCanMonitorState.update { live -> live.copy(
+                autoCanProfileFailed = live.autoCanProfile,
+                autoCanProfileConfirmed = false,
+                autoCanProfileLocked = false,
+                passiveMonitorCommandRejected = true,
+                message = message
+            ) }
             return
         }
         if (automatic && _liveCanMonitorState.value.autoCanProfileLocked) {

@@ -716,4 +716,21 @@ class CanConsolePrimaryActionsTest {
         assertTrue(block.contains("detection.exhaustiveFailure && !refused && !disconnected"))
         assertTrue(block.contains("passiveMonitorCommandRejected = refused"))
     }
+
+    @Test fun explicitPassiveMonitorRefusalDisablesCaptureWithoutRemovingObdOrManualRecovery() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/CanConsoleViewModel.kt").readText()
+        val availability = model.substringAfter("fun canMonitorAvailable()")
+            .substringBefore("fun canMonitorUnavailableReason()")
+        assertTrue(availability.contains("!obdManager.passiveCanMonitorExplicitlyRefused"))
+        val start = model.substringAfter("fun startCanMonitor(")
+            .substringBefore("fun discardCanMonitor(")
+        val refusal = start.substringAfter("if (obdManager.passiveCanMonitorExplicitlyRefused)")
+        assertTrue(refusal.contains("R.string.can_monitor_command_rejected"))
+        assertTrue(refusal.contains("passiveMonitorCommandRejected = true"))
+        assertTrue(refusal.contains("return"))
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val menu = ui.substringAfter("DropdownMenu(expanded = monitorFormatMenuExpanded")
+        assertTrue(menu.contains("enabled = isAvailable && !state.autoCanProfileLocked && availableRawCanProfiles.isNotEmpty()"))
+        assertTrue(menu.contains("enabled = selected in selectableCanProfiles"))
+    }
 }
