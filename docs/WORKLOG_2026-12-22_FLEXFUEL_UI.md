@@ -4720,3 +4720,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - L'ESP32-S3 ne doit pas être supposé fournir un MAC MII/RMII natif pour ce PHY ; un MAC/bridge externe doit être justifié si ce SoC reste retenu pour le réseau.
 - Aucun magnétics, protection, oscillateur ou MPN d'alimentation n'est encore sélectionné. DP83848Q-Q1 est une présélection et non une BOM approuvée.
 - Aucun schéma KiCad, achat, test, build, CI, mesure ou essai véhicule. Pas de modification firmware/Firebase.
+
+
+## 2026-12-29 — stratégie d'assemblage CamaroDiagConnector sans soudure CMS utilisateur
+
+- Contrainte utilisateur intégrée à la conception : l'utilisateur ne dispose pas de l'équipement nécessaire à la soudure CMS. Aucun composant CMS ne doit lui être confié pour soudure ou reprise ; l'objectif est de limiter son assemblage au montage mécanique, au branchement de faisceaux détrompés et au serrage de borniers.
+- Création de `connectors/hardware/rev-a2-assembly-and-sourcing-strategy.md` : séparation prototype de banc sur modules préassemblés / version intégrée sur PCBA assemblée en usine ; règles de connectique, partition fonctionnelle, contrat de livraison PCBA, nomenclature par catégories et critères avant achat/fabrication.
+- Mise à jour de `connectors/hardware/README.md` pour rendre cette stratégie visible dans le dossier matériel.
+- La stratégie ne fige pas de modules tiers non vérifiés, de MPN, de fabricant PCBA, de coût ou de PCB. Les modules d'évaluation restent réservés au banc tant que leurs limites électriques et protections ne sont pas validées.
+- État matériel inchangé : schéma KiCad non commencé, PCB non commencé, BOM finale non établie, aucun achat/fabrication/assemblage effectué.
+- Aucun test, build, CI, mesure électrique, essai sur véhicule ou programmation ECU exécuté. PR #139 reste ouverte et en brouillon ; aucune fusion ni release.
