@@ -158,3 +158,19 @@ Décisions à appliquer avant gel :
 - refaire l'allocation complète des broches lorsque le processeur réseau, le processeur temps réel, les commutateurs DLC et les PHY sont sélectionnés.
 
 Le tableau d'allocation de ce document ne doit donc pas être utilisé pour lancer un PCB de production. La nouvelle architecture logique est dans `rev-a2-vcx-fd-reference-architecture.md` et `rev-a2-vcx-fd-block-architecture.mmd`.
+
+
+## 12. Affectation corrigée — trois CAN FD simultanés
+
+**Cette section remplace les anciennes sections 1, 2, 5 et 9 pour l'affectation des contrôleurs CAN.** L'ancien mapping affectait FDCAN3 au SWCAN et ne laissait que deux FDCAN pour le CAN FD ; il ne satisfait donc pas le benchmark VCX FD.
+
+Nouvelle affectation logique :
+- FDCAN1 → CAN-FD A, PHY ISO 11898-2 dédié ;
+- FDCAN2 → CAN-FD B, PHY ISO 11898-2 dédié ;
+- FDCAN3 → CAN-FD C, PHY ISO 11898-2 dédié ;
+- contrôleur externe indépendant #1 → SWCAN, PHY NCV7356 candidat ;
+- contrôleur externe indépendant #2 → Mid-Speed/fault-tolerant CAN, PHY TJA1055T/3/2Z candidat.
+
+Le MCP2518FD peut être étudié pour les deux voies externes, mais deux circuits distincts sont requis si SWCAN et Mid-Speed doivent fonctionner simultanément. Les deux contrôleurs externes peuvent partager SPI2 seulement avec CS et IRQ distincts, horloges/reset correctement gérés et débit SPI démontré. Les IRQ temps réel ne passent pas par le TCA9539.
+
+Les anciennes lignes du tableau FDCAN3→SWCAN et MCP2518FD→Mid-Speed ne sont donc plus le mapping cible. Le pinout détaillé doit être refait : l'affectation physique des CS/IRQ du second contrôleur externe n'est pas encore décidée. Voir `rev-a2-vcx-fd-channel-controller-matrix.md`.
