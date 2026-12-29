@@ -14,7 +14,7 @@ constexpr uint32_t failureAlerts=TWAI_ALERT_TX_FAILED|TWAI_ALERT_BUS_OFF|
 }
 
 bool TwaiJ1979ReadLink::snapshot(twai_status_info_t& status){
-  return !faulted_&&admission_&&admission_()&&twai_get_status_info(&status)==ESP_OK&&
+  return !faulted_&&admission_&&admission_(context_)&&twai_get_status_info(&status)==ESP_OK&&
     status.state==TWAI_STATE_RUNNING;
 }
 bool TwaiJ1979ReadLink::noLoss(const twai_status_info_t& status)const{
@@ -60,7 +60,7 @@ bool TwaiJ1979ReadLink::send(const Frame& frame,uint32_t timeoutMs){
   msg.data_length_code=frame.length;
   std::memcpy(msg.data,frame.data,frame.length);
   const uint32_t start=monotonicMs();
-  if(!admission_()||twai_transmit(&msg,ticks(timeoutMs))!=ESP_OK)return fail();
+  if(!admission_(context_)||twai_transmit(&msg,ticks(timeoutMs))!=ESP_OK)return fail();
   // TWAI transmit only queues a message. Require a fresh TX_SUCCESS alert.
   for(unsigned polls=0;polls<256;++polls){
     const uint32_t elapsed=uint32_t(monotonicMs()-start);
