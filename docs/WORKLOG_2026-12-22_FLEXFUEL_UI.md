@@ -5016,3 +5016,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 ### Restrictions
 - Aucun build, test, CI, essai matériel, raccordement véhicule, écriture ECU, merge ou release.
 - Prochaine action : extraire/figer les contrats de backend réellement communs et préparer l'adaptateur STM32 sans toucher au comportement validé des protocoles partagés.
+
+
+## 2026-12-29 — correction du contrat de callbacks TWAI ESP32-S3
+
+- Revue croisée de `Esp32S3TwaiHardware`, `Esp32S3NativeCanBoard`, `J1979LocalUsbOwner` et de l'adaptateur TWAI après conservation du backend STM32G4.
+- Correction d'un défaut d'intégration concret dans `esp32s3_twai_hardware.h` : les callbacks `qualified_` et `admitted_` ont désormais leur contexte d'instance transmis à chaque appel, conformément au type `Check = bool(*)(void*)`. Les appels sans argument ne correspondaient plus à la signature et empêchaient l'intégration de cette classe.
+- Le contrat reste fail-closed : aucune broche n'est inventée, aucune identité USB ni clé HMAC n'est simulée, et le backend STM32G4 reste une cible alternative séparée.
+- **Limite restante avant un connecteur utilisable :** `Esp32S3NativeCanBoard` n'est pas encore instancié dans `main.cpp`; le service CU/1 natif n'est donc pas exposé par le firmware normal. Le fournisseur `Esp32S3CanTrustServices` n'a pas d'implémentation de production (identité/génération USB, credential protégé, consentement local, qualification électrique et RNG). Le profil de broches exact, la procédure de provisionnement NVS, le schéma électrique final et le PCB restent à fermer.
+- Contrôle effectué : lecture statique des signatures et des appels après modification. **Aucun build, test, CI, essai matériel ou raccordement véhicule exécuté.**
+- Commit : `f258ee3b7b96b523e7c7ba245c91ae354fbc7247`. PR #139 conservée ouverte en brouillon sur `chore/unified-ci`.
