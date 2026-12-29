@@ -4549,3 +4549,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Aucun composant de puissance, PHY VPW/PWM/K-Line, commutateur de broches, superviseur ou générateur programmable n'est encore figé. Aucun schéma KiCad, footprint, PCB, Gerber ou BOM de fabrication n'est revendiqué ; aucune mesure électrique, compilation, test, CI ou connexion véhicule n'a été effectuée.
 - Commit(s) de cette reprise : `1707a25d375a39d711bdb26f118153c6cfb26034`, `6886c7cfd06f0fb5dbd259691a787181bb4b501d`, `147547d4752b65973ab8e372c350dd74dca6e097`, `588b7ae4118f5f0a3c7b9a5d8798b2b769fef5a1`, `bacffc594c382cc9d5e094fdf933660c3a2d501c`.
 - Suite immédiate : vérifier les schémas électriques OEM Camaro 2012–2015 3.6 LFX par année/marché, établir le profil de conformité J2534-1/-2 réellement visé, sélectionner les PHY et composants de protection par datasheet, puis capturer les feuilles KiCad hiérarchiques. Le PCB reste non fabricable jusqu'à revue ERC/DRC et validation électrique au jalon explicitement autorisé.
+
+
+## 2026-12-29 — étude des PHY J1850 et correction Mid-Speed GMLAN
+
+- Complément de recherche sur les couches physiques : AU5780A est bien un transceiver J1850 VPW historique, mais les références de commande consultées sont obsolètes/non fabriquées ; il est exclu de la BOM de production. J1850 PWM n'a pas été associé à un transceiver intégré actif fiable : les sources techniques consultées décrivent un étage discret BUS+/BUS− avec réception et contrôle dédiés. Aucun schéma de tiers n'est copié ni déclaré validé.
+- La documentation GM Mid-Speed GMLAN consultée décrit un bus différentiel jusqu'à 125 kbit/s avec des niveaux dominant/récessif distincts de la couche HS-CAN ISO 11898-2. La voie DLC 3/11 est donc maintenant spécifiée comme PHY GMLAN dédié à déterminer, et non comme un canal TCAN1042 générique.
+- L9637 de ST est identifié comme candidat actif pour ISO 9141 K-Line, sans approbation de footprint, niveaux logiques ou réseau L-Line à ce stade.
+- Mise à jour de connectors/hardware/rev-a2-j2534-gmlan-architecture.md avec cette étude et ses conséquences d'achat. Références documentaires : datasheet onsemi NCV7356, TI TCAN1042V-Q1 / ESD2CANFD36-Q1, ST L9637, documentation AU5780A et SAE J2534-1:2022.
+- Aucun achat recommandé pour AU5780A ou les étages discrets J1850 avant conception et revue. Aucun composant VPW/PWM final, aucun PHY Mid-Speed, aucune protection d'entrée ou alimentation finale n'est encore sélectionné.
+- Aucun schéma KiCad, footprint, PCB, Gerber ou BOM de fabrication n'est revendiqué. Aucun test, build, CI, mesure électrique ou essai véhicule n'a été exécuté.
+- Commit : b4441e5c6b25b2bd2fe61849c8e3da8a38a2b192.
