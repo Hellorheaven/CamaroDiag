@@ -4883,3 +4883,36 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 
 ### Prochaine action
 - Implémenter le propriétaire concret ESP32-S3/TWAI et le gate TX en profil matériel explicite, sans broches supposées : initialisation/arrêt déterministes, état sûr au reset, perte USB/session, arrêt vérifié, récupération latched et intégration à l'owner local. Puis traiter stockage durable et identité réelle de connexion USB. Ne pas lancer de tests/build/CI avant autorisation.
+
+
+## 29 décembre 2026 — couche matérielle TWAI ESP32-S3
+
+### Développement effectué
+- Ajout de `connectors/firmware/esp32s3/src/esp32s3_twai_hardware.h` avec une couche de cycle de vie TWAI dédiée au MVP mono-canal :
+  - broches TX/RX/TX_GATE_N injectées par un profil explicite, sans brochage DevKitC supposé ;
+  - initialisation du TX gate en état inhibé ;
+  - configuration TWAI classique 500 kbit/s, file TX limitée à un message, file RX bornée et alertes de défaut activées ;
+  - démarrage du contrôleur avant l'ouverture du gate matériel ;
+  - fermeture physique du gate avant l'arrêt du contrôleur ;
+  - vérification du statut arrêté et de la file TX vide avant désinstallation ;
+  - verrouillage de récupération si l'arrêt ou la vérification est incertain.
+- Correction du commentaire de contrat de `J1979LocalUsbOwner` : le matériel actif est ESP32-S3/TWAI, pas STM32.
+- Suppression du statut ambigu des GPIO4/5/6 dans le plan de câblage : aucun GPIO n'est retenu avant qualification de la révision réelle de la carte et de ses fonctions réservées.
+
+### État exact — non terminé
+- Cette couche TWAI est un composant matériel concret, mais elle n'est pas encore instanciée dans `main.cpp`.
+- Le `J1979LocalUsbOwner::Board` concret manque toujours : il doit assembler le snapshot de qualification/consentement, l'identité de connexion USB, le fournisseur de clé HMAC, l'entropie, le stockage durable du `J1979ReadGuard`, et le démarrage/arrêt de `Esp32S3TwaiHardware`.
+- `TwaiJ1979ReadLink` existe déjà mais attend un contrôleur initialisé et une admission propriétaire stable ; la jonction des callbacks de l'owner avec `running()` doit être faite dans le Board concret.
+- Le TX gate logiciel dépend d'un rappel matériel externe au niveau haut au reset. La couche logicielle ne remplace ni cette résistance ni les protections automobiles.
+- Pas de schéma KiCad final, pas de PCB, pas de brochage GPIO qualifié, pas de qualification électrique du module SN65HVD230.
+
+### Fichiers modifiés dans cette étape
+- `connectors/firmware/esp32s3/src/esp32s3_twai_hardware.h` (créé)
+- `connectors/firmware/esp32s3/src/j1979_local_usb_owner.h`
+- `connectors/hardware/rev-a2-assembly-interconnect-plan.md`
+- `docs/WORKLOG_2026-12-22_FLEXFUEL_UI.md`
+
+### Vérifications et restrictions
+- Aucun build, test, CI, essai matériel, achat, raccordement véhicule, écriture ECU, merge ou release.
+- Le composant reste non qualifié tant que son profil de carte et son Board concret ne sont pas raccordés et revus.
+- Prochaine action : implémenter le stockage durable NVS du read-guard avec lecture de retour, puis construire le Board ESP32-S3 concret autour de cette couche TWAI, sans inventer d'identité USB ou de secret de production.
