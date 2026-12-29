@@ -61,3 +61,7 @@ U_SWCAN_ESD,TBD,BUS,OBD_SWCAN_PROT,J_OBD.1,APPLICATION_CANDIDATE,"NUP1105L in ma
 U_INPUT_DIODE,TBD,MRA4004T3,VBAT_IN,VBAT_ECU_NODE_TBD,APPLICATION_CANDIDATE,"Series diode shown by onsemi; complete input protection not designed"
 U_SUPERVISOR,TBD,TX_INHIBIT,TX_INHIBIT,HS_CAN_AND_SWCAN_GATES,TBD,"No selected component or independent circuit yet"
 J_BENCH,TBD,ALL_TARGET_SIGNALS,BENCH_PORT_TBD,BUFFER_AND_CURRENT_LIMIT_TBD,TBD,"No physical pinout until target-family connectors and safety architecture are selected"
+
+U_HSCAN_ESD,1,IO,HS_CAN_H_IC,OBD_CAN_H_PROT,APPLICATION_CANDIDATE,"TI ESD2CANFD36-Q1 DBZ pin 1; confirm exact ordering code and footprint"
+U_HSCAN_ESD,2,IO,HS_CAN_L_IC,OBD_CAN_L_PROT,APPLICATION_CANDIDATE,"TI ESD2CANFD36-Q1 DBZ pin 2; confirm exact ordering code and footprint"
+U_HSCAN_ESD,3,GND,GND_PROTECT,PROTECTION_RETURN_TBD,APPLICATION_CANDIDATE,"TI ESD2CANFD36-Q1 DBZ pin 3; return path/ground strategy requires EMC review"

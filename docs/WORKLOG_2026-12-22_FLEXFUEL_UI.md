@@ -4465,3 +4465,11 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Correction du détail des contacts USB-C dans rev-a1-electrical-design.md : A6/B6 (D+) aboutissent à GPIO19 ; A7/B7 (D−) aboutissent à GPIO20. Les nets USB_DP/USB_DM du registre CSV étaient déjà conformes au datasheet.
 - Source : Espressif ESP32-S3-WROOM-1/WROOM-1U Datasheet v1.8, schéma périphérique et définition des broches. Aucun autre mapping USB n'est modifié.
 - Fichiers modifiés : rev-a1-electrical-design.md et ce journal. Revue documentaire uniquement ; aucun ERC/DRC, build, test, mesure, raccordement ou fabrication.
+
+
+## 29 décembre 2026 — candidat ESD HS-CAN ajouté à la capture préparatoire
+
+- Ajout de TI ESD2CANFD36-Q1 DBZ/SOT-23-3 comme candidat précis à la feuille HS-CAN et au registre de connectivité. Broches : 1=CAN-H, 2=CAN-L, 3=GND_PROTECT. Le MPN candidat ESD2CANFD36QDBZRQ1 reste à confirmer avant achat.
+- Mise à jour du registre BOM et du CSV de connectivité ; séparation explicite des nets DLC et transceiver pour empêcher que le chemin ESD soit contourné dans la future capture.
+- Datasheet TI SLVSH16B Rev. B : 36 V de tension de service, 2,8 pF typiques, AEC-Q101, ±18 kV IEC 61000-4-2 et 3 A IEC 61000-4-5 pour la variante FD. Ce composant n'est pas une protection load-dump ou court-circuit batterie.
+- Aucun schéma KiCad, symbole/empreinte, ERC/DRC, PCB, Gerber, BOM achetable, mesure électrique, test/build/CI, flash ou connexion ECU créé/exécuté.

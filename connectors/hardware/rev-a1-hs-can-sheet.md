@@ -100,3 +100,20 @@ Les testpoints de bus ne doivent pas créer de stub long ni exposer de court-cir
 - [TI — TCAN1042-Q1 / TCAN1042V-Q1 datasheet, SLLSES9D](https://www.ti.com/lit/ds/symlink/tcan1042v-q1.pdf) : pin functions, variantes VCC/VIO, STB, application 3,3 V et recommandations de layout.
 
 **Livrable actuel :** contrat de câblage et feuille fonctionnelle HS-CAN pour préparation CAO. Ce document n'est pas un schéma électrique vérifié, une BOM achetable, un PCB fabricable, un Gerber ou une qualification de bus.
+
+
+## 9. Candidat de protection ESD — TI ESD2CANFD36-Q1
+
+Candidat précis pour la protection ESD de la paire HS-CAN : TI ESD2CANFD36-Q1, boîtier DBZ / SOT-23-3. La page TI le liste actif ; la datasheet SLVSH16B Rev. B (juin 2025) donne 36 V de tension de service, deux canaux bidirectionnels, capacité typique 2,8 pF, AEC-Q101, ±18 kV IEC 61000-4-2 et 3 A impulsionnels IEC 61000-4-5 pour la variante FD.
+
+| Broche DBZ | Net |
+|---:|---|
+| 1 | HS_CAN_H_IC / CAN-H |
+| 2 | HS_CAN_L_IC / CAN-L |
+| 3 | GND_PROTECT |
+
+Placer au plus près de J_OBD, avant le transceiver, avec un retour GND court. Les nets côté DLC (OBD_CAN_H/L) restent distincts des nets côté transceiver (HS_CAN_H_IC/L_IC) ; la protection doit être explicitement représentée dans la capture et ne doit pas être contournée par une fusion de nets.
+
+Ce composant ESD n'est ni un clamp load-dump ni une protection contre court-circuit batterie appliqué à CANH/CANL. La coordination avec la protection transitoire globale, le plan GND et les défauts de ligne reste à qualifier. MPN candidat ESD2CANFD36QDBZRQ1 ; confirmer le suffixe exact et le footprint DBZ avant achat/CAO.
+
+Source : [TI ESD2CANxx36-Q1 datasheet, SLVSH16B Rev. B](https://www.ti.com/lit/ds/symlink/esd2can36-q1.pdf).
