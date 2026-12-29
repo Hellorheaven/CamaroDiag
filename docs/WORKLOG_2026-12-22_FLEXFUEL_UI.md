@@ -4740,3 +4740,17 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Les connecteurs et MPN restent volontairement non sélectionnés : courants, débits, impédances, environnement, distances d'isolement et retours de masse doivent être fermés avant achat. Aucun module de loisir ou carte d'évaluation n'est assimilé à une interface automobile qualifiée.
 - Aucun schéma KiCad, PCB, BOM finale, achat, fabrication, assemblage, mesure, test, build, CI ou essai véhicule exécuté. Aucun firmware, Firebase ou profil ECU modifié.
 - Commits : `277cd62d3cfdc0923d86cfef638dd0aa96854695` (plan d'interconnexion), `19dc4fa7a817e787977ad62704c81b2e4dccdbcf` (README).
+
+
+## 2026-12-29 — évaluation des modules préassemblés pour le prototype
+
+- Relecture du worklog et des documents d'assemblage Rev A2 avant poursuite. PR #139 toujours ouverte, draft, non fusionnée ; HEAD de départ `fd58f46b6d7451ffaae47ae40aa7ea29f6fe8fac`.
+- Création de `connectors/hardware/rev-a2-prototype-module-assessment.md` et ajout au README matériel.
+- NUCLEO-G474RE : produit ST actif et documentation fabricant disponible ; candidat de banc uniquement, à acheter seulement dans une variante où les headers requis sont déjà montés.
+- ESP32-S3-DevKitC-1 v1.1 : candidat de banc uniquement ; le guide officiel décrit les headers d'E/S, mais la variante commandée doit être confirmée avec connecteurs installés. Aucun header à souder par l'utilisateur.
+- MCP2518FD Click / MCP251863 Click : modules avec PHY HS-CAN documentés, mais pages consultées indiquent indisponibilité ; leur PHY HS-CAN ne convient pas aux voies SWCAN ou ISO 11898-3 Mid-Speed. Non retenus à l'achat.
+- ADM00576 est une carte mère d'évaluation nécessitant un Click séparé et ajoutant un MCU PIC32 ; elle ne remplace pas les contrôleurs SPI externes dédiés de l'architecture.
+- Architecture de prototype conservée : trois FDCAN Nucleo pour CAN FD A/B/C ; deux contrôleurs externes indépendants sur une future petite PCBA usine pour SWCAN et Mid-Speed, chacun avec PHY dédié ; carte de protection/matrice DLC séparée. Aucun raccordement véhicule du prototype.
+- Aucun MPN de connecteur ou module n'est approuvé à l'achat. Aucun schéma KiCad, PCB, commande, fabrication, assemblage, mesure, test, build, CI ou essai véhicule exécuté.
+- Sources fabricant consignées dans le document : ST NUCLEO-G474RE, guide Espressif DevKitC-1 v1.1, Microchip MCP2518FD/ADM00576, MikroElektronika MCP2518FD Click/MCP251863 Click.
+- Commits : `d6b19592a9f9c8efd48501c8443303028d4314b5` (évaluation modules), `12e5c5f87b76dfffed81ec20928eb3fc7ba66287` (README).
