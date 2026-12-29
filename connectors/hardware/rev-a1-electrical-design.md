@@ -266,3 +266,77 @@ Créer les feuilles hiérarchiques après sélection des composants exacts :
 - PCB racine : placement par zones, plan GND, routage, DRC et règles de fabrication.
 
 Ces noms décrivent l'organisation CAO attendue, pas des fichiers KiCad déjà créés. Le dépôt ne contient pas les sources du dossier KiCad local mentionné dans Rev A0. Il serait incorrect de fabriquer un schéma KiCad incomplet avec des numéros de pads ou de broches non vérifiés.
+
+
+## 10. Câblage détaillé des voies HS-CAN et SWCAN — candidat Rev A1
+
+Cette section descend au niveau des broches et des composants d'application en s'appuyant sur les datasheets des transceivers candidats. Elle n'autorise pas encore le choix final des références, des protections externes ni du routage de fabrication.
+
+### 10.1 Connecteur véhicule J_OBD — affectation des nets
+
+| Broche J1962 | Net côté Connector | Fonction prévue | Règle de conception |
+|---:|---|---|---|
+| 1 | `OBD_SWCAN_PROT` | Single-Wire CAN GM, si présent sur le véhicule cible | Voie NCV7356 dédiée ; ne jamais relier à CANH/CANL |
+| 4 | `GND_CHASSIS` | Masse châssis | Retour véhicule ; liaison aux autres domaines uniquement selon étude CEM/sécurité |
+| 5 | `GND_SIGNAL` | Masse signal | Référence des mesures ; ne pas supposer qu'elle est interchangeable avec le retour puissance sans analyse |
+| 6 | `OBD_CAN_H_PROT` | HS-CAN haut | Voie TCAN1042V-Q1 dédiée |
+| 14 | `OBD_CAN_L_PROT` | HS-CAN bas | Voie TCAN1042V-Q1 dédiée |
+| 16 | `VBAT_OBD_IN` | Batterie véhicule | Entrée de la chaîne de protection et de mesure ; jamais une alimentation logique directe |
+
+Le câblage DLC est une affectation fonctionnelle standard à confirmer sur le schéma électrique GM correspondant à l'année, au marché et à la variante Camaro avant le faisceau final. Les broches 1 et 6/14 ne sont pas fusionnées : elles aboutissent à deux étages physiques et deux nets distincts. Prévoir une protection ESD/transitoire adaptée à chaque ligne au plus près de J_OBD, avec retour de protection court et étudié.
+
+### 10.2 HS-CAN — TCAN1042V-Q1, package SOIC-8
+
+| Broche U_HSCAN | Signal TI | Net côté Connector | Raccordement |
+|---:|---|---|---|
+| 1 | TXD | `HSCAN_TXD_MCU` | Sortie FDCAN1_TX du STM32 via interlock matériel indépendant |
+| 2 | GND | `GND_LOGIC` | Plan de référence logique selon étude de retour |
+| 3 | VCC | `+5V_CAN` | Rail régulé 4,5–5,5 V ; découplage local |
+| 4 | RXD | `HSCAN_RXD_MCU` | Entrée FDCAN1_RX du STM32 |
+| 5 | VIO | `+3V3_SYS` | Référence logique 3,0–5,5 V pour variante V ; découplage local |
+| 6 | CANL | `OBD_CAN_L_PROT` | Vers protection bus puis J_OBD-14 |
+| 7 | CANH | `OBD_CAN_H_PROT` | Vers protection bus puis J_OBD-6 |
+| 8 | STB | `HSCAN_STB_SAFE` | Rappel matériel vers standby ; sortie superviseur/interlock pour autoriser le mode normal |
+
+Pour la variante « V », la broche 5 est VIO et RXD est référencé à VIO ; ce n'est pas la fonction de la broche 5 sur les variantes sans suffixe V. Le composant reste en standby lorsque STB est haut ; STB bas sélectionne le mode normal. Le circuit doit donc conserver STB haut en reset, absence d'alimentation MCU, perte de heartbeat et défaut du superviseur. Le firmware seul ne constitue pas l'interlock.
+
+Découplage de départ repris des recommandations TI : condensateur bulk typique 4,7 µF près de VCC, plus 100 nF près de VCC et 100 nF près de VIO. Les valeurs et boîtiers définitifs dépendent de la stabilité des rails, du placement et du calcul d'impédance. Ne pas monter une terminaison 120 Ω permanente sur le boîtier de diagnostic : la terminaison appartient aux deux extrémités du segment de bus. Un emplacement de terminaison de banc peut être prévu, non peuplé par défaut et commutable uniquement pour un banc isolé.
+
+### 10.3 SWCAN — NCV7356D1R2G, SOIC-8 candidat
+
+La fiche onsemi Rev. 14 (février 2026) donne le brochage SOIC-8 suivant. Le code de commande D1R2G correspond au boîtier SOIC-8 ; le boîtier SOIC-14 D2R2G a un brochage différent et ne doit pas partager automatiquement cette empreinte.
+
+| Broche U_SWCAN | Signal onsemi | Net côté Connector | Raccordement |
+|---:|---|---|---|
+| 1 | TxD | `SWCAN_TXD_MCU` | GPIO/contrôle dédié du STM32 via autorisation matérielle indépendante |
+| 2 | MODE0 | `SWCAN_MODE0_SAFE` | GPIO dédiée avec état de reset imposant le mode inactif choisi après validation |
+| 3 | MODE1 | `SWCAN_MODE1_SAFE` | GPIO dédiée avec état de reset imposant le mode inactif choisi après validation |
+| 4 | RxD | `SWCAN_RXD_MCU` | Entrée logique STM32 ; pull-up selon circuit d'application |
+| 5 | VBAT | `VBAT_SWCAN_PROT` | Alimentation batterie protégée propre au bloc, dans la plage datasheet 5–27 V |
+| 6 | LOAD | `SWCAN_LOAD_NET` | Réseau de charge/filtrage de l'application constructeur |
+| 7 | CANH | `OBD_SWCAN_PROT` | Voie unique vers J_OBD-1, protection dédiée |
+| 8 | GND | `GND_VEHICLE` | Retour du transceiver selon étude de masse |
+
+Le NCV7356 est un transceiver physique SAE J2411 Single-Wire CAN, compatible GMW3089V2.4 selon onsemi. La fiche décrit 33 kbit/s typiques en mode normal et 83 kbit/s typiques pour le mode haut débit de service ; le haut débit dépend d'une charge temporaire fournie par le nœud de service et ne doit pas être activé comme mode de découverte générique.
+
+Le circuit d'application onsemi SOIC-8 présente notamment : diode série MRA4004T3 vers `VBAT_ECU`, capacité d'entrée recommandée supérieure à 1 µF pour l'immunité aux impulsions citées par la fiche, régulateur d'application séparé, pull-up RXD de 2,7 kΩ, capacité 100 nF sur l'alimentation, réseau CANH/LOAD comprenant 6,49 kΩ, 47 µH avec 1 kΩ en parallèle, condensateurs de 100 pF et protection ESD NUP1105L. Ces éléments sont des valeurs de la figure d'application du fabricant, pas une BOM prête à copier : le chemin VBAT/régulateur doit être réconcilié avec la protection d'entrée commune Rev A1, la dissipation, les modes et les contraintes transitoires du produit. Le choix du réseau externe, notamment la charge LOAD et les protections, reste à calculer et à vérifier avant capture CAO.
+
+### 10.4 Contrôle matériel commun des émissions
+
+- `HSCAN_STB_SAFE`, l'autorisation de TX HS-CAN et le contrôle d'émission SWCAN doivent être tenus à l'état inactif par résistances matérielles pendant reset, boot, absence d'alimentation et défaut.
+- Le superviseur/interlock doit pouvoir inhiber les deux voies sans dépendre de l'ESP32 ou du STM32. Un GPIO de firmware ne remplace pas cette coupure indépendante.
+- La perte du lien SPI, de READY ou du heartbeat doit faire retomber l'autorisation TX via le circuit matériel défini ; le niveau logique exact et la temporisation de coupure restent à spécifier avec le composant d'interlock retenu.
+- Les voies CAN doivent rester séparées jusqu'au connecteur. Pas de multiplexage analogique commun, de résistance de terminaison commune ni de protection partagée qui relierait SWCAN et HS-CAN.
+- Prévoir les points de test côté logique (TXD/RXD/STB/MODE) et côté bus après protection, sans exposer de pads qui permettent de contourner l'interlock.
+
+### 10.5 Décisions toujours ouvertes avant schéma KiCad et PCB
+
+1. Référence exacte et fabricant du superviseur/interlock matériel, avec schéma de coupure TX indépendant et comportement au brownout.
+2. Sélection et datasheets des protections TVS/ESD HS-CAN, SWCAN et entrée VBAT, avec capacités parasites et énergie transitoire compatibles.
+3. Confirmation de la topologie de masse/châssis et de l'éventuelle isolation.
+4. Dimensionnement du rail `+5V_CAN`, du rail `+3V3_SYS`, du régulateur SWCAN et des budgets thermiques.
+5. Validation des variantes et empreintes exactes, notamment SOIC-8 NCV7356D1R2G et SOIC-8 TCAN1042V-Q1.
+6. Allocation des nets d'interlock et du signal READY sur les GPIO de la carte finale, après choix du module ESP32-S3 et du package STM32.
+7. Vérification du connecteur J1962, de la protection et des exigences GM sur Camaro 2012–2015 LFX avant faisceau véhicule.
+
+Aucun de ces points ne doit être remplacé par une empreinte générique ou une valeur « typique » non vérifiée. Le schéma CAO peut être commencé en blocs, mais le routage PCB et les fichiers de fabrication restent suspendus jusqu'à clôture des décisions de sécurité et d'alimentation.

@@ -10,6 +10,6 @@
 ## Dossiers de conception
 - [Architecture d'interconnexion Rev A](rev-a-interconnect.md) — blocs fonctionnels et liaisons candidates.
 - [Rev A0 banc de développement](rev-a0-bench.md) — câblage des cartes de développement et simulateur, non destiné au véhicule.
-- [Avant-projet électrique Rev A1](rev-a1-electrical-design.md) — domaines d'alimentation, nets, connecteurs, placement PCB et points de décision avant schéma CAO.
+- [Avant-projet électrique Rev A1](rev-a1-electrical-design.md) — domaines d'alimentation, nets, connecteurs, placement PCB, câblage broche-à-broche des voies HS-CAN/SWCAN et points de décision avant schéma CAO.
 
 À produire : schéma, BOM avec fiches constructeur, PCB, mesure thermique/transitoires, tests de compatibilité et prototype de banc. **Ne pas raccorder un prototype non validé à un calculateur réel.**
