@@ -4842,8 +4842,9 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 ### État GitHub
 - Branche : `chore/unified-ci`.
 - PR #139 : ouverte, draft, non fusionnée.
-- HEAD après les modifications documentaires : `d8a6ee0f3e4e7c8089a9a3c2f72c5aa1e3085d6d`.
+- HEAD après les corrections documentaires et budgétaires : `262b71865638777a3e6fc4f8c72176bc22567271`.
 - Aucun merge, aucun achat, aucun test/build/CI, aucun raccordement véhicule.
+- Commits documentaires successifs : `be69b58`, `b360ee0`, `8c13fa5`, `7618fa8`, `9fdfa6a`, `be29d3e`, `d8a6ee0`, `2a7b05c`, `47726f0`, `4aa32ef`, `ccd046a`, puis mise à jour du journal `262b718`.
 
 ### Prochaine action de développement
 - Implémenter le propriétaire matériel direct ESP32-S3/TWAI, l'initialisation et l'arrêt du contrôleur, le pilotage fail-closed du TX gate et la composition USB authentifiée avec `TwaiJ1979ReadLink`.
