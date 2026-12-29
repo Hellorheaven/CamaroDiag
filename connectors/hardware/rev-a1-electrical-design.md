@@ -226,7 +226,24 @@ Cette affectation est une base de routage pour le DLC standard ; elle doit être
 
 Les pins 1, 6 et 14 ne doivent jamais être reliées directement à un GPIO. CANH/CANL et SWCAN ont des protections et transceivers distincts. Aucune terminaison 120 Ω permanente ne doit être placée en parallèle du réseau véhicule.
 
-### J_USB — USB-C périphérique
+### J_USB — détail des contacts du réceptacle USB-C
+
+| Contacts USB-C réceptacle | Net carte | Destination / règle |
+|---|---|---|
+| A4, A9, B4, B9 | `VBUS_USB` | Contacts VBUS réunis ; protection et détection de présence. Aucun lien direct vers `VBAT_IN` ou `+5V_SYS`. |
+| A1, A12, B1, B12 | `GND_USB` | Contacts GND réunis ; jonction aux retours logiques/châssis définie par l'étude CEM. |
+| A6, B6 | `USB_DP_CONN` | D+ des deux orientations réunis, ESD USB 2.0 au plus près de J_USB, puis ESP32-S3 GPIO20 (USB D+). |
+| A7, B7 | `USB_DM_CONN` | D− des deux orientations réunis, ESD USB 2.0 au plus près de J_USB, puis ESP32-S3 GPIO19 (USB D−). |
+| A5 (CC1) | `USB_CC1` | Résistance Rd dédiée vers GND_USB ; valeur/tolérance conformes au rôle UFP retenu. |
+| B5 (CC2) | `USB_CC2` | Résistance Rd indépendante vers GND_USB ; ne pas relier CC1 et CC2 ensemble. |
+| A8, B8 (SBU1/SBU2) | NC | Non utilisés en USB 2.0 ; pads conservés NC. |
+| Coque métallique | `USB_SHIELD` | Raccordement mécanique/EMI au châssis/plan de masse à décider ; ne pas relier arbitrairement par une piste longue à GND_LOGIC. |
+
+Chaîne de signal : J_USB → protection ESD → paire USB 2.0 → GPIO19/20. Éviter les branches de test sur D+/D−. Conserver la recommandation Espressif déjà référencée de 90 Ω ±10 % différentiel, plan de référence continu et transitions/vias minimisés.
+
+**Séparation d'alimentation :** `VBUS_USB` reste distinct de `VBAT_IN`, `+5V_SYS` et `VREF_BENCH`. Aucun chemin passif ne doit permettre à `+5V_SYS` ou `VBAT_IN` de réinjecter du courant vers VBUS de l'hôte. Une alimentation logique depuis USB pour la maintenance, si retenue, nécessite une sélection de source/anti-retour documentée et mutuellement exclusive avec l'alimentation véhicule ; elle n'est pas sélectionnée dans Rev A1. Le seuil/diviseur de détection VBUS et sa broche MCU restent TBD jusqu'au choix du schéma d'alimentation et à la vérification des limites absolues du MCU.
+
+
 
 | Fonction | Net | Contraintes |
 |---|---|---|

@@ -4442,3 +4442,11 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Sources fabricants recoupées : Espressif ESP32-S3-WROOM-1 datasheet v1.8, ST DS12288 Rev 6 / MB1367 Rev C05.
 - Fichiers modifiés : rev-a1-electrical-design.md, rev-a-interconnect.md, rev-a1-pinout-bom.md, README.md, création de rev-a1-wiring-net-schedule.md et ce journal.
 - Revue documentaire et statique uniquement. Aucun fichier KiCad, symbole/empreinte CAO, ERC/DRC, build, test, fabrication, Gerber ou validation électrique n'a été exécuté. Aucun raccordement ECU/OBD réel.
+
+
+## 29 décembre 2026 — détail électrique du réceptacle USB-C Rev A1
+
+- Complément de `connectors/hardware/rev-a1-electrical-design.md` : affectation des contacts A/B VBUS, GND, D+/D−, CC1/CC2, SBU et blindage ; D+ vers ESP32-S3 GPIO20, D− vers GPIO19 ; réseau ESD à placer côté connecteur.
+- Clarification de l'indépendance des deux résistances Rd et de l'absence de lien passif entre VBUS USB, VBAT véhicule, rail système et VREF_BENCH. L'alimentation USB de maintenance reste optionnelle et non décidée.
+- Le MPN/footprint de J_USB, les protections ESD, le réseau CC, la détection VBUS et le raccordement du blindage restent à sélectionner et contrôler. Aucun pin number de footprint propriétaire ni valeur non sourcée n'a été inventé.
+- Revue documentaire et statique uniquement. Aucun schéma KiCad, ERC/DRC, PCB, Gerber, build, test, CI, mesure, flash, raccordement ECU ou fabrication effectué.
