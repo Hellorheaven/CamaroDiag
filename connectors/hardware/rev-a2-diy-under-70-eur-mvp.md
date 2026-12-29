@@ -41,7 +41,7 @@ Le 74HC125 est un composant THT DIP-14 : il respecte la contrainte de ne pas fai
 
 Les broches non utilisées du 74HC125 doivent être fixées à des niveaux logiques définis ; aucune entrée CMOS ne doit flotter. Le pinout constructeur expose GPIO4/5/6 sur J1 et réserve GPIO19/20 au USB natif. Le profil firmware `esp32s3_devkitc1_n16r8_profile.h` retient donc GPIO4/5/6 pour TX/RX/TX_GATE_N. Vérifier la référence N16R8 et la continuité physique à réception avant montage ; cette vérification de réception n'est pas un essai véhicule.
 
-**Logique de sécurité du TX gate :** /OE haut = sortie du buffer haute impédance ; la résistance sur TXD maintient le transceiver à l'état recessif. /OE bas = transmission possible. La résistance externe maintient l'émission bloquée pendant reset, boot ou perte de commande GPIO. Ce gate n'est ni une isolation galvanique ni une protection contre les surtensions.
+**Logique de sécurité du TX gate :** /OE haut = sortie du buffer haute impédance ; la résistance sur TXD maintient le transceiver à l'état recessif. /OE bas = transmission possible. La résistance externe maintient l'émission bloquée pendant reset, boot ou perte de commande GPIO. Ce gate assure seulement un état bloqué au reset/perte de commande haute impédance ; il ne coupe pas un GPIO6 bloqué à l'état bas. Un watchdog matériel externe doit conditionner l'autorisation TX avant tout usage véhicule. Ce gate n'est ni une isolation galvanique ni une protection contre les surtensions.
 
 ## Chiffrage indicatif vérifié
 
