@@ -5047,3 +5047,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Limite : la couche `Esp32S3LocalCanEvidence` reste à implémenter ; la présence réelle du host USB, les générations et l'approbation locale ne sont pas encore raccordées. Le firmware normal ne lance toujours pas CU/1 depuis `main.cpp`.
 - Aucun build, test, CI, provisionnement eFuse, essai matériel ou connexion véhicule exécuté.
 - Commits : `addb691afac00dba2d3c1406c55a169f4d20daf4`, `5aad0113bd6e06a74926835f082b3008f88188da`, `0672a21f66756cc988a860739f348a146cd86311` et `7751ddf8369dbd4585abac91bfc76bc98af3411a`.
+
+
+## 2026-12-29 — suivi événementiel de la session USB CDC native
+
+- Ajout de `esp32s3_usb_cdc_connection.h` : suivi des événements CDC CONNECTED/DISCONNECTED, génération de connexion monotone en RAM et état présent/non présent. Une reconnexion invalide ainsi la génération précédente ; le helper est volontairement mono-instance pour l'interface CDC native unique.
+- Correction intégrée après lecture de l'API Arduino-ESP32 : le callback enregistré par `USBCDC::onEvent` reçoit l'objet `USBCDC` comme contexte, pas un contexte fourni par l'appelant. Le dispatch vérifie désormais l'objet attendu avant de toucher l'état de session.
+- Le suivi CDC indique seulement qu'une session série hôte est ouverte/fermée. Il ne prouve pas l'identité de l'hôte ; l'authentification CU/1 reste liée au credential HMAC eFuse par appareil.
+- `platformio.ini` fixe explicitement `ARDUINO_USB_MODE=0` pour la voie USB OTG/TinyUSB CDC native, au lieu de laisser ce choix implicite. Les profils de mise à jour gardent CDC au démarrage désactivé selon leur contrat séparé.
+- Référence : API USB CDC Arduino-ESP32 (événements CONNECTED/DISCONNECTED et contrat de callback). Aucun branchement de ce suivi dans `main.cpp` à ce stade.
+- Aucun build, test, CI ou essai physique exécuté.
+- Commits : `f0bfa63d369ad16999b0b21b3c643fedb505b0cf`, `9b3647a6ee8a441f8c3c922dd9d46b2ec729f4aa` et `6ff2ff30691224a6bf1b0689f43dc666828a4aec`.
