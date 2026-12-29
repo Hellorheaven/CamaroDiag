@@ -24,7 +24,7 @@ Cette définition est un objectif de couverture matérielle, pas une affirmation
 |---:|---|---|---|
 | 1 | GM Low-Speed GMLAN / Single-Wire CAN | transceiver SWCAN dédié, réseau d'application fabricant, gate TX | voie dédiée |
 | 2 | SAE J1850 VPW (J2534-1) ; terminal Class 2 GM sur certaines architectures | interface VPW dédiée et isolable | voie dédiée |
-| 3 | Mid-Speed GMLAN (+) ou Object High-Speed GMLAN (+) selon véhicule/option | voie différentielle dédiée, PHY à qualifier | canal optionnel séparé, contrôleur SPI externe |
+| 3 | Mid-Speed GMLAN (+) ou Object High-Speed GMLAN (+) selon véhicule/option | TJA1055T/3/2Z candidat pour Mid-Speed ISO 11898-3 ; TCAN1042V-Q1 si Object HS confirmé | canal optionnel séparé, contrôleur SPI externe |
 | 4 | masse châssis | retour protégé, stratégie de masse à définir | dédié |
 | 5 | masse signal | référence signal | dédié |
 | 6 | HS-CAN (+) | transceiver CAN indépendant A | voie CAN A |
@@ -111,7 +111,7 @@ Avant de figer ces références, il faut vérifier pour chaque candidat :
 - package, pinout, footprint, disponibilité et statut de cycle de vie ;
 - exigences normatives applicables et dissipation thermique.
 
-Le composant CAN-A/B (HS-CAN) peut être choisi dans la famille ISO 11898-2 selon le débit et les protections. La voie DLC 3/11 ne reçoit pas automatiquement le même composant : son PHY GMLAN dédié reste à établir. Un contrôleur CAN externe MCP2518FD est prévu pour cette voie optionnelle ; le MPN automotive-grade exact et le PHY ne sont pas encore figés. Le transceiver SWCAN reste distinct.
+Le composant CAN-A/B (HS-CAN) peut être choisi dans la famille ISO 11898-2 selon le débit et les protections. Pour Mid-Speed DLC 3/11, TJA1055T/3/2Z est le candidat ISO 11898-3 ; pour Object HS, TCAN1042V-Q1 peut être étudié après preuve du réseau. Un contrôleur CAN externe MCP2518FD est prévu pour cette voie optionnelle ; son code de commande automotive exact reste à obtenir de Microchip. Le transceiver SWCAN reste distinct.
 
 ## 7. Données véhicule nécessaires avant le routage final
 
@@ -151,6 +151,8 @@ Aucun de ces fichiers de fabrication ne doit être généré à partir de la seu
 - [TI ESD2CANFD36-Q1](https://www.ti.com/product/ESD2CANFD36-Q1) — protection ESD CAN, pas une protection load-dump.
 - [onsemi NCV7356](https://www.onsemi.com/download/data-sheet/pdf/ncv7356-d.pdf) — transceiver SAE J2411 SWCAN.
 - [ST L9637 product page](https://www.st.com/en/automotive-analog-and-power/l9637.html) et [datasheet](https://www.st.com/resource/en/datasheet/l9637.pdf) — E-L9637D013TR, SO-8 automotive, ISO 9141 K-Line.
+- [NXP TJA1055T product page](https://www.nxp.com/products/TJA1055T) et [datasheet](https://www.nxp.com/docs/en/data-sheet/TJA1055.pdf) — transceiver CAN fault-tolerant actif, 125 kbit/s, variante /3 pour logique 3 V.
+- [NXP TJA1054A](https://www.nxp.com/products/TJA1054A) — ancien transceiver fault-tolerant désormais en fin de vie, non retenu.
 - [NXP AU5780A datasheet](https://media.digikey.com/pdf/Data%20Sheets/NXP%20PDFs/AU5780A_2.pdf) et [DigiKey lifecycle](https://www.digikey.fr/en/products/detail/nxp-usa-inc/AU5780AD-112/1023535) — référence J1850 VPW obsolète, non retenue pour production.
 - [SAE J2534-1_0500:2022](https://www.normsplash.com/FreeDownload/175889317/SAE-J-2534-1-0500-2022-en.pdf) — brochage, ProtocolID et alimentation programmable.
 - [Camaro 2012 V6-3.6L — Data Communication Schematics](https://charm.li/Chevrolet/2012/Camaro%20V6-3.6L/Repair%20and%20Diagnosis/Powertrain%20Management/Computers%20and%20Control%20Systems/Information%20Bus/Diagrams/Electrical%20Diagrams/) — feuilles High Speed GMLAN, High Speed GMLAN Bus 2 et Low Speed GMLAN.
@@ -165,7 +167,7 @@ Aucun de ces fichiers de fabrication ne doit être généré à partir de la seu
 
 - **J1850 VPW :** le transceiver intégré NXP AU5780A est un candidat historiquement adapté (10,4 kbit/s et mode 4X), mais les références AU5780AD,112 / AU5780AD,118 sont signalées obsolètes et non fabriquées chez les distributeurs consultés. Il ne faut donc pas le retenir pour un nouveau PCB de production ni acheter des stocks anciens sans analyse de cycle de vie. Une solution discrète ou un composant alternatif actif doit être conçue et qualifiée à partir de la norme.
 - **J1850 PWM :** les sources techniques consultées décrivent un étage de puissance discret et une logique de contrôle dédiée, plutôt qu'un transceiver automobile courant à acheter. Le PCB devra séparer le driver BUS+ et le driver BUS−, la réception différentielle, la limitation de courant et les protections ; les valeurs et semi-conducteurs restent à concevoir à partir des exigences SAE et de la charge bus.
-- **Mid-Speed GMLAN :** la documentation GM consultée indique jusqu'à 125 kbit/s et des niveaux distincts sur les deux conducteurs (CAN+ : récessif 0 V / dominant 3,6 V ; CAN− : récessif 5 V / dominant 1,4 V). Cette information interdit de conclure qu'un transceiver HS-CAN ISO 11898-2 classique est interchangeable. La couche physique et les limites électriques exactes doivent être obtenues dans la documentation GM applicable à la variante ciblée.
+- **Mid-Speed GMLAN :** la documentation GM consultée indique jusqu'à 125 kbit/s et des niveaux distincts sur les deux conducteurs (CAN+ : récessif 0 V / dominant 3,6 V ; CAN− : récessif 5 V / dominant 1,4 V), correspondant à la famille CAN basse vitesse/fault-tolerant ISO 11898-3. Le TJA1055T/3/2Z NXP est actif, SO14, supporte 125 kbit/s et l'interface directe MCU 3 V ; c'est le candidat prioritaire pour la voie Mid-Speed. TJA1054A est en fin de vie et exclu. La conformité exacte au profil GMLAN Camaro doit encore être confirmée sur le schéma OEM.
 - **K-Line :** ST L9637 est actif et en production. Le MPN automobile E-L9637D013TR (SO-8) est disponible dans le catalogue ST ; VS = 4,5–36 V (40 V transitoires), VCC = 3–7 V, entrée TX TTL, RX/LO référencés à VCC et sortie K limitée en courant (60 mA typ.). VCC peut donc être étudié à 3,3 V pour compatibilité MCU, mais les caractéristiques sont testées à 5 V et la conformité à 3,3 V doit être revue ligne par ligne. Le bloc L-Line utilise LI/LO comme comparateur ; le driver L-Line externe reste à concevoir. Les protections/filtrages externes et les timings ISO 14230 restent à fermer.
 
 Conséquence achat : ne pas commander AU5780A (obsolète), ni des composants discrets J1850/PWM sur la base de schémas de tiers. L9637 reste un candidat documentaire, pas une référence de production approuvée.
