@@ -1,0 +1,28 @@
+flowchart TB
+  DLC["J1962 / OBD-II<br/>pins & protection"] --> ROUTER["DLC routing matrix<br/>break-before-make<br/>one owner per pin"]
+  ROUTER --> CANA["CAN-FD A<br/>controller + PHY + protection"]
+  ROUTER --> CANB["CAN-FD B<br/>controller + PHY + protection"]
+  ROUTER --> CANC["CAN-FD C<br/>controller + PHY + protection"]
+  ROUTER --> SW["SWCAN<br/>SAE J2411 PHY"]
+  ROUTER --> FT["Fault-tolerant CAN<br/>ISO 11898-3 PHY"]
+  ROUTER --> KL["K-Line / L-Line<br/>dedicated line drivers"]
+  ROUTER --> JVPW["J1850 VPW<br/>dedicated TX/RX"]
+  ROUTER --> JPWM["J1850 PWM<br/>BUS+ / BUS- TX/RX"]
+  ROUTER --> LIN["LIN / ALDL / UART<br/>dedicated qualified PHY"]
+  DLC --> DOIP["Vehicle Ethernet PHY<br/>DoIP Option 1/2"]
+  NET["Network processor<br/>USB-C / Ethernet / WLAN<br/>IP / DoIP / host APIs"] <-->|"high-speed link"| RT["Real-time protocol processor<br/>CAN-FD / legacy buses<br/>timestamps / transport"]
+  RT --> ROUTER
+  SAFE["Independent safety supervisor<br/>watchdogs / fault latch / PGOOD<br/>TX inhibit / VPROG cutoff"] -.-> ROUTER
+  SAFE -.-> CANA
+  SAFE -.-> CANB
+  SAFE -.-> CANC
+  SAFE -.-> SW
+  SAFE -.-> FT
+  SAFE -.-> KL
+  SAFE -.-> JVPW
+  SAFE -.-> JPWM
+  SAFE -.-> LIN
+  PWR["Automotive power input<br/>reverse / transient / load dump<br/>regulated rails / J2534 VPROG"] --> NET
+  PWR --> RT
+  PWR --> SAFE
+  DOIP --> NET
