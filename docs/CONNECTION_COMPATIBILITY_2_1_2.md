@@ -2,6 +2,16 @@
 
 État documentaire établi par revue statique des sources de la branche `chore/unified-ci`. Cette matrice décrit les chemins présents dans le code ; elle ne constitue ni une recette matérielle ni une certification de compatibilité.
 
+## Intention produit et compatibilité logicielle tierce
+
+CamaroDiagConnector a, depuis sa conception, vocation à être une VCI universelle mult protocole utilisable par CamaroDiag **et par les logiciels de diagnostic tiers**. Ce n'est pas une nouvelle extension de périmètre. La compatibilité hôte doit reposer sur les interfaces standard adaptées aux logiciels :
+
+- Windows : Pass-Thru SAE J2534 (API DLL 32/64 bits) et, pour les logiciels ELM, une interface de commandes ELM327/STN.
+- Linux : SocketCAN et interfaces natives documentées ; pas de J2534 Linux présumé sans backend réellement implémenté.
+- Android : USB Host et transports sans fil réellement supportés, avec protocole ELM327/STN pour les applications tierces qui l'attendent.
+
+La formule « n'importe quel logiciel » exprime l'objectif d'interopérabilité large, mais ne permet pas de promettre la compatibilité avec des logiciels verrouillés sur un pilote propriétaire, une authentification fournisseur ou une extension privée. La compatibilité doit être déclarée par interface/API, plateforme, protocole et fonctions réellement disponibles. Le prototype actuel ne répond pas encore à cette cible.
+
 ## Légende
 
 - **Implémenté (logiciel)** : le chemin applicatif est présent dans les sources.

@@ -26,6 +26,21 @@ Les sources Python propriétaires et leur paquet historique ont été retirés a
 
 Les recettes DoIP ci-dessous utilisent désormais le CLI Linux C++20 `camarodiag-native doip` (ou `camarodiagconnectors-doip`, alias natif du paquet Debian et de `make install-compat-cli`). Les anciens lanceurs Python installés localement doivent être désinstallés avant installation des alias ; ne pas écraser un lanceur existant. La migration logicielle ne vaut pas qualification sur véhicule. Les tests de régression sont maintenant natifs.
 
+## Compatibilité avec les logiciels de diagnostic tiers — objectif produit
+
+CamaroDiagConnector est conçu comme une **VCI automobile universelle mult protocole**, et non comme un périphérique réservé à CamaroDiag ou limité à la découverte USB. La compatibilité avec les logiciels tiers fait partie de l'objectif produit d'origine.
+
+Cette compatibilité doit être fournie par plusieurs interfaces hôtes standardisées, sélectionnées selon le logiciel et la plateforme :
+
+- **Windows :** API Pass-Thru SAE J2534 (DLL 32 et 64 bits, fonctions et extensions réellement prises en charge) pour les logiciels utilisant une VCI J2534 ; interface de commandes ELM327/STN lorsque le logiciel attend ce type d'adaptateur ; interface native CamaroDiag.
+- **Linux :** SocketCAN pour les logiciels et outils compatibles avec cette API ; interface native documentée pour les autres fonctions. Une API Pass-Thru Linux ne sera annoncée que si une implémentation et un contrat hôte Linux réels existent.
+- **Android :** USB Host/CDC et transports sans fil réellement présents sur la révision matérielle ; compatibilité ELM327/STN pour les applications qui utilisent ce protocole, en plus du protocole natif CamaroDiag.
+- **Tous les hôtes :** exposition cohérente des protocoles véhicule et des capacités réellement disponibles, sans annoncer un protocole absent du matériel ou du firmware.
+
+« Compatible avec les logiciels tiers » signifie une interopérabilité par les API et protocoles standards effectivement implémentés. Cela ne permet pas de garantir automatiquement un logiciel fermé qui exige un pilote propriétaire, une authentification fournisseur, un firmware certifié ou une extension non documentée. Chaque famille logicielle doit être associée à son interface standard d'accès et à une matrice de compatibilité vérifiable.
+
+La cible n'est donc pas « CamaroDiag uniquement ». Le firmware PING/CAPS/STATUS actuel est un prototype de découverte et **ne satisfait pas encore cet objectif**. Il ne faut ni le présenter comme une VCI universelle opérationnelle, ni considérer ses limitations actuelles comme le cahier des charges final.
+
 ## État actuel
 Les variantes de découverte ASCII et binaire du firmware ESP32-S3 fournissent uniquement `PING`, `CAPS` et `STATUS`. L'export matériel de checkpoints CDJ/USB/1 est différé au chantier Connectors C5 ; l'inspection hors ligne reste disponible. Toutes les fonctions véhicule et les commandes d’écriture restent désactivées. Le prototype STM32G474 démarre avec signaux cibles inactifs et diagnostic ST-LINK. Les clients natifs Linux C++20 et Windows C# proposent la découverte USB ASCII/binaire isolée, et les outils natifs reprennent les opérations historiques de simulation, TLS et protocoles. Le client Android USB Host CDC est un prototype de découverte autonome, à qualifier sur carte réelle. Aucun accès physique ECU, SPI interprocesseur ou CAN réel n'est activé.
 
