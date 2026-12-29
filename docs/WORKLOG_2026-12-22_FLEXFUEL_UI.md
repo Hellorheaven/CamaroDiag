@@ -4712,3 +4712,11 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Étude relais : Panasonic TXS2-12V-1 est un relais signal 2 Form C, 1 A/30 V DC, mais la documentation consultée ne le qualifie pas AEC-Q et ne justifie pas son usage production. Il n'est pas sélectionné. Les multiplexeurs analogiques génériques ne sont pas non plus retenus sans preuve de tenue transitoire, capacité, Ron et bande passante.
 - Le profil Camaro Gen 5 peut réutiliser certaines broches discrétionnaires (pin 1 SWCAN candidate, pins 3/11 Mid-Speed candidate sur certaines options) ; aucun mapping universel n'est déduit. Validation OEM par VIN/année/options obligatoire.
 - README, architecture de référence et diagramme de blocs mis à jour. Pas de schéma KiCad, PCB, BOM finale, achat, build, test, CI, mesure électrique ou essai véhicule. Aucune modification firmware/Firebase.
+
+## 2026-12-29 — présélection PHY DoIP DLC
+
+- Recherche de PHY 100BASE-TX automobile : TI DP83848Q-Q1 est ACTIVE, AEC-Q100 Grade 2, 10/100BASE-TX, MII/RMII, 3,3 V ; il devient le candidat principal PHY du DLC DoIP.
+- Nouveau document connectors/hardware/rev-a2-doip-phy-study.md : besoin ISO 13400-3, candidat DP83848Q-Q1, architecture MAC/PHY/MDI/magnétics, implications sur SoC réseau et distinction 100BASE-TX DLC vs 100BASE-T1 embarqué.
+- L'ESP32-S3 ne doit pas être supposé fournir un MAC MII/RMII natif pour ce PHY ; un MAC/bridge externe doit être justifié si ce SoC reste retenu pour le réseau.
+- Aucun magnétics, protection, oscillateur ou MPN d'alimentation n'est encore sélectionné. DP83848Q-Q1 est une présélection et non une BOM approuvée.
+- Aucun schéma KiCad, achat, test, build, CI, mesure ou essai véhicule. Pas de modification firmware/Firebase.
