@@ -4768,3 +4768,12 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 
 
 - Correction de précision après relecture de la matrice officielle complète : contrairement à la première synthèse, la matrice Elm Electronics coche SAE J2411 SWCAN pour ELM327/ELM327L. La datasheet ELM327DSH consultée ne documente pas le circuit J2411 ni le transceiver externe correspondant. L'étude et l'architecture de référence ont été corrigées : SWCAN devient une capacité potentielle de l'ELM327, mais ne sera pas routé vers le véhicule avant confirmation du PHY, du mode et du brochage exacts. L'ELM329 ajoute des contrôles single-wire mais supprime les protocoles J1850/ISO legacy ; il ne constitue donc pas un remplacement direct de l'ELM327.
+
+
+## 2026-12-29 — décision d'architecture native, sans ELM327
+
+- L'utilisateur confirme savoir souder les composants traversants (THT), mais pas les composants CMS, et exprime une préférence pour ne pas utiliser d'ELM327.
+- Décision mise à jour : CamaroDiagConnector reste une interface autonome à architecture native. Aucun ELM327/ELM329 ne sera intégré par défaut ; l'étude ELM est conservée comme comparaison historique seulement. Les fonctions OBD legacy seront réalisées avec contrôleurs/PHY natifs dédiés (CAN, K-Line, J1850, SWCAN selon besoins prouvés), sans dépendance à un adaptateur externe.
+- Contrat d'assemblage corrigé : aucun CMS à souder par l'utilisateur ; CMS et fonctions critiques assemblés en usine. Les composants THT simples, accessibles et non critiques peuvent être soudés par l'utilisateur lorsque cela simplifie le prototype. Faisceaux toujours présertis et connecteurs détrompés.
+- Mise à jour des documents : `rev-a2-assembly-interconnect-plan.md`, `rev-a2-assembly-and-sourcing-strategy.md`, `rev-a2-elm327-integration-study.md`, `rev-a2-vcx-fd-reference-architecture.md`, `connectors/hardware/README.md`.
+- Aucun achat, schéma KiCad, PCB, build, test, CI, mesure électrique ou essai véhicule effectué. Aucune modification Firebase, licences ou données ECU.
