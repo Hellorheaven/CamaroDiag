@@ -46,7 +46,9 @@ sealed interface ModuleDiagnosticResult {
         override val module: CamaroControlModule,
         val report: UdsDtcReport,
         /** Null for the legacy address-only path; no ECU identity was checked. */
-        val verifiedIdentity: UdsEcuIdentity? = null
+        val verifiedIdentity: UdsEcuIdentity? = null,
+        /** Immutable six-field fingerprint from the same profiled read session, when available. */
+        val identityCapture: ProfiledUdsIdentityCapture? = null
     ) : ModuleDiagnosticResult {
         val identityVerified: Boolean get() = verifiedIdentity != null
     }
@@ -96,7 +98,10 @@ class CamaroModuleDtcScanner(
                         val session = ProfiledUdsReadSession.open(
                             transport, vehicle, profile, timeoutMs)
                         ModuleDiagnosticResult.DtcRead(
-                            module, session.readDtcReport(), session.identity
+                            module = module,
+                            report = session.readDtcReport(),
+                            verifiedIdentity = session.identity,
+                            identityCapture = session.identityCapture
                         )
                     } catch (error: CancellationException) {
                         throw error
