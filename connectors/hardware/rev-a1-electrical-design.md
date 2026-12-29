@@ -1,5 +1,7 @@
 # CamaroDiagConnector — avant-projet électrique Rev A1
 
+> **Périmètre historique :** cette architecture à deux voies HS-CAN/SWCAN ne couvre pas le PCB multi-protocoles demandé. Pour les voies DLC 3/11, 12/13, J1850, K/L-Line et la matrice J2534, se référer à `rev-a2-j2534-gmlan-architecture.md`. Ne pas utiliser les affectations DLC de ce document seules pour capturer le PCB final.
+
 <badge>Avant-projet non fabricable</badge>
 
 Ce document transforme l'architecture Rev A et le banc Rev A0 en une base de schéma électrique et de placement PCB. Il ne constitue ni un schéma KiCad final, ni une BOM approuvée, ni un brochage ECU. Les noms de nets sont des identifiants de conception ; les broches de production, valeurs, références de composants et empreintes restent à figurer après sélection et revue des composants exacts.
@@ -420,3 +422,8 @@ Les deux heartbeats doivent être surveillés temporellement par un watchdog mat
 - Calculer les valeurs de rappel, filtres et temporisations à partir des datasheets et du profil électrique final.
 
 Aucun MPN de superviseur, aucune valeur passive, aucun footprint et aucune broche physique ne sont figés par ce contrat.
+
+
+## 11. Supersession par l'architecture Rev A2
+
+Le schéma électrique Rev A1 reste utile pour les domaines de puissance, le contrôle ESP32/STM32, l'USB et les principes d'interlock, mais son périmètre de bus est incomplet. Le futur schéma hiérarchique doit ajouter les voies CAN DLC 3/11 et 12/13, les PHY J1850 VPW/PWM et K-Line/L-Line, la sélection de broches J2534 et la ressource de tension programmable si le profil de conformité J2534-1 retenu l'exige. Le SWCAN reste dédié à DLC 1. Les MPN et valeurs restent à sélectionner sur datasheets exactes ; aucune copie du TCAN1042 ou du NCV7356 sur d'autres protocoles n'est permise.
