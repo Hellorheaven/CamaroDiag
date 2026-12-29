@@ -10,6 +10,7 @@
 6. Adaptateurs MCU internes BOOT/BDM/Nexus/JTAG en option, selon référence exacte ; ne pas assimiler un MCU à une EEPROM SPI.
 
 ## Dossiers de conception
+- [Interlock matériel Rev A2](rev-a2-hardware-interlock.md) — surveillance séparée ESP32/STM32, watchdogs latched, états inactifs des PHY et séquence de coupure.
 - [Étude PHY J1850 Rev A2](rev-a2-j1850-phy-study.md) — composants VPW historiques obsolètes, architecture discrète VPW/PWM et exigences avant choix des MOSFETs/comparateurs.
 - [Arbre d'alimentation Rev A2](rev-a2-power-tree-candidates.md) — références candidates pour l'entrée VBAT, les rails 5/3,3 V et la sortie programmable J2534 ; valeurs et protections externes encore à dimensionner.
 - [Allocation STM32G474RET6 Rev A2](rev-a2-stm32g474-pin-allocation.md) — trois contrôleurs FDCAN, mapping LQFP64 des trois réseaux Camaro 2012 LFX et correction du conflit SPI CS/FDCAN2.
