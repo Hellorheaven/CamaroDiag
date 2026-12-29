@@ -1,14 +1,12 @@
 # Étude d'intégration ELM327 — CamaroDiagConnector Rev A2
 
-**Statut :** étude d'architecture, non sélectionné pour achat et non prêt pour schéma/PCB. Cette étude répond à la piste d'un ELM intégré dans CamaroDiagConnector, sans adaptateur OBD tiers externe.
+**Statut :** étude comparative conservée comme piste écartée par préférence utilisateur. L'architecture de référence CamaroDiagConnector ne doit pas dépendre d'un ELM327. Aucun achat ni intégration ELM ne sont prévus sauf demande ultérieure explicite. Cette étude répond à la piste d'un ELM intégré dans CamaroDiagConnector, sans adaptateur OBD tiers externe.
 
 ## 1. Décision d'architecture
 
-L'ELM327 est une piste valable comme **coprocesseur d'interprétation OBD-II**, mais pas comme contrôleur universel de l'interface et pas comme remplacement de l'architecture VCX FD.
+L'utilisateur a exprimé une préférence pour ne pas utiliser d'ELM327. La cible de conception devient donc une architecture native CamaroDiagConnector : les contrôleurs, transceivers, étages de ligne, protections et interlocks nécessaires sont sélectionnés et pilotés directement par nos processeurs. Cette étude ELM327 est conservée uniquement comme comparaison technique et historique de décision ; elle ne constitue plus une option par défaut ni un bloc du schéma de référence.
 
-La solution à étudier est une petite carte fille ELM327, assemblée en usine et connectée en interne à l'hôte CamaroDiagConnector. L'utilisateur ne reçoit aucun composant à souder et n'a pas à raccorder un adaptateur ELM externe.
-
-Le rôle de l'ELM327 serait limité à l'interprétation des protocoles OBD-II historiques et standard qu'il prend réellement en charge. Le processeur temps réel CamaroDiag garde la maîtrise de l'allocation des canaux, des protections, des interlocks et des voies non prises en charge par l'ELM.
+Les protocoles OBD-II historiques seront couverts par des contrôleurs et PHY dédiés choisis dans la BOM native : CAN via contrôleur/transceiver CAN, K-Line via driver dédié, J1850 via étage physique dédié. SWCAN reste une voie native GM dédiée. Les fonctions CAN FD, Mid-Speed, DoIP et J2534 restent elles aussi dans les blocs natifs. Les composants CMS seront assemblés en usine ; les THT simples pourront être soudés par l'utilisateur si utile.
 
 ## 2. Capacités confirmées par le fabricant
 
@@ -71,7 +69,7 @@ Deux variantes restent à comparer avant le schéma :
 
 **B — ELM327 comme coprocesseur logique partageant les PHY CamaroDiag.** Les signaux logiques ELM et MCU sont sélectionnés en amont des transceivers existants au moyen de commutateurs/buffers adaptés. Un seul contrôleur peut émettre sur un bus à la fois ; le choix de source est interverrouillé matériellement. Cette variante réduit la duplication, mais exige une revue broche par broche des niveaux, polarités, états hors tension, délais, charge et comportement de reset de chaque interface ELM/PHY.
 
-La variante B est la cible d'étude préférée, car elle évite de créer un second adaptateur OBD dans le même boîtier. Elle n'est pas encore validée électriquement. Si une interface ne peut pas être partagée sans risque, elle restera dédiée ou ne sera pas exposée à l'ELM.
+Cette variante n'est plus retenue comme cible de conception, puisque l'ELM327 est écarté de l'architecture de référence. Les règles de partage exclusif des bus restent néanmoins pertinentes pour les blocs natifs et les sessions multi-canaux.
 
 ## 6. Arbitrage et sécurité
 
@@ -84,7 +82,7 @@ La variante B est la cible d'étude préférée, car elle évite de créer un se
 - Le MCU reste propriétaire des horodatages, des files multi-canaux, de la capture brute et des rapports de diagnostic.
 - Aucun mode AT ne doit être autorisé à modifier silencieusement les paramètres partagés du bus ou à maintenir une émission périodique après perte de session.
 
-## 7. Périmètre recommandé
+## 7. Périmètre comparatif — non retenu comme architecture de référence
 
 Pour CamaroDiagConnector :
 1. conserver les trois voies CAN FD indépendantes et leur contrôle temps réel ;
@@ -94,7 +92,7 @@ Pour CamaroDiagConnector :
 5. ne pas faire dépendre le fonctionnement principal du véhicule Camaro 2012–2015 LFX de l'ELM327 ;
 6. conserver J2534, DoIP et les protocoles constructeur dans les blocs natifs CamaroDiagConnector.
 
-L'ELM327 pourrait ainsi fournir une voie de compatibilité OBD supplémentaire, mais ne doit pas être présenté comme un raccourci vers les capacités VCX FD.
+Conclusion de décision : l'ELM327 n'est pas retenu dans la conception actuelle. Il reste documenté pour comparer les protocoles et les besoins en circuits physiques, mais la compatibilité OBD sera réalisée nativement.
 
 ## 8. Décisions encore ouvertes avant capture KiCad
 
@@ -107,7 +105,7 @@ L'ELM327 pourrait ainsi fournir une voie de compatibilité OBD supplémentaire, 
 - impact sur les ressources UART, la latence et la gestion des sessions ;
 - validation du périmètre logiciel et des commandes AT réellement utilisées.
 
-Aucun MPN de transceiver, traducteur de niveau, commutateur, protection ou connecteur n'est approuvé par cette étude. Aucun schéma KiCad, PCB, BOM d'achat ou firmware ELM n'est créé ici. La contrainte d'assemblage reste stricte : carte fille PCBA assemblée en usine, connecteurs montés, faisceau prêt à brancher, aucune soudure utilisateur (CMS ou THT).
+Aucun MPN de transceiver, traducteur de niveau, commutateur, protection ou connecteur n'est approuvé par cette étude. Aucun schéma KiCad, PCB, BOM d'achat ou firmware ELM n'est créé ici. La contrainte d'assemblage est : aucune soudure CMS utilisateur ; composants THT simples éventuellement soudés par l'utilisateur ; faisceaux préfabriqués et présertis.
 
 ## 9. Sources fabricant
 
