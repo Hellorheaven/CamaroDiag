@@ -4806,3 +4806,46 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Fichiers révisés : README matériel, MVP <70 €, évaluation modules, référence VCX FD, stratégie d'assemblage et plan d'interconnexion.
 - Prochaine action logicielle : analyser et intégrer le chemin direct TWAI dans le service USB authentifié, avec propriétaire matériel, configuration TWAI, état sûr TX/RS, démarrage/arrêt et quiescence. Conserver les contrôles d'authentification, consentement local, bail exclusif et journal durable ; ne pas réutiliser à tort le transport SPI STM32.
 - Aucun test, build, CI, raccordement véhicule, achat, écriture ECU, merge ou release.
+
+
+---
+
+## 29 décembre 2026 — CamaroDiagConnector : sécurisation du MVP DIY sous 70 €
+
+### Décision de conception
+- Confirmation du véritable objectif : interface DIY fonctionnelle nettement moins chère que le VXDIAG VCX FD (~150 €), budget matériel livré visé 43–57 €, plafond absolu 70 €.
+- Pas de fabricant, pas de sous-traitance PCBA, pas de CMS à souder par l'utilisateur, pas d'ELM327 obligatoire.
+- Le MVP reste un seul canal CAN classique pour la Camaro Gen 5 LFX ; CAN FD, SWCAN, K-Line, J1850, Mid-Speed, DoIP et J2534 restent hors périmètre initial.
+
+### Revue technique et correction matérielle
+- Reconsultation de la fiche vendeur Go Tronic du module Waveshare SN65HVD230 : alimentation 3,3 V, bornier CAN, broches mâles, protection antistatique ; le brochage publié n'expose pas de broche RS/standby.
+- Correction du plan : ajout d'un 74HC125N DIP-14 THT en série entre TWAI_TX et TXD, avec /OE rappelé haut et TXD rappelé à l'état recessif. Le TX reste bloqué matériellement au reset ; le firmware doit explicitement autoriser le buffer pendant une session admise.
+- Ajout des limites : le module n'est pas isolé galvaniquement et sa protection ESD n'est pas une qualification complète aux transitoires automobiles. Le 74HC125 est un inhibiteur TX, pas une protection de ligne. J1962 pin 16 reste non connecté ; pins 4/5 restent séparées ; aucune résistance 120 Ω ajoutée.
+- Brochage GPIO 4/5/6 documenté comme candidat seulement, à confirmer sur la révision exacte de la DevKitC-1.
+
+### Chiffrage et sources consultées
+- ESP32-S3-DevKitC-1 avec headers soudés : 10,50 € TTC affichés.
+- Waveshare SN65HVD230 : 4,75 € TTC affichés, stock affiché par Go Tronic.
+- 74HC125N DIP-14 THT : 0,73 € TTC affichés.
+- J1962, boîtier, câbles et petites fournitures : estimations à reconfirmer.
+- Total estimé livré : 41,48–56,48 €, sous le plafond de 70 €. Aucun achat effectué.
+
+### Fichiers modifiés / créés
+- Modifié : `connectors/hardware/rev-a2-diy-under-70-eur-mvp.md` — architecture, TX gate, budget, périmètre et limites électriques.
+- Modifié : `connectors/hardware/rev-a2-assembly-interconnect-plan.md` — brochage 74HC125, rappels, GPIO candidats, masses et état sûr.
+- Modifié : `connectors/hardware/rev-a2-assembly-and-sourcing-strategy.md` — montage THT sans fabricant ni CMS.
+- Modifié : `connectors/hardware/rev-a2-prototype-module-assessment.md` — sources et vérification de l'absence de RS/standby sur le module.
+- Modifié : `connectors/hardware/rev-a2-vcx-fd-reference-architecture.md` — benchmark VCX FD explicitement séparé du MVP.
+- Modifié : `connectors/hardware/README.md` — cible active simplifiée et lien vers BOM.
+- Créé : `connectors/hardware/rev-a2-purchase-bom.md` — nomenclature estimative sous 70 €.
+
+### État GitHub
+- Branche : `chore/unified-ci`.
+- PR #139 : ouverte, draft, non fusionnée.
+- HEAD après les modifications documentaires : `d8a6ee0f3e4e7c8089a9a3c2f72c5aa1e3085d6d`.
+- Aucun merge, aucun achat, aucun test/build/CI, aucun raccordement véhicule.
+
+### Prochaine action de développement
+- Implémenter le propriétaire matériel direct ESP32-S3/TWAI, l'initialisation et l'arrêt du contrôleur, le pilotage fail-closed du TX gate et la composition USB authentifiée avec `TwaiJ1979ReadLink`.
+- Préserver l'admission de session, le bail exclusif, le journal durable et la vérification de quiescence. Ne pas réutiliser par erreur le chemin SPI interprocesseur STM32.
+- La revue des protections CAN et des masses reste obligatoire avant tout raccordement au véhicule.
