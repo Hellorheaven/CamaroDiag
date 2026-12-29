@@ -232,8 +232,8 @@ Les pins 1, 6 et 14 ne doivent jamais être reliées directement à un GPIO. CAN
 |---|---|---|
 | A4, A9, B4, B9 | `VBUS_USB` | Contacts VBUS réunis ; protection et détection de présence. Aucun lien direct vers `VBAT_IN` ou `+5V_SYS`. |
 | A1, A12, B1, B12 | `GND_USB` | Contacts GND réunis ; jonction aux retours logiques/châssis définie par l'étude CEM. |
-| A6, B6 | `USB_DP_CONN` | D+ des deux orientations réunis, ESD USB 2.0 au plus près de J_USB, puis ESP32-S3 GPIO20 (USB D+). |
-| A7, B7 | `USB_DM_CONN` | D− des deux orientations réunis, ESD USB 2.0 au plus près de J_USB, puis ESP32-S3 GPIO19 (USB D−). |
+| A6, B6 | `USB_DP_CONN` | D+ des deux orientations réunis, ESD USB 2.0 au plus près de J_USB, puis ESP32-S3 GPIO19 (USB D+). |
+| A7, B7 | `USB_DM_CONN` | D− des deux orientations réunis, ESD USB 2.0 au plus près de J_USB, puis ESP32-S3 GPIO20 (USB D−). |
 | A5 (CC1) | `USB_CC1` | Résistance Rd dédiée vers GND_USB ; valeur/tolérance conformes au rôle UFP retenu. |
 | B5 (CC2) | `USB_CC2` | Résistance Rd indépendante vers GND_USB ; ne pas relier CC1 et CC2 ensemble. |
 | A8, B8 (SBU1/SBU2) | NC | Non utilisés en USB 2.0 ; pads conservés NC. |

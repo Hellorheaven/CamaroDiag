@@ -4458,3 +4458,10 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Le registre corrige explicitement l'USB natif ESP32-S3 : D+ = GPIO19 (broche module 13), D− = GPIO20 (broche module 14). Les statuts distinguent DATASHEET_PIN, PROTOTYPE_ONLY, APPLICATION_CANDIDATE et TBD. Les broches physiques READY, heartbeats, superviseur, demande d'autorisation, entrée d'alimentation, masses et connecteur BENCH restent non affectés lorsqu'aucune preuve de carte n'existe.
 - Fichiers modifiés : `connectors/hardware/rev-a1-connectivity.csv` (créé), `connectors/hardware/README.md`, et ce journal.
 - Ce CSV est un registre de pré-capture, pas un netlist KiCad vérifié. Aucun schéma KiCad, footprint, PCB, Gerber, BOM fabricable, ERC/DRC ou validation électrique n'est revendiqué. Aucun test, build, compilation, CI, mesure, flash, communication ECU ou fabrication effectué.
+
+
+## 29 décembre 2026 — alignement du détail des contacts USB-C avec le pinout ESP32-S3
+
+- Correction du détail des contacts USB-C dans rev-a1-electrical-design.md : A6/B6 (D+) aboutissent à GPIO19 ; A7/B7 (D−) aboutissent à GPIO20. Les nets USB_DP/USB_DM du registre CSV étaient déjà conformes au datasheet.
+- Source : Espressif ESP32-S3-WROOM-1/WROOM-1U Datasheet v1.8, schéma périphérique et définition des broches. Aucun autre mapping USB n'est modifié.
+- Fichiers modifiés : rev-a1-electrical-design.md et ce journal. Revue documentaire uniquement ; aucun ERC/DRC, build, test, mesure, raccordement ou fabrication.
