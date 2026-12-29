@@ -4754,3 +4754,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Aucun MPN de connecteur ou module n'est approuvé à l'achat. Aucun schéma KiCad, PCB, commande, fabrication, assemblage, mesure, test, build, CI ou essai véhicule exécuté.
 - Sources fabricant consignées dans le document : ST NUCLEO-G474RE, guide Espressif DevKitC-1 v1.1, Microchip MCP2518FD/ADM00576, MikroElektronika MCP2518FD Click/MCP251863 Click.
 - Commits : `d6b19592a9f9c8efd48501c8443303028d4314b5` (évaluation modules), `12e5c5f87b76dfffed81ec20928eb3fc7ba66287` (README).
+
+
+## 2026-12-29 — étude d'intégration ELM327
+
+- Reprise de la branche `chore/unified-ci` après relecture du worklog, de l'architecture VXDIAG VCX FD, du README matériel, de l'étude des modules préassemblés et de la PR #139. HEAD initial confirmé : `829994af5364e1b59a1f3e8aa54d25366eb48293`. PR #139 ouverte, draft, non fusionnée.
+- Recherche des documents officiels Elm Electronics. La page fabricant confirme les protocoles ELM327 : J1850 PWM/VPW, ISO 9141-2, ISO 14230-4 et ISO 15765-4. Elle distingue l'ELM329, orienté CAN et doté de commandes de contrôle single-wire, de l'ELM327. La page officielle porte une note de fermeture de l'entreprise en juin 2022 : approvisionnement/authenticité deviennent des risques à lever avant achat.
+- La datasheet ELM327 confirme que CAN Tx/Rx nécessitent un transceiver externe ; K/L et J1850 ont également besoin d'étages électriques externes. UART CMOS avec niveaux 5 V pour ELM327 standard : aucun raccordement direct aux GPIO 3,3 V de l'ESP32-S3 ; adaptation de niveau et liaison courte requises.
+- Création de `connectors/hardware/rev-a2-elm327-integration-study.md` : architecture de coprocesseur OBD interne, limites protocole, risques d'approvisionnement, options de partage contrôlé des PHY, arbitrage TX et exigences zéro soudure utilisateur.
+- Mise à jour de `rev-a2-vcx-fd-reference-architecture.md` et `connectors/hardware/README.md`. L'ELM327 est positionné comme coprocesseur optionnel OBD standard, pas comme remplaçant du VCX FD, des trois CAN FD, du SWCAN GM, du Mid-Speed, de DoIP ou de J2534. L'ELM329 est une alternative à étudier, sans mélanger ses capacités avec l'ELM327.
+- Sources fabricant : https://www.elmelectronics.com/products/ics/obd/ ; https://www.elmelectronics.com/wp-content/uploads/2016/07/ELM327DSH.pdf.
+- Aucun composant ELM acheté, aucun module générique retenu, aucun MPN externe sélectionné. Pas de schéma KiCad, PCB, firmware, achat, fabrication, mesure électrique, test, build, CI ou essai véhicule. Aucune modification Firebase, licence ou donnée ECU.
