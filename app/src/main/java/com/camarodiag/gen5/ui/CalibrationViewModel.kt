@@ -638,10 +638,26 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     localizedContext.getString(R.string.flexfuel_lfx2012_channel_required)
                 }
                 fun guard() { if (!current()) throw CancellationException("Fuel acquisition context changed") }
+                // Bind automatic J2534 discovery to the same transport epoch as this read.
+                // A manual J2534 profile and every non-J2534 transport intentionally carry no auto proof.
+                val j2534RouteAtStart = obdManager.captureGmlanIdentityRouteMetadata()
+                    ?.takeIf { it.transportKind == "J2534_BRIDGE" }
+                val j2534DiscoveryAtStart = j2534RouteAtStart?.let {
+                    obdManager.captureJ2534ProfileDiscoveryEvidence()
+                }
+                val j2534DiscoveryEpoch = j2534DiscoveryAtStart?.let {
+                    j2534RouteAtStart?.transportSessionEpoch
+                }
                 val survey = withContext(Dispatchers.IO) {
                     obdManager.readPhysicalFuelSurvey(expectedVin, ::guard)
                 }
                 guard()
+                if (j2534DiscoveryAtStart != null) {
+                    check(obdManager.captureGmlanIdentityRouteMetadata() == j2534RouteAtStart &&
+                        obdManager.captureJ2534ProfileDiscoveryEvidence() == j2534DiscoveryAtStart) {
+                        "J2534 discovery session changed during FlexFuel acquisition"
+                    }
+                }
                 val captured = Lfx2012FuelReadOnly.inspectVerified(survey, expectedVin, System.currentTimeMillis())
                 // Serialize publishing a completed physical read with vehicle/
                 // connection changes on the UI dispatcher. Otherwise the VIN
@@ -655,7 +671,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                             fuelHistory.append(
                                 Lfx2012FuelSessionHistory.SessionIdentity(
                                     validVin, "account-$account-connection-$connection",
-                                    captured.source, captured.verifiedResponder
+                                    captured.source, captured.verifiedResponder,
+                                    j2534DiscoveryAtStart.takeIf { captured.source == Lfx2012FuelReadOnly.Source.J2534 },
+                                    j2534DiscoveryEpoch.takeIf { j2534DiscoveryAtStart != null &&
+                                        captured.source == Lfx2012FuelReadOnly.Source.J2534 }
                                 ), captured
                             )
                         } else null
