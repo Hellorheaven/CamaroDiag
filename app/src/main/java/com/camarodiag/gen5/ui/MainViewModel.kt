@@ -140,7 +140,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (previous == next) return
         accessSnapshot = next
         if (!next.permitsOwnerTests()) ownerSimulatorViewModel.clear()
-        if (previous.level == next.level && previous.profile == next.profile && previous.uid == next.uid) return
+        if (previous.level == next.level && previous.profile == next.profile &&
+            previous.uid == next.uid && previous.confirmed == next.confirmed) return
         if (previous.permitsOwnerTests() && !next.permitsOwnerTests()) {
             functionalTestGeneration++
             functionalTestJob?.cancel()
@@ -186,7 +187,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     connectionViewModel.markAdapterDisconnected(disconnectTransport = false)
                 }
             }
-        } else if (previous.profile != next.profile || previous.level != next.level) {
+        } else if (previous.profile != next.profile || previous.level != next.level ||
+            previous.confirmed != next.confirmed) {
             // Any license-tier or preview-profile change is a new permission
             // context, including transitions between two tiers that both admit
             // Premium reads. A VAT read is bound to the exact access context

@@ -136,4 +136,16 @@ class MileageAuditScreenContractTest {
         assertTrue(gate.contains("licenseLevel"))
         assertTrue(gate.contains("licenseConfirmed"))
     }
+
+    @Test fun licenseConfirmationChangeInvalidatesPhysicalMileageAndIdentityEvidence() {
+        val main = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val admission = main.substringAfter("val previous = accessSnapshot")
+            .substringBefore("if (previous.permitsOwnerTests()")
+        assertTrue(admission.contains("previous.confirmed == next.confirmed"))
+        val context = main.substringAfter("} else if (previous.profile != next.profile || previous.level != next.level ||")
+            .substringBefore("internal fun hasPremiumLicense()")
+        assertTrue(context.contains("previous.confirmed != next.confirmed"))
+        assertTrue(context.contains("invalidateEnhancedUdsReads()"))
+        assertTrue(context.contains("_mileageReport.value=null"))
+    }
 }
