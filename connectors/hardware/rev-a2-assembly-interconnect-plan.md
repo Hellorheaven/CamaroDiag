@@ -50,7 +50,7 @@ SN65HVD230 :
 - condensateur C1 de 100 nF entre broches 14 et 7, placé au plus près du boîtier ;
 - toutes les masses logiques du prototype reviennent au GND de la DevKitC-1 ; le raccordement J1962 pin 5 reste soumis à la revue finale des masses.
 
-Au reset, TX_GATE_N est maintenu au niveau haut par le rappel matériel : le buffer est désactivé indépendamment du firmware. TXD est tiré au niveau recessif par sa résistance. Le firmware ne peut autoriser TX qu'en tirant TX_GATE_N bas après acquisition du propriétaire de session et admission matérielle. Ce circuit n'est pas une isolation galvanique et ne remplace pas les protections de ligne.
+Au reset, TX_GATE_N est maintenu au niveau haut par le rappel matériel : le buffer est désactivé indépendamment du firmware. TXD est tiré au niveau recessif par sa résistance. Le firmware ne peut autoriser TX qu'en tirant TX_GATE_N bas après acquisition du propriétaire de session et admission matérielle. **Limite de sûreté à ne pas masquer :** avec GPIO6 directement relié à /OE1, le 74HC125 garantit l'inhibition au reset et lorsque le GPIO revient en haute impédance, mais pas si le MCU se bloque en maintenant GPIO6 bas. Ce montage n'est donc pas encore un interlock indépendant contre un firmware figé. Avant toute connexion véhicule, ajouter une autorisation matérielle temporisée (watchdog externe/retriggerable) en série logique avec TX_GATE_N, dimensionnée et revue sur schéma. Ce circuit n'est pas une isolation galvanique et ne remplace pas les protections de ligne.
 
 ## Liaison hôte
 
