@@ -4370,3 +4370,12 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Cette table ne prétend pas allouer READY, heartbeat ou l'interlock, et ne transforme pas le prototype Nucleo en pinout de production. Les états de reset, conflits de périphériques et disponibilité physique restent à contrôler pour le PCB final.
 - Sources fabricant consignées dans le document : datasheet ST DS12288 Rev 6 et schéma MB1367 Rev C05.
 - Revue documentaire et statique uniquement. Aucun fichier KiCad n'existe dans le dépôt ; aucun schéma CAD, ERC/DRC, build, test, fabrication, Gerber ou validation électrique n'a été exécuté. Aucun raccordement ECU/OBD réel.
+
+
+## 29 décembre 2026 — détail DLC/USB/banc et zonage PCB Rev A1
+
+- Extension de `connectors/hardware/rev-a1-electrical-design.md` avec l'affectation de nets du DLC standard (broches 1, 4, 5, 6, 14 et 16, sous réserve de confirmation véhicule), les fonctions USB-C ESP32-S3, les signaux réservés du connecteur banc, le zonage de placement PCB, une proposition d'empilage 4 couches et le découpage hiérarchique des feuilles CAO.
+- Le détail ne transforme pas les nets en brochage ECU Camaro certifié : la fonction réelle des lignes et leur raccordement au véhicule restent à confirmer par documentation GM du millésime. Le port banc reste distinct du DLC et sans brochage physique final.
+- Les recommandations de placement sont préliminaires ; aucune valeur d'impédance, stack-up fabricant, clearance, largeur de piste ou dimensionnement de cuivre n'est figé sans calcul électrique et retour fabricant.
+- Fichiers modifiés : `connectors/hardware/rev-a1-electrical-design.md` et ce journal.
+- Aucun fichier KiCad, footprint, Gerber ou BOM de fabrication créé. Aucun ERC/DRC, build, test, CI, mesure électrique, raccordement ECU ou fabrication effectué.

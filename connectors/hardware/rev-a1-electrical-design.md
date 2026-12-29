@@ -206,3 +206,63 @@ Cette affectation est une **base candidate pour le prototype NUCLEO-G474RE / STM
 **Points de contrôle avant schéma final :** vérifier le MPN/package réellement acheté, les conflits avec les autres périphériques retenus, les fonctions de reset/boot/debug, les états au démarrage et le routage sur le schéma MB1367 exact. PA11/PA12 sont indiquées comme broches accessibles sur les connecteurs Morpho de la Nucleo ; cela ne prouve pas qu'elles soient libres sur un autre design ou une autre carte. PB6 reste une entrée de surveillance NSS pilotée par GPIO dans ce profil, pas le NSS matériel SPI1.
 
 Sources fabricants : [datasheet STM32G474RE DS12288 Rev 6, table AF](https://www.st.com/resource/en/datasheet/stm32g474re.pdf) ; [schéma NUCLEO-G474RE MB1367 Rev C05, feuilles MCU I/O et connecteurs](https://www.st.com/resource/en/schematic_pack/mb1367-g474re-c05_schematic.pdf).
+
+
+## 10. Connecteurs externes — affectation de broches et nets de carte
+
+Cette affectation est une base de routage pour le DLC standard ; elle doit être recoupée avec le schéma électrique GM du millésime et du marché avant de considérer le connecteur compatible avec une fonction véhicule.
+
+### J_OBD — DLC 16 broches
+
+| Broche | Net PCB | Destination | Statut |
+|---:|---|---|---|
+| 1 | `OBD_SWCAN` | protection dédiée puis U5 SWCAN | voie GM candidate, confirmer sur le véhicule cible |
+| 4 | `OBD_CHASSIS_GND` | retour châssis / protection | conserver distinct de la masse signal au début du schéma |
+| 5 | `OBD_SIGNAL_GND` | référence signal | liaison au retour commun à arbitrer par étude CEM |
+| 6 | `OBD_CAN_H` | protection dédiée puis U4 HS-CAN | paire à confirmer sur schéma véhicule |
+| 14 | `OBD_CAN_L` | protection dédiée puis U4 HS-CAN | paire à confirmer sur schéma véhicule |
+| 16 | `VBAT_IN` | fusible/protection d'entrée puis pré-régulateur | jamais vers un rail logique directement |
+| autres | `NC` | non connecté | aucun cuivre fonctionnel au premier lot |
+
+Les pins 1, 6 et 14 ne doivent jamais être reliées directement à un GPIO. CANH/CANL et SWCAN ont des protections et transceivers distincts. Aucune terminaison 120 Ω permanente ne doit être placée en parallèle du réseau véhicule.
+
+### J_USB — USB-C périphérique
+
+| Fonction | Net | Contraintes |
+|---|---|---|
+| D− | `USB_DM` → ESP32-S3 GPIO19 natif | respecter le routage différentiel et le plan de référence |
+| D+ | `USB_DP` → ESP32-S3 GPIO20 natif | ne pas inverser D+/D− |
+| VBUS | `USB_VBUS_SENSE` | détection/protection, aucun backfeed vers VBAT ou rail cible |
+| CC1/CC2 | `USB_CC1` / `USB_CC2` | résistances de rôle et orientation selon le mode périphérique retenu |
+| blindage | `USB_SHIELD` | raccordement châssis selon étude CEM |
+
+Les GPIO19/20 ne sont valides que pour le périphérique USB natif de l'ESP32-S3 ; confirmer le module exact, les straps et les conflits de fonctions avant placement.
+
+### J_BENCH — port de banc
+
+Connecteur détrompé distinct du DLC. Prévoir des nets séparés : `BENCH_GND`, `TARGET_VREF_SENSE`, `TARGET_VCC_SW`, `BENCH_TX/RX`, `BENCH_SPI_*`, `BENCH_RESET`, `BENCH_BOOT`, `BENCH_INTERLOCK`. La liste effective des contacts et leur ordre physique restent à définir après sélection des familles d'ECU et de mémoires. Chaque ligne cible passe par buffers tri-state/adaptation de niveau et protection courant. VREF est mesurée avant toute activation ; TARGET_VCC reste coupée au reset et sur défaut.
+
+## 11. Implantation PCB — zones et contraintes de placement
+
+1. **Bord DLC :** connecteur J_OBD, protection transitoire au plus près des broches, puis transceivers HS-CAN/SWCAN. Minimiser les longueurs de bus et les dérivations.
+2. **Zone puissance :** entrée VBAT, fusible/protection inversion/surtension, filtre et convertisseur. Garder la boucle de commutation compacte et éloigner les nœuds SW des entrées de mesure et de l'USB.
+3. **Zone MCU :** ESP32-S3 et STM32G4 avec plan de référence continu ; adaptation SPI au plus près des interfaces. Les nets READY/IRQ/heartbeat restent sans pin physique jusqu'à l'allocation vérifiée.
+4. **Bord USB :** J_USB, protection ESD proche du connecteur, paire D+/D− sans dérivation et conforme au guide Espressif.
+5. **Bord banc opposé au DLC :** J_BENCH, mesure VREF, limite de courant, buffers et coupure matérielle. Ne pas faire traverser la zone USB par les retours de courant cible.
+6. **Superviseur :** placé près de l'étage de puissance et des commandes d'inhibition TX, avec chemin de défaut indépendant des deux MCU.
+
+Empilage de départ à étudier : **4 couches** (Top composants/signaux, L2 GND continu, L3 alimentation et signaux lents, Bottom signaux). Ce n'est pas un empilage figé : impédances USB/CAN, épaisseur cuivre, courants et dissipation doivent être validés avec le fabricant PCB. Ne pas couper le plan GND sous les paires USB/CAN sans justification d'isolation documentée.
+
+Prévoir des testpoints sérigraphiés pour VBAT protégé, +5V_SYS, +3V3_SYS, PGOOD, TX_INHIBIT, SPI, CANH/CANL et SWCAN. Les points de test ne doivent pas permettre de contourner l'interlock.
+
+## 12. Découpage CAO recommandé
+
+Créer les feuilles hiérarchiques après sélection des composants exacts :
+- `01_DLC_PROTECTION` : J_OBD, protections, U4/U5, options de terminaison de banc.
+- `02_POWER_SUPERVISOR` : entrée VBAT, conversion, mesure V/I, superviseur, TX_INHIBIT.
+- `03_MCU_USB` : ESP32-S3, USB-C, programmation/debug carte.
+- `04_STM32_SPI_FDCAN` : STM32G4, horloges/reset, SPI, FDCAN et signaux de sécurité.
+- `05_BENCH_PORT` : J_BENCH, VREF, buffers, limitation de courant et interlock.
+- PCB racine : placement par zones, plan GND, routage, DRC et règles de fabrication.
+
+Ces noms décrivent l'organisation CAO attendue, pas des fichiers KiCad déjà créés. Le dépôt ne contient pas les sources du dossier KiCad local mentionné dans Rev A0. Il serait incorrect de fabriquer un schéma KiCad incomplet avec des numéros de pads ou de broches non vérifiés.
