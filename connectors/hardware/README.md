@@ -1,6 +1,6 @@
 # Matériel CamaroDiagConnector — MVP DIY sous 70 €
 
-> **Seule cible active :** interface construite par l'utilisateur, sans fabricant, sans PCBA et sans soudure CMS. Budget livré visé 43–57 €, plafond absolu 70 €. Le premier lot est un seul canal CAN classique pour la Camaro Gen 5 : ESP32-S3 TWAI + module SN65HVD230 + inhibition matérielle TX en 74HC125 DIP-14 THT.
+> **Seule cible active :** interface construite par l'utilisateur, sans fabricant, sans PCBA et sans soudure CMS. Budget livré estimé 40–56 €, plafond absolu 70 €. Le premier lot est un seul canal CAN classique pour la Camaro Gen 5 : ESP32-S3 TWAI + module SN65HVD230 + inhibition matérielle TX en 74HC125 DIP-14 THT.
 
 Le VCX FD (~150 €) reste un benchmark, pas un modèle à cloner. On ne paie pas pour CAN FD, multi-canaux ou protocoles legacy qui ne sont pas nécessaires au premier objectif. ELM327 n'est pas retenu. L'intégration firmware USB directe et la revue électrique restent à faire ; l'interface n'est pas encore fonctionnelle ni autorisée au raccordement véhicule.
 
@@ -42,11 +42,11 @@ Voir [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md), [nomenclature d'acha
 - [Plan d'implantation PCB conceptuel Rev A1 (SVG)](rev-a1-pcb-floorplan-concept.svg) — placement relatif des zones DLC, puissance, transceivers, MCU, USB et interlock ; non à l'échelle et non fabricable.
 
 
-## Rev A2 — benchmark VXDIAG VCX FD
+## Archives d'architecture multicanal — benchmark VXDIAG VCX FD
 
 Le VXDIAG VCX FD est désormais le benchmark fonctionnel principal (et non le VCX PLUS). La référence et les limites de ses spécifications sont consignées dans [rev-a2-vcx-fd-reference-architecture.md](rev-a2-vcx-fd-reference-architecture.md) et son schéma de blocs dans [rev-a2-vcx-fd-block-architecture.mmd](rev-a2-vcx-fd-block-architecture.mmd).
 
-La Rev A2 actuelle reste une étude préliminaire : trois FDCAN du STM32G474 sont des candidats pour trois canaux CAN FD, mais la matrice de routage DLC, les PHY legacy, le DoIP, le choix du processeur réseau et les interlocks doivent être consolidés avant le schéma KiCad et la BOM finale. Aucun composant candidat ne doit être acheté pour le PCB sur la seule base de cette architecture.
+Cette section conserve les études multi-protocoles historiques pour référence uniquement. Elles ne définissent pas le MVP, ne constituent pas une BOM d'achat et ne doivent pas conduire à acheter une NUCLEO, un STM32G474 ou plusieurs contrôleurs CAN. Le seul lot actif reste le canal CAN classique ESP32-S3/TWAI documenté plus haut.
 
 - [Matrice contrôleurs/canaux](rev-a2-vcx-fd-channel-controller-matrix.md) : correction explicite pour conserver trois CAN FD indépendants tout en ajoutant SWCAN et Mid-Speed simultanés.
 
@@ -56,9 +56,9 @@ La Rev A2 actuelle reste une étude préliminaire : trois FDCAN du STM32G474 son
 
 - [Étude PHY DoIP 100BASE-TX](rev-a2-doip-phy-study.md) : DP83848Q-Q1 présélectionné pour le DLC ; MAC réseau, magnétics et protections restent à fermer.
 
-- [Stratégie d'assemblage sans soudure CMS utilisateur](rev-a2-assembly-and-sourcing-strategy.md) : modules préassemblés pour le prototype, PCBA assemblée en usine pour la version intégrée, faisceaux détrompés et aucun composant CMS à souder par l'utilisateur.
-- [Plan d'interconnexion modulaire sans soudure utilisateur](rev-a2-assembly-interconnect-plan.md) : découpage des cartes, règles de connectique, séquence de montage du prototype de banc et exigences PCBA. Aucune soudure CMS utilisateur ; soudure THT simple possible si explicitement prévue.
-- [Évaluation des modules préassemblés pour prototype](rev-a2-prototype-module-assessment.md) : vérification des cartes Nucleo/ESP32 et des modules CAN FD, limites de disponibilité et séparation stricte entre banc et interface véhicule.
+- [Stratégie d'assemblage DIY sans fabricant](rev-a2-assembly-and-sourcing-strategy.md) : modules préassemblés, composants THT simples et aucun composant CMS à souder par l'utilisateur.
+- [Plan d'interconnexion modulaire](rev-a2-assembly-interconnect-plan.md) : câblage du canal CAN classique et inhibition TX en 74HC125 DIP-14.
+- [Évaluation des modules préassemblés](rev-a2-prototype-module-assessment.md) : sélection ESP32-S3, SN65HVD230 et buffer THT, avec limites électriques.
 
 - [Étude comparative ELM327](rev-a2-elm327-integration-study.md) : analyse conservée à titre documentaire ; l'ELM327 n'est pas retenu dans l'architecture de référence, qui reste native.
 
@@ -69,3 +69,4 @@ La Rev A2 actuelle reste une étude préliminaire : trois FDCAN du STM32G474 son
 
 ## Priorité actuelle
 - [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md)
+- [BOM d'achat estimative sous 70 €](rev-a2-purchase-bom.md)
