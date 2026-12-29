@@ -30,3 +30,10 @@
 
 - [Registre de connectivité Rev A1](rev-a1-connectivity.csv) — broches, nets, références et statut de preuve pour préparer la capture CAO ; non netlist de fabrication.
 - [Plan d'implantation PCB conceptuel Rev A1 (SVG)](rev-a1-pcb-floorplan-concept.svg) — placement relatif des zones DLC, puissance, transceivers, MCU, USB et interlock ; non à l'échelle et non fabricable.
+
+
+## Rev A2 — benchmark VXDIAG VCX FD
+
+Le VXDIAG VCX FD est désormais le benchmark fonctionnel principal (et non le VCX PLUS). La référence et les limites de ses spécifications sont consignées dans [rev-a2-vcx-fd-reference-architecture.md](rev-a2-vcx-fd-reference-architecture.md) et son schéma de blocs dans [rev-a2-vcx-fd-block-architecture.mmd](rev-a2-vcx-fd-block-architecture.mmd).
+
+La Rev A2 actuelle reste une étude préliminaire : trois FDCAN du STM32G474 sont des candidats pour trois canaux CAN FD, mais la matrice de routage DLC, les PHY legacy, le DoIP, le choix du processeur réseau et les interlocks doivent être consolidés avant le schéma KiCad et la BOM finale. Aucun composant candidat ne doit être acheté pour le PCB sur la seule base de cette architecture.
