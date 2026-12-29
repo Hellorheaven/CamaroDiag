@@ -4691,3 +4691,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - README, architecture J2534/GMLAN et pin allocation STM32G474 complétés pour marquer les anciennes hypothèses comme provisoires. Le STM32G474 reste un candidat de prototype trois-FDCAN ; ESP32-S3 n'est plus figé comme processeur réseau final.
 - Les documents Rev A1/Rev A2 restent des études : aucun schéma KiCad, PCB, matrice DLC détaillée, PHY DoIP, BOM finale ni qualification des composants n'est déclaré terminé.
 - Aucun achat, fabrication, test, build, CI, mesure électrique ou essai véhicule exécuté. Aucun firmware, Firebase, licence ou donnée ECU modifié.
+
+
+## 2026-12-29 — correction du budget de contrôleurs CAN
+
+- Revue de cohérence après re-baseline VCX FD : l'ancien pinout affectait FDCAN3 au SWCAN, ce qui ne laissait que deux canaux CAN FD simultanés. Cette répartition ne répondait pas à la cible de trois canaux CAN FD.
+- Correction documentaire : FDCAN1/2/3 sont désormais réservés aux trois canaux CAN FD A/B/C. SWCAN et Mid-Speed/fault-tolerant CAN reçoivent chacun un contrôleur externe indépendant et un PHY dédié s'ils doivent fonctionner simultanément.
+- Nouveau document `connectors/hardware/rev-a2-vcx-fd-channel-controller-matrix.md` : matrice des cinq contrôleurs CAN logiques, séparation contrôleur/PHY, contraintes SPI/CS/IRQ/clock/reset et critères de gel.
+- Le MCP2518FD reste un candidat pour les deux voies externes, mais deux composants séparés seraient nécessaires ; MPN automotive, fréquence, débit SPI, IRQ, DMA et pinout restent ouverts.
+- Pinout et architecture J2534/GMLAN annotés : les anciennes affectations FDCAN3→SWCAN sont supersédées.
+- Aucun schéma KiCad, achat, test, build, CI, mesure électrique ou essai véhicule. Pas de modification firmware.
