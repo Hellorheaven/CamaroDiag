@@ -62,7 +62,7 @@ Ce schéma textuel explicite les branches série/parallèle pour éviter toute a
 | C_BUS | 100 pF bus vers GND | référence à requalifier avec protection ESD et faisceau |
 | D_ESD | NUP1105L dans le dessin fabricant | candidat historique, ne pas figer sans étude ESD/capacité/disponibilité |
 
-La fiche fabricant indique que U5 fonctionne avec VBAT 5–27 V, et que le circuit d'application alimente la broche VBAT depuis le nœud batterie protégé. Ce n'est pas une broche VCC 5 V logique : **ne pas connecter U5 pin 5 à +5V_SYS**. La voie doit conserver un net batterie protégé dédié.
+La fiche fabricant présente les caractéristiques sur 5–27 V, mais précise un fonctionnement complet sur 6–18 V ; entre 18 et 27 V, le fonctionnement normal est limité à une minute à 85 °C. Entre 5 et 6 V, le fonctionnement normal est possible avec niveaux dominants et seuils de réception réduits. La broche VBAT est alimentée depuis le nœud batterie protégé du circuit d'application. Ce n'est pas une broche VCC 5 V logique : **ne pas connecter U5 pin 5 à +5V_SYS**. La voie doit conserver un net batterie protégé dédié. Ces limites du transceiver ne qualifient pas l'entrée VBAT de la carte.
 
 ## 5. Niveaux logiques et état sûr
 

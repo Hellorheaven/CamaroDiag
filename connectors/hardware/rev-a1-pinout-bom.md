@@ -96,3 +96,8 @@ Aucune valeur passive, TVS, fusible, inductance, résistance de rappel ou emprei
 Le premier schéma KiCad fabricable doit être limité à la carte VCI autonome : entrée DLC et protections, alimentation système, ESP32-S3, STM32G4, interconnexion SPI, HS-CAN et SWCAN. Les adaptateurs mémoire/programmation BENCH restent une carte fille distincte, hors premier PCB. Cette séparation évite de mélanger le diagnostic OBD Camaro et les fonctions de programmation mémoire/MCU qui nécessitent d'autres profils électriques.
 
 Aucun fichier KiCad, footprint, Gerber ou BOM de fabrication n'est créé par ce registre. Ces livrables ne peuvent être établis correctement qu'après choix des MPN et validation des brochages, des réseaux de protection et du circuit d'interlock.
+
+
+### Limites d'alimentation NCV7356 à conserver dans le dimensionnement
+
+La plage de caractérisation 5–27 V ne signifie pas fonctionnement continu complet sur toute cette plage : onsemi précise le fonctionnement complet de 6 à 18 V ; entre 5 et 6 V, les niveaux dominants et seuils de réception sont réduits ; entre 18 et 27 V, le fonctionnement normal est limité à une minute à 85 °C. Ne pas traiter 27 V comme tension nominale continue. Les limites absolues load-dump et ISO 7637 du composant ne qualifient pas la protection VBAT de la carte.

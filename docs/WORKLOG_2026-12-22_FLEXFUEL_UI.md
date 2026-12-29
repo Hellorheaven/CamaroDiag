@@ -4490,3 +4490,9 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Correction des quatre lignes USB du registre connectors/hardware/rev-a1-connectivity.csv : GPIO19/module pad 13 = D− ; GPIO20/module pad 14 = D+. Cette correction aligne le CSV sur les feuilles et le guide matériel Espressif officiel.
 - Mise à jour de connectors/hardware/README.md pour référencer le diagramme.
 - Revue documentaire et statique uniquement. Aucun ERC/DRC, build, test, CI, mesure, flash, raccordement ECU, écriture physique ou fabrication effectué.
+
+## 29 décembre 2026 — clarification de la plage d'alimentation NCV7356
+
+- Correction de la feuille SWCAN et du registre BOM : distinction entre la plage de caractérisation 5–27 V, le fonctionnement complet 6–18 V, le fonctionnement à tension réduite entre 5 et 6 V et la limite 18–27 V (une minute à 85 °C), conformément à la section VBAT de la datasheet onsemi NCV7356/D Rev.14.
+- La broche 5 reste alimentée par un net batterie protégé dédié, jamais par le rail logique +5V_SYS. Les limites absolues du transceiver ne qualifient pas l'entrée d'alimentation globale du Connector.
+- Fichiers modifiés : `rev-a1-swc-can-sheet.md`, `rev-a1-pinout-bom.md`, et ce journal. Revue documentaire uniquement ; aucun schéma KiCad, ERC/DRC, PCB, Gerber, build, test, mesure ou raccordement effectué.
