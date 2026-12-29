@@ -14,7 +14,7 @@
 | 1 | Boîtier | petit boîtier isolant | 4–6 € | estimation |
 | 1 | Faisceau | fils courts, gaine, serre-câble, connecteurs | 2–4 € | estimation |
 | — | Livraison | plusieurs vendeurs | 8–15 € | estimation multi-fournisseurs |
-| | **Total estimé livré** | | **41,48–56,48 €** | marge conservée sous 70 € |
+| | **Total estimé livré** | | **40,03–55,63 €** | marge conservée sous 70 € |
 
 ## Sources et vérifications
 
