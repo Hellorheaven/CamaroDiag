@@ -47,3 +47,4 @@ La Rev A2 actuelle reste une étude préliminaire : trois FDCAN du STM32G474 son
 - [Étude PHY DoIP 100BASE-TX](rev-a2-doip-phy-study.md) : DP83848Q-Q1 présélectionné pour le DLC ; MAC réseau, magnétics et protections restent à fermer.
 
 - [Stratégie d'assemblage sans soudure CMS utilisateur](rev-a2-assembly-and-sourcing-strategy.md) : modules préassemblés pour le prototype, PCBA assemblée en usine pour la version intégrée, faisceaux détrompés et aucun composant CMS à souder par l'utilisateur.
+- [Plan d'interconnexion modulaire sans soudure utilisateur](rev-a2-assembly-interconnect-plan.md) : découpage des cartes, règles de connectique, séquence de montage du prototype de banc et exigences PCBA. La contrainte est étendue à toute soudure manuelle, y compris THT et broches de modules.
