@@ -2140,7 +2140,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .put("vin", entity.vin)
                     .put("adapter", entity.adapterName)
                     .put("dtcs", JSONArray(diagnosticCodes))
-                    .put("obdScanAdapterInfo", obdScanAdapterInfo?.let(::JSONObject) ?: JSONObject.NULL)
+                    .put("obdScanAdapterInfo", obdScanAdapterInfo?.let { JSONObject(it) } ?: JSONObject.NULL)
                     .put("mileageAuditPerformed", report != null)
                     .put("mileageEvidence", report?.let { MileageSessionEvidenceJson.encode(v.vin, it) } ?: JSONObject.NULL)
                     .put("mileageSummary", entity.mileageSummary)

@@ -155,7 +155,7 @@ class MileageAuditScreenContractTest {
         assertTrue(save.contains("_obdScanReport.value"))
         assertTrue(save.contains(".takeIf { it.vin == v.vin }"))
         assertTrue(save.contains(".adapterInfo"))
-        assertTrue(save.contains(".put(\"obdScanAdapterInfo\", obdScanAdapterInfo?.let(::JSONObject) ?: JSONObject.NULL)"))
+        assertTrue(save.contains(".put(\"obdScanAdapterInfo\", obdScanAdapterInfo?.let { JSONObject(it) } ?: JSONObject.NULL)"))
         val export = File("src/main/java/com/camarodiag/gen5/ui/ObdScanJsonExport.kt").readText()
         assertTrue(export.contains("JSONObject(report.adapterInfo)"))
     }
