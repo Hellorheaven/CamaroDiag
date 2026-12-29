@@ -1,28 +1,23 @@
 flowchart TB
-  DLC["J1962 / OBD-II<br/>pins & protection"] --> ROUTER["DLC routing matrix<br/>break-before-make<br/>one owner per pin"]
-  ROUTER --> CANA["CAN-FD A<br/>controller + PHY + protection"]
-  ROUTER --> CANB["CAN-FD B<br/>controller + PHY + protection"]
-  ROUTER --> CANC["CAN-FD C<br/>controller + PHY + protection"]
-  ROUTER --> SW["SWCAN<br/>SAE J2411 PHY"]
-  ROUTER --> FT["Fault-tolerant CAN<br/>ISO 11898-3 PHY"]
-  ROUTER --> KL["K-Line / L-Line<br/>dedicated line drivers"]
-  ROUTER --> JVPW["J1850 VPW<br/>dedicated TX/RX"]
-  ROUTER --> JPWM["J1850 PWM<br/>BUS+ / BUS- TX/RX"]
-  ROUTER --> LIN["LIN / ALDL / UART<br/>dedicated qualified PHY"]
-  DLC --> DOIP["Vehicle Ethernet PHY<br/>DoIP Option 1/2"]
-  NET["Network processor<br/>USB-C / Ethernet / WLAN<br/>IP / DoIP / host APIs"] <-->|"high-speed link"| RT["Real-time protocol processor<br/>CAN-FD / legacy buses<br/>timestamps / transport"]
-  RT --> ROUTER
-  SAFE["Independent safety supervisor<br/>watchdogs / fault latch / PGOOD<br/>TX inhibit / VPROG cutoff"] -.-> ROUTER
+  J["J1962 DLC<br/>pins 1-16"] --> PROT["Per-pin protection<br/>ESD / transient / current limit<br/>dimension per line class"]
+  PROT --> SENSE["High-impedance sensing<br/>voltage / short / presence"]
+  SENSE --> MATRIX["DLC matrix<br/>one-hot / break-before-make<br/>normally-open fail-safe"]
+  MATRIX --> CANA["CAN-FD A/B/C<br/>dedicated ISO 11898-2 PHYs"]
+  MATRIX --> SW["SWCAN<br/>dedicated SAE J2411 PHY"]
+  MATRIX --> FT["Mid-Speed CAN<br/>dedicated ISO 11898-3 PHY"]
+  MATRIX --> KL["K-Line / L-Line<br/>dedicated line drivers"]
+  MATRIX --> JVPW["J1850 VPW/PWM<br/>dedicated PHYs"]
+  MATRIX --> DOIP["DoIP 100BASE-TX<br/>two-pair PHY + magnetics"]
+  ACT["Pin 8 activation<br/>controlled driver"] --> MATRIX
+  SAFE["Independent safety supervisor<br/>one-hot check / route feedback<br/>TX inhibit / VPROG cutoff"] -.-> MATRIX
   SAFE -.-> CANA
-  SAFE -.-> CANB
-  SAFE -.-> CANC
   SAFE -.-> SW
   SAFE -.-> FT
   SAFE -.-> KL
   SAFE -.-> JVPW
-  SAFE -.-> JPWM
-  SAFE -.-> LIN
-  PWR["Automotive power input<br/>reverse / transient / load dump<br/>regulated rails / J2534 VPROG"] --> NET
-  PWR --> RT
-  PWR --> SAFE
+  SAFE -.-> DOIP
+  PWR["VBAT pin 16<br/>protected power input"] --> RAILS["Regulated internal rails"]
+  RAILS --> SAFE
+  NET["Network processor<br/>USB-C / Ethernet / WLAN"] <-->|"high-speed isolated/managed link"| RT["Real-time protocol processor"]
   DOIP --> NET
+  RT --> MATRIX
