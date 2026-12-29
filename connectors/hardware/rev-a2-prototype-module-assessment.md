@@ -22,7 +22,7 @@
 | Connecteur | J1962 mâle à câbler | liaison OBD | 6–8 € | estimation à reconfirmer |
 | Câble / boîtier | USB, boîtier, gaine | assemblage mécanique | 9–15 € | estimation |
 | Livraison | multi-fournisseurs | frais d'envoi | 8–15 € | estimation |
-| **Total indicatif livré** | | | **41,48–56,48 €** | sous plafond 70 € |
+| **Total indicatif livré** | | | **40,48–56,48 €** | sous plafond 70 € |
 
 ## 3. Pourquoi cette architecture
 
