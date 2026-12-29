@@ -135,3 +135,6 @@ Le fichier rev-a2-dlc-net-schedule.csv fournit les nets connecteur, nœuds prot�
 ## 10. État de maturité
 
 Matrice logique et nets DLC définis ; technologie de commutation, composants de protection, PHY Ethernet 100BASE-TX et MPN finaux non sélectionnés. Aucun schéma KiCad ni PCB n'est déclaré terminé. Aucun test, mesure, achat ou fabrication n'a été exécuté.
+## 11. Présélection du PHY DoIP 100BASE-TX
+
+TI DP83848Q-Q1 est désormais le candidat principal pour le PHY du DLC : statut ACTIVE, AEC-Q100 Grade 2, 10/100BASE-TX et interface MAC MII/RMII. Il faut encore sélectionner le MAC/SoC, magnétics, protections, horloge et alimentation analogique. Le TJA1103 100BASE-T1 reste réservé à une éventuelle interface mono-paire distincte. Détails : rev-a2-doip-phy-study.md.
