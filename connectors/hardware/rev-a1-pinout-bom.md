@@ -70,7 +70,7 @@ Rails à maintenir distincts dans le schéma :
 | Adaptation SPI prototype | TXU0304PWR | banc A0 uniquement | revoir directions, OE, états hors tension et rétro-alimentation pour le produit |
 | Transceiver HS-CAN | TCAN1042VDRQ1 / famille TCAN1042V-Q1 | candidat | figer suffixe, VCC/VIO, STB, protections externes, température et footprint |
 | Transceiver SWCAN | NCV7356D1R2G (SOIC-8) | candidat documentaire | confirmer MPN/boîtier, réseau LOAD/CANH, modes, VBAT et protections |
-| Protection ESD HS-CAN | TI ESD2CANFD36-Q1 DBZ/SOT-23-3 (MPN candidat ESD2CANFD36QDBZRQ1) | candidat datasheet identifié | confirmer suffixe de commande/empreinte, placement, retour GND et coordination avec protection de surtension ; ne protège pas contre load-dump |
+| Protection ESD HS-CAN | TI ESD2CANFD36-Q1 DBZ/SOT-23-3 (MPN exact ESD2CANFD36DBZRQ1) | candidat datasheet identifié | confirmer suffixe de commande/empreinte, placement, retour GND et coordination avec protection de surtension ; ne protège pas contre load-dump |
 | Protection SWCAN | réseau onsemi NCV7356 + protection dédiée de son circuit d'application | candidat documentaire | conserver rev-a1-swc-can-sheet.md ; confirmer ESD/capacité et coordination transitoire |
 | Protection DLC / transitoires VBAT | TVS automobile et protection d'entrée à sélectionner séparément | non sélectionné | tension de service, capacité, énergie impulsionnelle, polarité, load-dump et qualification |
 | Protection inversion / surtension | contrôleur de protection ou eFuse automobile à sélectionner | non sélectionné | plage VBAT, reverse battery, load dump, courant, dissipation et défauts |
