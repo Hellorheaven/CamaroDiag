@@ -23,11 +23,11 @@ Le chemin USB VBUS reste indépendant de VBAT et des sorties programmables ; auc
 | U_BUCK3 | TPS62133AQRGTRQ1 / VQFN-16 RGT | rail +3V3_SYS depuis +5 V | 3–17 V, 3 A, AEC-Q100, power-good | candidat retenu pour étude |
 | U_PROG | LM5176QPWPRQ1 / HTSSOP-28 PWP | sortie J2534 programmable 5–20 V | buck-boost synchrone 4 interrupteurs, VIN 4,2–55 V, VOUT 0,8–55 V, limite de courant réglable | candidat retenu pour étude |
 
-Les références sont des MPN orderables trouvés dans les catalogues fabricants. Le statut actif ne garantit ni stock immédiat ni adéquation de footprint à la carte ; contrôler la disponibilité, les PCN et le package final au moment de figer la BOM.
+Les références sont des MPN orderables trouvés dans les catalogues fabricants. Le statut actif ne garantit ni stock immédiat ni adéquation de footprint à la carte ; contrôler la disponibilité, les PCN et le package final au moment de figer la BOM. Les limites VIN 65 V de LM74800 et 55 V de LM5176 sont des contraintes indépendantes, pas des seuils de protection déjà dimensionnés.
 
 ## 3. Entrée VBAT et protection
 
-U_PWR1 LM74800-Q1 commande deux MOSFET N externes et permet une architecture de protection contre inversion et retour d'énergie, avec coupure surtension réglable. Le composant a une limite de fonctionnement de 65 V : la stratégie TVS, la tension de coupure, les MOSFETs et le routage doivent donc empêcher tout dépassement de cette limite selon le profil transitoire automobile retenu.
+U_PWR1 LM74800-Q1 commande deux MOSFET N externes et permet une architecture de protection contre inversion et retour d'énergie, avec coupure surtension réglable. Le composant a une limite de fonctionnement de 65 V : la stratégie TVS, la tension de coupure, les MOSFETs et le routage doivent donc empêcher tout dépassement de cette limite selon le profil transitoire automobile retenu. Le rail qui alimente U_PROG LM5176-Q1 doit en outre rester dans sa plage d'entrée 4,2–55 V ; son seuil OVP effectif doit être inférieur à 55 V en tenant compte des tolérances, overshoots et transitoires. Si VBAT descend sous 4,2 V pendant le démarrage moteur, la sortie programmable doit être matériellement inhibée, même si le rail 5 V principal continue à fonctionner.
 
 À sélectionner/calculer avant schéma :
 - fusible ou eFuse en fonction du courant d'entrée maximal, du câble, du connecteur et du courant de défaut ;
