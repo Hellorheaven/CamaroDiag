@@ -4654,3 +4654,10 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Sources : https://es.scribd.com/document/884793514/Diagrama-Electrico-Chevrolet-Camaro-2013-3-6l (source secondaire, à corroborer par GM natif) ; https://www.microchip.com/en-us/products/interface-networking-connectivity/can/can-external-controllers ; https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/External-CAN-FD-Controller-with-SPI-Interface-DS20006027B.pdf ; https://www.ti.com/product/TCA9539-Q1.
 - Aucun schéma KiCad/PCB, build, test, CI, mesure ou essai véhicule.
 - Commits : cc477cfe0a539f9da7295628eb5dcd6532cf0aa0 ; 8d0ab4822b07a4933d511e9a6479a4417ec59310 ; 4c8c308a4be98c404d1bc6b7f74b45730321c64d ; 3b190e25936586e9a19a2df0e7e91baec6c66178.
+
+
+## 2026-12-29 — harmonisation contrôleurs internes et externe
+
+- Mise à jour du bloc conséquences PCB de rev-a2-stm32g474-pin-allocation.md : trois voies internes FDCAN1/2/3 vers HS principal, chassis et SWCAN ; quatrième voie DLC3/11 optionnelle via MCP2518FD/SPI2 avec son PHY dédié et son enable propre. L'interlock global coupe les quatre voies.
+- Aucun autre mapping de pin n'a été changé dans cette correction.
+- Commit : a7813736d71ba67155061f8e81b34e23d2a8bd86.
