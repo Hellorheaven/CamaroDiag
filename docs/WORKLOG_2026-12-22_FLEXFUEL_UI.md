@@ -4432,3 +4432,13 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - La source fabricant TI SLLSES9D a été recoupée pour le brochage, la broche VIO de la variante V, le contrôle STB et l'application 3,3 V. Les protections, valeurs de filtrage, gate matériel, empreinte et budget thermique restent non sélectionnés faute de profil électrique et de composants finaux.
 - Mise à jour de `connectors/hardware/README.md` pour référencer la feuille HS-CAN.
 - Revue documentaire et statique uniquement. Aucun fichier KiCad, symbole/footprint validé, ERC/DRC, BOM achetable, PCB, Gerber, build, test, mesure électrique, flash, communication ECU ou fabrication créé/exécuté.
+
+
+## 29 décembre 2026 — correction USB et net schedule module Rev A1
+
+- Correction des affectations USB natives ESP32-S3 dans rev-a1-electrical-design.md, rev-a-interconnect.md et rev-a1-pinout-bom.md : D+ = GPIO19, D− = GPIO20, conformément au schéma périphérique Espressif ESP32-S3-WROOM-1/WROOM-1U v1.8.
+- Création de rev-a1-wiring-net-schedule.md : mapping candidat ESP32-S3-WROOM-1 vers SPI, mapping STM32G474RET6 déjà documenté, signaux de sécurité laissés en TBD, classes de routage PCB et structure hiérarchique des feuilles KiCad.
+- Les signaux READY, heartbeats, PGOOD, RECOVERY_LATCH et TX_ALLOW restent sans broche physique ; ils doivent être affectés avec le superviseur matériel et le contrat fail-safe, pas sur des GPIO libres.
+- Sources fabricants recoupées : Espressif ESP32-S3-WROOM-1 datasheet v1.8, ST DS12288 Rev 6 / MB1367 Rev C05.
+- Fichiers modifiés : rev-a1-electrical-design.md, rev-a-interconnect.md, rev-a1-pinout-bom.md, README.md, création de rev-a1-wiring-net-schedule.md et ce journal.
+- Revue documentaire et statique uniquement. Aucun fichier KiCad, symbole/empreinte CAO, ERC/DRC, build, test, fabrication, Gerber ou validation électrique n'a été exécuté. Aucun raccordement ECU/OBD réel.

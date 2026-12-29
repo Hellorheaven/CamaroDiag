@@ -43,8 +43,8 @@ Le mapping DLC doit être comparé au schéma électrique GM correspondant exact
 
 | Contact/fonction | Net | Destination / règle |
 |---|---|---|
-| D− | `USB_DM` | ESP32-S3 USB natif GPIO19 ; protection ESD près du connecteur |
-| D+ | `USB_DP` | ESP32-S3 USB natif GPIO20 ; paire 90 Ω différentielle selon guide Espressif |
+| D− | `USB_DM` | ESP32-S3 USB natif GPIO20 ; protection ESD près du connecteur |
+| D+ | `USB_DP` | ESP32-S3 USB natif GPIO19 ; paire 90 Ω différentielle selon guide Espressif |
 | VBUS | `USB_VBUS_SENSE` | détection protégée ; pas de liaison directe vers VBAT_IN ou VREF_BENCH |
 | CC1 / CC2 | `USB_CC1` / `USB_CC2` | réseau de rôle périphérique à déterminer selon contrôleur/port retenu |
 | Blindage | `USB_SHIELD` | stratégie de raccordement châssis à définir après étude CEM |

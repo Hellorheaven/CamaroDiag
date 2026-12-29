@@ -155,7 +155,7 @@ Cette section complète les candidats par des faits vérifiés dans les document
 
 ### 9.1 ESP32-S3 / USB natif
 
-- Sur ESP32-S3, USB D− correspond à GPIO19 et USB D+ à GPIO20. Ces fonctions sont natives au périphérique USB du SoC ; ne pas intervertir les nets au connecteur.
+- Sur ESP32-S3, USB D− correspond à GPIO20 et USB D+ à GPIO19. Ces fonctions sont natives au périphérique USB du SoC ; ne pas intervertir les nets au connecteur.
 - Espressif recommande de réserver des empreintes de résistances série près du SoC et des capacités optionnelles, et de router D+/D− en paire différentielle parallèle, avec impédance différentielle 90 Ω ±10 %, plan de référence continu et transitions/vias minimisés.
 - Si le module final utilise une antenne PCB, la zone de dégagement RF doit être réservée dans le placement et confirmée avec le guide du module exact et le boîtier final.
 - La carte DevKitC-1 possède des options d'alimentation mutuellement exclusives : USB, 5 V ou 3,3 V. Le schéma final ne doit pas mettre en parallèle ces sources sans circuit de sélection/anti-retour conçu et vérifié.
@@ -230,8 +230,8 @@ Les pins 1, 6 et 14 ne doivent jamais être reliées directement à un GPIO. CAN
 
 | Fonction | Net | Contraintes |
 |---|---|---|
-| D− | `USB_DM` → ESP32-S3 GPIO19 natif | respecter le routage différentiel et le plan de référence |
-| D+ | `USB_DP` → ESP32-S3 GPIO20 natif | ne pas inverser D+/D− |
+| D− | `USB_DM` → ESP32-S3 GPIO20 natif | respecter le routage différentiel et le plan de référence |
+| D+ | `USB_DP` → ESP32-S3 GPIO19 natif | ne pas inverser D+/D− |
 | VBUS | `USB_VBUS_SENSE` | détection/protection, aucun backfeed vers VBAT ou rail cible |
 | CC1/CC2 | `USB_CC1` / `USB_CC2` | résistances de rôle et orientation selon le mode périphérique retenu |
 | blindage | `USB_SHIELD` | raccordement châssis selon étude CEM |
