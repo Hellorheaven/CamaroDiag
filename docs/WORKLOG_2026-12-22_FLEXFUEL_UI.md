@@ -5058,3 +5058,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Référence : API USB CDC Arduino-ESP32 (événements CONNECTED/DISCONNECTED et contrat de callback). Aucun branchement de ce suivi dans `main.cpp` à ce stade.
 - Aucun build, test, CI ou essai physique exécuté.
 - Commits : `f0bfa63d369ad16999b0b21b3c643fedb505b0cf`, `9b3647a6ee8a441f8c3c922dd9d46b2ec729f4aa` et `6ff2ff30691224a6bf1b0689f43dc666828a4aec`.
+
+
+## 2026-12-29 — brochage ESP32-S3-DevKitC-1 N16R8 figé pour le MVP
+
+- La BOM existante désigne maintenant explicitement l'ESP32-S3-DevKitC-1 N16R8 avec headers soudés. Le pinout officiel Espressif expose GPIO4, GPIO5 et GPIO6 sur l'en-tête J1 ; le USB natif reste sur GPIO19/20. Les révisions DevKitC-1 peuvent changer l'affectation de la LED RGB, mais pas les trois broches retenues dans le tableau de brochage consulté.
+- Ajout de `esp32s3_devkitc1_n16r8_profile.h` : GPIO4 = TWAI_TX, GPIO5 = TWAI_RX, GPIO6 = TX_GATE_N. Le profil retourne les `Pins` injectés dans le cycle TWAI, sans numéro caché dans le pilote générique.
+- Mise à jour du plan d'interconnexion et du dossier MVP : le mapping est désormais retenu pour la variante de BOM, avec contrôle visuel et de continuité à réception avant montage. Il ne s'agit pas d'une qualification électrique ni d'une autorisation de raccordement véhicule.
+- Référence fabricant : guide ESP32-S3-DevKitC-1, pin layout / header J1, documentation Espressif. URL : https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html
+- Aucun achat, build, test, CI, essai matériel ou raccordement véhicule exécuté.
+- Commits : `98d81cf1045317757523558eae956a94e19b4f43`, `aed0de8849f0ea5c1dbd7d11b5e6bffc09edad14` et `44ac5a1a6dc0c66471e51bc791d0e0ad7663a51c`.
