@@ -138,3 +138,11 @@ La BOM actuelle reste une liste de candidats et de composants de banc, pas une l
 ## 10. Budget de contrôleurs CAN — clarification de simultanéité
 
 La cible trois CAN FD ne peut pas partager FDCAN3 avec SWCAN. Le budget logique est donc de cinq contrôleurs CAN indépendants : trois contrôleurs CAN FD internes dédiés, un contrôleur externe SWCAN et un second contrôleur externe Mid-Speed/fault-tolerant. Le détail des contrôleurs/PHY et des contraintes SPI/IRQ est dans `rev-a2-vcx-fd-channel-controller-matrix.md`. Le nombre reste provisoire jusqu'à confirmation des réseaux simultanés du périmètre produit.
+
+## 11. Routage DLC et DoIP — correction de couche physique
+
+La matrice DLC est spécifiée dans rev-a2-dlc-routing-matrix.md, avec le net schedule rev-a2-dlc-net-schedule.csv.
+
+Point important : DoIP sur le connecteur J1962 est défini par ISO 13400-3 sur **100BASE-TX**, et ISO 13400-4 définit deux affectations de broches (options 1 et 2). Ce n'est pas un lien 100BASE-T1 directement raccordé aux broches J1962. Le TJA1103 100BASE-T1 ne doit donc pas être retenu comme PHY direct du DLC DoIP ; il ne concerne qu'une éventuelle interface séparée vers un réseau embarqué 100BASE-T1. Le routage option 1/2 utilise pin 8 comme ligne d'activation et des paires différentes (pins 3/11 ou 1/9 pour Rx, pins 12/13 pour Tx). La matrice doit empêcher les conflits avec les usages OEM de ces broches discrétionnaires.
+
+La technologie de commutation (relais / relais reed / switch protégé) n'est pas encore choisie. Les relais signal non qualifiés AEC ne sont pas validés pour production ; aucune référence de commutation ne passe au statut BOM finale.
