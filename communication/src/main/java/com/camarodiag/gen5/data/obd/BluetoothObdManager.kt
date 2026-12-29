@@ -174,6 +174,33 @@ class BluetoothObdManager(context: Context) {
         }.getOrNull()
     }
 
+    /**
+     * Snapshot automatic J2534 profile discovery only while the exact bridge
+     * session that owns the evidence is still the active physical transport.
+     * Manual profiles intentionally return null: they have no discovery proof.
+     */
+    fun captureJ2534ProfileDiscoveryEvidence(): J2534ProfileDiscoveryEvidence? =
+        synchronized(adapterLifecycleLock) {
+            if (activeTransport != "J2534_BRIDGE" || isDemoMode || isSimulationActive ||
+                !isJ2534BridgeConnected()) return@synchronized null
+            val bridge = j2534BridgeTransport ?: return@synchronized null
+            val evidence = bridge.negotiatedProfileEvidence ?: return@synchronized null
+            val protocol = j2534BridgeProtocolNumber ?: return@synchronized null
+            val request = j2534BridgeRequestCanId ?: return@synchronized null
+            val response = j2534BridgeResponseCanId ?: return@synchronized null
+            val extended = j2534BridgeCan29Bit ?: return@synchronized null
+            val expectedWidth = if (extended) 8 else 3
+            val expectedRequest = request.toString(16).uppercase(java.util.Locale.ROOT)
+                .padStart(expectedWidth, '0')
+            val expectedResponse = response.toString(16).uppercase(java.util.Locale.ROOT)
+                .padStart(expectedWidth, '0')
+            evidence.takeIf {
+                it.protocolNumber == protocol && it.requestCanId == expectedRequest &&
+                    it.responseCanId == expectedResponse &&
+                    protocol in if (extended) setOf(34, 36) else setOf(33, 35)
+            }
+        }
+
     /** Actual read-only UDS availability for the currently connected STN hardware. */
     val isStnUdsReadAvailable: Boolean
         get() = StnUdsSessionAdmission.allowsRead(
