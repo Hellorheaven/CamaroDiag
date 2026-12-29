@@ -5036,3 +5036,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Cette évolution ne résout pas à elle seule l'identité de l'hôte : le callback `present` devra provenir d'un mécanisme USB réellement fiable et lié à une génération de connexion ; `available()` seul reste explicitement insuffisant.
 - Aucun branchement dans `main.cpp`, aucun credential ni consentement simulé. Aucun build/test/CI ou essai matériel exécuté.
 - Commit : `2aa02dd706dd58377db9cff16760ddec3f15a8b9`.
+
+
+## 2026-12-29 — première brique de confiance cryptographique matérielle ESP32-S3
+
+- Ajout de `esp32s3_efuse_hmac.h` : adaptateur vers le périphérique HMAC SHA-256 matériel de l'ESP32-S3. La clé doit être provisionnée hors bande dans un bloc eFuse HMAC_UP ; aucun secret ni bloc par défaut n'est inclus dans le code. Le message est séparé par domaine et lié à la génération de credential locale.
+- Ajout de `EFUSE_HMAC_PROVISIONING.md` : procédure de fabrication à formaliser pour clé aléatoire par appareil, stockage correspondant côté hôte, vérification, puis verrouillage irréversible des permissions eFuse. Aucun provisionnement n'a été exécuté.
+- Ajout de `esp32s3_efuse_can_trust_services.h` : composition qui fournit HMAC eFuse et RNG ESP-IDF, tout en déléguant explicitement les preuves USB, consentement local, stabilité électrique, allowlist et qualification à un fournisseur de preuves de carte. Il n'y a pas de fournisseur factice.
+- Référence technique utilisée : documentation officielle ESP-IDF 4.4.7 pour ESP32-S3, API `esp_hmac_calculate` et purpose HMAC_UP. La version correspond à la famille d'outils épinglée dans PlatformIO.
+- Limite : la couche `Esp32S3LocalCanEvidence` reste à implémenter ; la présence réelle du host USB, les générations et l'approbation locale ne sont pas encore raccordées. Le firmware normal ne lance toujours pas CU/1 depuis `main.cpp`.
+- Aucun build, test, CI, provisionnement eFuse, essai matériel ou connexion véhicule exécuté.
+- Commits : `addb691afac00dba2d3c1406c55a169f4d20daf4`, `5aad0113bd6e06a74926835f082b3008f88188da`, `0672a21f66756cc988a860739f348a146cd86311` et `7751ddf8369dbd4585abac91bfc76bc98af3411a`.
