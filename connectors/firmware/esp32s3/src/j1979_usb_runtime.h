@@ -6,13 +6,15 @@ namespace cd {
 // Dedicated USB byte channel. No flush/discard, auto-open, DTR toggling or
 // protocol fallback. The owner supplies actual connection-generation and
 // logical close callbacks; a serial available() count is not host identity.
-class EspJ1979UsbChannel final:public J1979UsbService::Channel {
+template<class UsbStream> class EspJ1979UsbChannel final:public J1979UsbService::Channel {
  public:
-  using Present=bool(*)();
-  using Close=void(*)();
-  EspJ1979UsbChannel(Stream& stream,Present present,Close close)
-    :stream_(stream),present_(present),close_(close){}
-  bool present()override{return !closed_&&present_&&close_&&present_();}
+  using Present=bool(*)(void* context);
+  using Close=void(*)(void* context);
+  EspJ1979UsbChannel(UsbStream& stream,Present present,Close close,void* context)
+    :stream_(stream),present_(present),close_(close),context_(context){}
+  EspJ1979UsbChannel(const EspJ1979UsbChannel&)=delete;
+  EspJ1979UsbChannel& operator=(const EspJ1979UsbChannel&)=delete;
+  bool present()override{return !closed_&&present_&&close_&&present_(context_);}
   uint32_t monotonicMs()override{return millis();}
   bool readExact(uint8_t* data,size_t size,uint32_t timeout)override{
     if(!data||size>4096||!timeout||!present())return false;
@@ -38,8 +40,8 @@ class EspJ1979UsbChannel final:public J1979UsbService::Channel {
       size_t count=size-offset;
       if(count>64)count=64;
       if(count>size_t(available))count=size_t(available);
-      // Never retry a short/uncertain write. The owner must use a USB
-      // stream with bounded synchronous writes and an independent interlock.
+      // Never retry a short/uncertain write. The concrete USB stream type
+      // must expose availableForWrite(); Arduino's abstract Stream does not.
       if(stream_.write(data+offset,count)!=count)return false;
       offset+=count;
     }
@@ -49,13 +51,13 @@ class EspJ1979UsbChannel final:public J1979UsbService::Channel {
     return present()&&stream_.available()==0&&present();
   }
   void close()override{
-    if(!closed_){closed_=true;if(close_)close_();}
+    if(!closed_){closed_=true;if(close_)close_(context_);}
   }
  private:
   bool within(uint32_t start,uint32_t timeout){
     return present()&&uint32_t(monotonicMs()-start)<timeout;
   }
-  Stream& stream_;Present present_;Close close_;bool closed_=false;
+  UsbStream& stream_;Present present_;Close close_;void* context_;bool closed_=false;
 };
 
 // Native single-MCU composition for the DIY MVP. The ESP32-S3 TWAI
