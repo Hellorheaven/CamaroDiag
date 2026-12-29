@@ -47,7 +47,7 @@ La Rev A2 actuelle reste une étude préliminaire : trois FDCAN du STM32G474 son
 - [Étude PHY DoIP 100BASE-TX](rev-a2-doip-phy-study.md) : DP83848Q-Q1 présélectionné pour le DLC ; MAC réseau, magnétics et protections restent à fermer.
 
 - [Stratégie d'assemblage sans soudure CMS utilisateur](rev-a2-assembly-and-sourcing-strategy.md) : modules préassemblés pour le prototype, PCBA assemblée en usine pour la version intégrée, faisceaux détrompés et aucun composant CMS à souder par l'utilisateur.
-- [Plan d'interconnexion modulaire sans soudure utilisateur](rev-a2-assembly-interconnect-plan.md) : découpage des cartes, règles de connectique, séquence de montage du prototype de banc et exigences PCBA. La contrainte est étendue à toute soudure manuelle, y compris THT et broches de modules.
+- [Plan d'interconnexion modulaire sans soudure utilisateur](rev-a2-assembly-interconnect-plan.md) : découpage des cartes, règles de connectique, séquence de montage du prototype de banc et exigences PCBA. Aucune soudure CMS utilisateur ; soudure THT simple possible si explicitement prévue.
 - [Évaluation des modules préassemblés pour prototype](rev-a2-prototype-module-assessment.md) : vérification des cartes Nucleo/ESP32 et des modules CAN FD, limites de disponibilité et séparation stricte entre banc et interface véhicule.
 
-- [Étude d'intégration ELM327](rev-a2-elm327-integration-study.md) : évaluation d'un coprocesseur OBD optionnel, des PHY externes nécessaires, de la liaison UART 5 V, des limites SWCAN/CAN FD/DoIP/J2534 et du risque d'approvisionnement.
+- [Étude comparative ELM327](rev-a2-elm327-integration-study.md) : analyse conservée à titre documentaire ; l'ELM327 n'est pas retenu dans l'architecture de référence, qui reste native.
