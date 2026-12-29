@@ -4618,3 +4618,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - README et architecture Rev A2 référencent ce document. Aucun MPN de portes logiques, PGOOD, latch externe, MOSFET de coupure ou valeurs de pull n'est encore figé. Aucun essai de défaut/watchdog/coupure, build, test, CI ou mesure n'a été exécuté.
 - Sources : https://www.ti.com/product/TPS3435-Q1 ; https://www.ti.com/lit/ds/symlink/tps3435-q1.pdf ; https://www.onsemi.com/download/data-sheet/pdf/ncv7356-d.pdf ; https://www.ti.com/product/TCAN1042V-Q1 ; https://www.st.com/resource/en/datasheet/l9637.pdf.
 - Commits : 3a0f9973529f1b128a6814716c60ab1ad95f54c7 ; 170eecc0cfa020d009816451131a08de6626d04e ; 7578226ea7db526c5abbb3b9dc23785717073e38.
+
+
+## 2026-12-29 — allocation étendue des IO STM32G474
+
+- Extension de rev-a2-stm32g474-pin-allocation.md avec les périphériques restants vérifiés dans la datasheet ST DS12288 Rev 6 : USART2 PA2/PA3 pour K-Line, DAC1_OUT1 PA4 pour consigne de sortie programmable, ADC PA0/PA1/PC0–PC4 pour mesures, TIM3_CH1..CH4 PC6..PC9 pour la voie J1850, TIM15_CH1 PB14 pour capture PWM RX, et GPIO PB0/PB2/PB10–PB15/PC10–PC13/PA9–PA10 pour heartbeat, ready, modes, enables et retours sécurité.
+- Tous les pads LQFP64 sont consignés dans le tableau. La répartition sépare les 3 FDCAN, SPI1, UART, DAC, ADC, timers et interlock ; PB6 reste FDCAN2_TX et PB7 reste SPI CS.
+- Contrôle des contraintes : PA13/PA14 conservés pour SWD, PA15 utilisé FDCAN3_TX avec JTAG désactivé (SWD uniquement), PB8-BOOT0 réservé, PC13 seulement entrée statique, les sorties véhicules passent par gates matériels et non directement depuis les GPIO.
+- Le mapping est candidat de capture ; il reste à importer dans CubeMX et à confronter au firmware Board HAL. Aucun firmware modifié, build, test, CI, mesure ou essai véhicule.
+- Source : ST DS12288 Rev 6, Table 12 (pins/AF LQFP64) et Table 13 (AF), https://www.st.com/resource/en/datasheet/stm32g474re.pdf.
+- Commit : 51d34745aee5490a1c2b39d4ff70478db47f4d27.
