@@ -1,5 +1,7 @@
 # Matériel — cahier des charges, pas de PCB validé
 
+> **Révision d'architecture :** `rev-a2-j2534-gmlan-architecture.md` est désormais la référence de périmètre pour la VCI multi-protocoles. Les documents Rev A1 restent des notes historiques de prototype ; leurs tables DLC qui marquent 3/11/12/13 comme NC ou supposent une seconde SWCAN sont supersédées. Aucun schéma KiCad ni PCB fabricable n'est encore présent.
+
 1. Un ESP32-S3 pour USB et contrôle (et éventuellement Wi-Fi/BLE pour diagnostic non destructif).
 2. Un contrôleur temps réel optionnel (STM32G4 selon référence et capacité CAN/FDCAN vérifiées).
 3. Un transceiver HS CAN + protection automobile pour DLC 6/14, et un transceiver **SAE J2411 Single-Wire CAN** distinct pour DLC 1, sans connexions directes aux GPIO.
@@ -8,6 +10,7 @@
 6. Adaptateurs MCU internes BOOT/BDM/Nexus/JTAG en option, selon référence exacte ; ne pas assimiler un MCU à une EEPROM SPI.
 
 ## Dossiers de conception
+- [Architecture physique J2534 / GMLAN Rev A2](rev-a2-j2534-gmlan-architecture.md) — matrice DLC corrigée, ressources J2534-1, extensions GM, architecture des voies physiques et livrables requis avant fabrication.
 - [Architecture d'interconnexion Rev A](rev-a-interconnect.md) — blocs fonctionnels et liaisons candidates.
 - [Rev A0 banc de développement](rev-a0-bench.md) — câblage des cartes de développement et simulateur, non destiné au véhicule.
 - [Avant-projet électrique Rev A1](rev-a1-electrical-design.md) — domaines d'alimentation, nets, connecteurs, placement PCB, câblage broche-à-broche des voies HS-CAN/SWCAN et points de décision avant schéma CAO.
