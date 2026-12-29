@@ -4,7 +4,7 @@
 
 ## 1. Décision contrôleur CAN
 
-Le STM32G474RET6 intègre **trois contrôleurs FDCAN indépendants** (FDCAN1, FDCAN2, FDCAN3). Il n'est donc pas nécessaire d'ajouter un contrôleur CAN externe pour les trois réseaux observés dans les schémas de service Camaro 2012 V6-3.6L : HS-GMLAN principal, HS-GMLAN Bus 2 / chassis et Low-Speed GMLAN. Chaque contrôleur reçoit son transceiver physique dédié ; les contrôleurs ne sont jamais connectés directement au DLC.
+Le STM32G474RET6 intègre **trois contrôleurs FDCAN indépendants** (FDCAN1, FDCAN2, FDCAN3), suffisants pour les trois réseaux des schémas Camaro 2012 V6-3.6L : HS-GMLAN principal, HS-GMLAN Bus 2/chassis et Low-Speed GMLAN. Une documentation 2013 V6 3.6L indique aussi un réseau Mid-Speed GMLAN optionnel sur DLC 3/11 (UPH). Une quatrième voie est donc prévue via un contrôleur externe MCP2518FD sur SPI2, associé à un PHY dédié à qualifier. Les contrôleurs et PHY ne sont jamais connectés directement au DLC.
 
 ## 2. Affectation FDCAN
 
@@ -83,16 +83,15 @@ Aucun schéma KiCad, ERC/DRC, test FDCAN simultané ou mesure de transceiver n'a
 | J1850_PWM_BUSM_TX | PC9 | 41 | TIM3_CH4 | driver BUS− |
 | J1850_PWM_RX | PB14 | 36 | TIM15_CH1 | capture sortie comparateur différentiel |
 | STM_WDI | PB0 | 24 | GPIO | heartbeat STM32 vers watchdog externe |
+| MCP2518FD_INT | PB1 | 25 | GPIO/EXTI | interruption du contrôleur DLC 3/11 optionnel |
 | CD_SPI_READY | PB2 | 26 | GPIO | disponibilité du slave SPI STM32 |
-| CAN1_STB_REQ | PB10 | 30 | GPIO | demande d'état du transceiver HS principal |
-| CAN2_STB_REQ | PB11 | 33 | GPIO | demande d'état du transceiver chassis |
-| SWCAN_MODE0_REQ | PB12 | 34 | GPIO | mode NCV7356, gate externe vers sleep par défaut |
-| SWCAN_MODE1_REQ | PB13 | 35 | GPIO | mode NCV7356, gate externe vers sleep par défaut |
-| J1850_PHY_EN_REQ | PB15 | 37 | GPIO | autorisation logique des drivers VPW/PWM |
-| KLINE_PHY_EN_REQ | PC10 | 52 | GPIO | autorisation du canal K-Line |
-| LLINE_PHY_EN_REQ | PC11 | 53 | GPIO | driver externe L-Line |
-| J2534_PROG_EN_REQ | PC12 | 54 | GPIO | matrice de la sortie programmable |
-| J2534_SHORT_GND_REQ | PA9 | 43 | GPIO | MOSFET de sink pin 15, limite matérielle |
+| MCP2518FD_CS_N | PB12 | 34 | GPIO | sélection contrôleur CAN externe |
+| MCP2518FD_SCK | PB13 | 35 | SPI2_SCK AF5 | horloge SPI2 |
+| MCP2518FD_MISO | PB14 | 36 | SPI2_MISO AF5 | données contrôleur vers STM32 |
+| MCP2518FD_MOSI | PB15 | 37 | SPI2_MOSI AF5 | données STM32 vers contrôleur |
+| TCA9539_SCL | PB10 | 30 | GPIO bit-bang | horloge I2C logiciel vers expander 16 bits |
+| TCA9539_SDA | PB11 | 33 | GPIO bit-bang | données I2C logiciel vers expander 16 bits |
+| J1850_PWM_RX | PC5 | 23 | GPIO/EXTI | sortie du comparateur différentiel PWM |
 | PWR_GOOD_IN | PA10 | 44 | GPIO input | retour superviseur rails |
 | SAFETY_OK_IN | PC13 | 7 | GPIO input | retour logique de l'interlock matériel |
 
@@ -110,3 +109,35 @@ ESP_WDI reste raccordé directement entre ESP32-S3 et son watchdog dédié ; le 
 - Les fonctions TIM3_CH1..CH4 et TIM15_CH1 doivent être confirmées dans STM32CubeMX pour la variante exacte et le package choisi avant gel du pinout.
 
 Cette allocation permet de poursuivre la capture du schéma hiérarchique, mais ne constitue pas encore une configuration CubeMX, un firmware opérationnel ou une validation ERC/DRC.
+
+
+## 9. Extension DLC 3/11 — contrôleur externe SPI
+
+La quatrième voie différentielle optionnelle utilise un contrôleur MCP2518FD (automotive-grade variant à sélectionner) et un PHY GMLAN séparé. Le MCP2518FD implémente la couche liaison CAN 2.0B/CAN FD ; il ne remplace pas le transceiver physique. Il accepte 2,7–5,5 V, se pilote en SPI jusqu'à 17 MHz, offre des interruptions et un horodatage 32 bits ; le fabricant indique des versions automotive-grade AEC-Q100 Grade 0/1.
+
+| Signal | Broche STM32 | Pad LQFP64 | AF / usage |
+|---|---|---:|---|
+| SPI2_SCK | PB13 | 35 | AF5 |
+| SPI2_MISO | PB14 | 36 | AF5 |
+| SPI2_MOSI | PB15 | 37 | AF5 |
+| MCP2518FD_CS_N | PB12 | 34 | GPIO, NSS logiciel |
+| MCP2518FD_INT | PB1 | 25 | GPIO/EXTI |
+| MCP2518FD_RESET_N | NRST commun | 7 | reset avec STM32 ; pull/sequence à vérifier |
+| MCP2518FD_OSC1/OSC2 | quartz 40 MHz externe | — | deux capacités de charge à calculer |
+
+Le contrôleur MCP2518FD requiert son quartz/horloge de référence ; ne pas supposer qu'il possède une horloge CAN autonome. Le MPN automobile exact (codes spéciaux Microchip), le quartz, le PHY et la matrice de protection restent à sélectionner.
+
+## 10. Extension GPIO de commande
+
+Les demandes de mode/enable de la matrice et des PHY peuvent être regroupées sur un expander **TCA9539QPWRQ1** (TI, TSSOP-24, 16 GPIO, AEC-Q100 Grade 1, 1,65–3,6 V), relié à PB10/PB11 en I2C logiciel pour ne pas consommer une paire AF critique. Il est uniquement un expander de commande, jamais une fonction de sécurité : les sorties sont configurées en entrée au power-up ; des résistances externes imposent les états sûrs et la logique matérielle SAFETY_OK reste prioritaire.
+
+Proposition de mapping expander :
+- P0_0/P0_1 : CAN1_STB_REQ / CAN2_STB_REQ ;
+- P0_2/P0_3 : SWCAN_MODE0_REQ / SWCAN_MODE1_REQ ;
+- P0_4/P0_5 : KLINE_PHY_EN_REQ / LLINE_PHY_EN_REQ ;
+- P0_6/P0_7 : J1850_VPW_EN_REQ / J1850_PWM_EN_REQ ;
+- P1_0/P1_1 : J2534_PROG_EN_REQ / J2534_SHORT_GND_REQ ;
+- P1_2 : MCP2518FD_PHY_EN_REQ ;
+- P1_3..P1_7 : réservés aux autres sélections et retours, après revue électrique.
+
+Le TCA9539-Q1 a ses ports en entrée au power-up ; tous les nets actifs doivent donc avoir des pulls externes sûrs. Les commandes de cet expander sont bloquées matériellement lorsque SAFETY_OK est bas.
