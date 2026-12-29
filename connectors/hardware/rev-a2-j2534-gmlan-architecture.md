@@ -177,3 +177,20 @@ Conséquence achat : ne pas commander AU5780A (obsolète), ni des composants dis
 
 Pour revendiquer la conformité à la révision J2534-1:2022, l'étage programmable ne peut pas être remplacé par un simple rail 5 V. La spécification consultée indique : sortie 5 à 20 V, pas de 0,1 V, précision ±2 %, source jusqu'à 150 mA, capacité de sink jusqu'à 300 mA uniquement pour SHORT_TO_GROUND sur DLC 15, et état PIN_OFF à haute impédance (500 kΩ). La tension doit être affectable par logiciel à une seule broche à la fois parmi les broches prescrites par la norme ; les ressources de broches et les fonctions de bus doivent être mutuellement exclusives. La carte doit mesurer la tension réellement délivrée et la couper matériellement sur reset, défaut, déconnexion ou conflit. Ces chiffres sont des exigences de conception à implémenter et vérifier, pas des mesures déjà réalisées.
 
+
+
+## 11. Re-baseline fonctionnelle sur VXDIAG VCX FD
+
+Le benchmark matériel/fonctionnel n'est plus VCX PLUS : il est désormais VXDIAG VCX FD. La référence complète, les sources et les réserves sont dans `rev-a2-vcx-fd-reference-architecture.md`.
+
+Conséquences :
+- viser trois canaux CAN FD indépendants simultanés au minimum, chaque voie avec contrôleur, PHY, protection et inhibition TX propres ;
+- intégrer DoIP véhicule Option 1/2 et séparer PHY Ethernet véhicule du réseau hôte ;
+- prévoir une matrice de routage DLC protégée, car une interface multimarque doit pouvoir affecter les broches OBD à plusieurs protocoles sans connexions parallèles ;
+- maintenir des PHY distincts pour ISO 11898-2, ISO 11898-3, SWCAN, K-Line/L-Line, J1850 VPW/PWM et LIN ;
+- traiter USB-C, Ethernet et WLAN dans un domaine réseau séparé du temps réel ;
+- conserver le STM32G474 comme candidat de prototype trois-FDCAN, mais ne plus figer le couple ESP32-S3/STM32G474 comme architecture finale avant étude du domaine réseau et des performances multi-protocoles.
+
+Le VCX FD n'est pas annoncé comme universel en licences : la FAQ VXDIAG indique une couverture actuelle GM/Ford/Mazda pour cette variante. Les API J2534, ISO 22900 et RP1210 ne remplacent ni les licences OEM ni les comptes en ligne. Voir les sources et les distinctions dans le document de référence.
+
+Le diagramme de blocs `rev-a2-vcx-fd-block-architecture.mmd` est une topologie logique destinée à guider la future capture hiérarchique. Il ne représente pas encore un schéma électrique.
