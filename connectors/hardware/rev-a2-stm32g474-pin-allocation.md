@@ -59,9 +59,11 @@ Les GPIO de commande, heartbeat, READY et retours sécurité sont maintenant pr�
   - Table 1 / features : trois contrôleurs FDCAN.
   - Table 12, LQFP64 : PA8 pad 42 = FDCAN3_RX ; PA11 pad 45 = FDCAN1_RX ; PA12 pad 46 = FDCAN1_TX ; PA15 pad 51 = FDCAN3_TX ; PB5 pad 58 = FDCAN2_RX ; PB6 pad 59 = FDCAN2_TX.
   - PA5/PA6/PA7 pads 19/20/21 : SPI1 SCK/MISO/MOSI.
+  - PB13/PB14/PB15 pads 35/36/37 : SPI2 SCK/MISO/MOSI ; PB12 pad 34 : CS GPIO.
+  - PB10/PB11 pads 30/33 : GPIO libres pour I2C logiciel expander ; PC5 pad 23 : entrée EXTI J1850 PWM RX.
 - Schéma NUCLEO-G474RE MB1367 Rev C05 : https://www.st.com/resource/en/schematic_pack/mb1367-g474re-c05_schematic.pdf
 
-Aucun schéma KiCad, ERC/DRC, test FDCAN simultané ou mesure de transceiver n'a été exécuté à ce stade.
+Aucun schéma KiCad, ERC/DRC, test FDCAN simultané ou mesure de transceiver n'a été exécuté à ce stade. Sources complémentaires : Microchip MCP2518FD https://www.microchip.com/en-us/product/mcp2518fd ; TI TCA9539-Q1 https://www.ti.com/product/TCA9539-Q1.
 
 
 ## 7. Allocation étendue des périphériques et contrôles (candidate)
@@ -82,7 +84,6 @@ Aucun schéma KiCad, ERC/DRC, test FDCAN simultané ou mesure de transceiver n'a
 | J1850_VPW_RX | PC7 | 39 | TIM3_CH2 | entrée capture après comparateur |
 | J1850_PWM_BUSP_TX | PC8 | 40 | TIM3_CH3 | driver BUS+ |
 | J1850_PWM_BUSM_TX | PC9 | 41 | TIM3_CH4 | driver BUS− |
-| J1850_PWM_RX | PB14 | 36 | TIM15_CH1 | capture sortie comparateur différentiel |
 | STM_WDI | PB0 | 24 | GPIO | heartbeat STM32 vers watchdog externe |
 | MCP2518FD_INT | PB1 | 25 | GPIO/EXTI | interruption du contrôleur DLC 3/11 optionnel |
 | CD_SPI_READY | PB2 | 26 | GPIO | disponibilité du slave SPI STM32 |
@@ -100,7 +101,7 @@ ESP_WDI reste raccordé directement entre ESP32-S3 et son watchdog dédié ; le 
 
 ## 8. Vérification des conflits de broches
 
-- Aucun conflit entre les trois paires FDCAN, SPI1, USART2, DAC1, ADC et TIM3/TIM15 dans cette allocation candidate.
+- Aucun conflit entre les trois FDCAN internes, SPI1, SPI2, USART2, DAC1, ADC, TIM3, l'entrée EXTI PC5 et l'I2C logiciel PB10/PB11 dans cette allocation candidate.
 - PB6 reste FDCAN2_TX ; SPI CS reste PB7. Ne pas réintroduire PB6 comme CS.
 - PA11/PA12 ont aussi les fonctions USB_DM/DP du STM32, mais l'USB hôte est fourni par ESP32-S3 ; l'USB STM32 n'est pas utilisé.
 - PA15 est FDCAN3_TX et broche JTAG ; la configuration de debug doit conserver SWD (PA13/PA14) et désactiver JTAG. La gate TX et le pull du transceiver gardent le bus inactif pendant reset.
