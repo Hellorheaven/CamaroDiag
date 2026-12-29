@@ -46,8 +46,9 @@ Les GPIO de commande, heartbeat, READY et retours sécurité sont maintenant pr�
 
 ## 5. Conséquences PCB / firmware
 
-- Trois paires TXD/RXD indépendantes partent du STM32 vers trois transceivers physiques.
-- Chaque TXD reçoit une inhibition matérielle distincte et l'interlock global peut couper les trois voies simultanément.
+- Trois paires TXD/RXD indépendantes partent des FDCAN1/2/3 vers les PHY HS-CAN principal, chassis et SWCAN.
+- La quatrième voie DLC 3/11 optionnelle utilise MCP2518FD sur SPI2 et son PHY GMLAN dédié ; elle a son propre enable/standby et est inhibée par le même interlock global.
+- Chaque TXD reçoit une inhibition matérielle distincte et l'interlock global peut couper toutes les voies simultanément.
 - Chaque voie dispose de son propre standby/mode, de ses protections, testpoints et mesures de défaut.
 - Le routage doit séparer la paire CAN-A, la paire CAN-B et la ligne SWCAN ; aucune terminaison véhicule permanente n'est ajoutée.
 - Le firmware actuel du dépôt documente surtout FDCAN1. L'activation FDCAN2/FDCAN3, les filtres, les files, les timestamps, l'allocation des canaux et le cycle de vie devront être implémentés dans un lot firmware ultérieur cohérent ; cette allocation matérielle ne prétend pas que ces canaux fonctionnent déjà.
