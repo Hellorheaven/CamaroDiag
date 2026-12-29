@@ -4424,4 +4424,11 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Sources fabricant consultées : datasheet onsemi NCV7356 Rev. 14, notamment brochage SOIC-8, caractéristiques TXD/MODE/RXD, plage VBAT et circuit d'application Figure 11. Les valeurs d'application restent à recalculer/qualifier avec le profil de protection véhicule retenu.
 - Revue documentaire et statique uniquement. Aucun fichier KiCad, footprint, PCB, Gerber, BOM achetable, ERC/DRC, build, test, mesure électrique, flash, communication ECU ou fabrication créé/exécuté. Aucun raccordement véhicule autorisé par cette documentation.
 
-- Précision de la feuille SWCAN : remplacement du diagramme de flux par un schéma textuel de nœuds et de branches série/parallèle afin que le réseau 47 µH / 1 kΩ et les condensateurs soient lisibles sans interprétation graphique ambiguë.
+
+## 29 décembre 2026 — feuille de conception HS-CAN Rev A1
+
+- Création de `connectors/hardware/rev-a1-hs-can-sheet.md` pour la voie différentielle DLC 6/14 autour du candidat exact TI TCAN1042VDRQ1 SOIC-8.
+- La feuille détaille les huit broches, la séparation VCC 5 V / VIO 3,3 V, les signaux TXD/RXD/STB, les états sûrs, les nets CAO, le chemin protection/filtrage, les testpoints et les conditions d'entrée en CAO. Elle interdit la terminaison 120 Ω permanente en configuration véhicule et maintient HS-CAN séparé de SWCAN.
+- La source fabricant TI SLLSES9D a été recoupée pour le brochage, la broche VIO de la variante V, le contrôle STB et l'application 3,3 V. Les protections, valeurs de filtrage, gate matériel, empreinte et budget thermique restent non sélectionnés faute de profil électrique et de composants finaux.
+- Mise à jour de `connectors/hardware/README.md` pour référencer la feuille HS-CAN.
+- Revue documentaire et statique uniquement. Aucun fichier KiCad, symbole/footprint validé, ERC/DRC, BOM achetable, PCB, Gerber, build, test, mesure électrique, flash, communication ECU ou fabrication créé/exécuté.
