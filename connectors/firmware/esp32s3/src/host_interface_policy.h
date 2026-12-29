@@ -9,6 +9,8 @@ enum class HostOperation : uint8_t { Discovery, DiagnosticRead, Maintenance, Raw
 enum class InterfaceBlock : uint8_t { None, Unknown, Busy, Recovery, Unqualified, Authorization, Profile, Electrical, LegacyUnsafe, NativeRequired };
 struct InterfaceEvidence {
   bool qualified = false;
+  // For DiagnosticRead this means the authenticated user-initiated request,
+  // not a second physical button or modal confirmation. Mutations use separate consent.
   bool localConsent = false;
   bool authenticated = false;
   bool exactProfile = false;
