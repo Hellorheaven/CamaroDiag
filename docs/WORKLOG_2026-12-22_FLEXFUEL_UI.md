@@ -4701,3 +4701,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Le MCP2518FD reste un candidat pour les deux voies externes, mais deux composants séparés seraient nécessaires ; MPN automotive, fréquence, débit SPI, IRQ, DMA et pinout restent ouverts.
 - Pinout et architecture J2534/GMLAN annotés : les anciennes affectations FDCAN3→SWCAN sont supersédées.
 - Aucun schéma KiCad, achat, test, build, CI, mesure électrique ou essai véhicule. Pas de modification firmware.
+
+## 2026-12-29 — conception logique de la matrice DLC et clarification DoIP
+
+- Étude des allocations générales SAE J1962 et des options DoIP ISO 13400-3/-4. Le lien DoIP sur DLC est 100BASE-TX (deux paires), et non 100BASE-T1 directement sur le connecteur.
+- Documenté les deux affectations DoIP : option 1 RX sur pins 3/11, option 2 RX sur pins 1/9, TX sur 12/13 et ligne activation sur pin 8. Ces broches pouvant être utilisées par des fonctions OEM, la matrice doit assurer une sélection exclusive et un profil validé.
+- Créé connectors/hardware/rev-a2-dlc-routing-matrix.md : affectation de chaque contact J1962, topologie protection→sensing→commutation→PHY, séquence break-before-make, interlocks, contraintes de terre, séparation pin 16 et DoIP.
+- Créé connectors/hardware/rev-a2-dlc-net-schedule.csv : nets canoniques DLC_Pxx_RAW/PROT/SENSE/SW et contraintes de paires/interlocks.
+- Clarification de composant : NXP TJA1103 est un PHY 100BASE-T1 et ne convient pas comme PHY direct du DLC DoIP ISO 13400-3 (100BASE-TX). Le choix du PHY 100BASE-TX et des magnétics reste ouvert.
+- Étude relais : Panasonic TXS2-12V-1 est un relais signal 2 Form C, 1 A/30 V DC, mais la documentation consultée ne le qualifie pas AEC-Q et ne justifie pas son usage production. Il n'est pas sélectionné. Les multiplexeurs analogiques génériques ne sont pas non plus retenus sans preuve de tenue transitoire, capacité, Ron et bande passante.
+- Le profil Camaro Gen 5 peut réutiliser certaines broches discrétionnaires (pin 1 SWCAN candidate, pins 3/11 Mid-Speed candidate sur certaines options) ; aucun mapping universel n'est déduit. Validation OEM par VIN/année/options obligatoire.
+- README, architecture de référence et diagramme de blocs mis à jour. Pas de schéma KiCad, PCB, BOM finale, achat, build, test, CI, mesure électrique ou essai véhicule. Aucune modification firmware/Firebase.
