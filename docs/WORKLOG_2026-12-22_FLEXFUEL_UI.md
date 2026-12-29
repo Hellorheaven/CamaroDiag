@@ -4534,3 +4534,18 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Rappel architectural ajouté : J2534 est un contrat Pass-Thru matériel/firmware/driver/API, pas un composant à acheter. La conformité exige un périmètre de versions, protocoles et fonctions implémentés et documentés.
 - Aucun composant additionnel n'est déclaré achetable ; aucun MPN VPW/PWM/K-Line/multiplexage n'est inventé.
 - Aucun test, build, CI, mesure électrique, connexion véhicule ou fabrication effectués.
+
+
+## 2026-12-29 — Connector : architecture physique multi-protocoles Rev A2
+
+Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, avec objectif de produire le PCB autonome complet et non une simple carte HS-CAN/SWCAN.
+
+- Relecture du cahier matériel, du pinout/BOM Rev A1, de l'avant-projet électrique, du contrat d'interlock, du net schedule, de la topologie et de la liste d'achat. Aucun projet KiCad (.kicad_sch/.kicad_pcb) n'existait dans les résultats de recherche du dépôt : les fichiers existants sont des spécifications textuelles/diagrammes, pas des artefacts CAO.
+- Recherche des affectations DLC et des exigences J2534 : la définition GM du DLC X84 distingue DLC 1 Low-Speed GMLAN, DLC 2 Class 2, DLC 3/11 Mid-Speed GMLAN (+/−) ou Object High-Speed (+/−), DLC 6/14 HS-GMLAN, DLC 7 K-Line, DLC 12/13 Chassis HS-GMLAN et DLC 16 VBAT. La présence réelle doit encore être confirmée sur le schéma OEM exact de chaque variante Camaro ciblée.
+- Correction d'architecture : DLC 3/11 est une voie différentielle CAN indépendante, et non une seconde SWCAN. SWCAN GM reste sur DLC 1. Ajout de voies distinctes pour CAN 6/14, chassis CAN 12/13, CAN 3/11, J1850 VPW (2), J1850 PWM (2/10), K-Line/L-Line (7/15), et ressources programmables J2534 à traiter dans le périmètre de conformité retenu.
+- Création de `connectors/hardware/rev-a2-j2534-gmlan-architecture.md` : matrice DLC, mapping de ressources J2534-1, extensions J2534-2 orientées GM, partition du PCB en blocs, interlocks, conditions de sélection des PHY et livrables requis pour déclarer le PCB complet.
+- Mise à jour de `connectors/hardware/README.md` pour faire de Rev A2 la référence de périmètre et de `rev-a1-pinout-bom.md` / `rev-a1-electrical-design.md` pour marquer les hypothèses Rev A1 supersédées. Correction du MPN TI de protection ESD dans le registre : `ESD2CANFD36DBZRQ1` (DBZ/SOT-23-3), confirmé par TI ; la variante candidate `ESD2CANFD36QDBZRQ1` était erronée.
+- Sources externes consultées : documentation de service GM DLC X84 (2013 Camaro ZL1, définition générique des circuits DLC), procédure de diagnostic Camaro 2012 (liste des réseaux DLC), SAE J2534-1_0500:2022 (ProtocolID, brochage et alimentation programmable), fiche TI ESD2CANFD36-Q1 et fiche onsemi NCV7356.
+- Aucun composant de puissance, PHY VPW/PWM/K-Line, commutateur de broches, superviseur ou générateur programmable n'est encore figé. Aucun schéma KiCad, footprint, PCB, Gerber ou BOM de fabrication n'est revendiqué ; aucune mesure électrique, compilation, test, CI ou connexion véhicule n'a été effectuée.
+- Commit(s) de cette reprise : `1707a25d375a39d711bdb26f118153c6cfb26034`, `6886c7cfd06f0fb5dbd259691a787181bb4b501d`, `147547d4752b65973ab8e372c350dd74dca6e097`, `588b7ae4118f5f0a3c7b9a5d8798b2b769fef5a1`, `bacffc594c382cc9d5e094fdf933660c3a2d501c`.
+- Suite immédiate : vérifier les schémas électriques OEM Camaro 2012–2015 3.6 LFX par année/marché, établir le profil de conformité J2534-1/-2 réellement visé, sélectionner les PHY et composants de protection par datasheet, puis capturer les feuilles KiCad hiérarchiques. Le PCB reste non fabricable jusqu'à revue ERC/DRC et validation électrique au jalon explicitement autorisé.
