@@ -4481,3 +4481,12 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Correction cohérente de `rev-a1-electrical-design.md`, `rev-a1-wiring-net-schedule.md`, `rev-a1-pinout-bom.md` et de la notation dans `rev-a-interconnect.md`. Les contacts USB-C A6/B6 (D+) vont désormais à GPIO20 ; A7/B7 (D−) vont à GPIO19.
 - Sources : https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/schematic-checklist.html ; https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html
 - Revue documentaire et statique uniquement. Aucun schéma KiCad, ERC/DRC, PCB, Gerber, build, test, CI, mesure, flash, raccordement ECU ou fabrication effectué.
+
+
+## 29 décembre 2026 — schéma global et registre USB-C consolidés Rev A1
+
+- Ajout de connectors/hardware/rev-a1-wiring-topology.mmd : diagramme Mermaid global reliant le DLC, l’entrée d’alimentation, USB-C/ESP32-S3, SPI/STM32G4, transceivers HS-CAN/SWCAN, supervision TX et séparation du port BENCH.
+- Le diagramme distingue explicitement les candidats et les signaux TBD. Il reste une vue fonctionnelle non KiCad, non fabricable ; aucun brochage de production ou circuit d’interlock non résolu n’est inventé.
+- Correction des quatre lignes USB du registre connectors/hardware/rev-a1-connectivity.csv : GPIO19/module pad 13 = D− ; GPIO20/module pad 14 = D+. Cette correction aligne le CSV sur les feuilles et le guide matériel Espressif officiel.
+- Mise à jour de connectors/hardware/README.md pour référencer le diagramme.
+- Revue documentaire et statique uniquement. Aucun ERC/DRC, build, test, CI, mesure, flash, raccordement ECU, écriture physique ou fabrication effectué.
