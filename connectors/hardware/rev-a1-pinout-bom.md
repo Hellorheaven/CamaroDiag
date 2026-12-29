@@ -14,14 +14,14 @@
 
 | Net | ESP32-S3-DevKitC-1 v1.1 | TXU0304PWR (U1) | NUCLEO-G474RE / STM32G474RET6 | Direction |
 |---|---|---|---|---|
-| `CD_SPI_SCK` | J2.18 / GPIO12 | A1 pin 2 ↔ B1 pin 13 | PA5 / LQFP64 pin 19 / AF5 SPI1_SCK | ESP32 → STM32 |
-| `CD_SPI_MOSI` | J2.17 / GPIO11 | A2 pin 3 ↔ B2 pin 12 | PA7 / LQFP64 pin 21 / AF5 SPI1_MOSI | ESP32 → STM32 |
-| `CD_SPI_MISO` | J2.19 / GPIO13 | A3 pin 5 ↔ B3 pin 10 | PA6 / LQFP64 pin 20 / AF5 SPI1_MISO | STM32 → ESP32 |
-| `CD_SPI_CS_N` | J2.16 / GPIO10 | A4 pin 4 ↔ B4 pin 11 | PB6 / LQFP64 pin 59 / GPIO monitor NSS | ESP32 → STM32 |
-| `CD_XCVR_OE` | J2.4 / GPIO4 (banc uniquement) | OE pin 8 | pull-down 10 kΩ côté banc | ESP32 → U1 |
-| `+3V3_ESP` | J2.1 / 3V3 | VCCA pin 1 | — | alimentation logique A |
+| `CD_SPI_SCK` | J1-18 / GPIO12 | A1 pin 2 → B1Y pin 13 | PA5 / LQFP64 pin 19 / AF5 SPI1_SCK | ESP32 → STM32 |
+| `CD_SPI_MOSI` | J1-17 / GPIO11 | A2 pin 3 → B2Y pin 12 | PA7 / LQFP64 pin 21 / AF5 SPI1_MOSI | ESP32 → STM32 |
+| `CD_SPI_MISO` | J1-19 / GPIO13 | B4 pin 10 → A4Y pin 5 | PA6 / LQFP64 pin 20 / AF5 SPI1_MISO | STM32 → ESP32 |
+| `CD_SPI_CS_N` | J1-16 / GPIO10 | A3 pin 4 → B3Y pin 11 | PB6 / LQFP64 pin 59 / GPIO monitor NSS | ESP32 → STM32 |
+| `CD_XCVR_OE` | J1-4 / GPIO4 (banc uniquement) | OE pin 8 | pull-down 10 kΩ côté banc | ESP32 → U1 |
+| `+3V3_ESP` | J1-1 / 3V3 | VCCA pin 1 | — | alimentation logique A |
 | `+3V3_STM` | rail Nucleo 3V3 | VCCB pin 14 | rail 3V3 Nucleo | alimentation logique B |
-| `GND_LOGIC` | J2.22 / GND | GND pin 7 | GND Nucleo | référence commune du banc |
+| `GND_LOGIC` | J1-22 / GND | GND pin 7 | GND Nucleo | référence commune du banc |
 
 **Limites connues :** le prototype A0 ne raccorde pas READY, IRQ ni heartbeat. Le runtime de production attend des interfaces de Board et des interlocks qui ne sont pas qualifiés par ce seul câblage. Ne pas ajouter de fil READY/IRQ en choisissant une GPIO libre au hasard. Le TXU0304 du banc n'est pas automatiquement retenu pour la carte de production.
 

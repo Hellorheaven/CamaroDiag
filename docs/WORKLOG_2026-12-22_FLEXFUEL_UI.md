@@ -4397,3 +4397,11 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Le tableau sépare explicitement les broches du prototype A0 des affectations de production. READY, IRQ et heartbeat restent non alloués ; aucun brochage de faisceau Camaro n'est revendiqué sans schéma GM du millésime/marché. Les MPN transceivers restent candidats ; les composants de protection, alimentation et interlock ne sont pas choisis faute de profils électriques et de calculs validés.
 - Mise à jour de `connectors/hardware/README.md` pour référencer le nouveau registre.
 - Revue statique documentaire uniquement. Aucun fichier KiCad, footprint, Gerber, BOM achetable, ERC/DRC, build, test, fabrication, mesure électrique ou raccordement ECU n'a été produit/exécuté.
+
+
+## 29 décembre 2026 — correction du brochage TXU0304 et des headers DevKitC-1
+
+- Revue de la table prototype dans `connectors/hardware/rev-a1-pinout-bom.md` contre la datasheet TI TXU0304 SCES935A : la table précédente attribuait MISO à A3/B3 et CS à A4/B4, ce qui ne correspond pas au brochage réel. Correction : SCK A1(2)→B1Y(13), MOSI A2(3)→B2Y(12), CS A3(4)→B3Y(11), MISO B4(10)→A4Y(5). Le quatrième canal est le seul sens B→A.
+- Correction des références des connecteurs ESP32-S3-DevKitC-1 v1.1 de J2 vers J1 conformément au guide Espressif : GPIO4 sur J1-4, GPIO10/11/12/13 sur J1-16/17/18/19, 3V3 J1-1 et GND J1-22.
+- Fichiers modifiés : `connectors/hardware/rev-a1-pinout-bom.md`, `connectors/hardware/rev-a0-bench.md`, et ce journal.
+- Revue documentaire uniquement ; aucun câblage physique, fichier KiCad, ERC/DRC, build, test, fabrication, mesure électrique ou raccordement ECU effectué.
