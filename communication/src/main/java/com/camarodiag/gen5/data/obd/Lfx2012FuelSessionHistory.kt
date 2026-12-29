@@ -14,7 +14,10 @@ object Lfx2012FuelSessionHistory {
         val vin: String,
         val sessionId: String,
         val source: Lfx2012FuelReadOnly.Source,
-        val responder: String? = null
+        val responder: String? = null,
+        /** Automatic J2534 profile proof captured from this exact physical connection. */
+        val j2534Discovery: J2534ProfileDiscoveryEvidence? = null,
+        val j2534TransportSessionEpoch: Long? = null
     ) {
         init {
             require(vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
@@ -22,6 +25,19 @@ object Lfx2012FuelSessionHistory {
             require(sessionId.isNotBlank() && sessionId.length <= 128 &&
                 sessionId.none(Char::isISOControl)) {
                 "Fuel session identifier is not a valid single-line value"
+            }
+            require((j2534Discovery == null) == (j2534TransportSessionEpoch == null)) {
+                "J2534 discovery proof and its transport epoch must be captured together"
+            }
+            require(j2534TransportSessionEpoch == null ||
+                (source == Lfx2012FuelReadOnly.Source.J2534 && j2534TransportSessionEpoch > 0L)) {
+                "J2534 discovery metadata cannot be attached to another transport source"
+            }
+            j2534Discovery?.let { proof ->
+                require(proof.protocolNumber in setOf(33, 35, 34, 36) &&
+                    proof.requestPayloadHex == "0100" && proof.responsePayloadHex.startsWith("4100")) {
+                    "Invalid automatic J2534 discovery proof in fuel session"
+                }
             }
         }
     }
