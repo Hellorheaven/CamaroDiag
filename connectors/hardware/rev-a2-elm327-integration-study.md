@@ -88,7 +88,7 @@ La variante B est la cible d'étude préférée, car elle évite de créer un se
 
 Pour CamaroDiagConnector :
 1. conserver les trois voies CAN FD indépendantes et leur contrôle temps réel ;
-2. conserver une voie SWCAN GM SAE J2411 indépendante ;
+2. étudier l'ELM327 comme coprocesseur potentiel pour SAE J2411 SWCAN, sous réserve de confirmer le PHY externe, le mode de sélection et les limites électriques ; conserver une voie SWCAN indépendante MCU/PHY tant que cette preuve manque ;
 3. conserver la voie fault-tolerant/Mid-Speed si le besoin véhicule est confirmé ;
 4. étudier l'ELM327 comme moteur optionnel pour OBD-II standard, principalement J1850, K-Line et interprétation ISO 15765-4 ;
 5. ne pas faire dépendre le fonctionnement principal du véhicule Camaro 2012–2015 LFX de l'ELM327 ;
