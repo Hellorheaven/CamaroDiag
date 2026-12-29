@@ -50,7 +50,7 @@ Les schémas Elm sont des exemples de conception, pas une validation automobile 
 | ISO 22900 D-PDU / RP1210 | Non | API distinctes, à implémenter et vérifier séparément |
 | Accès constructeur / programmation ECU | Non garanti | Ne pas assimiler un ELM à un VCX FD |
 
-Point important : la page officielle compare également l'ELM329, qui est orienté CAN et ajoute des commandes de contrôle de transceiver single-wire. Il ne remplace pas l'ELM327 pour J1850 et K-Line. L'ELM329 peut être étudié comme autre option, mais il ne faut pas mélanger ses fonctions avec celles de l'ELM327.
+Point important : la matrice officielle Elm Electronics marque SAE J2411 (SWCAN) comme pris en charge par l'ELM327 et l'ELM327L. La fiche technique ELM327DSH consultée décrit CAN Tx/Rx mais ne donne pas de section J2411 dédiée ni de schéma explicite de transceiver SWCAN. Il faut donc considérer le support comme déclaré par le fabricant, mais garder ouverts le mode de sélection, le transceiver externe, le brochage et les limites électriques avant de connecter le réseau GM. L'ELM329 est une autre variante orientée CAN qui ajoute deux commandes de contrôle de transceiver single-wire ; elle retire les protocoles J1850 et ISO 9141/14230. Ne pas mélanger les deux fiches techniques.
 
 ## 5. Interconnexion interne proposée
 
