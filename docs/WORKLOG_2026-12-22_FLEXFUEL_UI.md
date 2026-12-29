@@ -4381,6 +4381,16 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Aucun fichier KiCad, footprint, Gerber ou BOM de fabrication créé. Aucun ERC/DRC, build, test, CI, mesure électrique, raccordement ECU ou fabrication effectué.
 
 
+## 29 décembre 2026 — détail broche-à-broche des voies HS-CAN et SWCAN Rev A1
+
+- Extension de `connectors/hardware/rev-a1-electrical-design.md` avec une table de câblage J1962, le raccordement SOIC-8 du TCAN1042V-Q1 et du NCV7356D1R2G, les nets côté Connector, les exigences d'état sûr STB/MODE/TX et la séparation physique des deux voies.
+- Ajout des valeurs de circuit d'application publiées par onsemi pour le NCV7356 SOIC-8 (diode MRA4004T3, capacité VBAT_ECU >1 µF recommandée, pull-up RXD 2,7 kΩ, filtrage CANH/LOAD et NUP1105L) et des recommandations TI de découplage du TCAN1042V-Q1 (4,7 µF bulk, 100 nF VCC et VIO). Ces valeurs restent des références d'application à recalculer/intégrer au budget d'alimentation et de protection du produit, pas une BOM approuvée.
+- La documentation précise désormais les différences de brochage SOIC-8/SOIC-14 NCV7356 et de fonction VIO entre variantes TCAN1042-Q1 et TCAN1042V-Q1. Le HS-CAN reste sur DLC 6/14, le SWCAN sur DLC 1 ; aucune liaison électrique entre les deux voies.
+- Fichiers modifiés : `connectors/hardware/rev-a1-electrical-design.md`, `connectors/hardware/README.md`, et ce journal.
+- Sources fabricant consultées : datasheet TI TCAN1042-Q1/TCAN1042V-Q1 (SLLSES9D, révision octobre 2021), datasheet onsemi NCV7356 Rev. 14 (février 2026), guide de conception ESP32-S3 Espressif. Revue documentaire et statique uniquement.
+- Toujours aucun fichier KiCad, BOM fabricable, PCB, Gerber, ERC/DRC ou validation électrique. Aucun test/build/CI, mesure, flash, communication ECU, écriture physique, Firebase ou merge.
+
+
 ## 29 décembre 2026 — nomenclature de câblage et registre BOM Rev A1
 
 - Création de `connectors/hardware/rev-a1-pinout-bom.md` : transcription structurée du câblage prototype DevKitC-1/TXU0304/NUCLEO-G474RE, tableau DLC J_OBD, nets USB-C, séparation des rails et registre BOM par fonction avec états de sélection et preuves nécessaires.
