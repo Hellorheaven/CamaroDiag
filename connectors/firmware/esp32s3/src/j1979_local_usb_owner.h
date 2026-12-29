@@ -100,10 +100,12 @@ class J1979LocalUsbOwner final:public J1979UsbAuthSession::Security,
     }
     stopped_=true;return true;
   }
-  bool spiAdmitted(){
+  bool canAdmitted(){
     return physicalAttempted_&&!stopped_&&!failedStop_&&currentHost()&&localApproval(profile_)&&
       arbiter_.allowsRead(lease_,currentEvidence(profile_));
   }
+  // Compatibility alias for the archived SPI interprocessor runtime.
+  bool spiAdmitted(){return canAdmitted();}
   void transportFault(){
     if(attempted_&&!stopped_)stopAndVerifyQuiescent();
   }
