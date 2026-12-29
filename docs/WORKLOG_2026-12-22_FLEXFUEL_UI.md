@@ -4353,3 +4353,11 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Mise à jour de `connectors/hardware/README.md` pour référencer le dossier Rev A1.
 - Revue statique des docs matériels Rev A, Rev A0, des interfaces SPI firmware et de HARDWARE_VALIDATION.md. Aucun schéma KiCad, BOM fabricable, PCB, Gerber ou empreinte finale n'est revendiqué : le dépôt ne contient pas les sources CAO et les signaux de contrôle/puissance de production ne sont pas qualifiés.
 - Aucun test, build, compilation, CI, raccordement ECU, flash, écriture physique ou validation électrique exécuté.
+
+
+## 29 décembre 2026 — recoupement fabricant des blocs Rev A1
+
+- Complément de `connectors/hardware/rev-a1-electrical-design.md` à partir des documents fabricants consultés : ESP32-S3 USB D−=GPIO19 et D+=GPIO20 ; contraintes de routage USB 90 Ω ±10 % ; options d'alimentation mutuellement exclusives de la DevKitC-1 ; TCAN1042V-Q1 STB haut=standby / bas=normal ; brochage SOIC-8 du NCV7356 (TxD, MODE0, MODE1, RxD, VBAT, LOAD, CANH, GND) et nécessité du réseau d'application ; nécessité de vérifier les AF STM32G474 au package exact.
+- Ces vérifications précisent les connexions et contraintes de layout sans figer les composants, valeurs, empreintes ou GPIO non établis. La variante NCV7356 SOIC-14 n'est pas interchangeable avec le tableau SOIC-8.
+- Sources fabricants consultées : guides Espressif ESP32-S3 schematic/layout et guide DevKitC-1 v1.1 ; datasheet ST STM32G474RE ; datasheet TI TCAN1042-Q1 ; datasheet onsemi NCV7356 rev.14 (février 2026).
+- Aucun schéma KiCad, ERC/DRC, build, test, fabrication, Gerber ou validation électrique n'a été exécuté. Aucun raccordement ECU/OBD réel.

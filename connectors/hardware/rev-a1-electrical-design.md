@@ -147,3 +147,42 @@ Les interfaces mémoire (I²C 24xx, SPI 25xx/NOR, Microwire 93xx) et les adaptat
 - [TCAN1042V-Q1](https://www.ti.com/product/TCAN1042V-Q1)
 - [NCV7356](https://www.onsemi.com/download/data-sheet/pdf/ncv7356-d.pdf)
 - [TXU0304](https://www.ti.com/product/TXU0304)
+
+
+## 9. Vérifications de brochage et de layout sur fiches techniques
+
+Cette section complète les candidats par des faits vérifiés dans les documents fabricants. Elle ne constitue pas encore une approbation de BOM ni un schéma électrique final.
+
+### 9.1 ESP32-S3 / USB natif
+
+- Sur ESP32-S3, USB D− correspond à GPIO19 et USB D+ à GPIO20. Ces fonctions sont natives au périphérique USB du SoC ; ne pas intervertir les nets au connecteur.
+- Espressif recommande de réserver des empreintes de résistances série près du SoC et des capacités optionnelles, et de router D+/D− en paire différentielle parallèle, avec impédance différentielle 90 Ω ±10 %, plan de référence continu et transitions/vias minimisés.
+- Si le module final utilise une antenne PCB, la zone de dégagement RF doit être réservée dans le placement et confirmée avec le guide du module exact et le boîtier final.
+- La carte DevKitC-1 possède des options d'alimentation mutuellement exclusives : USB, 5 V ou 3,3 V. Le schéma final ne doit pas mettre en parallèle ces sources sans circuit de sélection/anti-retour conçu et vérifié.
+
+### 9.2 TCAN1042V-Q1 — commande STB
+
+La fiche TI indique que STB haut place le composant en standby et STB bas en mode normal. En standby, le transmetteur est inactif ; le récepteur basse consommation surveille le bus. Le schéma doit donc prévoir un rappel matériel vers standby pendant reset/perte de commande et une autorisation indépendante pour quitter ce mode. Vérifier la référence suffixée exacte et les valeurs électriques dans la fiche de la variante retenue avant de figer les résistances et le footprint.
+
+### 9.3 NCV7356 — brochage SOIC-8
+
+Le brochage fabricant du boîtier SOIC-8 est confirmé comme suit :
+
+| Broche | Signal | Domaine / note |
+|---:|---|---|
+| 1 | TxD | entrée logique depuis contrôleur |
+| 2 | MODE0 | sélection de mode ; état sûr externe à définir |
+| 3 | MODE1 | sélection de mode ; état sûr externe à définir |
+| 4 | RxD | sortie logique vers contrôleur ; rappel requis selon application |
+| 5 | VBAT | alimentation batterie protégée, pas +3V3 logique |
+| 6 | LOAD | réseau d'application SWCAN obligatoire |
+| 7 | CANH | ligne SAE J2411 via réseau de sortie fabricant |
+| 8 | GND | retour de référence du transceiver |
+
+Le réseau d'application onsemi comporte des composants externes liés à LOAD/CANH, au filtrage et à la protection. Le routage PCB ne doit pas relier directement la broche 7 au connecteur en omettant ce réseau. Le brochage du SOIC-14 est différent : ne pas réutiliser cette table si le MPN ou le boîtier change.
+
+### 9.4 STM32G474 — allocation d'AF
+
+Le datasheet STM32G474 liste les fonctions alternatives par port et par broche, dont SPI et FDCAN sur plusieurs AF. L'allocation PCB doit être faite à partir de la référence/package exacte et de la table complète des AF, puis comparée aux affectations Cube/HAL et au runtime. La seule présence de FDCAN dans la famille ne prouve pas qu'une paire TX/RX particulière est disponible simultanément avec SPI, READY et les autres fonctions requises.
+
+**Décision maintenue :** aucun numéro de broche READY/IRQ/heartbeat, aucune paire FDCAN de production et aucun pinout BENCH n'est ajouté tant que l'affectation MCU complète n'a pas été consolidée et vérifiée contre le package réel.
