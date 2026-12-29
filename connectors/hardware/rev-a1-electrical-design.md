@@ -340,3 +340,66 @@ Le circuit d'application onsemi SOIC-8 présente notamment : diode série MRA400
 7. Vérification du connecteur J1962, de la protection et des exigences GM sur Camaro 2012–2015 LFX avant faisceau véhicule.
 
 Aucun de ces points ne doit être remplacé par une empreinte générique ou une valeur « typique » non vérifiée. Le schéma CAO peut être commencé en blocs, mais le routage PCB et les fichiers de fabrication restent suspendus jusqu'à clôture des décisions de sécurité et d'alimentation.
+
+
+
+## 13. Contrat logique fail-safe de l'interlock TX
+
+Cette section fixe le comportement de la chaîne d'autorisation avant la sélection du superviseur et la capture des composants. Elle complète les blocs transceiver de la section 10.4 ; ce n'est pas encore un schéma électrique qualifié.
+
+### 13.1 Signaux à représenter sur les feuilles
+
+| Net | Source fonctionnelle | Destination | État sûr |
+|---|---|---|---|
+| CD_POWER_GOOD | superviseur des rails | logique d'autorisation | bas si rail absent/hors fenêtre |
+| CD_HOST_ALIVE | ESP32-S3, heartbeat surveillé | superviseur indépendant | timeout = invalide |
+| CD_STM_ALIVE | STM32G4, heartbeat surveillé | superviseur indépendant | timeout = invalide |
+| CD_TX_ALLOW_REQ | STM32G4, demande de session locale | superviseur indépendant | bas |
+| CD_RECOVERY_LATCH | verrou matériel de défaut | superviseur indépendant | défaut mémorisé |
+| CD_TX_ALLOW | sortie du superviseur | étage d'inhibition HS-CAN et SWCAN | bas |
+| CD_TX_INHIBIT | état logique d'inhibition | points de contrôle / commande de coupure | haut |
+| HSCAN_TXD_RAW | STM32G4 FDCAN1_TX | étage d'inhibition HS-CAN | aucune liaison directe au transceiver |
+| HSCAN_TXD_SAFE | étage d'inhibition | TCAN1042V-Q1 TXD | haut (récessif) si CD_TX_ALLOW=0 |
+| HSCAN_STB_SAFE | superviseur/interlock | TCAN1042V-Q1 STB | haut (standby) si CD_TX_ALLOW=0 |
+| SWCAN_TX_INHIBIT | superviseur/interlock | commande d'inhibition SWCAN | mode non-émetteur validé pour le MPN retenu |
+
+Les deux heartbeats doivent être surveillés temporellement par un watchdog matériel ; un niveau haut bloqué ne constitue pas une preuve de vie. CD_TX_ALLOW_REQ est une demande et ne doit jamais être raccordé directement à une entrée d'activation transceiver.
+
+### 13.2 Table de vérité fail-safe
+
+| POWER_GOOD | HOST_ALIVE valide | STM_ALIVE valide | TX_ALLOW_REQ | RECOVERY_LATCH | CD_TX_ALLOW |
+|---:|---:|---:|---:|---:|---:|
+| 0 | X | X | X | X | 0 |
+| X | 0 | X | X | X | 0 |
+| X | X | 0 | X | X | 0 |
+| X | X | X | 0 | X | 0 |
+| X | X | X | X | 1 | 0 |
+| 1 | 1 | 1 | 1 | 0 | 1* |
+
+* La dernière ligne autorise seulement le début d'une séquence locale d'armement. Le superviseur doit imposer une transition contrôlée, vérifier les conditions stables et mémoriser les défauts ; le simple retour d'un heartbeat ou la reconnexion USB ne doit pas réactiver automatiquement les drivers.
+
+### 13.3 Exigences de câblage et de fonctionnement
+
+1. CD_TX_ALLOW doit avoir un état bas garanti par matériel lorsque le superviseur est non alimenté, en reset ou en brown-out.
+2. La voie HS-CAN doit cumuler deux protections : TXD forcé à l'état récessif et STB maintenu au niveau standby. La polarité et le circuit concret du clamp doivent être calculés pour le composant exact ; aucune porte logique ou résistance n'est choisie sans vérifier les niveaux et les séquences d'alimentation.
+3. La voie SWCAN doit utiliser son propre chemin d'inhibition. Le mode inactif NCV7356 doit être choisi d'après la table MODE0/MODE1 et le circuit d'application du MPN SOIC-8 retenu ; aucune polarité n'est supposée dans ce contrat.
+4. Le lien SPI, READY et les deux heartbeats sont des preuves de fonctionnement, jamais des autorisations directes de transmission. Une perte d'un signal surveillé fait retomber l'autorisation via le superviseur.
+5. Le verrou de récupération ne peut pas être effacé par un paquet USB/SPI. La remise à zéro exige une action locale et une vérification des rails, de l'arrêt FDCAN, de l'état SPI et de l'inhibition physique.
+6. Les points de test CD_TX_ALLOW, CD_TX_INHIBIT, HSCAN_TXD_RAW, HSCAN_TXD_SAFE et HSCAN_STB_SAFE doivent être accessibles sans permettre de strapper le circuit de sécurité.
+
+### 13.4 Placement PCB associé
+
+- Regrouper superviseur, watchdog et verrou de défaut à proximité des drivers HS-CAN/SWCAN et de la distribution d'alimentation protégée.
+- Séparer les retours du convertisseur à découpage des entrées heartbeat et de mesure ; éviter les couplages qui pourraient maintenir artificiellement un heartbeat.
+- Router les commandes d'inhibition de façon à éviter un court-circuit vers un rail actif qui autoriserait TX. Les nets d'autorisation ne doivent pas traverser les connecteurs de test exposés.
+- Conserver les deux voies bus séparées ; le superviseur peut partager la logique de décision, pas les sorties électriques des transceivers.
+
+### 13.5 Conditions restantes avant capture KiCad
+
+- Choisir le superviseur/watchdog et le verrou de défaut avec seuils, délais, sortie fail-safe et comportement brown-out documentés.
+- Sélectionner l'étage de clamp HS-CAN et vérifier sa table de vérité, ses niveaux et son comportement lorsque chaque rail est absent.
+- Définir le circuit d'inhibition SWCAN à partir du MPN exact NCV7356D1R2G et de son réseau d'application.
+- Allouer les broches physiques des heartbeats, TX_ALLOW_REQ, READY et RECOVERY_LATCH après vérification des conflits ESP32-S3/STM32G474.
+- Calculer les valeurs de rappel, filtres et temporisations à partir des datasheets et du profil électrique final.
+
+Aucun MPN de superviseur, aucune valeur passive, aucun footprint et aucune broche physique ne sont figés par ce contrat.

@@ -4405,3 +4405,13 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Correction des références des connecteurs ESP32-S3-DevKitC-1 v1.1 de J2 vers J1 conformément au guide Espressif : GPIO4 sur J1-4, GPIO10/11/12/13 sur J1-16/17/18/19, 3V3 J1-1 et GND J1-22.
 - Fichiers modifiés : `connectors/hardware/rev-a1-pinout-bom.md`, `connectors/hardware/rev-a0-bench.md`, et ce journal.
 - Revue documentaire uniquement ; aucun câblage physique, fichier KiCad, ERC/DRC, build, test, fabrication, mesure électrique ou raccordement ECU effectué.
+
+
+## 29 décembre 2026 — contrat logique fail-safe de l'interlock TX Rev A1
+
+- Ajout à connectors/hardware/rev-a1-electrical-design.md d'une table de vérité de l'autorisation TX, des signaux surveillés, des exigences reset/brown-out, du verrou de récupération et des contraintes de placement PCB.
+- Le contrat sépare demande de session et autorisation matérielle. HS-CAN doit être inhibé à la fois par TXD récessif et STB standby ; SWCAN conserve une commande dédiée dont la polarité reste dépendante de la variante NCV7356D1R2G et de son application fabricant.
+- Les heartbeats sont surveillés temporellement ; un niveau bloqué n'est pas une preuve de vie. La reconnexion USB/SPI ne peut pas effacer un défaut ni réarmer automatiquement les transceivers.
+- Cette section prépare la capture de la feuille 02_POWER_SUPERVISOR et les liaisons de la feuille 01_DLC_PROTECTION. Aucun MPN de superviseur, gate, valeur passive, footprint ou pinout non vérifié n'a été ajouté.
+- Fichiers modifiés : connectors/hardware/rev-a1-electrical-design.md et docs/WORKLOG_2026-12-22_FLEXFUEL_UI.md.
+- Revue documentaire et statique uniquement. Aucun schéma KiCad/PCB, ERC/DRC, build, test, CI, mesure, flash, communication ECU ou fabrication effectué.
