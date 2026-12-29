@@ -4608,3 +4608,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - README matériel et architecture Rev A2 mis à jour. Aucun MPN discret de puissance/comparateur/TVS n'est approuvé ; pas de schéma J1850 final, pas d'achat recommandé, pas de tests/build/CI/mesures ou essais véhicule.
 - Sources : https://www.nxp.com/products/MC33390 ; https://media.digikey.com/pdf/Data%20Sheets/NXP%20PDFs/AU5780A_2.pdf ; https://cdn.sparkfun.com/assets/6/4/9/f/6/stn1110-ds.pdf.
 - Commits : 074d240f0bc9310533ed0ed8022acaf8a28de763 ; c46e66a87711dae20da7f943dc1f8aa55a4d9f7a ; 34e5cc43508068d09977d163697387edfe7715a2.
+
+
+## 2026-12-29 — interlock matériel Rev A2 et watchdogs MCU
+
+- Création de connectors/hardware/rev-a2-hardware-interlock.md : état sûr par PHY, surveillance séparée ESP32-S3/STM32G474, autorisation SAFETY_OK, coupure sur brownout/timeout/conflit/déconnexion, séquence de session et points de schéma.
+- Candidat watchdog identifié : 2 × TPS3435CAGBJDDFRQ1 (TI, SOT-23-8, pinout C, timeout 100 ms, sortie active-bas open-drain, latched, WD-EN/MR accessibles). Chaque MCU est surveillé indépendamment ; WDO doit inhiber les trois voies CAN/SWCAN et les autres sorties, avec réarmement explicite. Le watchdog timeout ne détecte pas un heartbeat trop rapide : cette limite est documentée et une surveillance window complémentaire reste à décider.
+- Règles d'état sûr confirmées sur datasheet : TCAN1042 en standby via STB ; NCV7356 en sleep avec MODE0=MODE1=0 et TxD récessif ; L9637 TX haut ; J1850 drivers et sortie programmable inhibés. Les pull externes et la séquence de rails doivent assurer ces états même si un MCU est non alimenté.
+- README et architecture Rev A2 référencent ce document. Aucun MPN de portes logiques, PGOOD, latch externe, MOSFET de coupure ou valeurs de pull n'est encore figé. Aucun essai de défaut/watchdog/coupure, build, test, CI ou mesure n'a été exécuté.
+- Sources : https://www.ti.com/product/TPS3435-Q1 ; https://www.ti.com/lit/ds/symlink/tps3435-q1.pdf ; https://www.onsemi.com/download/data-sheet/pdf/ncv7356-d.pdf ; https://www.ti.com/product/TCAN1042V-Q1 ; https://www.st.com/resource/en/datasheet/l9637.pdf.
+- Commits : 3a0f9973529f1b128a6814716c60ab1ad95f54c7 ; 170eecc0cfa020d009816451131a08de6626d04e ; 7578226ea7db526c5abbb3b9dc23785717073e38.
