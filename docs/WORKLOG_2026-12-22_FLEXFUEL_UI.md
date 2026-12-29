@@ -4982,3 +4982,37 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 ### Restrictions
 - Aucun build, test, CI, essai matériel, raccordement véhicule, écriture ECU, merge ou release.
 - Prochaine action : implémenter une frontière de confiance de production fondée sur une identité hôte réellement vérifiable et un stockage de credentials approprié ; ne pas assimiler l'ouverture d'un port CDC ou un numéro de série USB à une identité cryptographique.
+
+
+## 29 décembre 2026 — conservation explicite de la voie STM32
+
+### Développement effectué
+- Clarification du README matériel : ESP32-S3/TWAI est le prototype MVP économique prioritaire, mais le STM32G4 n'est ni supprimé ni abandonné.
+- Ajout de `connectors/firmware/BACKEND_PORTABILITY.md` qui formalise :
+  - le backend ESP32-S3 autonome pour le premier canal CAN ;
+  - l'architecture hybride ESP32-S3 hôte + STM32G4 temps réel pour les évolutions multi-protocoles ;
+  - les contrats communs à garder dans `firmware/shared/` ;
+  - les exigences de sécurité communes aux deux backends ;
+  - le protocole interprocesseur SPI avec READY/NSS, générations, longueurs exactes, watchdogs et interlocks locaux.
+- Mise à jour du README STM32G4 pour marquer explicitement ce firmware comme backend alternatif conservé et non comme code abandonné.
+
+### Décision d'architecture
+- Ne pas mélanger les BOM et brochages ESP32-S3 et STM32G4.
+- Continuer le prototype économique ESP32-S3 sans fermer la possibilité de basculer vers l'architecture hybride.
+- Réutiliser les contrats et protocoles partagés ; garder les drivers TWAI et FDCAN propres à chaque backend.
+- Un changement de cible principale nécessitera une décision explicite après comparaison des coûts, performances, complexité d'assemblage et couverture des protocoles.
+
+### Fichiers modifiés/créés
+- `connectors/hardware/README.md`
+- `connectors/firmware/BACKEND_PORTABILITY.md` (créé)
+- `connectors/firmware/stm32g4/README.md`
+- `docs/WORKLOG_2026-12-22_FLEXFUEL_UI.md`
+
+### Limites
+- Le backend STM32 n'est pas encore raccordé au contrat de Board natif ESP32 ni au même propriétaire de session.
+- La couche SPI hybride et les interlocks bilatéraux restent à intégrer et qualifier.
+- Aucun schéma final ni PCB fabricable n'est produit par cette étape.
+
+### Restrictions
+- Aucun build, test, CI, essai matériel, raccordement véhicule, écriture ECU, merge ou release.
+- Prochaine action : extraire/figer les contrats de backend réellement communs et préparer l'adaptateur STM32 sans toucher au comportement validé des protocoles partagés.
