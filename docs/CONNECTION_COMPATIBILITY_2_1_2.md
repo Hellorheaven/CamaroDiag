@@ -18,7 +18,7 @@
 | BLE OBDLink | Implémenté pour le service/caractéristiques OBDLink spécifiques ; pas BLE générique | Non établi | Non établi | Non établi |
 | USB série ELM/STN direct | Implémenté, permission USB Android et pilote série requis | Sans objet pour ELM ; le firmware Connector utilise un protocole distinct | Non établi | USB série générique non assimilé à ELM sans backend/admission démontrés |
 | Wi-Fi ELM | Implémenté via TCP, conditionnel à l'adresse/port de l'adaptateur | Non établi | Non établi | Non établi |
-| USB direct CamaroDiagConnector | Découverte ASCII et CD/1 PING/CAPS/STATUS uniquement ; aucune capacité ECU accordée | Firmware prototype : PING/CAPS/STATUS, HS-CAN/SW-CAN/EEPROM/flash/J2534 déclarés désactivés | Non applicable au firmware prototype | Non établi comme backend Connector |
+| USB direct CamaroDiagConnector | Découverte ASCII et CD/1 PING/CAPS/STATUS uniquement ; aucune capacité ECU accordée | Écart majeur à corriger : firmware actuellement limité à PING/CAPS/STATUS ; pleine capacité ECU requise par le produit mais non implémentée à ce stade | Non applicable au firmware prototype | Non établi comme backend Connector |
 | J2534 | Via le transport réseau du pont Windows, pas pilote J2534 natif Android | Non établi | Implémenté avec DLL et pilotes Windows installés ; autodétection logicielle limitée aux profils HS-CAN admis | Non établi ; ne pas réutiliser les DLL Windows |
 | SocketCAN CAN classique | Pas de backend SocketCAN Android | Non établi | Non applicable au backend Windows J2534 | Implémenté dans le pont natif C++20 pour des campagnes et outils définis ; matériel/interface Linux requis |
 | CAN-FD | Non établi pour les chemins directs examinés | Capacités firmware désactivées | Dépend d'extensions et du pilote J2534 ; prise en charge globale non établie | Non établie comme chemin de diagnostic générique ; ne pas inférer depuis SocketCAN classique |
@@ -33,7 +33,7 @@ Les sources Android distinguent le Bluetooth SPP, l'USB série, le Wi-Fi TCP et 
 
 ### CamaroDiagConnector
 
-Le firmware documenté expose actuellement une découverte ASCII ou binaire limitée à PING, CAPS et STATUS. Les capacités annoncées sont explicitement désactivées. Le CRC CD/1 détecte les erreurs de trame mais n'authentifie pas le périphérique. Le client Android conserve `vehicleAccessAllowed=false`. Aucune communication ECU via le Connector ne doit donc être annoncée comme disponible sur cette base.
+Le firmware actuel est un prototype qui ne fournit que PING, CAPS et STATUS ; main.cpp répond explicitement disabled pour HS-CAN, SW-CAN, EEPROM, flash et J2534, et les clients Android refusent d'accorder l'accès véhicule (vehicleAccessAllowed=false). Ce comportement existant n'est pas une exigence produit ni une décision demandée par l'utilisateur : c'est un écart de développement à supprimer en implémentant les capacités complètes du Connector. Le CRC CD/1 ne constitue pas une authentification. La cible produit est un Connector pleinement capable sur les fonctions prévues, avec détection des vraies capacités matérielles et gestion des sessions ; pas un périphérique bridé en permanence à la découverte. Les protections de sécurité et le consentement avant écriture restent applicables, mais ne doivent pas être transformés en désactivation générale des capacités.
 
 ### Pont Windows
 
@@ -47,7 +47,7 @@ Le dépôt contient un moteur natif C++20, une CLI, une interface Qt optionnelle
 
 1. Ne jamais présenter l'ouverture d'une interface ou l'acceptation d'un pilote comme une réponse ECU.
 2. Conserver séparément les preuves interface, pilote, ouverture, protocole, réponse ECU corrélée et identité ECU.
-3. Ne pas convertir la découverte du Connector en capacité CAN ou ECU : les capacités firmware actuelles sont désactivées.
+3. Ne pas confondre l'état actuel du prototype avec la cible produit : implémenter le transport ECU et les capacités complètes du Connector, sans simplement remplacer les chaînes disabled par enabled avant que les chemins matériels et logiciels existent.
 4. Ne pas déclarer J2534 Linux à partir de la présence de J2534 Windows ; un backend fournisseur Linux documenté serait nécessaire.
 5. Ne pas déclarer le pont Linux interchangeable avec le pont Windows tant que le contrat TLS, l'appairage, les commandes, les sessions, l'annulation et les métadonnées n'ont pas été raccordés et comparés.
 6. Maintenir les chemins Android directs indépendants des ponts ; le pont ne doit pas devenir un prérequis artificiel.
@@ -58,6 +58,6 @@ Le dépôt contient un moteur natif C++20, une CLI, une interface Qt optionnelle
 - Étudier le protocole Android ↔ Linux et le partage du contrat de pont Windows avant toute extraction architecturale.
 - Déterminer les parcours Android DoIP/UDS et leurs métadonnées réelles, séparément des transports ELM.
 - Poursuivre la persistance session-scoped de la preuve J2534 là où le modèle d'historique garantit transport et epoch.
-- Garder le Connector en statut « découverte uniquement » jusqu'à implémentation du transport matériel RX/TX et qualification du firmware.
+- Priorité Connector 2.1.2 : remplacer le prototype PING/CAPS/STATUS par le chemin complet prévu (transport matériel RX/TX, CAN et fonctions de diagnostic/programmation prévues), avec capacités réelles et contrats de session ; ne pas accepter le bridage actuel comme état final.
 
 Aucun test, build, compilation, CI, essai matériel ou ECU n'est revendiqué par ce document.
