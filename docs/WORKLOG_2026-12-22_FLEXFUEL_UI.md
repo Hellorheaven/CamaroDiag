@@ -4326,3 +4326,12 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Le contrat `J1979UsbService::Channel` expose maintenant `checkNoBufferedInput()`. `EspJ1979UsbChannel` l'implémente par une vérification bornée de `Stream.available()` avec contrôle de présence avant/après. Le fake natif couvre le chemin nominal et le rejet d'une entrée excédentaire, avec assertion qu'aucun démarrage de canal CAN ni deuxième écriture USB n'a lieu dans le cas rejeté.
 - Fichiers modifiés : `connectors/firmware/esp32s3/src/j1979_usb_service.h`, `connectors/firmware/esp32s3/src/j1979_usb_runtime.h`, `connectors/firmware/esp32s3/native-tests/j1979_usb_auth_test.cpp`, et ce journal.
 - Revue statique uniquement. Les tests sources sont ajoutés/ajustés mais non exécutés conformément à la consigne de ne pas lancer de tests/build/CI avant la finalisation 2.1.2. Aucun firmware flashé, aucune communication ECU, aucune écriture physique.
+
+
+## 29 décembre 2026 — terminaison propre du mailbox SPI CI/2
+
+- Correction du cycle terminal du lien interprocesseur : lorsqu'un endpoint CI/2 ferme après avoir produit sa dernière réponse (notamment une réponse terminale Fault ou l'épuisement de séquence), l'esclave SPI ne traite plus la réception suivante comme une erreur de trame. Il transmet la réponse déjà armée, abaisse READY via `finishResponse()`, puis passe à l'état Closed.
+- Le runtime STM32G4 reconnaît désormais cet état terminal après la fin du slot et appelle l'arrêt normal vérifié de la session au lieu de repoller un mailbox fermé, ce qui déclenchait auparavant le chemin de faute.
+- Le test natif source `j1979_spi_transport_test.cpp` couvre le cas d'une réponse terminale : état Closed, READY bas et aucun déclenchement de faute SPI. Test non exécuté.
+- Fichiers modifiés : `connectors/firmware/shared/j1979_spi_transport.h`, `connectors/firmware/shared/native-tests/j1979_spi_transport_test.cpp`, `connectors/firmware/stm32g4/src/j1979_runtime.h`, et ce journal.
+- Revue statique uniquement ; aucun test, build, compilation, CI, flash, communication ECU ou écriture physique.

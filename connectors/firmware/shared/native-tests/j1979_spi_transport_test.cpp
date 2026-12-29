@@ -5,12 +5,13 @@ using namespace cd::readlink;
 static bool allow=true;
 static bool admission(){return allow;}
 struct Bus final:J1979CanReadLink {
-  unsigned sent=0;uint32_t now=0;bool pending=false;
+  unsigned sent=0;uint32_t now=0;bool pending=false,terminal=false;
   bool active()override{return allow;}
   uint32_t monotonicMs()override{return now;}
   bool discardReceive()override{pending=false;return true;}
   bool send(const Frame&,uint32_t)override{++sent;pending=true;return true;}
   Receive receive(Frame& frame,uint32_t)override{
+    if(terminal)return Receive::Fault;
     if(!pending)return Receive::Fault;
     pending=false;frame=Frame{};frame.id=0x7e8;frame.length=8;
     const uint8_t response[]={6,0x41,0,0,0,0,0,0};
@@ -20,7 +21,7 @@ struct Bus final:J1979CanReadLink {
 struct Wire final:SpiSlavePort,SpiMasterPort {
   SpiSlave* slave=nullptr;uint32_t now=0;bool level=false,armed=false,allowed=true;
   bool drop=false,shortSlot=false,holdReady=false,dirtyDummy=false;
-  unsigned faults=0,transfers=0;
+  unsigned faults=0,transfers=0,finished=0;
   const uint8_t* tx=nullptr;uint8_t* rx=nullptr;
   bool admitted()override{return allowed;}
   uint32_t monotonicMs()override{return now;}
@@ -30,6 +31,7 @@ struct Wire final:SpiSlavePort,SpiMasterPort {
   bool arm(const uint8_t* t,uint8_t* r,size_t n)override{
     assert(n==Size&&!armed);tx=t;rx=r;armed=true;return true;
   }
+  bool finishResponse()override{++finished;ready(false);return admitted()&&!armed;}
   void fault()override{++faults;allowed=false;armed=false;}
   bool transfer(const uint8_t* master,uint8_t* response,uint32_t)override{
     ++transfers;++now;
@@ -64,6 +66,11 @@ int main(){
   assert(missing.wire.transfers==1&&!missing.transport.active());
   Fixture malformed;malformed.wire.dirtyDummy=true;
   assert(!malformed.client.read(read,2,1000,malformed.out)&&malformed.bus.sent==1);
+  Fixture terminal;terminal.bus.terminal=true;
+  assert(terminal.client.read(read,2,1000,terminal.out));
+  assert(terminal.out.state==J1979CanReadExchange::State::Fault);
+  assert(terminal.slave.phase()==SpiSlave::Phase::Closed&&terminal.wire.finished==1);
+  assert(terminal.wire.faults==0&&!terminal.wire.level);
   Fixture expired;expired.wire.now=10000;
   assert(!expired.slave.poll()&&expired.wire.faults==1);
   Fixture dropped;dropped.wire.drop=true;
