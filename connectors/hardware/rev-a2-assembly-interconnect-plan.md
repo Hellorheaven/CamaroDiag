@@ -26,10 +26,12 @@ Ne pas relier arbitrairement les pins 4 et 5 ensemble. La masse signal et la mas
 
 ## Liaison ESP32-S3 / TWAI / transceiver
 
-GPIO proposés, à confirmer sur la révision exacte de la DevKitC-1 :
-- GPIO4 : TWAI_TX vers l'entrée A1 du 74HC125, broche 2.
-- GPIO5 : TWAI_RX depuis RXD du SN65HVD230.
-- GPIO6 : commande de /OE1 du 74HC125, broche 1 ; haut = transmission bloquée, bas = transmission autorisée.
+**Aucun numéro GPIO n'est encore retenu.** Les broches TX, RX et TX_GATE_N sont désormais injectées dans `Esp32S3TwaiHardware::Pins` par un profil de carte explicite. Le profil ne doit être créé qu'après vérification de la révision exacte de la DevKitC-1, des broches réellement exposées et des fonctions USB/JTAG réservées. Les anciens GPIO4/5/6 ne sont que des candidats non qualifiés et ne doivent pas être câblés sur cette seule base.
+
+Rôle des trois signaux :
+- TWAI_TX : entrée A1 du 74HC125, broche 2.
+- TWAI_RX : RXD du SN65HVD230 vers l'entrée RX du contrôleur TWAI.
+- TX_GATE_N : commande de /OE1 du 74HC125, broche 1 ; haut = transmission bloquée, bas = transmission autorisée.
 
 SN65HVD230 :
 - 3V3 et GND depuis la DevKitC-1 ;
