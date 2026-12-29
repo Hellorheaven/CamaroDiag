@@ -62,6 +62,7 @@ Cette section conserve les études multi-protocoles STM32 comme voie d'évolutio
 
 - [Stratégie d'assemblage DIY sans fabricant](rev-a2-assembly-and-sourcing-strategy.md) : modules préassemblés, composants THT simples et aucun composant CMS à souder par l'utilisateur.
 - [Plan d'interconnexion modulaire](rev-a2-assembly-interconnect-plan.md) : câblage du canal CAN classique et inhibition TX en 74HC125 DIP-14.
+- [Netlist point-à-point MVP](rev-a2-diy-netlist.csv) : connexions broche à broche, rappels sûrs et découplage local.
 - [Évaluation des modules préassemblés](rev-a2-prototype-module-assessment.md) : sélection ESP32-S3, SN65HVD230 et buffer THT, avec limites électriques.
 
 - [Étude comparative ELM327](rev-a2-elm327-integration-study.md) : analyse conservée à titre documentaire ; l'ELM327 n'est pas retenu dans l'architecture de référence, qui reste native.
