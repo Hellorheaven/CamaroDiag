@@ -16,16 +16,15 @@ class Esp32S3TwaiHardware {
     gpio_num_t rx=GPIO_NUM_NC;
     gpio_num_t txGateN=GPIO_NUM_NC;
   };
-  using Qualified=bool(*)();
-  using Admission=bool(*)();
+  using Check=bool(*)(void* context);
 
-  Esp32S3TwaiHardware(const Pins& pins,Qualified qualified,Admission admitted)
-    :pins_(pins),qualified_(qualified),admitted_(admitted){}
+  Esp32S3TwaiHardware(const Pins& pins,Check qualified,Check admitted,void* context)
+    :pins_(pins),qualified_(qualified),admitted_(admitted),context_(context){}
   Esp32S3TwaiHardware(const Esp32S3TwaiHardware&)=delete;
   Esp32S3TwaiHardware& operator=(const Esp32S3TwaiHardware&)=delete;
 
   bool safeInitialize(){
-    if(recovery_||installed_||!qualified_||!qualified_()||!validPins())return fail();
+    if(recovery_||installed_||!qualified_||!qualified_(context_)||!validPins())return fail();
     gpio_config_t gate{};
     gate.pin_bit_mask=uint64_t(1)<<pins_.txGateN;
     gate.mode=GPIO_MODE_OUTPUT;
@@ -41,7 +40,7 @@ class Esp32S3TwaiHardware {
   // TWAI starts with the external TX gate closed; the gate opens last.
   bool start(const J1979UsbCampaign::Profile& profile){
     if(!initialized_||recovery_||installed_||running_||!qualified_||!qualified_()||
-       !admitted_||!admitted_()||!J1979CanReadSession::physicalPair(
+       !admitted_||!admitted_(context_)||!J1979CanReadSession::physicalPair(
           profile.tx,profile.rx,profile.extended)||profile.extended||profile.freeze||profile.live||
        profile.budgetMs<1||profile.budgetMs>600000u||!validPins())return false;
     if(gpio_set_level(pins_.txGateN,1)!=ESP_OK||gpio_get_level(pins_.txGateN)!=1)return fail();
@@ -100,7 +99,7 @@ class Esp32S3TwaiHardware {
       pins_.tx!=pins_.rx&&pins_.tx!=pins_.txGateN&&pins_.rx!=pins_.txGateN;
   }
   bool fail(){recovery_=true;(void)stopAndVerify();recovery_=true;return false;}
-  Pins pins_;Qualified qualified_;Admission admitted_;
+  Pins pins_;Check qualified_;Check admitted_;void* context_;
   bool initialized_=false,installed_=false,running_=false,recovery_=false;
 };
 }
