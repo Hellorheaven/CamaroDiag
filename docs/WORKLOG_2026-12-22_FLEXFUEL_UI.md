@@ -4951,3 +4951,34 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Conservation de `spiAdmitted()` comme alias de compatibilité pour l'ancien runtime interprocesseur archivé.
 - Cette étape prépare le branchement de `TwaiJ1979ReadLink` sur l'owner local sans faire dépendre le MVP du SPI.
 - Aucun test/build/CI exécuté. Le callback concret reste à fournir par le Board ESP32-S3 et n'est pas encore câblé dans `main.cpp`.
+
+
+## 29 décembre 2026 — composition du Board natif ESP32-S3
+
+### Développement effectué
+- Ajout de `esp32s3_native_can_board.h` :
+  - composition concrète de `J1979LocalUsbOwner::Board` avec le contrôleur TWAI et `TwaiJ1979ReadLink` ;
+  - liaison de l'admission du TX gate et du lien CAN à l'instance du propriétaire local, sans singleton global ;
+  - le gate et le lien CAN restent refusés tant que le propriétaire n'est pas explicitement lié ;
+  - le Board refuse les profils différents de celui approuvé et ne démarre que le CAN classique standard ;
+  - l'état de récupération matériel est propagé dans le snapshot local ;
+  - HMAC et génération d'aléa sont délégués à une interface TrustServices explicite, sans secret par défaut.
+- Conversion des callbacks de `Esp32S3TwaiHardware` et `TwaiJ1979ReadLink` en callbacks avec contexte d'instance. Cela permet de relier le vrai objet owner sans variable globale ou callback statique ambigu.
+- Correction du plan de câblage : suppression des dernières références impératives GPIO4/5/6 dans les descriptions SN65HVD230 et 74HC125. Les signaux sont désormais désignés par leur rôle (TWAI_TX, TWAI_RX, TX_GATE_N) jusqu'à validation du profil de carte.
+
+### Fichiers modifiés
+- `connectors/firmware/esp32s3/src/esp32s3_twai_hardware.h`
+- `connectors/firmware/esp32s3/src/j1979_twai_read_link.h`
+- `connectors/firmware/esp32s3/src/j1979_twai_read_link.cpp`
+- `connectors/firmware/esp32s3/src/esp32s3_native_can_board.h` (créé)
+- `connectors/hardware/rev-a2-assembly-interconnect-plan.md`
+
+### Limites restantes — intégration volontairement non activée
+- `Esp32S3CanTrustServices` est une frontière d'intégration, pas un fournisseur de sécurité prêt à produire : l'identité USB hôte, les générations d'approbation/credentials, le secret HMAC matériellement protégé, l'entropie et les preuves électriques doivent encore être fournis par une implémentation qualifiée.
+- `main.cpp` n'instancie pas ce Board et ne bascule pas encore de la découverte vers le service diagnostic CU/1. Aucun profil GPIO n'est fourni.
+- Le stockage NVS du verrou de session existe, mais il n'y a pas encore de procédure de provisionnement de production ni de protection contre l'extraction physique du secret hôte.
+- Le plan matériel reste une interconnexion de principe, pas un schéma final : protection transitoires/ESD automobile, alimentation, connectique, masses, valeurs et empreintes doivent encore être arbitrées.
+
+### Restrictions
+- Aucun build, test, CI, essai matériel, raccordement véhicule, écriture ECU, merge ou release.
+- Prochaine action : implémenter une frontière de confiance de production fondée sur une identité hôte réellement vérifiable et un stockage de credentials approprié ; ne pas assimiler l'ouverture d'un port CDC ou un numéro de série USB à une identité cryptographique.
