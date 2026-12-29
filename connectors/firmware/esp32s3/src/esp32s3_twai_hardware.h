@@ -39,7 +39,7 @@ class Esp32S3TwaiHardware {
   // Called only by the already-admitted local owner after durable intent.
   // TWAI starts with the external TX gate closed; the gate opens last.
   bool start(const J1979UsbCampaign::Profile& profile){
-    if(!initialized_||recovery_||installed_||running_||!qualified_||!qualified_()||
+    if(!initialized_||recovery_||installed_||running_||!qualified_||!qualified_(context_)||
        !admitted_||!admitted_(context_)||!J1979CanReadSession::physicalPair(
           profile.tx,profile.rx,profile.extended)||profile.extended||profile.freeze||profile.live||
        profile.budgetMs<1||profile.budgetMs>600000u||!validPins())return false;
@@ -57,11 +57,11 @@ class Esp32S3TwaiHardware {
     if(twai_start()!=ESP_OK)return stopAndVerify();
     twai_status_info_t status{};
     if(twai_get_status_info(&status)!=ESP_OK||status.state!=TWAI_STATE_RUNNING||
-       !qualified_()||!admitted_()||gpio_get_level(pins_.txGateN)!=1)return stopAndVerify();
+       !qualified_(context_)||!admitted_(context_)||gpio_get_level(pins_.txGateN)!=1)return stopAndVerify();
     if(gpio_set_level(pins_.txGateN,0)!=ESP_OK||gpio_get_level(pins_.txGateN)!=0)
       return stopAndVerify();
     running_=true;
-    return qualified_()&&admitted_()&&running_?true:stopAndVerify();
+    return qualified_(context_)&&admitted_(context_)&&running_?true:stopAndVerify();
   }
 
   // Close the physical TX path first, then stop and uninstall the controller.
