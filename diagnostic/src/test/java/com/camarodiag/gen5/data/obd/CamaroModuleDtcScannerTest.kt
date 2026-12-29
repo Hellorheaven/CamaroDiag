@@ -133,6 +133,12 @@ class CamaroModuleDtcScannerTest {
             as ModuleDiagnosticResult.DtcRead
         assertTrue(bcm.identityVerified)
         assertEquals(vehicle.vin, bcm.verifiedIdentity?.vin)
+        // The six-field fingerprint must survive the profiled scanner result,
+        // not be reduced to the decoded identity object alone.
+        assertEquals("synthetic-bcm", bcm.identityCapture?.profileId)
+        assertEquals("BCM", bcm.identityCapture?.moduleId)
+        assertEquals(vehicle.vin, bcm.identityCapture?.verifiedVin)
+        assertTrue(bcm.identityCapture?.rawIdentity?.isNotEmpty() == true)
         assertTrue(bcm.report.records.isEmpty())
         assertEquals(0xFF, bcm.report.statusAvailabilityMask)
         assertTrue(sent.isNotEmpty())
