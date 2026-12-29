@@ -4669,3 +4669,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Ajout des sources Microchip MCP2518FD et TI TCA9539-Q1 dans le pinout ; documentation des pads SPI2 PB13/PB14/PB15, CS PB12, INT PB1, I2C logiciel PB10/PB11 et PC5 EXTI. README mis à jour pour refléter trois FDCAN internes + contrôleur externe optionnel.
 - Aucun test de conflit pin, configuration CubeMX, schéma KiCad ou ERC/DRC exécuté ; allocation candidate uniquement.
 - Commits : 67e405c8ac1f2a8984b0570e17eb189cb983f4bf ; 0b234e1065d119d20b23f618aa8a6e8ecdd88ba7.
+
+
+## 2026-12-29 — sélection du PHY Mid-Speed GMLAN
+
+- Recherche de la couche physique ISO 11898-3 / CAN fault-tolerant : NXP TJA1054A est en fin de vie, mais le TJA1055T reste actif. La variante TJA1055T/3/2Z est annoncée pour logique MCU 3 V, SO14, fonctionnement jusqu'à 125 kbit/s et transmission/réception différentielle avec modes de secours single-wire.
+- Les niveaux documentés pour Mid-Speed GMLAN (CAN+ récessif 0 V/dominant 3,6 V ; CAN− récessif 5 V/dominant 1,4 V) correspondent à la famille fault-tolerant CAN ISO 11898-3. TJA1055T/3/2Z devient le candidat prioritaire pour DLC 3/11 Mid-Speed ; si le réseau s'avère Object HS, un PHY HS-CAN ISO 11898-2 distinct sera requis. Aucun TJA1054A obsolète ne sera acheté.
+- Architecture Rev A2 et pin allocation mis à jour avec ce candidat. MCP2518FD reste le contrôleur de liaison externe ; son code de commande automotive special-order et son PHY exact doivent encore être confirmés. Le TJA1055 ne remplace pas le contrôleur.
+- Sources : https://www.nxp.com/products/TJA1055T ; https://www.nxp.com/docs/en/data-sheet/TJA1055.pdf ; https://www.nxp.com/products/TJA1054A ; https://www.seattleautomotive.com/files/EL06-7401SEM-1.pdf.
+- Aucun achat, schéma KiCad, calcul thermique, test, build, CI ou mesure électrique.
+- Commits : a951a6bae7e7b84ce57aaadba2c868666c4ac757 ; 259cce53cef36061e426243a7f150ff5a0895755.
