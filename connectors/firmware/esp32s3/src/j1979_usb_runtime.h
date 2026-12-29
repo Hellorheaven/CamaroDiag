@@ -58,9 +58,19 @@ class EspJ1979UsbChannel final:public J1979UsbService::Channel {
   Stream& stream_;Present present_;Close close_;bool closed_=false;
 };
 
-// Complete remote diagnostic composition, one fixed locally approved CAN
-// pair per invocation. The USB owner's start/stop methods coordinate with
-// the independent STM32 owner; the SPI port is not the authorization.
+// Native single-MCU composition for the DIY MVP. The ESP32-S3 TWAI
+// controller is the physical CAN controller; there is no STM32/SPI bridge.
+inline J1979UsbCampaign::Report serveJ1979NativeUsb(
+    J1979UsbService::Channel& channel,J1979UsbAuthSession::Security& security,
+    HostSessionArbiter& arbiter,J1979UsbCampaign::Owner& owner,
+    J1979CanReadLink& twai,const J1979UsbCampaign::Profile& profile,
+    J1979CanReadExchange::Result& scratch){
+  if(profile.freeze||profile.live)return J1979UsbCampaign::Report{};
+  return J1979UsbService::serveNative(channel,security,arbiter,owner,twai,scratch);
+}
+
+// Legacy interprocessor composition retained for archived bench experiments;
+// it is not selected by the active ESP32-S3/TWAI MVP firmware.
 inline J1979UsbCampaign::Report serveJ1979RemoteUsb(
     J1979UsbService::Channel& channel,J1979UsbAuthSession::Security& security,
     HostSessionArbiter& arbiter,J1979UsbCampaign::Owner& owner,
