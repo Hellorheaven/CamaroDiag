@@ -5089,3 +5089,12 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Clarification des contrats de campagne et de politique : pour DiagnosticRead, le consentement est la requête authentifiée initiée par l'utilisateur dans CamaroDiag, pas une seconde demande sur le boîtier. Les écritures restent séparées et nécessitent leur consentement explicite.
 - Aucun test existant n'a été exécuté ; aucun build, CI, commande CAN ou essai physique n'a été lancé. Les tests natifs conservent le champ Snapshot pour rester source-compatibles.
 - Commits : `01612dbc472d467ae492fd917f9ca69abecc0da8`, `b46ab0567262ca1e37d78f0e41cc0fb9007a37dd`, `9a18560328b7ae5e6109b852753dc1a38a19d3da` et `a28afde5359f2f7871fd4c58a10ff49eea580795`.
+
+
+## 2026-12-29 — limite de sûreté identifié sur le TX gate du MVP
+
+- Revue de défaillance du câblage GPIO6 → /OE1 du 74HC125 : le rappel matériel haut protège le reset et la perte de commande haute impédance, mais un MCU bloqué avec GPIO6 maintenu bas peut laisser le buffer TX actif. Ce n'est donc pas un interlock indépendant complet.
+- Correction documentaire dans le plan d'interconnexion, le dossier MVP et l'étude d'interlock : un watchdog matériel externe doit conditionner la permission TX par une combinaison logique de la demande MCU et d'un heartbeat valide avant tout usage véhicule. Aucun composant ni temporisation n'est figé sans revue de datasheet et de schéma.
+- Cette limite interdit de qualifier le montage actuel de connecteur véhicule fonctionnel/sûr. Le prototype reste un montage de banc non raccordable au véhicule jusqu'à fermeture de ce point et des protections de ligne.
+- Aucun essai de blocage MCU, aucun test de watchdog, aucun build ni essai véhicule exécuté.
+- Commits : `24dabd783a08ed21b132154f860468672ee2b5ab`, `93bd9a2b07982af7c0aca8cf9a536a720c2eeefd` et `a1deb1cf8f0f685238e1e32a75f6747a0b620517`.
