@@ -8,9 +8,13 @@ Voir [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md), [nomenclature d'acha
 
 ---
 
-# Matériel — cahier des charges, pas de PCB validé
+# Archives matérielles multi-protocoles — hors MVP actif
 
-> **Révision d'architecture :** `rev-a2-j2534-gmlan-architecture.md` est désormais la référence de périmètre pour la VCI multi-protocoles. Les documents Rev A1 restent des notes historiques de prototype ; leurs tables DLC qui marquent 3/11/12/13 comme NC ou supposent une seconde SWCAN sont supersédées. Aucun schéma KiCad ni PCB fabricable n'est encore présent.
+> **IMPORTANT — ces dossiers STM32G474 / FDCAN / J2534 / SWCAN / DoIP ne définissent pas le matériel à acheter ni à assembler pour le MVP actuel.** Ils sont conservés comme études d'évolution et références historiques. Ils ne doivent pas être mélangés au prototype économique.
+>
+> **Cible active unique :** ESP32-S3-DevKitC-1 + TWAI natif + module SN65HVD230 + inhibition TX 74HC125N THT, un seul canal CAN classique. Pas de NUCLEO, pas de STM32G474, pas de contrôleur CAN externe, pas d'ELM327. Aucun PCB fabricable n'est encore disponible.
+
+Les documents listés ci-dessous décrivent des pistes multi-protocoles antérieures ou des exigences futures. Ils ne sont pas la nomenclature du MVP et ne constituent pas une autorisation de raccordement véhicule.
 
 1. ESP32-S3 comme contrôleur hôte USB, transport et interface Wi-Fi/BLE éventuelle ; il ne pilote jamais directement les lignes véhicule.
 2. STM32G474RET6 comme contrôleur temps réel, avec trois contrôleurs FDCAN indépendants pour HS-GMLAN principal, HS-GMLAN chassis et SWCAN de la Camaro 2012 LFX.
