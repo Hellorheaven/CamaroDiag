@@ -1,6 +1,6 @@
 # CamaroDiagConnector Rev A1 — nomenclature de câblage et registre BOM
 
-**Statut :** dossier de conception préliminaire, non fabricable. Ce document transforme les nets fonctionnels de `rev-a1-electrical-design.md` et le banc `rev-a0-bench.md` en nomenclature de raccordement vérifiable. Il sépare strictement le câblage du prototype Nucleo/DevKit des allocations de la future carte autonome.
+**Statut :** dossier de conception préliminaire historique, non fabricable. Le périmètre DLC multi-réseaux est supersédé par `rev-a2-j2534-gmlan-architecture.md`. Ce document transforme les nets fonctionnels de `rev-a1-electrical-design.md` et le banc `rev-a0-bench.md` en nomenclature de raccordement vérifiable. Il sépare strictement le câblage du prototype Nucleo/DevKit des allocations de la future carte autonome.
 
 ## 1. Règles d'interprétation
 
@@ -35,7 +35,12 @@
 | 6 | `OBD_CAN_H` | protection HS-CAN → transceiver HS-CAN | paire avec pin 14 ; pas de terminaison 120 Ω permanente |
 | 14 | `OBD_CAN_L` | protection HS-CAN → transceiver HS-CAN | paire avec pin 6 |
 | 16 | `VBAT_IN` | fusible/eFuse et protection automobile → pré-régulateur | aucune liaison directe vers 5 V, 3V3 ou VREF |
-| 2, 3, 7–13, 15 | `NC` en Rev A1 | aucun | réserver sans cuivre fonctionnel avant étude OEM |
+| 2 | `OBD_J1850_VPW` / Class 2 selon usage | interface VPW dédiée, sans présumer l'équivalence Class 2 | à confirmer par schéma OEM |
+| 3 / 11 | `OBD_CAN_C_*` | voie CAN différentielle indépendante, routable selon configuration | ne pas traiter comme SWCAN |
+| 7 / 15 | `OBD_KLINE` / `OBD_LLINE` | PHY K-Line et driver L-Line éventuel | haute impédance hors session |
+| 10 | `OBD_J1850_PWM_N` | seconde ligne du PHY PWM | selon J2534-1 |
+| 12 / 13 | `OBD_CHASSIS_CAN_H/L` | transceiver HS-CAN indépendant | voie chassis, si présente sur véhicule |
+| 8 / 9 | `NC` par défaut | réservées/haute impédance | ressources programmables uniquement selon standard et périmètre retenu |
 
 Le mapping DLC doit être comparé au schéma électrique GM correspondant exactement au millésime et au marché de la Camaro avant de déclarer les voies actives. La pin 1 est traitée comme candidate SWCAN, non comme preuve que tous les véhicules ciblés l'utilisent.
 
@@ -101,3 +106,8 @@ Aucun fichier KiCad, footprint, Gerber ou BOM de fabrication n'est créé par ce
 ### Limites d'alimentation NCV7356 à conserver dans le dimensionnement
 
 La plage de caractérisation 5–27 V ne signifie pas fonctionnement continu complet sur toute cette plage : onsemi précise le fonctionnement complet de 6 à 18 V ; entre 5 et 6 V, les niveaux dominants et seuils de réception sont réduits ; entre 18 et 27 V, le fonctionnement normal est limité à une minute à 85 °C. Ne pas traiter 27 V comme tension nominale continue. Les limites absolues load-dump et ISO 7637 du composant ne qualifient pas la protection VBAT de la carte.
+
+
+## 8. Correction de périmètre Rev A2
+
+Les affectations DLC de ce registre Rev A1 étaient volontairement incomplètes. Pour la conception multi-protocoles, utiliser exclusivement la matrice de `rev-a2-j2534-gmlan-architecture.md` : DLC 3/11 est une paire différentielle Mid-Speed/Object HS GMLAN, DLC 12/13 une seconde paire chassis HS-CAN, et DLC 1 est la voie GM SWCAN. Les lignes DLC 2/10 et 7/15 sont également réservées aux couches physiques J1850 et K/L-Line. Ne pas fabriquer le PCB à partir des tableaux Rev A1 seuls.
