@@ -4415,3 +4415,11 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Cette section prépare la capture de la feuille 02_POWER_SUPERVISOR et les liaisons de la feuille 01_DLC_PROTECTION. Aucun MPN de superviseur, gate, valeur passive, footprint ou pinout non vérifié n'a été ajouté.
 - Fichiers modifiés : connectors/hardware/rev-a1-electrical-design.md et docs/WORKLOG_2026-12-22_FLEXFUEL_UI.md.
 - Revue documentaire et statique uniquement. Aucun schéma KiCad/PCB, ERC/DRC, build, test, CI, mesure, flash, communication ECU ou fabrication effectué.
+
+## 29 décembre 2026 — feuille de conception SWCAN Rev A1 détaillée
+
+- Création de connectors/hardware/rev-a1-swc-can-sheet.md comme feuille de câblage fonctionnelle destinée à préparer la future feuille CAO : brochage exact NCV7356D1R2G SOIC-8, nets U5, topologie du circuit d'application onsemi, valeurs de référence, connecteur J_OBD-1, réseau CANH/LOAD, filtrage et protections.
+- Clarification électrique importante : la broche 5 du NCV7356 est une entrée VBAT (plage opérationnelle documentée 5–27 V), pas une alimentation logique 5 V. Le net proposé est donc VBAT_SWCAN_PROT, distinct de +5V_SYS. Le rappel RxD du schéma fabricant vers +5 V ne doit pas être repris tel quel vers le STM32 3,3 V ; le pull-up 3,3 V est consigné comme candidat à confirmer, ou à remplacer par une adaptation de niveau. MODE0/MODE1 restent au niveau bas par défaut (Sleep Mode) et leur activation dépend d'un interlock indépendant.
+- Mise à jour de connectors/hardware/README.md pour référencer cette feuille. Le registre de câblage Rev A1 conserve les corrections de brochage TXU0304 et d'en-tête DevKitC-1 introduites sur la branche pendant cette session.
+- Sources fabricant consultées : datasheet onsemi NCV7356 Rev. 14, notamment brochage SOIC-8, caractéristiques TXD/MODE/RXD, plage VBAT et circuit d'application Figure 11. Les valeurs d'application restent à recalculer/qualifier avec le profil de protection véhicule retenu.
+- Revue documentaire et statique uniquement. Aucun fichier KiCad, footprint, PCB, Gerber, BOM achetable, ERC/DRC, build, test, mesure électrique, flash, communication ECU ou fabrication créé/exécuté. Aucun raccordement véhicule autorisé par cette documentation.
