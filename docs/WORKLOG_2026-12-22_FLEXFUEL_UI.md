@@ -4579,3 +4579,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - README matériel et architecture Rev A2 mis à jour pour référencer cette décision. Le firmware actuel n'est pas déclaré compatible avec FDCAN2/FDCAN3 : leur intégration logicielle reste à faire.
 - Source fabricant : https://www.st.com/resource/en/datasheet/stm32g474re.pdf (Table 1, trois FDCAN ; Table 12, AF/pads LQFP64). Aucun test FDCAN, build, CI, mesure électrique ou essai véhicule n'a été exécuté.
 - Commits : 66bd8221cea4e1e7b8f08a4fee5e5ba08eaba0cf ; a166d9eadaa0986b4d79aead956c7fd13ed6ac14 ; 1dbdc973be3d11699fac531ed5d83bb46a6581cf.
+
+
+## 2026-12-29 — arbre d'alimentation Rev A2 et shortlist MPN
+
+- Création de connectors/hardware/rev-a2-power-tree-candidates.md et référencement dans README + architecture Rev A2.
+- Shortlist documentée (non BOM approuvée) : LM74800QDRRRQ1 pour chemin VBAT/reverse/OVP avec deux MOSFETs externes ; LM65635SRZTRQ1 pour +5V_SYS (3–65 V, 3,5 A, 70 V transitoire <100 ms, AEC-Q100) ; TPS62133AQRGTRQ1 pour +3V3_SYS depuis 5 V (3–17 V, 3 A) ; LM5176QPWPRQ1 pour la sortie J2534 programmable 5–20 V (buck-boost 4,2–55 V, quatre MOSFETs externes).
+- La sélection conserve les composants externes à dimensionner comme décisions ouvertes : TVS et fuse d'entrée, MOSFETs back-to-back, inductances/capacités, sense resistors, compensation, DAC, OVP indépendante, matrice de routage, courant sink pin 15 et supervision/watchdogs. Aucun seuil, valeur passive ou largeur de piste n'est inventé.
+- Sources fabricant : pages produit TI LM74800-Q1, LM65635-Q1, TPS62133A-Q1 et LM5176-Q1. Les MPN exacts sont des candidats actifs repérés ; les stocks ne sont pas confirmés et aucune commande n'est passée.
+- Aucun schéma de puissance KiCad, calcul thermique/transitoire final, ERC/DRC, build, test ou mesure n'a été exécuté.
+- Commits : dbbe8a8cd4f9aa72e1b35c4f2238f12e300e7e0e ; 185f61a0920c5fe726b5075c2e8adf9a714ebde2 ; 682e07ae65e994e1ac24f75b7f22ef9b216a5be0.
