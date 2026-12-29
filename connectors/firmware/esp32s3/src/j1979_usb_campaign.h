@@ -22,7 +22,8 @@ class J1979UsbCampaign {
    public:
     virtual ~Owner()=default;
     virtual InterfaceEvidence currentEvidence(const Profile& profile)=0;
-    // True only if the authorized host and local operator are still present.
+    // True while the authorized host session remains present. For read-only CU/1,
+    // user intent is the authenticated request itself; no second device-side prompt.
     virtual bool currentHost()=0;
     // Preflight evidence describes a qualified electrical configuration,
     // including stable supply, without requiring an enabled CAN channel.
