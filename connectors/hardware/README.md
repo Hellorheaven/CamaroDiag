@@ -17,3 +17,5 @@
 - [Feuille de conception SWCAN Rev A1](rev-a1-swc-can-sheet.md) — brochage NCV7356D1R2G, réseau CANH/LOAD, alimentation VBAT et niveaux logiques côté STM32.
 
 À produire : schéma, BOM avec fiches constructeur, PCB, mesure thermique/transitoires, tests de compatibilité et prototype de banc. **Ne pas raccorder un prototype non validé à un calculateur réel.**
+
+- [Registre de connectivité Rev A1](rev-a1-connectivity.csv) — broches, nets, références et statut de preuve pour préparer la capture CAO ; non netlist de fabrication.

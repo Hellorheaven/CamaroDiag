@@ -4450,3 +4450,11 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Clarification de l'indépendance des deux résistances Rd et de l'absence de lien passif entre VBUS USB, VBAT véhicule, rail système et VREF_BENCH. L'alimentation USB de maintenance reste optionnelle et non décidée.
 - Le MPN/footprint de J_USB, les protections ESD, le réseau CC, la détection VBUS et le raccordement du blindage restent à sélectionner et contrôler. Aucun pin number de footprint propriétaire ni valeur non sourcée n'a été inventé.
 - Revue documentaire et statique uniquement. Aucun schéma KiCad, ERC/DRC, PCB, Gerber, build, test, CI, mesure, flash, raccordement ECU ou fabrication effectué.
+
+
+## 29 décembre 2026 — registre machine-lisible de connectivité Rev A1
+
+- Création de `connectors/hardware/rev-a1-connectivity.csv` pour consolider les broches DLC/USB, les affectations candidates du module ESP32-S3-WROOM-1, le mapping prototype STM32G474RET6, le TXU0304 du banc A0, les transceivers HS-CAN/SWCAN et les signaux du contrat d'interlock TX.
+- Le registre corrige explicitement l'USB natif ESP32-S3 : D+ = GPIO19 (broche module 13), D− = GPIO20 (broche module 14). Les statuts distinguent DATASHEET_PIN, PROTOTYPE_ONLY, APPLICATION_CANDIDATE et TBD. Les broches physiques READY, heartbeats, superviseur, demande d'autorisation, entrée d'alimentation, masses et connecteur BENCH restent non affectés lorsqu'aucune preuve de carte n'existe.
+- Fichiers modifiés : `connectors/hardware/rev-a1-connectivity.csv` (créé), `connectors/hardware/README.md`, et ce journal.
+- Ce CSV est un registre de pré-capture, pas un netlist KiCad vérifié. Aucun schéma KiCad, footprint, PCB, Gerber, BOM fabricable, ERC/DRC ou validation électrique n'est revendiqué. Aucun test, build, compilation, CI, mesure, flash, communication ECU ou fabrication effectué.
