@@ -117,7 +117,7 @@ Le composant CAN-A/B (HS-CAN) peut être choisi dans la famille ISO 11898-2 selo
 
 Le périmètre Camaro retenu est Gen 5, millésimes 2012–2015, moteur 3.6 LFX, ECM E39/E39A. La carte ne doit toutefois pas figer les broches actives à partir d'un schéma SS/ZL1 ou d'une documentation générique.
 
-La matrice finale doit être remplie par année, marché et variante à partir du schéma OEM exact :
+Les schémas de service consultés pour la **Camaro 2012 V6 3.6L** montrent déjà trois réseaux de diagnostic distincts : Low-Speed GMLAN, High-Speed GMLAN et High-Speed GMLAN Bus 2. Les feuilles correspondantes montrent le DLC X84 avec le réseau low-speed sur pin 1, le réseau HS principal sur 6/14 et le réseau HS Bus 2 sur 12/13. Dans ces schémas 2012 V6, aucun réseau Mid-Speed/Object GMLAN DLC 3/11 n'apparaît. Cela ne permet pas de généraliser aux millésimes 2013–2015 ni aux autres marchés/options ; il faut donc éviter de peupler un PHY 3/11 sur le premier lot LFX sans preuve d'usage. La matrice finale doit être remplie par année, marché et variante à partir du schéma OEM exact :
 - DLC pin 1 : présence, raccordement, vitesse et modules sur Low-Speed GMLAN ;
 - DLC 2 : Class 2 / VPW, présence et usage ;
 - DLC 3/11 : présence et identité exacte du réseau ;
@@ -153,7 +153,8 @@ Aucun de ces fichiers de fabrication ne doit être généré à partir de la seu
 - [ST L9637](https://www.st.com/en/automotive-analog-and-power/l9637.html) — candidat actif pour ISO 9141 K-Line.
 - [NXP AU5780A datasheet](https://media.digikey.com/pdf/Data%20Sheets/NXP%20PDFs/AU5780A_2.pdf) et [DigiKey lifecycle](https://www.digikey.fr/en/products/detail/nxp-usa-inc/AU5780AD-112/1023535) — référence J1850 VPW obsolète, non retenue pour production.
 - [SAE J2534-1_0500:2022](https://www.normsplash.com/FreeDownload/175889317/SAE-J-2534-1-0500-2022-en.pdf) — brochage, ProtocolID et alimentation programmable.
-- [GM Mid-Speed GMLAN](https://www.seattleautomotive.com/files/EL06-7401SEM-1.pdf) — niveaux physiques et débit documentés ; confirmer avec l'information OEM exacte de la Camaro.
+- [Camaro 2012 V6-3.6L — Data Communication Schematics](https://charm.li/Chevrolet/2012/Camaro%20V6-3.6L/Repair%20and%20Diagnosis/Powertrain%20Management/Computers%20and%20Control%20Systems/Information%20Bus/Diagrams/Electrical%20Diagrams/) — feuilles High Speed GMLAN, High Speed GMLAN Bus 2 et Low Speed GMLAN (preuve de trois réseaux DLC distincts pour le millésime 2012).
+- [GM Mid-Speed GMLAN](https://www.seattleautomotive.com/files/EL06-7401SEM-1.pdf) — niveaux physiques et débit documentés pour les applications qui utilisent réellement ce réseau ; ce n'est pas une preuve de présence sur la Camaro 2012–2015 LFX.
 - Datasheets fabricants de chaque PHY et composants de protection, à lier à la BOM finale avant capture.
 
 
