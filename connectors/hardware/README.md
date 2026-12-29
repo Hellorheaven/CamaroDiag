@@ -21,3 +21,4 @@
 À produire : schéma, BOM avec fiches constructeur, PCB, mesure thermique/transitoires, tests de compatibilité et prototype de banc. **Ne pas raccorder un prototype non validé à un calculateur réel.**
 
 - [Registre de connectivité Rev A1](rev-a1-connectivity.csv) — broches, nets, références et statut de preuve pour préparer la capture CAO ; non netlist de fabrication.
+- [Plan d'implantation PCB conceptuel Rev A1 (SVG)](rev-a1-pcb-floorplan-concept.svg) — placement relatif des zones DLC, puissance, transceivers, MCU, USB et interlock ; non à l'échelle et non fabricable.

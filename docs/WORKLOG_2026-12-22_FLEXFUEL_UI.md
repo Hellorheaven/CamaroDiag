@@ -4505,3 +4505,12 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Le premier PCB reste limité au diagnostic OBD ; TARGET_VCC_SW et BENCH_BUF_OE sont réservés à une future carte fille et restent hors DLC.
 - Aucune temporisation, valeur de composant, GPIO de production ou MPN d'interlock n'a été inventé. La sélection du watchdog, des gates, des protections et du régulateur dépend encore des datasheets et du budget électrique.
 - Mise à jour de `connectors/hardware/README.md`. Revue documentaire et logique uniquement ; aucun KiCad, footprint, PCB, Gerber, BOM achetable, ERC/DRC, build, test, mesure, flash, communication ECU ou fabrication.
+
+
+## 29 décembre 2026 — plan d'implantation PCB conceptuel Rev A1
+
+- Création de `connectors/hardware/rev-a1-pcb-floorplan-concept.svg` : plan de placement relatif des zones DLC/protections, transceivers HS-CAN et SWCAN, MCU, USB-C, puissance et superviseur/interlock.
+- Le placement suit les contraintes déjà consignées : protections au bord DLC, transceivers proches des protections, voies bus séparées, boucle de puissance éloignée USB/RF et logique sensible, zone RF réservée au module exact, supervision près des commandes d'inhibition TX.
+- Le diagramme reprend le mapping USB confirmé GPIO19 = D− et GPIO20 = D+. Il ne donne aucune dimension, empreinte, largeur de piste ou clearance non calculée ; il est explicitement non à l'échelle.
+- Le schéma fonctionnel Mermaid `rev-a1-wiring-topology.mmd` reste la vue de connectivité ; ce SVG ajoute uniquement l'intention d'implantation PCB.
+- Aucun fichier KiCad, footprint, PCB routé, Gerber, ERC/DRC, BOM fabricable, mesure, test/build/CI, raccordement ECU ou fabrication effectué.
