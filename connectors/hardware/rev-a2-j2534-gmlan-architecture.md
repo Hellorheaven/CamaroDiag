@@ -37,7 +37,7 @@ Cette définition est un objectif de couverture matérielle, pas une affirmation
 | 15 | ISO 9141 L-Line / ressource de programmation selon standard | driver L-Line / étage programmable selon usage | haute impédance hors session |
 | 16 | batterie véhicule | entrée protégée VBAT, jamais un rail logique | alimentation protégée |
 
-**Correction importante par rapport aux schémas Rev A1 :** DLC 3/11 n'est pas à traiter comme une seconde SWCAN par défaut. La documentation GM décrit une paire Mid-Speed GMLAN (+/−) ou Object High-Speed GMLAN (+/−). Elle doit donc aboutir à une voie différentielle CAN appropriée, après confirmation du schéma exact. Le SWCAN GM est la voie DLC 1.
+**Correction importante par rapport aux schémas Rev A1 :** DLC 3/11 n'est pas à traiter comme une seconde SWCAN. Les documents Camaro décrivent selon l'option une paire Mid-Speed GMLAN (+/−) ou Object High-Speed GMLAN (+/−). La voie est donc isolée sur un PHY dédié à qualifier, et non raccordée par défaut à un transceiver HS-CAN standard. Le SWCAN GM reste sur DLC 1.
 
 La fonction de DLC 2 dépend du véhicule : le standard J2534-1 affecte J1850 VPW à cette broche, tandis que GM peut y désigner un bus Class 2 sur des architectures concernées. Ne pas relier VPW à une interface UART ni assimiler Class 2 à SWCAN.
 
@@ -77,12 +77,12 @@ Le support d'une constante API ou d'un ProtocolID ne suffit pas à déclarer le 
 3. **DLC routing / pin matrix :** commutation protégée, break-before-make, état haute impédance au reset, détection de conflit et mesure des broches configurables.
 4. **CAN-A HS :** DLC 6/14, transceiver indépendant, protection ESD/TVS et testpoints.
 5. **CAN-B chassis HS :** DLC 12/13, transceiver indépendant, protection séparée et testpoints.
-6. **CAN-C configurable :** DLC 3/11, transceiver différentiel indépendant ; capacité nominale/FD et modes à sélectionner suivant réseau OEM réel.
+6. **DLC 3/11 optionnel :** contrôleur externe MCP2518FD via SPI2 et PHY différentiel GMLAN dédié à qualifier (Mid-Speed ou Object HS selon option). Ne pas présumer un transceiver HS-CAN ISO 11898-2.
 7. **SWCAN :** DLC 1, transceiver SAE J2411 et réseau LOAD/CANH fabricant.
 8. **J1850 :** étages VPW et PWM séparés, chacun inhibé matériellement ; ne pas fusionner les deux PHY.
 9. **K-Line/L-Line :** PHY K-Line, driver L-Line et sélection/mesure des lignes.
 10. **Programmable voltage / pin supply :** génération et mesure de tension programmable J2534, limitée en courant, sélectionnable par broche et haute impédance lorsqu'inactive.
-11. **MCU temps réel :** STM32G474RET6 candidat, trois contrôleurs FDCAN indépendants pour les trois réseaux Camaro 2012 (HS principal, chassis HS, SWCAN), capture d'horodatage, gestion des buffers et supervision des voies. Voir `rev-a2-stm32g474-pin-allocation.md` pour le mapping LQFP64 et les conflits de broches.
+11. **MCU temps réel :** STM32G474RET6 candidat, trois contrôleurs FDCAN internes pour HS principal, chassis HS et SWCAN ; contrôleur MCP2518FD externe sur SPI2 pour la quatrième voie DLC 3/11 optionnelle. Capture d'horodatage, gestion des buffers et supervision des voies. Voir `rev-a2-stm32g474-pin-allocation.md` pour le mapping LQFP64.
 12. **MCU hôte :** USB device, Wi-Fi/BLE optionnel, protocole de contrôle et transport.
 13. **Safety supervisor :** watchdog indépendant, PGOOD, fault latch, gates TX par PHY, arbitrage des broches, désactivation sur perte de session.
 14. **Interlock/debug/production :** gates TX et états PHY sûrs, watchdogs indépendants, supervision PGOOD, SWD, UART, testpoints protégés et identification sérigraphiée ; aucun connecteur de programmation ECU sur la VCI. Voir `rev-a2-hardware-interlock.md`.
