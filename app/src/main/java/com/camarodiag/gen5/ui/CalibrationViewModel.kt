@@ -3438,6 +3438,12 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val profile = _vehicle.value
         val observation = _calibrationWorkspace.value
         val expectedVin = profile.vin.trim().uppercase(java.util.Locale.ROOT)
+        // Discovery proves a physical J2534 profile responded; it does not identify
+        // the ECU. Snapshot it separately and bind it to this transport epoch.
+        val j2534DiscoveryRouteAtExport = obdManager.captureGmlanIdentityRouteMetadata()
+            ?.takeIf { it.transportKind == "J2534_BRIDGE" }
+        val j2534DiscoveryAtExport = obdManager.captureJ2534ProfileDiscoveryEvidence()
+            ?.takeIf { j2534DiscoveryRouteAtExport != null }
         val connectionGeneration = connectionAttemptGeneration
         val baselineOsCapture = observation.fuelOsIdentityBaseline?.takeIf {
             it.identity.vin == expectedVin
@@ -3461,6 +3467,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 _vehicle.value == profile && hasPremiumLicense() &&
                 latest.gmlanIdentity == observation.gmlanIdentity &&
                 latest.fuelOsIdentityCurrent == observation.fuelOsIdentityCurrent &&
+                (j2534DiscoveryRouteAtExport == null ||
+                    obdManager.captureGmlanIdentityRouteMetadata() == j2534DiscoveryRouteAtExport) &&
+                (j2534DiscoveryAtExport == null ||
+                    obdManager.captureJ2534ProfileDiscoveryEvidence() == j2534DiscoveryAtExport) &&
                 latest.fuelOsIdentityBaseline == observation.fuelOsIdentityBaseline &&
                 (currentOsCapture == null || hasCurrentFlexFuelOperatingSystemRoute(currentOsCapture))
         }
@@ -3589,6 +3599,23 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     put("ecuNames", lines(observation.ecuNameResponse))
                     put("calibrationIds", lines(observation.calibrationIdResponse))
                     put("calibrationVerificationNumbers", lines(observation.cvnResponse))
+                    put("j2534ProfileDiscovery", j2534DiscoveryAtExport?.let { evidence ->
+                        JSONObject().apply {
+                            put("status", "CURRENT_CONNECTION_PROFILE_CONFIRMED")
+                            put("source", "WINDOWS_J2534_READ_ONLY_MODE01_PID00")
+                            put("requestCanId", evidence.requestCanId)
+                            put("responseCanId", evidence.responseCanId)
+                            put("protocolNumber", evidence.protocolNumber)
+                            put("requestPayloadHex", evidence.requestPayloadHex)
+                            put("responsePayloadHex", evidence.responsePayloadHex)
+                            put("transportSessionEpoch", j2534DiscoveryRouteAtExport?.transportSessionEpoch)
+                            put("readOnly", true)
+                            put("ecuIdentityEstablished", false)
+                        }
+                    } ?: JSONObject().apply {
+                        put("status", "NO_CURRENT_AUTOMATIC_DISCOVERY_EVIDENCE")
+                        put("ecuIdentityEstablished", false)
+                    })
                     put("respondingCanAddresses", JSONArray(observation.respondingEcuAddresses))
                     put("observationFromSimulation", observation.ecuIdentityFromSimulation)
                     put(
