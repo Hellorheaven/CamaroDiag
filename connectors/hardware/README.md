@@ -43,3 +43,5 @@ La Rev A2 actuelle reste une étude préliminaire : trois FDCAN du STM32G474 son
 - [Matrice de routage DLC et DoIP](rev-a2-dlc-routing-matrix.md) et [net schedule J1962](rev-a2-dlc-net-schedule.csv) : brochage, DoIP 100BASE-TX option 1/2, activation pin 8, interlocks et état des routes.
 
 - La couche DoIP sur le DLC est spécifiée en 100BASE-TX, avec deux affectations J1962 ISO 13400-4. Le TJA1103 100BASE-T1 ne remplace pas ce PHY DLC.
+
+- [Étude PHY DoIP 100BASE-TX](rev-a2-doip-phy-study.md) : DP83848Q-Q1 présélectionné pour le DLC ; MAC réseau, magnétics et protections restent à fermer.
