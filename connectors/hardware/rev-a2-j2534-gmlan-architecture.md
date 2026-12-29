@@ -111,7 +111,7 @@ Avant de figer ces références, il faut vérifier pour chaque candidat :
 - package, pinout, footprint, disponibilité et statut de cycle de vie ;
 - exigences normatives applicables et dissipation thermique.
 
-Le composant CAN-A/B/C doit être sélectionné selon le protocole et le débit requis ; ne pas copier automatiquement TCAN1042V-Q1 sur toutes les voies. Le transceiver SWCAN reste distinct.
+Le composant CAN-A/B (HS-CAN) peut être choisi dans la famille ISO 11898-2 selon le débit et les protections. La voie DLC 3/11 ne reçoit pas automatiquement le même composant : son PHY GMLAN dédié reste à établir. Le transceiver SWCAN reste distinct.
 
 ## 7. Données véhicule nécessaires avant le routage final
 
@@ -142,9 +142,27 @@ Tant que ces preuves ne sont pas attachées au dossier, les canaux restent indé
 
 Aucun de ces fichiers de fabrication ne doit être généré à partir de la seule architecture présente ici. Le jalon « PCB complet » n'est atteint qu'une fois ces artefacts présents et cohérents.
 
-## 9. Références documentaires de départ
+## 11. Références documentaires de départ
 
 - SAE J2534-1_0500:2022 — tables DLC, ProtocolID, ressources de canaux et alimentation programmable.
 - SAE J2534-2 — extensions de sélection des broches et protocoles optionnels GM SWCAN/GM UART.
 - Documentation de service GM Camaro — définition DLC X84 et réseaux Low-Speed, Mid-Speed/Object, High-Speed et Chassis High-Speed.
+- [TI TCAN1042V-Q1](https://www.ti.com/product/TCAN1042V-Q1) — transceiver HS-CAN ISO 11898-2, une voie.
+- [TI ESD2CANFD36-Q1](https://www.ti.com/product/ESD2CANFD36-Q1) — protection ESD CAN, pas une protection load-dump.
+- [onsemi NCV7356](https://www.onsemi.com/download/data-sheet/pdf/ncv7356-d.pdf) — transceiver SAE J2411 SWCAN.
+- [ST L9637](https://www.st.com/en/automotive-analog-and-power/l9637.html) — candidat actif pour ISO 9141 K-Line.
+- [NXP AU5780A datasheet](https://media.digikey.com/pdf/Data%20Sheets/NXP%20PDFs/AU5780A_2.pdf) et [DigiKey lifecycle](https://www.digikey.fr/en/products/detail/nxp-usa-inc/AU5780AD-112/1023535) — référence J1850 VPW obsolète, non retenue pour production.
+- [SAE J2534-1_0500:2022](https://www.normsplash.com/FreeDownload/175889317/SAE-J-2534-1-0500-2022-en.pdf) — brochage, ProtocolID et alimentation programmable.
+- [GM Mid-Speed GMLAN](https://www.seattleautomotive.com/files/EL06-7401SEM-1.pdf) — niveaux physiques et débit documentés ; confirmer avec l'information OEM exacte de la Camaro.
 - Datasheets fabricants de chaque PHY et composants de protection, à lier à la BOM finale avant capture.
+
+
+## 10. Étude préliminaire des couches physiques J1850 et Mid-Speed
+
+- **J1850 VPW :** le transceiver intégré NXP AU5780A est un candidat historiquement adapté (10,4 kbit/s et mode 4X), mais les références AU5780AD,112 / AU5780AD,118 sont signalées obsolètes et non fabriquées chez les distributeurs consultés. Il ne faut donc pas le retenir pour un nouveau PCB de production ni acheter des stocks anciens sans analyse de cycle de vie. Une solution discrète ou un composant alternatif actif doit être conçue et qualifiée à partir de la norme.
+- **J1850 PWM :** les sources techniques consultées décrivent un étage de puissance discret et une logique de contrôle dédiée, plutôt qu'un transceiver automobile courant à acheter. Le PCB devra séparer le driver BUS+ et le driver BUS−, la réception différentielle, la limitation de courant et les protections ; les valeurs et semi-conducteurs restent à concevoir à partir des exigences SAE et de la charge bus.
+- **Mid-Speed GMLAN :** la documentation GM consultée indique jusqu'à 125 kbit/s et des niveaux distincts sur les deux conducteurs (CAN+ : récessif 0 V / dominant 3,6 V ; CAN− : récessif 5 V / dominant 1,4 V). Cette information interdit de conclure qu'un transceiver HS-CAN ISO 11898-2 classique est interchangeable. La couche physique et les limites électriques exactes doivent être obtenues dans la documentation GM applicable à la variante ciblée.
+- **K-Line :** ST L9637 est un composant actif annoncé par ST pour interface ISO 9141. Il constitue un candidat de départ pour le bloc K-Line, mais le brochage, les niveaux, le mode L-Line, les protections externes et la compatibilité avec les timings ISO 14230 restent à vérifier avant BOM.
+
+Conséquence achat : ne pas commander AU5780A (obsolète), ni des composants discrets J1850/PWM sur la base de schémas de tiers. L9637 reste un candidat documentaire, pas une référence de production approuvée.
+
