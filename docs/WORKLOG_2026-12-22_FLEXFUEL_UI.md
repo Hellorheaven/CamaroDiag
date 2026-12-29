@@ -4157,3 +4157,11 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Aucun test, build, compilation, CI, communication ECU, écriture ECU, actionnement, merge ou release. Il s'agit d'une implémentation statiquement relue, pas d'une validation d'exécution ou matérielle.
 - Issue #144 mise à jour et maintenue ouverte.
 - Prochaine action : intégrer la preuve de découverte à la métadonnée persistante de session et aux exports concernés, puis reprendre la matrice des chemins Linux/Android directs et via pont sans annoncer de compatibilité non raccordée.
+
+## 29 décembre 2026 — correction du repli manuel J2534 dans l'interface
+
+- La première version de l'interface réutilisait la liste de profils UDS dépendante du transport actif ; celle-ci pouvait ne pas contenir les profils du pilote Windows à connecter. Cette dépendance rendait le repli manuel incomplet dans certains états.
+- Ajout d'un état dédié `j2534ManualProfile` et d'un menu manuel autonome proposant les six profils déjà supportés par le pont. Il n'est affiché que lorsque la case d'autodétection est désactivée. La validation des IDs est recalculée selon ce profil dédié.
+- La liste de profils UDS des opérations diagnostiques Android reste inchangée. Les libellés EN/FR sont présents.
+- Fichiers modifiés : `CalibrationWorkspaceScreen.kt`, `values/strings.xml`, `values-fr/strings.xml`.
+- Aucun test, build, compilation, CI ou accès ECU exécuté.
