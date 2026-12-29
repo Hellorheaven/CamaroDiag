@@ -4780,3 +4780,17 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 
 
 - Revue de cohérence native : l'allocation STM32G474 existante réservait FDCAN3 à SWCAN, ce qui contredisait l'objectif de trois CAN FD indépendants + SWCAN + Mid-Speed simultanés. Ajout d'une correction explicite dans `rev-a2-stm32g474-pin-allocation.md` : les trois FDCAN internes doivent être réservés aux trois CAN FD ; SWCAN et Mid-Speed requièrent deux contrôleurs externes indépendants avec leurs PHY distincts. Le MCP2518FD unique documenté ne suffit donc pas à lui seul. L'ancienne allocation reste marquée historique/non fabricable jusqu'à révision du pinout, SPI/IRQ, horloges et budget temps réel.
+
+
+## 2026-12-29 — réorientation CamaroDiagConnector vers un MVP DIY inférieur à 70 €
+
+- L'utilisateur a clarifié que l'objectif n'est pas de répliquer un VCX FD à 400–500 € : le VCX FD étant disponible autour de 150 €, CamaroDiagConnector doit coûter nettement moins cher, avec un plafond de 70 €.
+- Décision : aucun fabricant de PCB/PCBA, aucun assembleur, aucune soudure CMS utilisateur. Cartes de développement et modules déjà assemblés uniquement ; câblage enfichable et THT simple possibles.
+- Revue de l'architecture Rev A2 : l'ESP32 + STM32G474 multi-FDCAN, trois voies CAN FD, SWCAN, Mid-Speed, DoIP, matrice DLC et PCBA n'est pas adaptée au budget. Ces éléments sont rétrogradés au rang de benchmark/évolutions éventuelles, pas de cible MVP.
+- Présélection économique documentée : ESP32-WROOM DevKit (7–15 € indicatifs) + module CAN FD DomoticX ECF01 MCP2518/ISO1042 isolé avec TVS/ESD (13,67 € affichés) + connecteur J1962 (5 € HT) + câbles/boîtier/fournitures. Enveloppe matérielle calculée 37,67–53,67 €, avec réserve de livraison pour viser 46–66 €.
+- Le module ECF01 annonce MCP2518, transceiver ISO1042 isolé, convertisseur DC/DC isolé, TVS/ESD et headers fournis. La disponibilité affichée par le vendeur est incohérente et doit être reconfirmée ; aucune commande n'a été passée.
+- Périmètre MVP : un seul canal CAN classique/CAN FD par SPI, via J1962 pins 6/14 et masses 4/5. Pin 16 VBAT non connectée. SWCAN, K-Line, J1850, Mid-Speed, LIN, ALDL, CCD, DoIP, multi-canaux et API J2534 hors périmètre initial.
+- Le firmware ESP32/MCP2518FD, le protocole USB série vers CamaroDiag et l'intégration hôte restent à développer. Le matériel sélectionné n'est pas encore une interface fonctionnelle.
+- Fichiers modifiés : `connectors/hardware/README.md`, `rev-a2-diy-under-70-eur-mvp.md` (créé), `rev-a2-prototype-module-assessment.md`, `rev-a2-vcx-fd-reference-architecture.md`, `rev-a2-assembly-and-sourcing-strategy.md`, `rev-a2-assembly-interconnect-plan.md`.
+- Aucun achat, test, build, CI, raccordement véhicule, essai ECU, merge ou release. PR #139 reste ouverte en brouillon.
+- Prochaine action : vérifier la disponibilité et la documentation exacte du module ECF01, puis implémenter le firmware MCP2518FD/ESP32 et son protocole USB série dans un lot cohérent. Ne pas démarrer une architecture multi-protocoles avant que cette première liaison soit opérationnelle.

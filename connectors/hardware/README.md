@@ -1,3 +1,13 @@
+# Matériel CamaroDiagConnector — priorité au MVP DIY inférieur à 70 €
+
+> **Décision prioritaire du 29 décembre 2026 :** le premier objectif n'est plus de répliquer toutes les fonctions du VXDIAG VCX FD. Construire une interface DIY fonctionnelle pour CamaroDiag, nettement moins chère que le VCX FD (~150 €), avec un plafond matériel de 70 €, sans fabricant ni assemblage PCBA et sans soudure CMS utilisateur. Voir [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md).
+
+Le premier prototype cible un canal CAN classique/CAN FD par module préassemblé MCP2518FD + ISO1042 isolé + TVS/ESD, piloté par ESP32, relié directement à J1962. Les fonctions SWCAN, K-Line, J1850, DoIP, multi-canaux et J2534 sont hors périmètre initial tant qu'une extension économique et réellement intégrable n'est pas démontrée.
+
+Les documents de grande architecture ci-dessous restent des références comparatives/historiques et ne sont plus des objectifs d'achat ou de fabrication pour le MVP.
+
+---
+
 # Matériel — cahier des charges, pas de PCB validé
 
 > **Révision d'architecture :** `rev-a2-j2534-gmlan-architecture.md` est désormais la référence de périmètre pour la VCI multi-protocoles. Les documents Rev A1 restent des notes historiques de prototype ; leurs tables DLC qui marquent 3/11/12/13 comme NC ou supposent une seconde SWCAN sont supersédées. Aucun schéma KiCad ni PCB fabricable n'est encore présent.
@@ -51,3 +61,7 @@ La Rev A2 actuelle reste une étude préliminaire : trois FDCAN du STM32G474 son
 - [Évaluation des modules préassemblés pour prototype](rev-a2-prototype-module-assessment.md) : vérification des cartes Nucleo/ESP32 et des modules CAN FD, limites de disponibilité et séparation stricte entre banc et interface véhicule.
 
 - [Étude comparative ELM327](rev-a2-elm327-integration-study.md) : analyse conservée à titre documentaire ; l'ELM327 n'est pas retenu dans l'architecture de référence, qui reste native.
+
+
+## Priorité actuelle — prototype DIY sous 70 €
+- [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md) — architecture, budget, périmètre et étapes.

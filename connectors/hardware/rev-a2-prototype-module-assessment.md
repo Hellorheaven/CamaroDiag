@@ -1,77 +1,50 @@
-# CamaroDiagConnector Rev A2 — évaluation des modules préassemblés pour prototype
+# CamaroDiagConnector — évaluation des modules préassemblés pour le MVP DIY <70 €
 
-**Statut :** étude d'approvisionnement et d'intégration pour prototype de banc uniquement. Aucun module n'est approuvé pour raccordement véhicule. Les observations de disponibilité sont ponctuelles et doivent être revérifiées avant commande.
+**Statut :** présélection de modules pour un prototype économique. Aucune commande, aucune qualification véhicule et aucune approbation définitive d'achat.
 
-## 1. Critères obligatoires
+## 1. Critères
 
-Un module n'est acceptable pour le kit de prototype que si :
-- il est livré entièrement assemblé, connecteurs compris ;
-- aucun header, bornier ou composant ne doit être soudé par l'utilisateur ;
-- le brochage, les niveaux logiques, les alimentations, les états au reset et les signaux d'interruption sont documentés ;
-- il peut être relié au reste du prototype par un faisceau ou connecteur prêt à l'emploi ;
-- ses limites électriques sont compatibles avec un banc isolé et limité en énergie ;
-- il n'est pas présenté comme qualifié pour le véhicule si ses protections et sa qualification ne le démontrent pas.
+- Carte et module livrés assemblés, headers et borniers montés.
+- Aucun CMS à souder ni PCBA sous-traitée.
+- Connexions par headers préinstallés, borniers ou faisceaux.
+- Coût total cible 40–55 €, plafond 70 € livré.
+- Un seul canal de diagnostic dans le premier lot ; pas de duplication de contrôleurs.
+- Une fonction ne sera déclarée supportée qu'après intégration firmware et hôte.
 
-Une carte annoncée comme « development board » ou « Click board » n'est pas automatiquement prête à être assemblée sans soudure : les headers et connecteurs optionnels doivent être vérifiés dans la variante exacte vendue.
+## 2. Présélection MVP
 
-## 2. Modules de calcul envisagés
+| Élément | Candidat | Rôle | Prix observé | Statut |
+|---|---|---|---:|---|
+| MCU / USB | ESP32-WROOM DevKit préassemblé | USB série, SPI, traitement | 7–15 € | candidat ; headers à vérifier |
+| CAN FD | DomoticX ECF01 | MCP2518 40 MHz + ISO1042 isolé + DC/DC isolé + TVS/ESD | 13,67 € TTC | candidat prioritaire ; disponibilité à reconfirmer |
+| Connecteur véhicule | J1962 mâle DIAG-AUTO | raccordement CAN-H/L et masses | 5 € HT | candidat |
+| Boîtier / câble / fils | composants standards | protection mécanique et interconnexion | 11–19 € | enveloppe budgétaire |
 
-| Fonction | Référence étudiée | État fabricant / documentation | Décision provisoire |
-|---|---|---|---|
-| Temps réel, 3 contrôleurs FDCAN intégrés | ST NUCLEO-G474RE | Produit ST actif ; carte Nucleo-64 avec STM32G474RE et connectique Arduino/Morpho | candidat prototype, sous réserve d'une version avec headers nécessaires déjà montés |
-| Hôte réseau / Wi-Fi | Espressif ESP32-S3-DevKitC-1 v1.1 | guide officiel disponible ; module ESP32-S3-WROOM-1/-1U/-2 ; E/S sorties sur headers latéraux | candidat prototype, sous réserve d'acheter une version avec headers montés ; pas de soudure utilisateur |
-| Calcul intégré de production | MCU/SoC sur PCBA dédiée | dépend du choix MAC Ethernet, USB, WLAN et du partitionnement final | non sélectionné ; assemblage PCBA usine |
+Le module ECF01 annonce les caractéristiques ci-dessus et est livré avec headers. Sa fiche produit affiche simultanément un compteur de stock et une notification de disponibilité : ne pas considérer le stock comme confirmé avant vérification vendeur.
 
-La NUCLEO-G474RE est répertoriée ACTIVE par ST et sa documentation officielle fournit les schémas, fichiers de fabrication et BOM de la carte. Cela ne garantit pas que toutes les barrettes Morphо soient montées sur chaque unité vendue : la référence de commande et les photos du fournisseur devront confirmer les headers réellement présents.
+## 3. Pourquoi ne pas utiliser la NUCLEO-G474RE et l'architecture multiprocesseur ?
 
-Le guide Espressif décrit les headers d'E/S de la DevKitC-1, mais il ne faut pas présumer que les barrettes sont soudées sur chaque version commercialisée. Le lot devra être acheté uniquement avec connecteurs installés en usine ou remplacé par un module carrier assemblé.
+Elles sont trop coûteuses et trop complexes pour l'objectif économique actuel. Trois FDCAN, un ESP32 séparé, des PHY SWCAN/Mid-Speed, une matrice DLC, une alimentation automobile et une PCBA ne sont pas nécessaires pour démontrer la première liaison CAN de CamaroDiag. Ces éléments restent des pistes d'évolution, pas la BOM du MVP.
 
-## 3. Contrôleurs CAN externes — modules évalués
+## 4. Limites de protocoles
 
-| Référence | Composition documentée | Limite pour CamaroDiagConnector | Décision |
-|---|---|---|---|
-| MikroElektronika MCP2518FD Click (MIKROE-3060) | MCP2518FD SPI + transceiver HS-CAN ATA6563, logique sélectionnable 3,3/5 V, connecteur DB9 et mikroBUS | fabricant/distributeurs consultés indiquent indisponibilité ; PHY ATA6563 = HS-CAN, pas SWCAN ni ISO 11898-3 ; socket mikroBUS absent de la Nucleo | référence de conception seulement, pas d'achat retenu |
-| MikroElektronika MCP251863 Click (MIKROE-4955) | contrôleur CAN FD et transceiver HS-CAN intégrés dans le MCP251863 | disponibilité indiquée OFF/out of stock sur la page consultée ; PHY intégré HS-CAN non interchangeable avec SWCAN ou fault-tolerant CAN | référence de conception seulement, pas d'achat retenu |
-| Microchip ADM00576 + Click compatible | carte mère d'évaluation avec socket mikroBUS et alimentation USB ; nécessite le Click vendu séparément | ajoute un MCU PIC32 et une carte mère qui ne constituent pas le contrôleur externe autonome relié au STM32G474 ; coût/complexité inutiles pour le prototype retenu | non retenu comme architecture de prototype |
+Le premier canal couvre le bus CAN classique et CAN FD via MCP2518FD, mais l'ESP32 ne remplace pas le contrôleur CAN FD : le MCP2518FD le fournit via SPI. Le transceiver ISO1042 assure la couche physique isolée.
 
-Le MCP2518FD Click prouve qu'un module préassemblé peut réunir contrôleur SPI et PHY HS-CAN, mais il ne satisfait pas les voies SWCAN ou Mid-Speed fault-tolerant. Il ne faut pas brancher son ATA6563 à ces réseaux.
+Le premier faisceau ne câble que J1962 pins 6/14 (CAN-H/CAN-L) et 4/5 (masses). La broche 16 (VBAT) reste non raccordée. Le connecteur pin 1 SWCAN, pin 7/15 K/L-Line et pins 2/10 J1850 restent non câblés.
 
-## 4. Architecture prototype recommandée à ce stade
+Le support logiciel du contrôleur MCP2518FD sur ESP32, le transport série vers CamaroDiag et le protocole d'échange doivent être implémentés. Le module seul n'est pas une interface de diagnostic utilisable.
 
-- NUCLEO-G474RE : trois contrôleurs FDCAN internes réservés aux trois voies CAN FD A/B/C du benchmark VCX FD.
-- ESP32-S3-DevKitC-1 : hôte de prototype uniquement si la variante est livrée avec connecteurs installés ; l'interface DoIP reste bloquée tant que le MAC Ethernet MII/RMII n'est pas choisi.
-- Deux contrôleurs CAN externes distincts pour SWCAN et Mid-Speed : ne pas acheter les Click HS-CAN ci-dessus pour ces voies. La solution de référence est une petite carte porteuse PCBA assemblée en usine, avec deux contrôleurs SPI indépendants et deux PHY dédiés choisis selon les normes physiques exactes.
-- Les PHY, protections, interlocks et matrice DLC restent sur une carte d'interface dédiée assemblée en usine. Le prototype de calcul n'est pas raccordé au DLC véhicule.
-- Le prototype de banc doit utiliser un connecteur de test protégé ou un simulateur de bus. Le connecteur J1962 reste absent ou obturé jusqu'à la fermeture des protections et de l'interlock.
+## 5. Solutions de repli / extensions non retenues
 
-Cette architecture préserve la possibilité de remplacer chaque sous-ensemble sans soudure utilisateur, mais ne fige pas le schéma ni les MPN de production.
+- ESP32 TWAI + module SN65HVD230 : solution CAN classique à bas coût, mais pas CAN FD ; ne pas la présenter comme équivalente au module MCP2518FD.
+- MCP2515 + TJA1050 : CAN classique uniquement, 8 octets et pas CAN FD ; non retenu comme cœur du MVP.
+- K-Line L9637 et GM SWCAN NCV7356 : aucun module préassemblé abordable avec brochage/protection suffisamment documentés n'a été confirmé dans cette passe ; ne pas promettre ces protocoles ni acheter des composants nus.
+- J1850 VPW/PWM, Mid-Speed, DoIP et multi-canaux : hors MVP.
 
-## 5. Conséquences connectique
+## 6. Sources
 
-Aucune référence de connecteur n'est approuvée dans cette étape. Les règles à appliquer au choix :
-- connecteurs puissance distincts, verrouillés et dimensionnés après calcul des courants ;
-- connecteurs logiques détrompés, accessibles et fournis avec faisceaux présertis ;
-- paires CAN et Ethernet conservées en différentiel, avec connecteurs et longueurs compatibles avec l'impédance et le débit ;
-- aucun connecteur Dupont, breadboard ou bornier ouvert sur une ligne reliée au véhicule ;
-- toutes les cartes/modules livrés avec les headers déjà montés par le fabricant.
+- DomoticX ECF01 : https://domoticx.net/webshop/can-bus-fd-classic-20b-communication-module-33v-spi-mcp2518-40mhz-iso1042-isolated-tvs-esd-protection-domoticx-experience-ecf01-v1/
+- ESP-IDF TWAI : https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/twai.html
+- DIAG-AUTO J1962 mâle : https://www.diag-auto.com/fr/cables-specifiques-non-eobd-/1089-cable-obd2-16-broches.html
 
-Les références de connecteurs seront sélectionnées après définition des courants, débits, contraintes CEM, température, vibration, cycles d'insertion et distances d'isolement.
-
-## 6. Sources fabricant et fournisseurs consultées
-
-- ST NUCLEO-G474RE : https://www.st.com/en/evaluation-tools/nucleo-g474re.html
-- Espressif ESP32-S3-DevKitC-1 v1.1 : https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html
-- Microchip MCP2518FD : https://www.microchip.com/en-us/product/mcp2518fd
-- Microchip ADM00576 : https://www.microchip.com/en-us/development-tool/adm00576
-- MikroElektronika MCP2518FD Click : https://www.mikroe.com/mcp2518fd-click
-- MikroElektronika MCP251863 Click : https://www.mikroe.com/mcp251863-click
-
-## 7. État et prochaines décisions
-
-**Candidats de prototype :** NUCLEO-G474RE et ESP32-S3-DevKitC-1, sous condition stricte de livraison avec connecteurs déjà montés.
-
-**Non retenus à l'achat :** MCP2518FD Click et MCP251863 Click, à cause de leur disponibilité consultée et/ou de leur PHY HS-CAN inadapté aux voies SWCAN/Mid-Speed.
-
-**À réaliser ensuite :** choisir les références exactes de cartes avec headers préinstallés, établir le brochage de faisceau entre Nucleo/ESP32 et carte porteuse, puis spécifier la PCBA externe à deux contrôleurs SPI et PHY distincts.
-
-**Non réalisé :** commande, montage, schéma KiCad, PCB, fabrication, mesure, test logiciel, test électrique ou essai véhicule. Ne pas acheter sur la seule base de cette étude.
+Aucun achat, câblage final, test logiciel, test électrique ou essai véhicule n'a été réalisé.

@@ -1,3 +1,7 @@
+> **Décision de périmètre du 29 décembre 2026 :** le VCX FD reste un benchmark fonctionnel uniquement. Il n'est pas la cible à cloner ni une BOM. La cible prioritaire est désormais un prototype DIY CamaroDiagConnector inférieur à 70 €, sans fabricant, sans PCBA sous-traitée et sans CMS à souder par l'utilisateur. Le premier lot est un canal CAN/CAN FD modulaire préassemblé ; les autres protocoles et les trois canaux simultanés ne sont pas promis dans le MVP. Voir [rev-a2-diy-under-70-eur-mvp.md](rev-a2-diy-under-70-eur-mvp.md).
+
+---
+
 # CamaroDiagConnector Rev A2 — référence fonctionnelle VXDIAG VCX FD
 
 **Statut :** architecture de référence / étude de conception. Ce document ne constitue ni une rétro-ingénierie du VCX FD, ni un schéma électrique validé, ni une BOM prête à l'achat ou à la fabrication.
