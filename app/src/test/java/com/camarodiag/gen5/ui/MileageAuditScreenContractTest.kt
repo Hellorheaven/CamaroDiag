@@ -148,4 +148,15 @@ class MileageAuditScreenContractTest {
         assertTrue(context.contains("invalidateEnhancedUdsReads()"))
         assertTrue(context.contains("_mileageReport.value=null"))
     }
+
+    @Test fun savedSessionExportRetainsJ2534AdapterEvidenceOnlyForMatchingVin() {
+        val main = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val save = main.substringAfter("fun saveCurrentSession()").substringBefore("fun deleteSavedSession(")
+        assertTrue(save.contains("_obdScanReport.value"))
+        assertTrue(save.contains(".takeIf { it.vin == v.vin }"))
+        assertTrue(save.contains(".adapterInfo"))
+        assertTrue(save.contains(".put(\"obdScanAdapterInfo\", obdScanAdapterInfo?.let(::JSONObject) ?: JSONObject.NULL)"))
+        val export = File("src/main/java/com/camarodiag/gen5/ui/ObdScanJsonExport.kt").readText()
+        assertTrue(export.contains("JSONObject(report.adapterInfo)"))
+    }
 }

@@ -4311,3 +4311,10 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Fichiers modifiés : J2534BridgeTransport.kt, J2534BridgeProtocolTest.kt et ce journal. ObdScanJsonExport.kt a été inspecté : son champ adapterInfo existant assure la sérialisation sans modification supplémentaire.
 - Régression source ajoutée, non exécutée : contrôle les valeurs exactes de la projection et l'absence de métadonnées lorsqu'aucune découverte automatique n'a eu lieu.
 - Validation : revue statique uniquement ; aucun test, build, compilation, CI, communication ECU, écriture, actionnement, modification Firebase, merge ou release.
+
+## 29 décembre 2026 — conservation des métadonnées J2534 dans la sauvegarde de session
+
+- Extension du raccordement #144 : après ajout des métadonnées au rapport de scan OBD, la sauvegarde de session générale ne les incluait toujours pas. Le JSON de session contient maintenant `obdScanAdapterInfo` lorsque le rapport OBD associé au VIN actuellement sélectionné existe. Les données proviennent du snapshot du rapport au moment du clic ; elles sont omises (JSON null) en l'absence de rapport correspondant au VIN.
+- Les champs exportés peuvent inclure la sélection automatique confirmée, les IDs CAN, le protocole et les octets 0100/4100 déjà validés. Un rapport d'un autre VIN n'est jamais réutilisé. Le schéma de base de données des sessions listées n'est pas modifié ; il s'agit de la sauvegarde JSON exportée.
+- Fichiers modifiés : MainViewModel.kt, MileageAuditScreenContractTest.kt et ce journal. Régression source ajoutée, non exécutée.
+- Validation : revue statique seulement ; aucun test, build, compilation, CI, communication ECU, écriture, actionnement, modification Firebase, merge ou release.
