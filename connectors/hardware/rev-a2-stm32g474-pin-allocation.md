@@ -174,3 +174,12 @@ Nouvelle affectation logique :
 Le MCP2518FD peut être étudié pour les deux voies externes, mais deux circuits distincts sont requis si SWCAN et Mid-Speed doivent fonctionner simultanément. Les deux contrôleurs externes peuvent partager SPI2 seulement avec CS et IRQ distincts, horloges/reset correctement gérés et débit SPI démontré. Les IRQ temps réel ne passent pas par le TCA9539.
 
 Les anciennes lignes du tableau FDCAN3→SWCAN et MCP2518FD→Mid-Speed ne sont donc plus le mapping cible. Le pinout détaillé doit être refait : l'affectation physique des CS/IRQ du second contrôleur externe n'est pas encore décidée. Voir `rev-a2-vcx-fd-channel-controller-matrix.md`.
+
+
+## 11. Conflit de capacité — trois CAN FD + SWCAN + Mid-Speed
+
+**Correction d'architecture requise avant toute capture PCB :** l'allocation actuelle des sections 1–2 affecte FDCAN3 à SWCAN. Elle ne permet donc pas de conserver simultanément trois canaux CAN FD indépendants et une voie SWCAN. Or la cible fonctionnelle VCX FD de CamaroDiagConnector exige trois CAN FD indépendants, une voie SWCAN GM et une voie Mid-Speed/fault-tolerant lorsque le profil véhicule la requiert.
+
+Conséquence : les trois FDCAN internes du STM32G474 doivent être réservés aux trois voies CAN FD. La voie SWCAN nécessite un contrôleur de liaison indépendant et un PHY SAE J2411 dédié ; la voie Mid-Speed nécessite un autre contrôleur indépendant et un PHY ISO 11898-3 distinct. Le budget devient donc cinq contrôleurs CAN indépendants dans la configuration complète : trois FDCAN internes + deux contrôleurs externes. Le MCP2518FD unique actuellement placé sur SPI2 ne couvre au mieux qu'une des deux voies supplémentaires ; un second contrôleur externe, ou une architecture processeur/contrôleur différente, doit être étudié.
+
+La table d'affectation actuelle des FDCAN1/2/3 vers HS principal/chassis/SWCAN est donc **obsolète comme cible finale**. Elle est conservée pour l'historique de l'étude, mais ne doit pas servir de netlist ni de base de PCB. La prochaine révision devra réaffecter FDCAN3 à un troisième réseau CAN FD, définir deux contrôleurs externes (SWCAN et Mid-Speed) et recalculer SPI/IRQ/reset/horloges, budget de latence et ressources processeur. Aucun brochage MCU final n'est figé par cette correction.
