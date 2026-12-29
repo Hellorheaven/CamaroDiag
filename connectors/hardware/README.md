@@ -1,20 +1,10 @@
 # Matériel CamaroDiagConnector — MVP DIY sous 70 €
 
-> **Décision prioritaire du 29 décembre 2026 :** interface construite par l'utilisateur, sans fabricant, sans PCBA, sans soudure CMS, budget plafond 70 €. Le premier lot utilise ESP32-S3 TWAI + module transceiver SN65HVD230 pour un seul canal CAN classique. Voir [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md).
+> **Seule cible active :** interface construite par l'utilisateur, sans fabricant, sans PCBA et sans soudure CMS. Budget livré visé 43–57 €, plafond absolu 70 €. Le premier lot est un seul canal CAN classique pour la Camaro Gen 5 : ESP32-S3 TWAI + module SN65HVD230 + inhibition matérielle TX en 74HC125 DIP-14 THT.
 
-Le VCX FD reste un benchmark, pas un modèle à cloner. CAN FD multi-canaux, SWCAN, K-Line, J1850, DoIP et J2534 sont hors périmètre initial. La compatibilité logicielle directe TWAI doit encore être intégrée : le firmware actuel n'active pas encore ce chemin.
+Le VCX FD (~150 €) reste un benchmark, pas un modèle à cloner. On ne paie pas pour CAN FD, multi-canaux ou protocoles legacy qui ne sont pas nécessaires au premier objectif. ELM327 n'est pas retenu. L'intégration firmware USB directe et la revue électrique restent à faire ; l'interface n'est pas encore fonctionnelle ni autorisée au raccordement véhicule.
 
-Les documents de grande architecture ci-dessous restent des références comparatives/historiques et ne sont pas la BOM du MVP.
-
----
-
-# Matériel CamaroDiagConnector — priorité au MVP DIY inférieur à 70 €
-
-> **Décision prioritaire du 29 décembre 2026 :** le premier objectif n'est plus de répliquer toutes les fonctions du VXDIAG VCX FD. Construire une interface DIY fonctionnelle pour CamaroDiag, nettement moins chère que le VCX FD (~150 €), avec un plafond matériel de 70 €, sans fabricant ni assemblage PCBA et sans soudure CMS utilisateur. Voir [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md).
-
-Le premier prototype cible un canal CAN classique/CAN FD par module préassemblé MCP2518FD + ISO1042 isolé + TVS/ESD, piloté par ESP32, relié directement à J1962. Les fonctions SWCAN, K-Line, J1850, DoIP, multi-canaux et J2534 sont hors périmètre initial tant qu'une extension économique et réellement intégrable n'est pas démontrée.
-
-Les documents de grande architecture ci-dessous restent des références comparatives/historiques et ne sont plus des objectifs d'achat ou de fabrication pour le MVP.
+Voir [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md), [nomenclature d'achat](rev-a2-purchase-bom.md), [plan d'interconnexion](rev-a2-assembly-interconnect-plan.md), [stratégie d'assemblage](rev-a2-assembly-and-sourcing-strategy.md) et [évaluation des modules](rev-a2-prototype-module-assessment.md).
 
 ---
 
