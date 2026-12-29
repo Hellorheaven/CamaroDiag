@@ -2,12 +2,12 @@
 
 > **Révision d'architecture :** `rev-a2-j2534-gmlan-architecture.md` est désormais la référence de périmètre pour la VCI multi-protocoles. Les documents Rev A1 restent des notes historiques de prototype ; leurs tables DLC qui marquent 3/11/12/13 comme NC ou supposent une seconde SWCAN sont supersédées. Aucun schéma KiCad ni PCB fabricable n'est encore présent.
 
-1. Un ESP32-S3 pour USB et contrôle (et éventuellement Wi-Fi/BLE pour diagnostic non destructif).
-2. Un contrôleur temps réel optionnel (STM32G4 selon référence et capacité CAN/FDCAN vérifiées).
-3. Un transceiver HS CAN + protection automobile pour DLC 6/14, et un transceiver **SAE J2411 Single-Wire CAN** distinct pour DLC 1, sans connexions directes aux GPIO.
-4. Alimentation véhicule résistante aux transitoires, inversion, surtension et ESD.
-5. **Connecteur de banc séparé** avec alimentation à tension sélectionnée/mesurée et interverrouillage ; adaptateurs I²C 24xx, SPI 25xx, Microwire 93xx et NOR SPI, socket ZIF/clip validé.
-6. Adaptateurs MCU internes BOOT/BDM/Nexus/JTAG en option, selon référence exacte ; ne pas assimiler un MCU à une EEPROM SPI.
+1. ESP32-S3 comme contrôleur hôte USB, transport et interface Wi-Fi/BLE éventuelle ; il ne pilote jamais directement les lignes véhicule.
+2. STM32G474RET6 comme contrôleur temps réel, avec trois contrôleurs FDCAN indépendants pour HS-GMLAN principal, HS-GMLAN chassis et SWCAN de la Camaro 2012 LFX.
+3. Trois PHY physiques séparés pour DLC 6/14, 12/13 et 1 ; J2534 ajoute les blocs K-Line/L-Line et J1850 VPW/PWM si le périmètre de compatibilité complet est conservé. Chaque PHY possède ses protections et son interlock TX.
+4. Alimentation VBAT protégée contre inversion, surtension, transitoires, court-circuit et ESD, avec rails 5 V/3,3 V et sortie programmable J2534 séparée.
+5. Matrice J1962 haute impédance au repos, break-before-make et allocation des broches vérifiée ; aucune GPIO MCU n'est raccordée directement au DLC.
+6. **Connecteur de banc séparé** pour mémoire/MCU, avec alimentation à tension sélectionnée/mesurée et interverrouillage ; adaptateurs I²C 24xx, SPI 25xx, Microwire 93xx et NOR SPI, socket ZIF/clip validé.
 
 ## Dossiers de conception
 - [Interlock matériel Rev A2](rev-a2-hardware-interlock.md) — surveillance séparée ESP32/STM32, watchdogs latched, états inactifs des PHY et séquence de coupure.
