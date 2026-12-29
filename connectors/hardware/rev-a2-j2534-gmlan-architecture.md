@@ -1,0 +1,150 @@
+# CamaroDiagConnector — architecture physique J2534 / GMLAN, base de capture Rev A2
+
+**Statut :** architecture de capture et exigences de routage. Ce document corrige le périmètre physique Rev A1. Il ne constitue pas encore un schéma KiCad approuvé ni une déclaration de conformité SAE J2534.
+
+## 1. Décision d'architecture
+
+Le Connector est une VCI autonome. Il ne dépend d'aucun adaptateur OBD/J2534 externe. Le PCB doit séparer les voies physiques, les ressources DLC et les contrôleurs logiques. Aucun bus ne doit être raccordé directement à une GPIO.
+
+Le premier PCB complet est défini comme une carte VCI multi-protocoles, avec :
+- deux voies CAN HS indépendantes et sélectionnables (DLC 6/14 et 12/13) ;
+- une voie CAN supplémentaire routable vers DLC 3/11, dont le rôle réel (Mid-Speed GMLAN ou Object High-Speed GMLAN) est déterminé par configuration documentée ;
+- une voie GM Low-Speed GMLAN / SAE J2411 SWCAN sur DLC 1 ;
+- une voie SAE J1850 VPW sur DLC 2 et une voie J1850 PWM sur DLC 2/10 ;
+- une voie K-Line ISO 9141 / ISO 14230 sur DLC 7, avec L-Line sur DLC 15 si l'initialisation l'exige ;
+- une architecture d'extension J2534-2 pour GM UART et fonctions spécifiques, uniquement après définition électrique et preuve d'usage ;
+- routage des pins programmable et interverrouillé, avec haute impédance sur toute broche inactive ;
+- firmware Pass-Thru, transport USB et pilote Windows séparés des circuits de couche physique.
+
+Cette définition est un objectif de couverture matérielle, pas une affirmation que toutes les broches/réseaux sont présentes sur chaque Camaro 2012–2015.
+
+## 2. Matrice DLC corrigée
+
+| DLC | Fonction normalisée / GM documentée | Circuit physique à prévoir | Décision |
+|---:|---|---|---|
+| 1 | GM Low-Speed GMLAN / Single-Wire CAN | transceiver SWCAN dédié, réseau d'application fabricant, gate TX | voie dédiée |
+| 2 | SAE J1850 VPW (J2534-1) ; terminal Class 2 GM sur certaines architectures | interface VPW dédiée et isolable | voie dédiée |
+| 3 | Mid-Speed GMLAN (+) ou Object High-Speed GMLAN (+) selon véhicule | entrée d'une voie CAN différentielle configurable | voie CAN indépendante |
+| 4 | masse châssis | retour protégé, stratégie de masse à définir | dédié |
+| 5 | masse signal | référence signal | dédié |
+| 6 | HS-CAN (+) | transceiver CAN indépendant A | voie CAN A |
+| 7 | ISO 9141 / ISO 14230 K-Line | transceiver K-Line automobile | voie dédiée |
+| 9 | ressource J2534 programmable sur certaines configurations standard | étage de tension programmable, haute impédance par défaut | à intégrer si conformité J2534-1 revendiquée |
+| 10 | SAE J1850 PWM (−) | interface PWM différentielle | voie dédiée |
+| 11 | Mid-Speed GMLAN (−) ou Object HS GMLAN (−) | paire de la voie CAN DLC 3/11 | voie CAN indépendante |
+| 12/13 | Chassis HS-GMLAN (+/−) | transceiver CAN indépendant B | voie CAN B |
+| 14 | HS-CAN (−) | paire du transceiver CAN A | voie CAN A |
+| 15 | ISO 9141 L-Line / ressource de programmation selon standard | driver L-Line / étage programmable selon usage | haute impédance hors session |
+| 16 | batterie véhicule | entrée protégée VBAT, jamais un rail logique | alimentation protégée |
+
+**Correction importante par rapport aux schémas Rev A1 :** DLC 3/11 n'est pas à traiter comme une seconde SWCAN par défaut. La documentation GM décrit une paire Mid-Speed GMLAN (+/−) ou Object High-Speed GMLAN (+/−). Elle doit donc aboutir à une voie différentielle CAN appropriée, après confirmation du schéma exact. Le SWCAN GM est la voie DLC 1.
+
+La fonction de DLC 2 dépend du véhicule : le standard J2534-1 affecte J1850 VPW à cette broche, tandis que GM peut y désigner un bus Class 2 sur des architectures concernées. Ne pas relier VPW à une interface UART ni assimiler Class 2 à SWCAN.
+
+## 3. Ressources physiques J2534
+
+J2534 est un contrat entre l'application, le pilote Pass-Thru et les ressources matérielles. Chaque canal physique doit réserver ses broches DLC et ses ressources de contrôle. Les demandes de canaux qui entrent en conflit doivent être refusées proprement.
+
+### 3.1 Couche J2534-1 à couvrir avant toute revendication de conformité
+
+| Protocole J2534 | Broches usuelles J1962 | Ressource matérielle |
+|---|---|---|
+| J1850VPW | 2 | PHY VPW |
+| J1850PWM | 2 et 10 | PHY PWM différentiel |
+| ISO9141 | 7, option L-Line 15 | PHY K-Line + driver L-Line |
+| ISO14230 | 7, option L-Line 15 | PHY K-Line + driver L-Line |
+| CAN | 6/14 par défaut ; pins alternatives via ressources prévues | contrôleur CAN + PHY sélectionné |
+| ISO15765 | 6/14 par défaut ; pins alternatives selon canal | contrôleur CAN + ISO-TP matériel/firmware selon contrat |
+| J2610 | configurations A/B et broches définies par SAE | PHY et alimentation programmable dédiés |
+
+Les canaux J2534-1 partagent parfois des broches physiques, mais ils ne doivent jamais partager simultanément un driver actif sans arbitrage. Le firmware doit maintenir un registre d'allocation des broches et refuser les conflits avant toute activation électrique.
+
+### 3.2 Extensions J2534-2 orientées GM
+
+| Extension | Usage | Exigence |
+|---|---|---|
+| SW_CAN / SW_ISO15765 | GM Single-Wire CAN | transceiver SWCAN dédié DLC 1 et temporisations conformes |
+| CAN_PS / ISO15765_PS | CAN sur broches alternatives | routage commutable vers DLC 3/11 ou 12/13 selon pin map autorisée |
+| GM_UART | réseau GM propriétaire | ne pas implémenter sans définition électrique et preuve de brochage/protocole |
+| autres extensions | vendor-specific | déclarer unsupported tant que PHY et sémantique ne sont pas réalisés |
+
+Le support d'une constante API ou d'un ProtocolID ne suffit pas à déclarer le canal supporté : il faut une voie électrique complète, la réservation des pins, les timings, les erreurs, les files Rx/Tx et les contrôles d'état.
+
+## 4. Architecture de blocs PCB
+
+1. **J_OBD + protection d'entrée :** connecteur J1962, VBAT, retours de masse, protection impulsionnelle coordonnée par voie et mesure d'entrée.
+2. **Power front-end :** fusible/eFuse, protection inversion, suppression surtension, buck automobile, rails 5 V/3,3 V, mesure et superviseur.
+3. **DLC routing / pin matrix :** commutation protégée, break-before-make, état haute impédance au reset, détection de conflit et mesure des broches configurables.
+4. **CAN-A HS :** DLC 6/14, transceiver indépendant, protection ESD/TVS et testpoints.
+5. **CAN-B chassis HS :** DLC 12/13, transceiver indépendant, protection séparée et testpoints.
+6. **CAN-C configurable :** DLC 3/11, transceiver différentiel indépendant ; capacité nominale/FD et modes à sélectionner suivant réseau OEM réel.
+7. **SWCAN :** DLC 1, transceiver SAE J2411 et réseau LOAD/CANH fabricant.
+8. **J1850 :** étages VPW et PWM séparés, chacun inhibé matériellement ; ne pas fusionner les deux PHY.
+9. **K-Line/L-Line :** PHY K-Line, driver L-Line et sélection/mesure des lignes.
+10. **Programmable voltage / pin supply :** génération et mesure de tension programmable conforme au profil J2534 retenu, limité en courant et haute impédance lorsqu'inactif.
+11. **MCU temps réel :** contrôleur(s) CAN/FDCAN, capture d'horodatage, gestion des buffers et supervision des voies.
+12. **MCU hôte :** USB device, Wi-Fi/BLE optionnel, protocole de contrôle et transport.
+13. **Safety supervisor :** watchdog indépendant, PGOOD, fault latch, gates TX par PHY, arbitrage des broches, désactivation sur perte de session.
+14. **Debug/production :** SWD, UART, testpoints protégés et identification sérigraphiée ; aucun connecteur de programmation ECU sur la VCI.
+
+## 5. Règles d'interconnexion et sécurité
+
+- Chaque PHY a son propre TX gate indépendant et un état matériel récessif/inactif par défaut.
+- Toutes les broches DLC non allouées sont haute impédance ; pas de pull-up/down involontaire vers VBAT ou un rail logique.
+- Une broche ne peut être connectée qu'à un seul PHY actif. La commutation est break-before-make et vérifiée par le contrôleur de sécurité.
+- Le routage ne commute jamais une ligne sous émission. La séquence impose fermeture du canal, inhibition TX, haute impédance, commutation, contrôle électrique, puis ouverture du canal.
+- Le front-end doit tolérer la présence de VBAT sur DLC 16 et les courts-circuits raisonnablement prévisibles selon les normes retenues ; les valeurs TVS/eFuse/buck ne sont pas sélectionnées avant le profil de transitoires.
+- Les domaines USB VBUS, VBAT véhicule et sorties de tension programmable sont distincts et protégés contre le retour d'énergie.
+- Le firmware de la VCI ne permet pas à une application hôte brute de forcer les gates ou de contourner le registre de ressources.
+- Une perte de heartbeat, brownout, surintensité, timeout ou déconnexion force l'arrêt des émissions et la libération des broches.
+
+## 6. Décisions de composants encore ouvertes
+
+Aucun MPN de PHY VPW, PWM, K-Line/L-Line, commutateurs analogiques haute tension, eFuse, buck, superviseur, watchdog, générateur programmable ou connecteur n'est approuvé par ce document.
+
+Avant de figer ces références, il faut vérifier pour chaque candidat :
+- plage de tension et profils transitoires supportés ;
+- comportement court-circuit, inversion, surcharge et défaut de masse ;
+- niveaux logiques et compatibilité 3,3 V ;
+- mode veille, état hors tension et haute impédance ;
+- capacités parasites, temps de montée/descente, temporisations et débit ;
+- package, pinout, footprint, disponibilité et statut de cycle de vie ;
+- exigences normatives applicables et dissipation thermique.
+
+Le composant CAN-A/B/C doit être sélectionné selon le protocole et le débit requis ; ne pas copier automatiquement TCAN1042V-Q1 sur toutes les voies. Le transceiver SWCAN reste distinct.
+
+## 7. Données véhicule nécessaires avant le routage final
+
+Le périmètre Camaro retenu est Gen 5, millésimes 2012–2015, moteur 3.6 LFX, ECM E39/E39A. La carte ne doit toutefois pas figer les broches actives à partir d'un schéma SS/ZL1 ou d'une documentation générique.
+
+La matrice finale doit être remplie par année, marché et variante à partir du schéma OEM exact :
+- DLC pin 1 : présence, raccordement, vitesse et modules sur Low-Speed GMLAN ;
+- DLC 2 : Class 2 / VPW, présence et usage ;
+- DLC 3/11 : présence et identité exacte du réseau ;
+- DLC 6/14 : réseau ECM et débit ;
+- DLC 7/15 : K/L-Line présente ou absente ;
+- DLC 12/13 : réseau châssis présent ou absent ;
+- brochage et identité ECM E39/E39A, alimentation et masses de l'interface ;
+- éventuels réseaux supplémentaires requis par les fonctions CamaroDiag visées.
+
+Tant que ces preuves ne sont pas attachées au dossier, les canaux restent indépendants et configurables, mais aucun véhicule n'est déclaré compatible sur l'ensemble des broches.
+
+## 8. Livrables CAO requis pour déclarer le PCB complet
+
+- projet KiCad versionné avec feuilles hiérarchiques et symboles de bibliothèque ;
+- schéma complet avec références, valeurs, MPN, nets, connecteurs et testpoints ;
+- footprints liés aux MPN exacts, vérifiés sur datasheets et land patterns fabricants ;
+- PCB avec stack-up, classes de nets, largeur/clearance calculées, plans de retour et keep-outs ;
+- BOM achat avec fabricants, MPN, alternatives approuvées, quantités et statut d'approvisionnement ;
+- fichiers de fabrication Gerber/ODB++, perçage, pick-and-place, assemblage et plans mécaniques ;
+- rapports ERC/DRC sans erreurs non justifiées, revue de layout, calcul thermique et de puissance ;
+- procédure de bring-up banc et matrice de vérification des PHY, interlocks et états hors tension.
+
+Aucun de ces fichiers de fabrication ne doit être généré à partir de la seule architecture présente ici. Le jalon « PCB complet » n'est atteint qu'une fois ces artefacts présents et cohérents.
+
+## 9. Références documentaires de départ
+
+- SAE J2534-1_0500:2022 — tables DLC, ProtocolID, ressources de canaux et alimentation programmable.
+- SAE J2534-2 — extensions de sélection des broches et protocoles optionnels GM SWCAN/GM UART.
+- Documentation de service GM Camaro — définition DLC X84 et réseaux Low-Speed, Mid-Speed/Object, High-Speed et Chassis High-Speed.
+- Datasheets fabricants de chaque PHY et composants de protection, à lier à la BOM finale avant capture.
