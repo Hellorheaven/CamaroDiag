@@ -63,7 +63,7 @@ Les GPIO de commande, heartbeat, READY et retours sécurité sont maintenant pr�
   - PB10/PB11 pads 30/33 : GPIO libres pour I2C logiciel expander ; PC5 pad 23 : entrée EXTI J1850 PWM RX.
 - Schéma NUCLEO-G474RE MB1367 Rev C05 : https://www.st.com/resource/en/schematic_pack/mb1367-g474re-c05_schematic.pdf
 
-Aucun schéma KiCad, ERC/DRC, test FDCAN simultané ou mesure de transceiver n'a été exécuté à ce stade. Sources complémentaires : Microchip MCP2518FD https://www.microchip.com/en-us/product/mcp2518fd ; TI TCA9539-Q1 https://www.ti.com/product/TCA9539-Q1.
+Aucun schéma KiCad, ERC/DRC, test FDCAN simultané ou mesure de transceiver n'a été exécuté à ce stade. Sources complémentaires : Microchip MCP2518FD https://www.microchip.com/en-us/product/mcp2518fd ; TI TCA9539-Q1 https://www.ti.com/product/TCA9539-Q1 ; NXP TJA1055T https://www.nxp.com/products/TJA1055T et https://www.nxp.com/docs/en/data-sheet/TJA1055.pdf.
 
 
 ## 7. Allocation étendue des périphériques et contrôles (candidate)
@@ -115,7 +115,7 @@ Cette allocation permet de poursuivre la capture du schéma hiérarchique, mais 
 
 ## 9. Extension DLC 3/11 — contrôleur externe SPI
 
-La quatrième voie différentielle optionnelle utilise un contrôleur MCP2518FD (automotive-grade variant à sélectionner) et un PHY GMLAN séparé. Le MCP2518FD implémente la couche liaison CAN 2.0B/CAN FD ; il ne remplace pas le transceiver physique. Il accepte 2,7–5,5 V, se pilote en SPI jusqu'à 17 MHz, offre des interruptions et un horodatage 32 bits ; le fabricant indique des versions automotive-grade AEC-Q100 Grade 0/1.
+La quatrième voie différentielle optionnelle utilise un contrôleur MCP2518FD (automotive-grade special order code à obtenir) et un PHY GMLAN séparé. Pour le réseau Mid-Speed ISO 11898-3, TJA1055T/3/2Z (NXP, SO14, logique 3 V, 125 kbit/s) est le candidat PHY prioritaire. Si le réseau confirmé est Object HS, un transceiver ISO 11898-2 distinct sera requis. Le MCP2518FD implémente la couche liaison CAN 2.0B/CAN FD ; il ne remplace pas le transceiver physique. Il accepte 2,7–5,5 V, se pilote en SPI jusqu'à 17 MHz, offre des interruptions et un horodatage 32 bits ; le fabricant indique des versions automotive-grade AEC-Q100 Grade 0/1.
 
 | Signal | Broche STM32 | Pad LQFP64 | AF / usage |
 |---|---|---:|---|
@@ -127,7 +127,7 @@ La quatrième voie différentielle optionnelle utilise un contrôleur MCP2518FD 
 | MCP2518FD_RESET_N | NRST commun | 7 | reset avec STM32 ; pull/sequence à vérifier |
 | MCP2518FD_OSC1/OSC2 | quartz 40 MHz externe | — | deux capacités de charge à calculer |
 
-Le contrôleur MCP2518FD requiert son quartz/horloge de référence ; ne pas supposer qu'il possède une horloge CAN autonome. Le MPN automobile exact (codes spéciaux Microchip), le quartz, le PHY et la matrice de protection restent à sélectionner.
+Le contrôleur MCP2518FD requiert son quartz/horloge de référence ; ne pas supposer qu'il possède une horloge CAN autonome. Le MPN automobile exact (codes spéciaux Microchip), le quartz et la matrice de protection restent à sélectionner. Le TJA1055T/3/2Z est actif chez NXP et accepte directement une logique MCU 3 V ; vérifier ses seuils, son alimentation 5 V, son mode veille et les caractéristiques ISO 11898-3 avant de figer le footprint.
 
 ## 10. Extension GPIO de commande
 
