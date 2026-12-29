@@ -1,3 +1,7 @@
+> **Décision de périmètre du 29 décembre 2026 :** le VCX FD reste un benchmark uniquement. Le MVP est une interface DIY inférieure à 70 €, fondée sur ESP32-S3 TWAI + transceiver SN65HVD230, un seul canal CAN classique. CAN FD, multi-canaux, SWCAN, K-Line, J1850, DoIP et J2534 ne font pas partie du premier lot. Voir [rev-a2-diy-under-70-eur-mvp.md](rev-a2-diy-under-70-eur-mvp.md). Le firmware actuel contient déjà un adaptateur TWAI, mais le chemin USB direct reste à intégrer ; cette architecture n'est pas encore fonctionnelle.
+
+---
+
 > **Décision de périmètre du 29 décembre 2026 :** le VCX FD reste un benchmark fonctionnel uniquement. Il n'est pas la cible à cloner ni une BOM. La cible prioritaire est désormais un prototype DIY CamaroDiagConnector inférieur à 70 €, sans fabricant, sans PCBA sous-traitée et sans CMS à souder par l'utilisateur. Le premier lot est un canal CAN/CAN FD modulaire préassemblé ; les autres protocoles et les trois canaux simultanés ne sont pas promis dans le MVP. Voir [rev-a2-diy-under-70-eur-mvp.md](rev-a2-diy-under-70-eur-mvp.md).
 
 ---

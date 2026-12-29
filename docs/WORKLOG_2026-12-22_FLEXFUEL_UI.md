@@ -4794,3 +4794,15 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Fichiers modifiés : `connectors/hardware/README.md`, `rev-a2-diy-under-70-eur-mvp.md` (créé), `rev-a2-prototype-module-assessment.md`, `rev-a2-vcx-fd-reference-architecture.md`, `rev-a2-assembly-and-sourcing-strategy.md`, `rev-a2-assembly-interconnect-plan.md`.
 - Aucun achat, test, build, CI, raccordement véhicule, essai ECU, merge ou release. PR #139 reste ouverte en brouillon.
 - Prochaine action : vérifier la disponibilité et la documentation exacte du module ECF01, puis implémenter le firmware MCP2518FD/ESP32 et son protocole USB série dans un lot cohérent. Ne pas démarrer une architecture multi-protocoles avant que cette première liaison soit opérationnelle.
+
+
+## 2026-12-29 — correction après revue du firmware Connector existant
+
+- La première présélection MCP2518FD/ISO1042 aurait ajouté un contrôleur externe CAN FD et un nouveau chemin SPI alors que le dépôt possède déjà une base ESP32-S3/TWAI pour CAN classique. Elle n'était donc pas le chemin le plus court vers une interface CamaroDiag opérationnelle.
+- Revue de `connectors/firmware/esp32s3/platformio.ini`, `main.cpp`, `j1979_twai_read_link.cpp/.h`, `j1979_usb_runtime.h`, `j1979_usb_service.h`, `j1979_usb_campaign.h` et `j1979_local_usb_owner.h`.
+- Faits constatés : PlatformIO cible ESP32-S3 ; `TwaiJ1979ReadLink` gère déjà CAN classique 11/29 bits, DLC 1–8, single-shot et surveillance des erreurs/pertes ; le chemin USB diagnostic actuel compose cependant un transport SPI vers STM32 ; le firmware de démarrage ne fait que la découverte. Le chemin direct TWAI n'est donc pas encore intégré.
+- Architecture MVP corrigée : ESP32-S3-DevKitC-1 avec headers soudés (10,50 € TTC affichés chez Neven) + module Waveshare SN65HVD230 préassemblé (4,75 € TTC chez Go Tronic) + connecteur J1962 (5 € HT) + boîtier/câblage. Sous-total estimé 32,25–39,25 €, livraison multi-fournisseurs estimée 8–15 €, total cible 40,25–54,25 €.
+- Le transceiver SN65HVD230 est uniquement la couche physique CAN ; il utilise le contrôleur TWAI de l'ESP32-S3 et ne supporte pas CAN FD. Sa protection antistatique ne prouve pas une qualification complète aux transitoires automobiles.
+- Fichiers révisés : README matériel, MVP <70 €, évaluation modules, référence VCX FD, stratégie d'assemblage et plan d'interconnexion.
+- Prochaine action logicielle : analyser et intégrer le chemin direct TWAI dans le service USB authentifié, avec propriétaire matériel, configuration TWAI, état sûr TX/RS, démarrage/arrêt et quiescence. Conserver les contrôles d'authentification, consentement local, bail exclusif et journal durable ; ne pas réutiliser à tort le transport SPI STM32.
+- Aucun test, build, CI, raccordement véhicule, achat, écriture ECU, merge ou release.

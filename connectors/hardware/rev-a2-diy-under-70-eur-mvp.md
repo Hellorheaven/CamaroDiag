@@ -1,86 +1,97 @@
-# CamaroDiagConnector — MVP DIY économique (plafond 70 €)
+# CamaroDiagConnector — MVP DIY économique (<70 €)
 
-**Décision de conception prioritaire — remplace les anciennes cibles Rev A2 surdimensionnées pour le premier prototype.**
+**Décision de conception prioritaire :** premier prototype CAN classique, compatible avec le besoin de diagnostic Camaro 2012–2015 LFX, sans fabricant, sans PCBA et sans soudure CMS utilisateur.
 
 ## Objectif
 
-Construire soi-même une interface réellement exploitable par CamaroDiag, à un coût nettement inférieur à un VXDIAG VCX FD vendu autour de 150 €. Le budget matériel visé est de **40 à 55 €**, avec un **plafond absolu de 70 €**, frais de livraison compris autant que possible.
+Construire une interface réellement utilisable par CamaroDiag à un coût nettement inférieur au VXDIAG VCX FD (~150 €). Le budget cible est **40–55 € livré**, plafond absolu **70 €**. On ne cherche pas à cloner le VCX FD : on vise d'abord le bus CAN classique nécessaire aux échanges de diagnostic de cette génération de Camaro.
 
-Ce n'est pas un clone du VCX FD. Le premier lot doit fournir une liaison diagnostic CAN classique/CAN FD à un seul canal, directement depuis la prise J1962 du véhicule vers CamaroDiag. Les autres protocoles ne sont ajoutés que si une extension préassemblée abordable existe.
+## Architecture MVP retenue
 
-## Architecture retenue pour le premier prototype
+- **Carte hôte :** ESP32-S3-DevKitC-1, variante avec headers déjà soudés.
+- **Contrôleur CAN :** contrôleur TWAI intégré à l'ESP32-S3 (CAN classique uniquement).
+- **Transceiver :** module Waveshare SN65HVD230 3,3 V préassemblé, avec borniers et headers.
+- **Hôte CamaroDiag :** USB série natif/USB-UART selon le connecteur utilisé sur la variante ESP32-S3.
+- **DLC :** J1962 mâle ; CAN-H pin 6, CAN-L pin 14, masses pins 4/5.
+- **Alimentation :** USB depuis l'hôte ; pin 16 VBAT non connectée.
 
-- **Hôte :** carte ESP32-WROOM DevKit préassemblée, connecteurs déjà montés, USB vers PC.
-- **Contrôleur CAN :** MCP2518FD sur module préassemblé SPI.
-- **Couche physique :** transceiver ISO1042 isolé intégré au module CAN FD.
-- **Protection bus :** TVS/ESD intégrée au module choisi ; vérifier la révision exacte et la documentation avant raccordement.
-- **Câblage véhicule :** prise J1962 mâle avec conducteurs raccordés aux seules broches nécessaires : CAN-H pin 6, CAN-L pin 14, masses pins 4/5. Ne pas relier la broche 16 VBAT au prototype.
-- **Alimentation :** USB depuis l'hôte ; pas d'alimentation depuis la batterie du véhicule dans ce MVP.
-- **Liaison logicielle :** SPI entre ESP32 et MCP2518FD ; USB série entre ESP32 et CamaroDiag. Le protocole série CamaroDiag doit être défini/implémenté avant de déclarer l'interface compatible.
+Cette architecture réutilise la base logicielle ESP32-S3 existante du dépôt et le composant `TwaiJ1979ReadLink` déjà présent. Elle évite un second contrôleur CAN externe, le STM32G474, le MCP2518FD et les cartes supplémentaires.
 
-Le module DomoticX ECF01 consulté regroupe MCP2518, ISO1042, convertisseur isolé et protection TVS/ESD. Le vendeur indique des headers fournis et un bornier à connexion rapide. Prix affiché observé : 13,67 € TTC. Disponibilité affichée incohérente (compteur de stock et bouton de notification) : à reconfirmer, ce n'est pas encore une référence d'achat approuvée.
+## Chiffrage indicatif vérifié
 
-## Chiffrage indicatif
-
-| Élément | Prix observé / enveloppe |
+| Élément | Prix TTC observé |
 |---|---:|
-| ESP32-WROOM DevKit préassemblé | 7–15 € |
-| Module CAN FD MCP2518 + ISO1042 isolé + TVS/ESD | 13,67 € |
-| Connecteur J1962 mâle à câbler | environ 6 € TTC (prix affiché 5 € HT) |
-| Câble USB et fils courts / connecteurs | 4–7 € |
-| Boîtier simple et fixation | 4–7 € |
-| Petites fournitures / marge | 3–5 € |
-| **Total matériel estimé** | **37,67–53,67 €** |
-| Réserve livraison / variation de prix | 8–12 € |
-| **Budget cible livré** | **46–66 €** |
+| ESP32-S3-DevKitC-1, headers soudés (Neven) | 10,50 € |
+| Module Waveshare SN65HVD230 (Go Tronic) | 4,75 € |
+| Connecteur J1962 mâle à câbler (DIAG-AUTO) | 6,00 € |
+| Câble USB | 3–5 € |
+| Boîtier et fixation | 4–6 € |
+| Fils courts, gaine, connectique | 2–4 € |
+| Petites fournitures / marge | 2–3 € |
+| **Sous-total estimé** | **32,25–39,25 €** |
+| Réserve livraison multi-fournisseurs | 8–15 € |
+| **Total estimé livré** | **40,25–54,25 €** |
 
-Prix indicatifs consultés le 29 décembre 2026 ; ils peuvent évoluer. Aucun achat n'a été effectué. Le plafond de 70 € reste une contrainte de conception, pas une promesse de prix ferme avant panier fournisseur.
+Prix affichés consultés le 29 décembre 2026 ; disponibilité et frais de port à reconfirmer au panier. Aucun achat n'a été effectué. La marge sous 70 € permet de corriger un oubli de connectique sans changer d'architecture.
 
-## Périmètre fonctionnel du MVP
+## Compatibilité logicielle — point essentiel
 
-Inclus dans le matériel :
-- un canal CAN classique et CAN FD, sous réserve de confirmer le fonctionnement du module MCP2518FD avec le firmware ESP32 retenu ;
-- trames 11 et 29 bits ;
-- réception/émission CAN sur la paire dédiée J1962 6/14 ;
-- alimentation par USB et isolation galvanique côté bus via ISO1042.
+La revue du firmware existant montre :
+- ESP32-S3 est déjà la cible de compilation PlatformIO (`connectors/firmware/esp32s3/platformio.ini`).
+- `TwaiJ1979ReadLink` existe déjà et gère CAN classique, identifiants 11/29 bits, DLC 1–8, envoi single-shot et contrôles d'erreurs/pertes.
+- Le runtime USB de campagne actuel utilise cependant un transport SPI interprocesseur vers le STM32 (`serveJ1979RemoteUsb` / `readlink::SpiTransport`). Le chemin direct TWAI n'est pas encore raccordé à ce service ni au propriétaire matériel de carte.
+- Le firmware de démarrage actuel reste limité à la découverte ; aucune commande de diagnostic CAN n'est activée par défaut.
 
-Non inclus à ce stade :
+**Conséquence :** le choix matériel est cohérent avec les briques existantes, mais l'interface ne sera pas fonctionnelle tant que le chemin TWAI direct, la configuration de la carte, l'admission de session et le transport USB hôte n'auront pas été intégrés. Ne pas annoncer une compatibilité immédiate.
+
+## Périmètre du MVP
+
+Inclus après intégration logicielle :
+- un canal CAN classique ;
+- trames standard 11 bits et étendues 29 bits ;
+- requêtes/réponses OBD et GMLAN sur la paire CAN classique retenue ;
+- transport USB vers CamaroDiag.
+
+Non inclus :
+- CAN FD ;
 - SWCAN GM SAE J2411 (DLC pin 1) ;
 - K-Line/L-Line (pins 7/15) ;
 - J1850 VPW/PWM (pins 2/10) ;
 - Mid-Speed/fault-tolerant CAN ;
 - LIN, ALDL, CCD, DoIP ;
-- trois canaux CAN FD simultanés ;
-- J2534, ISO 22900 D-PDU ou RP1210 certifiés.
+- trois canaux CAN FD ;
+- J2534, ISO 22900 D-PDU ou RP1210.
 
-Ces fonctions ne doivent pas apparaître comme disponibles dans l'application tant qu'un module adapté et son intégration logicielle n'existent pas.
+Aucune de ces fonctions ne doit être affichée comme disponible avant une implémentation matérielle et logicielle réelle.
 
-## Règles d'assemblage
+## Limites électriques et sécurité
 
-- Aucun fabricant de PCB ni assembleur PCBA.
-- Aucune soudure CMS utilisateur.
-- Acheter les cartes et modules déjà assemblés, avec headers/borniers présents.
-- L'utilisateur réalise uniquement le câblage, les connexions enfichables, le montage mécanique et éventuellement les soudures THT du connecteur J1962.
-- Pas de breadboard ni de fils volants sur le véhicule ; utiliser un boîtier et un faisceau court correctement isolé.
-- Pas d'achat ni de commande sans accord explicite de l'utilisateur.
+Le module Go Tronic SN65HVD230 indique une protection antistatique ; cela ne prouve pas une qualification complète aux transitoires automobiles ISO 7637 ni une protection load-dump. Le SN65HVD230 est un transceiver de couche physique, pas un contrôleur CAN. Sa fiche fabricant spécifie notamment une plage de mode commun et une tenue aux transitoires de mode commun, mais cela ne remplace pas une revue du module complet et du faisceau.
 
-## Sécurité et limites
+Le premier montage est un prototype de développement. Avant raccordement au véhicule, il faut fermer le schéma réel, les masses, la protection des lignes, l'état de repos TX/RS, l'absence de terminaison 120 Ω ajoutée et la tenue aux défauts. La broche J1962 pin 16 reste non connectée ; aucune alimentation véhicule n'est utilisée.
 
-Le module isolé avec TVS/ESD réduit le risque, mais ne constitue pas à lui seul une qualification automobile complète. La tolérance du connecteur, du câblage, des transitoires, des masses, des courts-circuits et des défauts doit être examinée. Le premier raccordement véhicule ne doit intervenir qu'après revue du schéma de câblage et des protections réelles du module livré. Ne jamais connecter la broche 16 au prototype de cette version.
+## Assemblage
 
-## Sources consultées
+- Pas de PCB personnalisé, pas de fabricant, pas de PCBA.
+- Acheter l'ESP32-S3 avec headers soudés et le module CAN avec borniers/headers montés.
+- L'utilisateur réalise les connexions enfichables, le montage dans le boîtier et les soudures THT du connecteur J1962.
+- Aucune soudure CMS, aucun câblage volant exposé côté véhicule.
+- Aucun achat sans accord explicite.
 
-- Module CAN FD MCP2518 + ISO1042 isolé + TVS/ESD, DomoticX ECF01 : https://domoticx.net/webshop/can-bus-fd-classic-20b-communication-module-33v-spi-mcp2518-40mhz-iso1042-isolated-tvs-esd-protection-domoticx-experience-ecf01-v1/
-- ESP32 TWAI / contrôleur CAN classique intégré (utile en solution de repli, mais non CAN FD) : https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/twai.html
-- Connecteur J1962 mâle à câbler, DIAG-AUTO : https://www.diag-auto.com/fr/cables-specifiques-non-eobd-/1089-cable-obd2-16-broches.html
-- Carte ESP32-WROOM DevKit — prix indicatif observé autour de 7–15 € selon vendeur et version ; vérifier la présence des headers avant achat.
+## Sources
+
+- ESP32-S3 DevKitC-1, variante headers soudés à 10,50 € TTC : https://www.neven7.eu/p/esp32-s3-devkitc-1-development-board
+- Module Waveshare SN65HVD230 à 4,75 € TTC, stock affiché par le vendeur : https://www.gotronic.fr/art-module-sn65hvd230-can-48593.htm
+- Connecteur J1962 mâle à câbler, 5 € HT : https://www.diag-auto.com/fr/cables-specifiques-non-eobd-/1089-cable-obd2-16-broches.html
+- Espressif TWAI : https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/twai.html
+- TI SN65HVD230 : https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf
 
 ## Étapes de réalisation
 
-1. Confirmer la disponibilité et la variante exacte du module ECF01, son brochage SPI, ses niveaux logiques et sa documentation.
-2. Geler le brochage ESP32 ↔ MCP2518FD et le faisceau J1962, sans connecter le véhicule.
-3. Définir le protocole USB série et l'adaptateur logiciel CamaroDiag.
-4. Implémenter une première voie de lecture CAN avec journalisation brute.
-5. Ajouter les protocoles additionnels seulement si leur coût marginal respecte le plafond et si les modules sont déjà assemblés.
+1. Confirmer le brochage de la variante ESP32-S3 et du module SN65HVD230 ; figer les broches TWAI et l'état électrique au reset.
+2. Implémenter le propriétaire matériel direct ESP32-S3/TWAI et raccorder `TwaiJ1979ReadLink` au service USB authentifié, sans supprimer les garde-fous existants.
+3. Aligner le protocole USB et le client CamaroDiag sur ce chemin direct.
+4. Mettre à jour la documentation de câblage et les capacités annoncées.
+5. Les tests/builds restent différés jusqu'à demande explicite ; aucun essai véhicule n'est réalisé pendant ce développement.
 
-**État :** architecture MVP proposée et documentée ; schéma de câblage final, firmware, intégration CamaroDiag et validation électrique restent à réaliser. Aucun test, build, essai véhicule ou achat n'a été effectué.
+**État :** architecture matérielle MVP retenue ; intégration firmware/USB encore à faire. Aucun achat, test, build, essai véhicule ou raccordement physique effectué.

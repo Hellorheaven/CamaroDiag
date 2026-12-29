@@ -1,48 +1,39 @@
 # CamaroDiagConnector — plan d'interconnexion MVP DIY <70 €
 
-**But :** une interface simple et peu coûteuse, directement raccordée au DLC véhicule, sans adaptateur OBD tiers, sans fabricant et sans soudure CMS utilisateur.
-
-## 1. Modules
-
-- ESP32-WROOM DevKit : USB série côté PC, SPI vers le contrôleur CAN.
-- Module DomoticX ECF01 : MCP2518FD + transceiver ISO1042 isolé + convertisseur isolé + TVS/ESD.
+## Modules
+- ESP32-S3-DevKitC-1 (headers déjà soudés).
+- Module Waveshare SN65HVD230 3,3 V préassemblé.
 - Connecteur J1962 mâle à câbler.
-- Boîtier isolant, câbles courts et connexions enfichables.
+- USB, faisceau court, boîtier isolant.
 
-Le module CAN doit être livré avec headers et bornier installés. Les broches logiques SPI sont reliées au DevKit par faisceau court ; les lignes CAN-H/L sont raccordées au J1962.
+## Brochage de principe
 
-## 2. Matrice J1962 du MVP
-
-| Broche J1962 | Fonction | Connexion MVP |
+| J1962 | Fonction | Connexion |
 |---:|---|---|
-| 4 | masse châssis | masse côté véhicule selon schéma du module |
-| 5 | masse signal | masse selon schéma du module |
-| 6 | CAN-H | CAN-H du module isolé |
-| 14 | CAN-L | CAN-L du module isolé |
-| 16 | +12 V véhicule | **non connectée** |
-| 1 | GM SWCAN | non connectée |
-| 2 / 10 | J1850 VPW/PWM | non connectées |
-| 7 / 15 | K-Line / L-Line | non connectées |
-| autres | réservées / constructeur | non connectées |
+| 4 | masse châssis | masse selon schéma final |
+| 5 | masse signal | masse selon schéma final |
+| 6 | CAN-H | CANH du SN65HVD230 |
+| 14 | CAN-L | CANL du SN65HVD230 |
+| 16 | +12 V véhicule | **non connecté** |
+| 1 | GM SWCAN | non connecté |
+| 2 / 10 | J1850 | non connecté |
+| 7 / 15 | K/L-Line | non connecté |
 
-Le câblage final des masses doit respecter le schéma du module isolé ; ne pas relier arbitrairement la masse isolée du bus au GND logique ESP32.
+## Liaison ESP32-S3 / module CAN
+- TWAI_TX de l'ESP32-S3 vers TXD du module.
+- TWAI_RX de l'ESP32-S3 depuis RXD du module.
+- 3V3 et GND selon la fiche module.
+- La broche RS/standby du module doit avoir un état sûr documenté au reset ; ne pas la laisser flottante.
+- Les broches GPIO TWAI seront figées après vérification de la carte exacte et des fonctions déjà réservées dans le firmware.
 
-## 3. Liaison interne
+## Liaison hôte
+USB de l'ESP32-S3 vers CamaroDiag. Le firmware actuel expose la découverte USB mais n'a pas encore branché le chemin diagnostic direct TWAI au service USB authentifié. Cette intégration est un livrable logiciel requis.
 
-- ESP32 SPI SCK/MOSI/MISO/CS vers MCP2518FD.
-- INT du MCP2518FD vers une entrée GPIO/IRQ.
-- RESET selon la documentation du module.
-- Alimentation logique fournie par le DevKit ; confirmer la plage 3,3/5 V et les niveaux avant câblage.
-- USB série ESP32 vers CamaroDiag ; framing, version de protocole, gestion des erreurs et reprise de session à définir côté firmware/host.
+## Sécurité
+- Ne pas connecter J1962 pin 16.
+- Ne pas ajouter de résistance 120 Ω : le véhicule est déjà terminé.
+- Pas de fils volants exposés côté véhicule.
+- Le module SN65HVD230 annonce une protection antistatique ; elle ne remplace pas une revue de transitoires automobiles.
+- Ne pas connecter au véhicule avant revue du brochage, du niveau logique, de RS, des masses et des protections.
 
-## 4. Interdictions
-
-- Aucun fil nu, breadboard ou Dupont exposé côté véhicule.
-- Aucun raccordement de J1962 pin 16.
-- Aucune terminaison 120 Ω ajoutée sans vérification de la topologie ; le véhicule possède déjà sa terminaison.
-- Ne pas connecter le bus avant vérification du bornier, de l'isolation, de la protection et du brochage de la variante exacte du module.
-- Ne pas annoncer J2534, SWCAN, K-Line, J1850 ou CAN FD multi-canaux sur la seule base de ce MVP.
-
-## 5. Statut
-
-Ce plan est un brochage de principe. Les broches exactes du module ECF01 doivent être recopiées depuis sa documentation/révision livrée avant de figer le faisceau. Aucun test, essai véhicule, achat ou fabrication n'a été réalisé.
+**Statut :** principe de câblage, pas encore schéma final ni autorisation de raccordement.

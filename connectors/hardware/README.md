@@ -1,3 +1,13 @@
+# Matériel CamaroDiagConnector — MVP DIY sous 70 €
+
+> **Décision prioritaire du 29 décembre 2026 :** interface construite par l'utilisateur, sans fabricant, sans PCBA, sans soudure CMS, budget plafond 70 €. Le premier lot utilise ESP32-S3 TWAI + module transceiver SN65HVD230 pour un seul canal CAN classique. Voir [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md).
+
+Le VCX FD reste un benchmark, pas un modèle à cloner. CAN FD multi-canaux, SWCAN, K-Line, J1850, DoIP et J2534 sont hors périmètre initial. La compatibilité logicielle directe TWAI doit encore être intégrée : le firmware actuel n'active pas encore ce chemin.
+
+Les documents de grande architecture ci-dessous restent des références comparatives/historiques et ne sont pas la BOM du MVP.
+
+---
+
 # Matériel CamaroDiagConnector — priorité au MVP DIY inférieur à 70 €
 
 > **Décision prioritaire du 29 décembre 2026 :** le premier objectif n'est plus de répliquer toutes les fonctions du VXDIAG VCX FD. Construire une interface DIY fonctionnelle pour CamaroDiag, nettement moins chère que le VCX FD (~150 €), avec un plafond matériel de 70 €, sans fabricant ni assemblage PCBA et sans soudure CMS utilisateur. Voir [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md).
@@ -65,3 +75,7 @@ La Rev A2 actuelle reste une étude préliminaire : trois FDCAN du STM32G474 son
 
 ## Priorité actuelle — prototype DIY sous 70 €
 - [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md) — architecture, budget, périmètre et étapes.
+
+
+## Priorité actuelle
+- [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md)
