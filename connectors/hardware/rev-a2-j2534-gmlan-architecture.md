@@ -73,7 +73,7 @@ Le support d'une constante API ou d'un ProtocolID ne suffit pas à déclarer le 
 ## 4. Architecture de blocs PCB
 
 1. **J_OBD + protection d'entrée :** connecteur J1962, VBAT, retours de masse, protection impulsionnelle coordonnée par voie et mesure d'entrée.
-2. **Power front-end :** fusible/eFuse, protection inversion, suppression surtension, buck automobile, rails 5 V/3,3 V, mesure et superviseur.
+2. **Power front-end :** fusible/eFuse, protection inversion, suppression surtension, buck automobile, rails 5 V/3,3 V, mesure et superviseur. Voir `rev-a2-power-tree-candidates.md` pour les MPN candidats et les décisions de dimensionnement.
 3. **DLC routing / pin matrix :** commutation protégée, break-before-make, état haute impédance au reset, détection de conflit et mesure des broches configurables.
 4. **CAN-A HS :** DLC 6/14, transceiver indépendant, protection ESD/TVS et testpoints.
 5. **CAN-B chassis HS :** DLC 12/13, transceiver indépendant, protection séparée et testpoints.
