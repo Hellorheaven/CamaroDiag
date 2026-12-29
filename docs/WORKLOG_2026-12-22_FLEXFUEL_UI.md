@@ -4598,3 +4598,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Mise à jour de rev-a2-j2534-gmlan-architecture.md avec MPN exact et limites. Pas d'achat recommandé, pas de footprint ni de schéma K/L final.
 - Source : https://www.st.com/resource/en/datasheet/l9637.pdf ; https://www.st.com/en/automotive-analog-and-power/l9637.html.
 - Commit : f7feaaaa5eb5c54db3ff3f311ff5e3215ba5c232.
+
+
+## 2026-12-29 — voie J1850 VPW/PWM : architecture discrète
+
+- Recherche des composants intégrés : NXP confirme MC33390 archivé/non fabriqué sans remplacement ; AU5780A est historique et non retenu ; MC33990 reste ancien/non qualifié pour achat. Aucun transceiver VPW intégré actif n'a été validé. La voie J1850 doit donc être étudiée en architecture discrète.
+- Création de connectors/hardware/rev-a2-j1850-phy-study.md : décomposition VPW (BUS+ 7 V) et PWM (BUS+/BUS− 5 V), drivers séparés, récepteurs comparateurs, rail V_J1850, protections et interlocks. La datasheet STN1110 est utilisée uniquement comme référence de décomposition fonctionnelle ; aucune valeur ni schéma tiers n'est copié tel quel.
+- Le rail buck-boost LM5176-Q1 existant peut être étudié comme source 5–7 V de la voie J1850 ou comme sortie J2534, mais la matrice doit rendre les deux usages mutuellement exclusifs. Pas de connexion simultanée à un bus et à une broche J2534.
+- README matériel et architecture Rev A2 mis à jour. Aucun MPN discret de puissance/comparateur/TVS n'est approuvé ; pas de schéma J1850 final, pas d'achat recommandé, pas de tests/build/CI/mesures ou essais véhicule.
+- Sources : https://www.nxp.com/products/MC33390 ; https://media.digikey.com/pdf/Data%20Sheets/NXP%20PDFs/AU5780A_2.pdf ; https://cdn.sparkfun.com/assets/6/4/9/f/6/stn1110-ds.pdf.
+- Commits : 074d240f0bc9310533ed0ed8022acaf8a28de763 ; c46e66a87711dae20da7f943dc1f8aa55a4d9f7a ; 34e5cc43508068d09977d163697387edfe7715a2.
