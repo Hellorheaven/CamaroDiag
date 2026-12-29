@@ -8,7 +8,7 @@ Le Connector est une VCI autonome. Il ne dépend d'aucun adaptateur OBD/J2534 ex
 
 Le premier PCB complet est défini comme une carte VCI multi-protocoles, avec :
 - deux voies CAN HS indépendantes et sélectionnables (DLC 6/14 et 12/13) ;
-- une voie CAN supplémentaire routable vers DLC 3/11, dont le rôle réel (Mid-Speed GMLAN ou Object High-Speed GMLAN) est déterminé par configuration documentée ;
+- une quatrième voie différentielle configurable sur DLC 3/11, avec contrôleur externe SPI et PHY dédié à qualifier (Mid-Speed GMLAN ou Object High-Speed GMLAN selon variante) ;
 - une voie GM Low-Speed GMLAN / SAE J2411 SWCAN sur DLC 1 ;
 - une voie SAE J1850 VPW sur DLC 2 et une voie J1850 PWM sur DLC 2/10 ;
 - une voie K-Line ISO 9141 / ISO 14230 sur DLC 7, avec L-Line sur DLC 15 si l'initialisation l'exige ;
@@ -24,14 +24,14 @@ Cette définition est un objectif de couverture matérielle, pas une affirmation
 |---:|---|---|---|
 | 1 | GM Low-Speed GMLAN / Single-Wire CAN | transceiver SWCAN dédié, réseau d'application fabricant, gate TX | voie dédiée |
 | 2 | SAE J1850 VPW (J2534-1) ; terminal Class 2 GM sur certaines architectures | interface VPW dédiée et isolable | voie dédiée |
-| 3 | Mid-Speed GMLAN (+) ou Object High-Speed GMLAN (+) selon véhicule | entrée d'une voie CAN différentielle configurable | voie CAN indépendante |
+| 3 | Mid-Speed GMLAN (+) ou Object High-Speed GMLAN (+) selon véhicule/option | voie différentielle dédiée, PHY à qualifier | canal optionnel séparé, contrôleur SPI externe |
 | 4 | masse châssis | retour protégé, stratégie de masse à définir | dédié |
 | 5 | masse signal | référence signal | dédié |
 | 6 | HS-CAN (+) | transceiver CAN indépendant A | voie CAN A |
 | 7 | ISO 9141 / ISO 14230 K-Line | transceiver K-Line automobile | voie dédiée |
 | 9 | ressource J2534 programmable sur certaines configurations standard | étage de tension programmable, haute impédance par défaut | à intégrer si conformité J2534-1 revendiquée |
 | 10 | SAE J1850 PWM (−) | interface PWM différentielle | voie dédiée |
-| 11 | Mid-Speed GMLAN (−) ou Object HS GMLAN (−) | paire de la voie CAN DLC 3/11 | voie CAN indépendante |
+| 11 | Mid-Speed GMLAN (−) ou Object HS GMLAN (−) | paire de la voie DLC 3/11 | canal optionnel séparé |
 | 12/13 | Chassis HS-GMLAN (+/−) | transceiver CAN indépendant B | voie CAN B |
 | 14 | HS-CAN (−) | paire du transceiver CAN A | voie CAN A |
 | 15 | ISO 9141 L-Line / ressource de programmation selon standard | driver L-Line / étage programmable selon usage | haute impédance hors session |
@@ -111,13 +111,13 @@ Avant de figer ces références, il faut vérifier pour chaque candidat :
 - package, pinout, footprint, disponibilité et statut de cycle de vie ;
 - exigences normatives applicables et dissipation thermique.
 
-Le composant CAN-A/B (HS-CAN) peut être choisi dans la famille ISO 11898-2 selon le débit et les protections. La voie DLC 3/11 ne reçoit pas automatiquement le même composant : son PHY GMLAN dédié reste à établir. Le transceiver SWCAN reste distinct.
+Le composant CAN-A/B (HS-CAN) peut être choisi dans la famille ISO 11898-2 selon le débit et les protections. La voie DLC 3/11 ne reçoit pas automatiquement le même composant : son PHY GMLAN dédié reste à établir. Un contrôleur CAN externe MCP2518FD est prévu pour cette voie optionnelle ; le MPN automotive-grade exact et le PHY ne sont pas encore figés. Le transceiver SWCAN reste distinct.
 
 ## 7. Données véhicule nécessaires avant le routage final
 
 Le périmètre Camaro retenu est Gen 5, millésimes 2012–2015, moteur 3.6 LFX, ECM E39/E39A. La carte ne doit toutefois pas figer les broches actives à partir d'un schéma SS/ZL1 ou d'une documentation générique.
 
-Les schémas de service consultés pour la **Camaro 2012 V6 3.6L** montrent déjà trois réseaux de diagnostic distincts : Low-Speed GMLAN, High-Speed GMLAN et High-Speed GMLAN Bus 2. Les feuilles correspondantes montrent le DLC X84 avec le réseau low-speed sur pin 1, le réseau HS principal sur 6/14 et le réseau HS Bus 2 sur 12/13. Dans ces schémas 2012 V6, aucun réseau Mid-Speed/Object GMLAN DLC 3/11 n'apparaît. Cela ne permet pas de généraliser aux millésimes 2013–2015 ni aux autres marchés/options ; il faut donc éviter de peupler un PHY 3/11 sur le premier lot LFX sans preuve d'usage. La matrice finale doit être remplie par année, marché et variante à partir du schéma OEM exact :
+Les schémas 2012 V6 consultés montrent trois réseaux de diagnostic : Low-Speed GMLAN DLC 1, HS-GMLAN principal DLC 6/14 et HS-GMLAN Bus 2 DLC 12/13. Une documentation de câblage 2013 Camaro 3.6L LFX indique aussi Mid-Speed GMLAN (+/−) sur DLC 3/11 avec l'option UPH. Une fiche 2015 ZL1 confirme le même brochage optionnel, tandis qu'une fiche 2016 Camaro LT 3.6L montre les pins 3/11 non occupées ; ce dernier millésime est hors cible mais confirme que la présence est variante-dépendante. Le PCB doit donc réserver une quatrième voie 3/11 indépendante, sans l'activer par défaut et sans présumer du PHY tant que le schéma OEM exact par année/options n'est pas vérifié. La matrice finale doit être remplie par année, marché et variante à partir du schéma OEM exact :
 - DLC pin 1 : présence, raccordement, vitesse et modules sur Low-Speed GMLAN ;
 - DLC 2 : Class 2 / VPW, présence et usage ;
 - DLC 3/11 : présence et identité exacte du réseau ;
@@ -153,7 +153,10 @@ Aucun de ces fichiers de fabrication ne doit être généré à partir de la seu
 - [ST L9637 product page](https://www.st.com/en/automotive-analog-and-power/l9637.html) et [datasheet](https://www.st.com/resource/en/datasheet/l9637.pdf) — E-L9637D013TR, SO-8 automotive, ISO 9141 K-Line.
 - [NXP AU5780A datasheet](https://media.digikey.com/pdf/Data%20Sheets/NXP%20PDFs/AU5780A_2.pdf) et [DigiKey lifecycle](https://www.digikey.fr/en/products/detail/nxp-usa-inc/AU5780AD-112/1023535) — référence J1850 VPW obsolète, non retenue pour production.
 - [SAE J2534-1_0500:2022](https://www.normsplash.com/FreeDownload/175889317/SAE-J-2534-1-0500-2022-en.pdf) — brochage, ProtocolID et alimentation programmable.
-- [Camaro 2012 V6-3.6L — Data Communication Schematics](https://charm.li/Chevrolet/2012/Camaro%20V6-3.6L/Repair%20and%20Diagnosis/Powertrain%20Management/Computers%20and%20Control%20Systems/Information%20Bus/Diagrams/Electrical%20Diagrams/) — feuilles High Speed GMLAN, High Speed GMLAN Bus 2 et Low Speed GMLAN (preuve de trois réseaux DLC distincts pour le millésime 2012).
+- [Camaro 2012 V6-3.6L — Data Communication Schematics](https://charm.li/Chevrolet/2012/Camaro%20V6-3.6L/Repair%20and%20Diagnosis/Powertrain%20Management/Computers%20and%20Control%20Systems/Information%20Bus/Diagrams/Electrical%20Diagrams/) — feuilles High Speed GMLAN, High Speed GMLAN Bus 2 et Low Speed GMLAN.
+- [Camaro 2013 V6 3.6L LFX — schémas de câblage et connecteur X84](https://es.scribd.com/document/884793514/Diagrama-Electrico-Chevrolet-Camaro-2013-3-6l) — pins 3/11 Mid-Speed GMLAN marquées option UPH ; source secondaire, à corroborer par schéma GM natif.
+- [Camaro 2015 ZL1 X84 DLC](https://lemon.dogeware.me/Chevrolet/2015/Camaro%20ZL1%2C%202D%20Coupe%2C%20Standard%20Trans/Repair%20and%20Diagnosis%20%28Single%20Page%29/Electrical/Body%20Electrical/Wiring%20Systems%20And%20Power%20Management%20-%20Component%20Connector%20End%20Views%20-%20Q17%20To%20X85%20%28X3%29/Component%20Connector%20End%20Views/X84%20Data%20Link%20Connector/) — pin 3/11 Mid-Speed GMLAN (+/−), variante non-LFX.
+- [Camaro 2016 LT 3.6L X84 DLC](https://lemon-manuals.org.ua/Chevrolet/2016/Camaro%20LT%2C%202D%20Convertible%2C%203.6L%20Eng%20VIN%20S%2C%20Automatic%20Trans/Repair%20and%20Diagnosis/Electrical/Wiring%20Diagrams/Wiring%20Systems%20And%20Power%20Management%20-%20Component%20Connector%20End%20Views%20-%20S13P%20To%20X92/Component%20Connector%20End%20Views/X84%20Data%20Link%20Connector/) — pin 3/11 non occupées sur ce millésime ultérieur, preuve de variation.
 - [GM Mid-Speed GMLAN](https://www.seattleautomotive.com/files/EL06-7401SEM-1.pdf) — niveaux physiques et débit documentés pour les applications qui utilisent réellement ce réseau ; ce n'est pas une preuve de présence sur la Camaro 2012–2015 LFX.
 - Datasheets fabricants de chaque PHY et composants de protection, à lier à la BOM finale avant capture.
 
