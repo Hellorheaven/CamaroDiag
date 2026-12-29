@@ -4643,3 +4643,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Revue croisée des plages VIN du chemin de puissance : LM74800-Q1 est limité à 65 V, alors que le LM5176-Q1 de la sortie programmable accepte 4,2–55 V. Ajout d'une exigence explicite : l'OVP réel du rail U_PROG doit rester sous 55 V avec marges/tolérances, et la sortie programmable doit être matériellement inhibée si VBAT chute sous 4,2 V pendant le démarrage moteur. Le buck 5 V principal LM65635-Q1 conserve sa plage 3–65 V / transitoire 70 V <100 ms.
 - Mise à jour de rev-a2-power-tree-candidates.md ; aucun seuil OVP, TVS, MOSFET ou calcul transitoire n'est encore figé.
 - Commit : 786dce2c255049e537e73001e7ab381281ee4945.
+
+
+## 2026-12-29 — quatrième voie GMLAN optionnelle DLC 3/11
+
+- Nouvelle preuve variante : une documentation de câblage Camaro 2013 V6 3.6L LFX indique Mid-Speed GMLAN (+/−) sur DLC 3/11 avec l'option UPH. Les documents 2012 V6 consultés montrent trois réseaux (LS pin1, HS 6/14, HS Bus2 12/13), tandis que des fiches de connecteur 2015 ZL1 montrent aussi le pin 3/11 et une fiche 2016 LT 3.6L hors cible le montre non occupé. Conclusion : présence conditionnelle par année/options ; ne pas supposer absence ou présence générale.
+- Correction de l'architecture Rev A2 : une quatrième voie différentielle optionnelle est réservée sur DLC 3/11, avec PHY GMLAN dédié à qualifier (Mid-Speed ou Object HS) et contrôleur CAN externe MCP2518FD via SPI2. Ne pas l'assimiler à un transceiver HS-CAN ISO 11898-2 ou à une deuxième SWCAN.
+- Extension du mapping STM32G474 : SPI2 PB13/PB14/PB15, CS PB12, INT PB1 ; quartz 40 MHz externe. Les trois FDCAN internes restent dédiés aux réseaux HS principal, chassis et SWCAN. Les demandes de mode/enable sont regroupées sur un TCA9539-Q1 16-bit (MPN TCA9539QPWRQ1, TSSOP-24, AEC-Q100) piloté par I2C logiciel sur PB10/PB11 ; sorties de l'expander non-safety et maintenues dans des états sûrs par pulls externes.
+- Mise à jour du README matériel et de l'architecture/pin allocation. Le MPN automobile exact MCP2518FD et le PHY de DLC 3/11 restent à sélectionner ; aucun contrôleur CAN externe ni PHY n'est encore figé.
+- Sources : https://es.scribd.com/document/884793514/Diagrama-Electrico-Chevrolet-Camaro-2013-3-6l (source secondaire, à corroborer par GM natif) ; https://www.microchip.com/en-us/products/interface-networking-connectivity/can/can-external-controllers ; https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/External-CAN-FD-Controller-with-SPI-Interface-DS20006027B.pdf ; https://www.ti.com/product/TCA9539-Q1.
+- Aucun schéma KiCad/PCB, build, test, CI, mesure ou essai véhicule.
+- Commits : cc477cfe0a539f9da7295628eb5dcd6532cf0aa0 ; 8d0ab4822b07a4933d511e9a6479a4417ec59310 ; 4c8c308a4be98c404d1bc6b7f74b45730321c64d ; 3b190e25936586e9a19a2df0e7e91baec6c66178.
