@@ -5068,3 +5068,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Référence fabricant : guide ESP32-S3-DevKitC-1, pin layout / header J1, documentation Espressif. URL : https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html
 - Aucun achat, build, test, CI, essai matériel ou raccordement véhicule exécuté.
 - Commits : `98d81cf1045317757523558eae956a94e19b4f43`, `aed0de8849f0ea5c1dbd7d11b5e6bffc09edad14` et `44ac5a1a6dc0c66471e51bc791d0e0ad7663a51c`.
+
+
+## 2026-12-29 — netlist THT complète du canal CAN MVP
+
+- Création de `connectors/hardware/rev-a2-diy-netlist.csv` avec les connexions point-à-point de l'ESP32-S3 DevKitC-1 N16R8, du SN65HVD230, du 74HC125N et du connecteur J1962.
+- Détail complet des 14 broches du 74HC125 PDIP : canal 1 affecté au TX, trois entrées inutilisées forcées à GND, trois /OE inutilisés forcés à 3V3, sorties inutilisées laissées NC, et découplage local C1 100 nF entre VCC/GND. Les deux résistances 10 kΩ conservent le TX inhibé au reset et TXD récessif lorsque la sortie du buffer est en haute impédance.
+- Mise à jour du plan d'interconnexion, du README matériel et de la BOM pour inclure la netlist et le condensateur THT. Le coût livré estimé reste inférieur au plafond de 70 € ; aucun achat n'est réalisé.
+- Brochage 74HC125 contrôlé dans la fiche TI SN74HC125 (PDIP-14, sortie tri-state, /OE actif bas). URL : https://www.ti.com/lit/ds/symlink/sn74hc125.pdf
+- Le document est une netlist de câblage prototype, pas un schéma CAO électrique complet : les protections de ligne CAN, le contrôle des masses et le comportement aux défauts restent à concevoir/revoir avant tout branchement véhicule.
+- Aucun build, test, CI, mesure électrique ou essai véhicule exécuté.
+- Commits : `2dc50df7179d239ce0f733f40711feb9ccdb40a7`, `941cfb08a8c0bb03030c47af88df4f6ce68149db`, `a3d7e7812a7b310c0be5cd3917754e3f6a014f0c`, `79237ceae4723201ff21743bd03488cecf2a294f`, `1f63d805aafab6777f893bcf922d8cbc1ff8eaa3`, `e148224cd8374a9d778d3f6c54ecc066f2175540` et `878ad63924dc5f4e1e083224dfa8159464a98c08`.
