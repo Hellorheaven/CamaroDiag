@@ -11,7 +11,7 @@ L'assemblage final doit être réalisable sans station à air chaud, fer à pann
 - soit assemblés par le fabricant du PCB dans une commande PCBA ;
 - soit remplacés par une solution traversante ou un sous-ensemble prêt à connecter, si cela ne dégrade pas la sécurité ni les performances.
 
-L'objectif prioritaire est même de ne demander aucune soudure manuelle à l'utilisateur. Les composants traversants seront eux aussi fournis préassemblés lorsque le fabricant le permet. L'utilisateur réalisera principalement le montage mécanique, le branchement des faisceaux et le serrage des borniers.
+L'utilisateur sait réaliser des soudures traversantes (THT) avec un fer classique. Nous pouvons donc laisser certains composants THT simples à monter par lui, si cela facilite le prototype ou réduit le coût. Les CMS, y compris les composants fins ou les connecteurs CMS, seront toujours assemblés en usine. Les faisceaux restent présertis par le fournisseur.
 
 ## 2. Deux niveaux de réalisation
 
@@ -103,7 +103,7 @@ Cette liste décrit les prérequis futurs. Aucun fichier de fabrication n'est d�
 
 ## 8. État et prochaines décisions
 
-**Décidé :** pas de soudure CMS utilisateur ; privilégier des modules préassemblés pour le prototype et une fabrication PCBA pour la carte intégrée.
+**Décidé :** aucune soudure CMS utilisateur ; soudure THT utilisateur possible pour les composants simples et accessibles ; PCBA usine pour tous les CMS et les fonctions critiques.
 
 **À décider après fermeture de l'architecture électrique :** nombre de cartes, formats de modules, familles de connecteurs, fabricant PCBA, stack-up, épaisseur cuivre, coûts et quantité minimale.
 
