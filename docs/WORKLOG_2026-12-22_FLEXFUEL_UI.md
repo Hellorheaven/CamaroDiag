@@ -4943,3 +4943,11 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 ### Vérifications
 - Aucun build, test, CI, essai matériel, achat ou raccordement véhicule. Aucun changement de version, aucune fusion ni release.
 - Prochaine action : réaliser l'adaptateur de stockage/identité et le Board concret sans stocker de clé par défaut ni prétendre qu'une connexion USB CDC équivaut à une identité de câble/hôte fiable.
+
+
+## 29 décembre 2026 — admission CAN indépendante du transport
+
+- Ajout de `J1979LocalUsbOwner::canAdmitted()` comme nom de contrat transport-neutre pour l'admission du canal CAN natif.
+- Conservation de `spiAdmitted()` comme alias de compatibilité pour l'ancien runtime interprocesseur archivé.
+- Cette étape prépare le branchement de `TwaiJ1979ReadLink` sur l'owner local sans faire dépendre le MVP du SPI.
+- Aucun test/build/CI exécuté. Le callback concret reste à fournir par le Board ESP32-S3 et n'est pas encore câblé dans `main.cpp`.
