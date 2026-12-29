@@ -13,7 +13,7 @@ class J1979LocalUsbOwner final:public J1979UsbAuthSession::Security,
   using Profile=J1979UsbCampaign::Profile;
   struct Snapshot {
     uint64_t connection=0,credential=0,approval=0;
-    bool qualified=false,consented=false,stable=false,allowlisted=false,recovery=false;
+    bool qualified=false,stable=false,allowlisted=false,recovery=false;
     bool entropyReady=false;
   };
   class Board {
@@ -42,7 +42,7 @@ class J1979LocalUsbOwner final:public J1979UsbAuthSession::Security,
   }
   bool localApproval(const Profile& p)override{
     const auto s=board_.snapshot(profile_);
-    return !revoked_&&matches(p)&&same(s)&&s.qualified&&s.consented&&
+    return !revoked_&&matches(p)&&same(s)&&s.qualified&&
       s.stable&&s.allowlisted&&!s.recovery&&!arbiter_.recoveryRequired();
   }
   bool randomNonce(uint8_t* data,size_t n)override{
@@ -68,7 +68,10 @@ class J1979LocalUsbOwner final:public J1979UsbAuthSession::Security,
     const auto s=board_.snapshot(profile_);
     const bool bound=!revoked_&&same(s);
     InterfaceEvidence e;
-    e.qualified=bound&&s.qualified;e.localConsent=bound&&s.consented;
+    e.qualified=bound&&s.qualified;
+    // For diagnostic reads, local consent is the user's authenticated CU/1
+    // request. Do not require a second physical button or modal confirmation.
+    e.localConsent=bound&&granted_;
     e.authenticated=bound&&granted_;e.exactProfile=matches(p);
     e.electricalStable=s.stable;e.diagnosticAllowlistEnforced=s.allowlisted;
     e.recoveryPending=s.recovery||arbiter_.recoveryRequired()||failedStop_;
