@@ -234,6 +234,7 @@ class J2534BridgeTransport(
                 standardObdAdapterInfo = buildMap {
                     put("IDENTIFICATION", adapter)
                     put("PROTOCOL", "J2534 / ISO 15765-4 • profil $selectedProtocolNumber • " + response.optInt("baudRate") + " bit/s")
+                    putAll(J2534BridgeProtocol.discoveryEvidenceMetadata(negotiatedProfileEvidence))
                     if (voltage >= 0) put("VOLTAGE", String.format(Locale.ROOT, "%.2f V", voltage / 1000.0))
                 }
                 val voltageLabel = if (voltage >= 0) {
@@ -924,6 +925,21 @@ internal object J2534BridgeProtocol {
 
     fun mileageObservationOperation(available: Boolean): String =
         if (available) "observeMileageRead" else "exchange"
+
+    /** Flatten only the positively verified automatic profile exchange into
+     * the standard scan metadata, which is retained by the JSON export. */
+    fun discoveryEvidenceMetadata(evidence: J2534ProfileDiscoveryEvidence?): Map<String, String> {
+        if (evidence == null) return emptyMap()
+        return linkedMapOf(
+            "J2534_PROFILE_SELECTION" to "AUTOMATIC_ECU_RESPONSE_CONFIRMED",
+            "J2534_DISCOVERY_REQUEST_CAN_ID" to evidence.requestCanId,
+            "J2534_DISCOVERY_RESPONSE_CAN_ID" to evidence.responseCanId,
+            "J2534_DISCOVERY_PROTOCOL_NUMBER" to evidence.protocolNumber.toString(),
+            "J2534_DISCOVERY_REQUEST_PAYLOAD_HEX" to evidence.requestPayloadHex,
+            "J2534_DISCOVERY_RESPONSE_PAYLOAD_HEX" to evidence.responsePayloadHex,
+            "J2534_DISCOVERY_EVIDENCE_SCOPE" to "CAPTURED_AT_CURRENT_CONNECTION"
+        )
+    }
 
     /** A bridge capability is trusted only for its exact classic 11-bit ECM route.
      * Keep JSON type strict: numeric/string truthy values must never enable a read. */

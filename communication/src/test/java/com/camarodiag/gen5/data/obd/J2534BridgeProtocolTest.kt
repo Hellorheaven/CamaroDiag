@@ -169,4 +169,21 @@ class J2534BridgeProtocolTest {
         assertEquals(10_000, J2534BridgeProtocol.boundedTimeoutMs(30_000))
     }
 
+
+    @Test
+    fun automaticProfileEvidenceIsProjectedIntoExportableAdapterMetadataOnlyWhenPresent() {
+        val evidence = J2534ProfileDiscoveryEvidence(
+            requestCanId = "7E0", responseCanId = "7E8", protocolNumber = 33,
+            requestPayloadHex = "0100", responsePayloadHex = "4100BE3EA813"
+        )
+        val metadata = J2534BridgeProtocol.discoveryEvidenceMetadata(evidence)
+        assertEquals("AUTOMATIC_ECU_RESPONSE_CONFIRMED", metadata["J2534_PROFILE_SELECTION"])
+        assertEquals("7E0", metadata["J2534_DISCOVERY_REQUEST_CAN_ID"])
+        assertEquals("7E8", metadata["J2534_DISCOVERY_RESPONSE_CAN_ID"])
+        assertEquals("33", metadata["J2534_DISCOVERY_PROTOCOL_NUMBER"])
+        assertEquals("0100", metadata["J2534_DISCOVERY_REQUEST_PAYLOAD_HEX"])
+        assertEquals("4100BE3EA813", metadata["J2534_DISCOVERY_RESPONSE_PAYLOAD_HEX"])
+        assertEquals("CAPTURED_AT_CURRENT_CONNECTION", metadata["J2534_DISCOVERY_EVIDENCE_SCOPE"])
+        assertEquals(emptyMap<String, String>(), J2534BridgeProtocol.discoveryEvidenceMetadata(null))
+    }
 }
