@@ -7,4 +7,9 @@
 5. **Connecteur de banc séparé** avec alimentation à tension sélectionnée/mesurée et interverrouillage ; adaptateurs I²C 24xx, SPI 25xx, Microwire 93xx et NOR SPI, socket ZIF/clip validé.
 6. Adaptateurs MCU internes BOOT/BDM/Nexus/JTAG en option, selon référence exacte ; ne pas assimiler un MCU à une EEPROM SPI.
 
+## Dossiers de conception
+- [Architecture d'interconnexion Rev A](rev-a-interconnect.md) — blocs fonctionnels et liaisons candidates.
+- [Rev A0 banc de développement](rev-a0-bench.md) — câblage des cartes de développement et simulateur, non destiné au véhicule.
+- [Avant-projet électrique Rev A1](rev-a1-electrical-design.md) — domaines d'alimentation, nets, connecteurs, placement PCB et points de décision avant schéma CAO.
+
 À produire : schéma, BOM avec fiches constructeur, PCB, mesure thermique/transitoires, tests de compatibilité et prototype de banc. **Ne pas raccorder un prototype non validé à un calculateur réel.**

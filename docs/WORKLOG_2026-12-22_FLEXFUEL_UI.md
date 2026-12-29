@@ -4344,3 +4344,12 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Fichier modifié : `connectors/firmware/esp32s3/src/j1979_spi_port.cpp`, et ce journal.
 - Revue statique uniquement : maintien du framing CI/2 (CS reste bas pendant les 32 octets), fermeture CS/transaction sur le chemin d'interruption, aucune répétition d'un slot partiel. La durée maximale d'un appel individuel reste dépendante de l'implémentation SPI Arduino/ESP32 ; cette modification réduit la fenêtre non interruptible sans prétendre fournir une préemption matérielle.
 - Aucun test, build, compilation, CI, flash, communication ECU, écriture physique, action Firebase, merge ou release exécuté.
+
+
+## 29 décembre 2026 — avant-projet électrique et câblage PCB CamaroDiagConnector Rev A1
+
+- Création de `connectors/hardware/rev-a1-electrical-design.md` : partition des domaines d'alimentation, schéma fonctionnel, nomenclature des nets, interconnexion SPI ESP32-S3/STM32G4, voies HS-CAN et SWCAN séparées, connecteurs/testpoints, contraintes de placement/routage et liste de décisions nécessaires avant schéma CAO fabricable.
+- Le document reprend le câblage Rev A0 uniquement comme référence de banc (DevKitC-1, TXU0304, NUCLEO-G474RE). Il ne transforme pas les GPIO candidats en brochage de carte finale. READY/IRQ/heartbeat restent non alloués car le dépôt ne fournit pas de mapping production vérifié ; les références TCAN1042V-Q1, NCV7356 et TXU0304 restent candidates soumises à vérification de variante/datasheet.
+- Mise à jour de `connectors/hardware/README.md` pour référencer le dossier Rev A1.
+- Revue statique des docs matériels Rev A, Rev A0, des interfaces SPI firmware et de HARDWARE_VALIDATION.md. Aucun schéma KiCad, BOM fabricable, PCB, Gerber ou empreinte finale n'est revendiqué : le dépôt ne contient pas les sources CAO et les signaux de contrôle/puissance de production ne sont pas qualifiés.
+- Aucun test, build, compilation, CI, raccordement ECU, flash, écriture physique ou validation électrique exécuté.
