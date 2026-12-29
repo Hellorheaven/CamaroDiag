@@ -1,6 +1,6 @@
 # CamaroDiagConnector Rev A2 — allocation STM32G474RET6 LQFP64
 
-**Statut :** allocation candidate basée sur la datasheet ST DS12288 Rev 6. Les AF et numéros de pads listés sont vérifiés dans la table 12 pour le package LQFP64 ; l'allocation globale reste à compléter avec READY, IRQ, watchdog, interlock, clocks et interfaces auxiliaires avant capture CAO.
+**Statut :** allocation candidate basée sur la datasheet ST DS12288 Rev 6. Les AF et numéros de pads listés sont vérifiés dans les tables 12/13 pour le package LQFP64. L'allocation des périphériques, mesures et commandes principales figure aux sections 2, 3 et 7 ; les clocks, IRQ supplémentaires et détails électriques restent à fermer avant capture CAO.
 
 ## 1. Décision contrôleur CAN
 
@@ -42,7 +42,7 @@ Le FDCAN3 est configuré en CAN classique pour SWCAN ; ne pas annoncer CAN FD su
 | PB7 / pad 60 | SPI CS candidat ; vérifier absence de conflit dans l'allocation finale |
 | PA11 / PA12 | FDCAN1 ; fonctions USB du STM32 non utilisées car l'USB hôte passe par ESP32-S3 |
 
-Les GPIO CD_SPI_READY, ESP_HEARTBEAT, STM_HEARTBEAT, CD_TX_ALLOW_REQ, CD_TX_ALLOW, CD_TX_INHIBIT, PWR_GOOD_SYS, BOARD_FAULT_N et les contrôles de modes SWCAN ne sont pas alloués dans ce document. Ils nécessitent une table complète des signaux, polarités, états reset, propriétaires et temporisations ; ne pas choisir des GPIO restantes par supposition.
+Les GPIO de commande, heartbeat, READY et retours sécurité sont maintenant préalloués à la section 7. Les polarités, pulls externes, états reset, propriétaires, temporisations et portes matérielles restent à établir dans les feuilles de schéma ; ne pas considérer l'affectation de GPIO comme un interlock déjà réalisé.
 
 ## 5. Conséquences PCB / firmware
 
