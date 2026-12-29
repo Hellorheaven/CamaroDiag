@@ -186,3 +186,23 @@ Le réseau d'application onsemi comporte des composants externes liés à LOAD/C
 Le datasheet STM32G474 liste les fonctions alternatives par port et par broche, dont SPI et FDCAN sur plusieurs AF. L'allocation PCB doit être faite à partir de la référence/package exacte et de la table complète des AF, puis comparée aux affectations Cube/HAL et au runtime. La seule présence de FDCAN dans la famille ne prouve pas qu'une paire TX/RX particulière est disponible simultanément avec SPI, READY et les autres fonctions requises.
 
 **Décision maintenue :** aucun numéro de broche READY/IRQ/heartbeat, aucune paire FDCAN de production et aucun pinout BENCH n'est ajouté tant que l'affectation MCU complète n'a pas été consolidée et vérifiée contre le package réel.
+
+
+### 9.5 Affectation candidate du STM32G474RET6 pour le prototype de banc
+
+Le schéma officiel MB1367 Rev C05 identifie U13 comme **STM32G474RET6**. Le tableau d'alternate functions du datasheet ST DS12288 Rev 6 confirme une combinaison cohérente, pour ce package et ce prototype, entre SPI1 et FDCAN1 :
+
+| Net prototype | Broche MCU | Pin package LQFP64 | Fonction AF | Usage |
+|---|---|---:|---|---|
+| `CD_SPI_SCK` | PA5 | 19 | AF5 — SPI1_SCK | SPI1 esclave |
+| `CD_SPI_MISO` | PA6 | 20 | AF5 — SPI1_MISO | SPI1 esclave |
+| `CD_SPI_MOSI` | PA7 | 21 | AF5 — SPI1_MOSI | SPI1 esclave |
+| `CD_CAN_H_RXD` | PA11 | 45 | AF9 — FDCAN1_RX | Réception HS-CAN |
+| `CD_CAN_H_TXD` | PA12 | 46 | AF9 — FDCAN1_TX | Émission HS-CAN, derrière gate matériel |
+| `CD_SPI_CS_N` | PB6 | 59 | GPIO (NSS logiciel/moniteur) | Sélection de slot et surveillance indépendante NSS selon le runtime |
+
+Cette affectation est une **base candidate pour le prototype NUCLEO-G474RE / STM32G474RET6**, pas une affectation de production. Elle est compatible avec la séparation SPI1/FDCAN1 dans les tables AF du composant ; elle ne qualifie ni READY, ni heartbeat, ni interlock, ni le transceiver. Le firmware STM32 actuel exige toujours que le Board fournisse les GPIO/horloges/interlocks qualifiés : cette table ne doit pas être interprétée comme leur activation automatique.
+
+**Points de contrôle avant schéma final :** vérifier le MPN/package réellement acheté, les conflits avec les autres périphériques retenus, les fonctions de reset/boot/debug, les états au démarrage et le routage sur le schéma MB1367 exact. PA11/PA12 sont indiquées comme broches accessibles sur les connecteurs Morpho de la Nucleo ; cela ne prouve pas qu'elles soient libres sur un autre design ou une autre carte. PB6 reste une entrée de surveillance NSS pilotée par GPIO dans ce profil, pas le NSS matériel SPI1.
+
+Sources fabricants : [datasheet STM32G474RE DS12288 Rev 6, table AF](https://www.st.com/resource/en/datasheet/stm32g474re.pdf) ; [schéma NUCLEO-G474RE MB1367 Rev C05, feuilles MCU I/O et connecteurs](https://www.st.com/resource/en/schematic_pack/mb1367-g474re-c05_schematic.pdf).

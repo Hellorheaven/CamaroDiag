@@ -4361,3 +4361,12 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Ces vérifications précisent les connexions et contraintes de layout sans figer les composants, valeurs, empreintes ou GPIO non établis. La variante NCV7356 SOIC-14 n'est pas interchangeable avec le tableau SOIC-8.
 - Sources fabricants consultées : guides Espressif ESP32-S3 schematic/layout et guide DevKitC-1 v1.1 ; datasheet ST STM32G474RE ; datasheet TI TCAN1042-Q1 ; datasheet onsemi NCV7356 rev.14 (février 2026).
 - Aucun schéma KiCad, ERC/DRC, build, test, fabrication, Gerber ou validation électrique n'a été exécuté. Aucun raccordement ECU/OBD réel.
+
+
+## 29 décembre 2026 — affectation SPI1/FDCAN1 candidate vérifiée pour le STM32G474RET6
+
+- Recoupement du runtime `StmJ1979SpiPort` (SPI1 esclave, mode 0, 8 bits, MSB) et du lien FDCAN avec les documents fabricants ST du STM32G474RE et du schéma NUCLEO-G474RE MB1367 Rev C05.
+- Ajout à `connectors/hardware/rev-a1-electrical-design.md` d'une table candidate pour le prototype STM32G474RET6 : PA5/PA6/PA7 (pins LQFP64 19/20/21, AF5 SPI1 SCK/MISO/MOSI), PA11/PA12 (pins 45/46, AF9 FDCAN1 RX/TX), PB6 (pin 59, GPIO de surveillance NSS logiciel selon le profil Rev A0). Les directions RX/TX sont indiquées du point de vue MCU/transceiver.
+- Cette table ne prétend pas allouer READY, heartbeat ou l'interlock, et ne transforme pas le prototype Nucleo en pinout de production. Les états de reset, conflits de périphériques et disponibilité physique restent à contrôler pour le PCB final.
+- Sources fabricant consignées dans le document : datasheet ST DS12288 Rev 6 et schéma MB1367 Rev C05.
+- Revue documentaire et statique uniquement. Aucun fichier KiCad n'existe dans le dépôt ; aucun schéma CAD, ERC/DRC, build, test, fabrication, Gerber ou validation électrique n'a été exécuté. Aucun raccordement ECU/OBD réel.
