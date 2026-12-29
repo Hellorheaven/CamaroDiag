@@ -39,3 +39,7 @@ Le VXDIAG VCX FD est désormais le benchmark fonctionnel principal (et non le VC
 La Rev A2 actuelle reste une étude préliminaire : trois FDCAN du STM32G474 sont des candidats pour trois canaux CAN FD, mais la matrice de routage DLC, les PHY legacy, le DoIP, le choix du processeur réseau et les interlocks doivent être consolidés avant le schéma KiCad et la BOM finale. Aucun composant candidat ne doit être acheté pour le PCB sur la seule base de cette architecture.
 
 - [Matrice contrôleurs/canaux](rev-a2-vcx-fd-channel-controller-matrix.md) : correction explicite pour conserver trois CAN FD indépendants tout en ajoutant SWCAN et Mid-Speed simultanés.
+
+- [Matrice de routage DLC et DoIP](rev-a2-dlc-routing-matrix.md) et [net schedule J1962](rev-a2-dlc-net-schedule.csv) : brochage, DoIP 100BASE-TX option 1/2, activation pin 8, interlocks et état des routes.
+
+- La couche DoIP sur le DLC est spécifiée en 100BASE-TX, avec deux affectations J1962 ISO 13400-4. Le TJA1103 100BASE-T1 ne remplace pas ce PHY DLC.
