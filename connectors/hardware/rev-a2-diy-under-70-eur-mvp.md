@@ -20,7 +20,7 @@
 - **DLC :** J1962 mâle ; CAN-H pin 6, CAN-L pin 14 ; masse signal pin 5. Pin 4 (masse châssis) reste distincte et non reliée dans le prototype initial.
 - **Alimentation :** USB depuis l'hôte ; J1962 pin 16 VBAT non connectée.
 
-Le 74HC125 est un composant THT DIP-14 : il respecte la contrainte de ne pas faire souder de CMS. Le module Waveshare n'expose pas de broche RS/standby dans son brochage publié ; le 74HC125 ajoute donc une inhibition TX matérielle sans modifier le module.
+Le 74HC125 est un composant THT DIP-14 : il respecte la contrainte de ne pas faire souder de CMS. Le condensateur de découplage 100 nF est lui aussi traversant. Le module Waveshare n'expose pas de broche RS/standby dans son brochage publié ; le 74HC125 ajoute donc une inhibition TX matérielle sans modifier le module.
 
 ## Brochage de principe
 
@@ -50,7 +50,7 @@ Les broches non utilisées du 74HC125 doivent être fixées à des niveaux logiq
 | ESP32-S3-DevKitC-1, headers soudés (Neven) | 10,50 € |
 | Module Waveshare SN65HVD230 (Go Tronic) | 4,75 € |
 | 74HC125N DIP-14 THT (L'Impulsion) | 0,73 € |
-| Résistances 10 kΩ, petite plaque THT et fils de liaison | 1,50–2,50 € |
+| Résistances 10 kΩ, condensateur 100 nF, petite plaque THT et fils de liaison | 1,55–2,65 € |
 | Connecteur J1962 mâle à câbler | 6–8 € estimés, à reconfirmer |
 | Câble USB adapté à la variante de carte | 3–5 € |
 | Boîtier et fixation | 4–6 € |
@@ -106,6 +106,8 @@ Le premier montage reste un prototype de développement. Avant tout raccordement
 - L'utilisateur réalise les connexions enfichables, le montage dans le boîtier et les soudures THT du petit étage d'inhibition et du connecteur J1962.
 - Aucune soudure CMS, aucun câblage volant exposé côté véhicule.
 - Aucun achat sans accord explicite.
+
+Le câblage point-à-point et le brochage complet du buffer sont consignés dans [la netlist Rev A2](rev-a2-diy-netlist.csv).
 
 ## Sources
 
