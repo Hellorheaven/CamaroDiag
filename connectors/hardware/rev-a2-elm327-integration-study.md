@@ -41,7 +41,7 @@ Les schémas Elm sont des exemples de conception, pas une validation automobile 
 | J1850 VPW/PWM | Oui | Voies physiques externes toujours nécessaires |
 | ISO 9141-2 / ISO 14230-4 | Oui | Étages K/L externes nécessaires |
 | SAE J1939 | Capacités documentées | À traiter comme profil séparé, pas comme preuve de J2534 |
-| GM SWCAN SAE J2411 | Non dans la matrice ELM327 | Conserver contrôleur et PHY SWCAN indépendants |
+| GM SWCAN SAE J2411 | Marqué pris en charge dans la matrice officielle ELM327/ELM327L | Candidat possible pour la voie GM, mais interface physique à confirmer |
 | Mid-Speed / fault-tolerant CAN ISO 11898-3 | Non établi | Conserver une voie dédiée |
 | CAN FD | Non | Trois canaux CAN FD restent indépendants |
 | DoIP / Ethernet ISO 13400 | Non | Domaine Ethernet/DoIP indépendant |
