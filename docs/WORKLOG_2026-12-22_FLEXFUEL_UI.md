@@ -5026,3 +5026,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - **Limite restante avant un connecteur utilisable :** `Esp32S3NativeCanBoard` n'est pas encore instancié dans `main.cpp`; le service CU/1 natif n'est donc pas exposé par le firmware normal. Le fournisseur `Esp32S3CanTrustServices` n'a pas d'implémentation de production (identité/génération USB, credential protégé, consentement local, qualification électrique et RNG). Le profil de broches exact, la procédure de provisionnement NVS, le schéma électrique final et le PCB restent à fermer.
 - Contrôle effectué : lecture statique des signatures et des appels après modification. **Aucun build, test, CI, essai matériel ou raccordement véhicule exécuté.**
 - Commit : `f258ee3b7b96b523e7c7ba245c91ae354fbc7247`. PR #139 conservée ouverte en brouillon sur `chore/unified-ci`.
+
+
+## 2026-12-29 — contrat de flux USB natif rendu compatible avec les transports CDC concrets
+
+- Le canal CU/1 natif n'utilise plus `Stream&` comme type statique pour l'écriture : l'API Arduino abstraite `Stream` ne garantit pas `availableForWrite()`, nécessaire ici pour borner les écritures et éviter de supposer une disponibilité infinie.
+- `EspJ1979UsbChannel` devient un adaptateur template sur le type USB concret, et ses callbacks de présence/fermeture reçoivent un contexte d'instance. Cela permet d'injecter un moniteur USB CDC propre à la carte sans callbacks globaux ni dépendance à un singleton.
+- Le comportement fail-closed est conservé : écriture courte/incertaine refusée sans retry, taille et délai bornés, contrôle de présence pendant les transferts, et fermeture logique unique.
+- Cette évolution ne résout pas à elle seule l'identité de l'hôte : le callback `present` devra provenir d'un mécanisme USB réellement fiable et lié à une génération de connexion ; `available()` seul reste explicitement insuffisant.
+- Aucun branchement dans `main.cpp`, aucun credential ni consentement simulé. Aucun build/test/CI ou essai matériel exécuté.
+- Commit : `2aa02dd706dd58377db9cff16760ddec3f15a8b9`.
