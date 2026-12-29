@@ -143,3 +143,18 @@ Proposition de mapping expander :
 - P1_3..P1_7 : réservés aux autres sélections et retours, après revue électrique.
 
 Le TCA9539-Q1 a ses ports en entrée au power-up ; tous les nets actifs doivent donc avoir des pulls externes sûrs. Les commandes de cet expander sont bloquées matériellement lorsque SAFETY_OK est bas.
+
+
+## 11. Revue de l'allocation après benchmark VCX FD
+
+Cette allocation STM32G474 est désormais **provisoire pour prototype**, et non le pinout final du produit. Le benchmark VCX FD conduit à viser trois CAN FD simultanés, mais aussi un routage DLC mult protocole, DoIP, les PHY legacy et un domaine réseau distinct.
+
+Décisions à appliquer avant gel :
+- vérifier que FDCAN1/2/3 et leurs trois PHY ISO 11898-2 peuvent fonctionner simultanément au débit cible, avec DMA/IRQ/timestamps et interlocks indépendants ;
+- ne pas compter MCP2518FD comme canal supplémentaire avant sélection de son MPN automotive, validation du quartz, du débit SPI, de l'IRQ et de la performance simultanée ;
+- ajouter une vraie matrice de commutation des broches DLC ; aucune connexion fixe en parallèle entre PHY ;
+- ajouter la voie Ethernet véhicule DoIP séparée du réseau Ethernet hôte ;
+- réévaluer le choix ESP32-S3 pour le domaine réseau : il reste candidat de prototype mais n'est pas considéré équivalent à un SoC réseau exécutant une pile Linux/OpenWrt ;
+- refaire l'allocation complète des broches lorsque le processeur réseau, le processeur temps réel, les commutateurs DLC et les PHY sont sélectionnés.
+
+Le tableau d'allocation de ce document ne doit donc pas être utilisé pour lancer un PCB de production. La nouvelle architecture logique est dans `rev-a2-vcx-fd-reference-architecture.md` et `rev-a2-vcx-fd-block-architecture.mmd`.
