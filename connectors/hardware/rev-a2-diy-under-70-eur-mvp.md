@@ -55,7 +55,7 @@ Les broches non utilisées du 74HC125 doivent être fixées à des niveaux logiq
 | Câble USB adapté à la variante de carte | 3–5 € |
 | Boîtier et fixation | 4–6 € |
 | Gaine, câblage et petites fournitures | 2–4 € |
-| **Sous-total indicatif** | **32,48–41,48 €** |
+| **Sous-total indicatif** | **32,53–41,63 €** |
 | Réserve livraison multi-fournisseurs | 8–15 € |
 | **Total estimé livré** | **40,48–56,48 €** |
 
