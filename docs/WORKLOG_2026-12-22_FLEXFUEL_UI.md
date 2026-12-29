@@ -4335,3 +4335,12 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Le test natif source `j1979_spi_transport_test.cpp` couvre le cas d'une réponse terminale : état Closed, READY bas et aucun déclenchement de faute SPI. Test non exécuté.
 - Fichiers modifiés : `connectors/firmware/shared/j1979_spi_transport.h`, `connectors/firmware/shared/native-tests/j1979_spi_transport_test.cpp`, `connectors/firmware/stm32g4/src/j1979_runtime.h`, et ce journal.
 - Revue statique uniquement ; aucun test, build, compilation, CI, flash, communication ECU ou écriture physique.
+
+
+## 29 décembre 2026 — contrôle d'admission entre fragments SPI du Connector ESP32-S3
+
+- Le maître SPI ESP32-S3 transférait auparavant les 32 octets d'un slot CI/2 en un seul appel synchrone, puis ne revérifiait l'admission et le délai qu'après le transfert complet.
+- Le transfert conserve désormais une seule assertion CS sur l'intégralité du slot, mais découpe les 32 octets en fragments synchrones de 4 octets. L'admission locale et le budget temporel sont revérifiés avant chaque fragment ; toute révocation ou expiration interrompt le slot, remonte CS et termine la transaction SPI sans retry. Le transport supérieur traite ce slot partiel comme une faute terminale, selon le contrat existant.
+- Fichier modifié : `connectors/firmware/esp32s3/src/j1979_spi_port.cpp`, et ce journal.
+- Revue statique uniquement : maintien du framing CI/2 (CS reste bas pendant les 32 octets), fermeture CS/transaction sur le chemin d'interruption, aucune répétition d'un slot partiel. La durée maximale d'un appel individuel reste dépendante de l'implémentation SPI Arduino/ESP32 ; cette modification réduit la fenêtre non interruptible sans prétendre fournir une préemption matérielle.
+- Aucun test, build, compilation, CI, flash, communication ECU, écriture physique, action Firebase, merge ou release exécuté.
