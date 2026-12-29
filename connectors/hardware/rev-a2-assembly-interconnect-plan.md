@@ -35,20 +35,20 @@ Rôle des trois signaux :
 
 SN65HVD230 :
 - 3V3 et GND depuis la DevKitC-1 ;
-- RXD vers GPIO5 ;
+- RXD vers l'entrée TWAI_RX du profil GPIO qualifié ;
 - TXD depuis la sortie Y1 du 74HC125 (broche 3) ;
 - CANH/CANL vers le bornier puis J1962 pins 6/14.
 
 74HC125N DIP-14 :
 - broche 14 vers 3V3 ;
 - broche 7 vers GND ;
-- broche 2 (A1) depuis GPIO4 / TWAI_TX ;
+- broche 2 (A1) depuis la sortie TWAI_TX du profil GPIO qualifié ;
 - broche 3 (Y1) vers TXD du transceiver ;
-- broche 1 (/OE1) vers GPIO6 avec résistance 10 kΩ de rappel vers 3V3 ;
+- broche 1 (/OE1) vers TX_GATE_N avec résistance 10 kΩ de rappel vers 3V3 ;
 - résistance 10 kΩ de rappel entre TXD du transceiver et 3V3 pour garantir l'état recessif lorsque Y1 est en haute impédance ;
 - entrées des canaux inutilisés fixées à un niveau logique défini ; /OE inutilisés au niveau haut ; sorties inutilisées non connectées.
 
-Au reset, GPIO6 est en haute impédance et le rappel matériel maintient /OE1 haut : le buffer est désactivé. TXD est tiré au niveau recessif par sa résistance. Le firmware ne peut autoriser TX qu'en tirant GPIO6 bas après acquisition du propriétaire de session et admission matérielle. Ce circuit n'est pas une isolation galvanique et ne remplace pas les protections de ligne.
+Au reset, TX_GATE_N est maintenu au niveau haut par le rappel matériel : le buffer est désactivé indépendamment du firmware. TXD est tiré au niveau recessif par sa résistance. Le firmware ne peut autoriser TX qu'en tirant TX_GATE_N bas après acquisition du propriétaire de session et admission matérielle. Ce circuit n'est pas une isolation galvanique et ne remplace pas les protections de ligne.
 
 ## Liaison hôte
 
