@@ -209,6 +209,20 @@ object Lfx2012FuelHistoryCsv {
                 "EVIDENCE_SUMMARY",key,value)
             output.write(fields.joinToString(",")+"\n")
         }
+        val discovery = identity.j2534Discovery
+        evidenceRow("transport.j2534_automatic_discovery.status",
+            if (discovery == null) "NO_AUTOMATIC_DISCOVERY_EVIDENCE" else "CURRENT_SESSION_PROFILE_CONFIRMED","label")
+        evidenceRow("transport.j2534_automatic_discovery.ecu_identity_established","false","boolean")
+        if (discovery != null) {
+            evidenceRow("transport.j2534_automatic_discovery.source","WINDOWS_J2534_MODE01_PID00","label")
+            evidenceRow("transport.j2534_automatic_discovery.session_epoch",
+                identity.j2534TransportSessionEpoch.toString())
+            evidenceRow("transport.j2534_automatic_discovery.request_can_id",discovery.requestCanId,"hex")
+            evidenceRow("transport.j2534_automatic_discovery.response_can_id",discovery.responseCanId,"hex")
+            evidenceRow("transport.j2534_automatic_discovery.protocol_number",discovery.protocolNumber.toString())
+            evidenceRow("transport.j2534_automatic_discovery.request_payload",discovery.requestPayloadHex,"hex")
+            evidenceRow("transport.j2534_automatic_discovery.response_payload",discovery.responsePayloadHex,"hex")
+        }
         evidenceRow("scope","ROLLING_HISTORY","label")
         evidenceRow("window.started_at_utc_millis",frozenEvidence.first().snapshot.observedAtUtcMillis.toString(),"utc_millis")
         evidenceRow("window.ended_at_utc_millis",frozenEvidence.last().snapshot.observedAtUtcMillis.toString(),"utc_millis")
