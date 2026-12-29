@@ -652,10 +652,10 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                     obdManager.readPhysicalFuelSurvey(expectedVin, ::guard)
                 }
                 guard()
-                if (j2534DiscoveryAtStart != null) {
+                if (j2534RouteAtStart != null) {
                     check(obdManager.captureGmlanIdentityRouteMetadata() == j2534RouteAtStart &&
                         obdManager.captureJ2534ProfileDiscoveryEvidence() == j2534DiscoveryAtStart) {
-                        "J2534 discovery session changed during FlexFuel acquisition"
+                        "J2534 transport session changed during FlexFuel acquisition"
                     }
                 }
                 val captured = Lfx2012FuelReadOnly.inspectVerified(survey, expectedVin, System.currentTimeMillis())
