@@ -38,14 +38,12 @@ class Esp32S3EfuseHmac {
     // Domain-separate this protocol and bind the tag to the credential
     // generation. The generation is not accepted from the USB payload.
     uint8_t message[16+MaxInput]{};
-    static constexpr uint8_t domain[16]={
-      'C','a','m','a','r','o','D','i','a','g','-','C','U','1',0,1
-    };
+    static constexpr uint8_t domain[8]={'C','D','C','U','1',0,0,1};
     std::memcpy(message,domain,sizeof(domain));
     for(unsigned i=0;i<8;++i)
-      message[8+i]^=uint8_t(credentialGeneration>>(8*i));
-    std::memcpy(message+sizeof(domain),data,size);
-    const bool ok=esp_hmac_calculate(KeyId,message,sizeof(domain)+size,tag)==ESP_OK;
+      message[8+i]=uint8_t(credentialGeneration>>(8*i));
+    std::memcpy(message+16,data,size);
+    const bool ok=esp_hmac_calculate(KeyId,message,16+size,tag)==ESP_OK;
     std::memset(message,0,sizeof(message));
     return ok;
 #else
