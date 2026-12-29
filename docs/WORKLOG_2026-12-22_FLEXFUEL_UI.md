@@ -4850,3 +4850,36 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Implémenter le propriétaire matériel direct ESP32-S3/TWAI, l'initialisation et l'arrêt du contrôleur, le pilotage fail-closed du TX gate et la composition USB authentifiée avec `TwaiJ1979ReadLink`.
 - Préserver l'admission de session, le bail exclusif, le journal durable et la vérification de quiescence. Ne pas réutiliser par erreur le chemin SPI interprocesseur STM32.
 - La revue des protections CAN et des masses reste obligatoire avant tout raccordement au véhicule.
+
+
+## 29 décembre 2026 — intégration du chemin USB natif ESP32-S3/TWAI
+
+### Décision d'architecture clarifiée
+- Le seul matériel actif du MVP DIY sous 70 € est ESP32-S3-DevKitC-1 + TWAI natif + module Waveshare SN65HVD230 + inhibition TX 74HC125N DIP-14 THT, un canal CAN classique.
+- STM32G474 / NUCLEO / FDCAN / architecture multi-protocoles restent des études historiques ou d'évolution ; ils ne font pas partie du MVP à assembler. ELM327 n'est pas retenu.
+- Correction de la documentation matérielle pour empêcher qu'une section d'architecture STM32 archivée soit prise pour la nomenclature active.
+
+### Développement logiciel effectué
+- Ajout de `J1979UsbAuthSessionT::executeNative` : vérification du challenge CU/1, revalidation de la présence USB et de l'approbation locale, consommation unique du challenge, puis lancement du chemin natif `J1979UsbCampaign::run` sur `J1979CanReadLink`. Les variantes Freeze/Live sont explicitement refusées sur ce chemin brut.
+- Ajout de `J1979UsbService::serveNative` et de son traitement USB dédié : même authentification, preuve unique, contrôle d'absence de données USB surnuméraires, puis campagne native sans SPI.
+- Ajout de `serveJ1979NativeUsb` dans le runtime ESP32-S3 pour composer le canal USB avec le lien TWAI natif.
+- Correction du contrat documentaire de `J1979LocalUsbOwner` : le propriétaire de carte doit désormais gérer le pilote TWAI ESP32-S3 et le TX gate physique, et non un propriétaire STM32.
+- README matériel : séparation explicite des archives STM32/multi-protocoles et du MVP actif.
+
+### Fichiers modifiés
+- `connectors/firmware/esp32s3/src/j1979_usb_auth.h`
+- `connectors/firmware/esp32s3/src/j1979_usb_service.h`
+- `connectors/firmware/esp32s3/src/j1979_usb_runtime.h`
+- `connectors/firmware/esp32s3/src/j1979_local_usb_owner.h`
+- `connectors/hardware/README.md`
+- `docs/WORKLOG_2026-12-22_FLEXFUEL_UI.md`
+
+### Limites restantes — travail non terminé
+- Le pilote/propriétaire concret de carte ESP32-S3 n'est pas encore implémenté : installation/configuration TWAI, choix final et vérification des GPIO, commande fail-closed du 74HC125, admission locale, détection USB fiable, persistance du journal de lecture et implémentation de `J1979LocalUsbOwner::Board`.
+- Le chemin natif est maintenant composable au niveau des interfaces, mais il n'est pas encore instancié dans `main.cpp` et ne constitue pas un firmware fonctionnel prêt à brancher.
+- Le choix GPIO4/5/6 reste candidat, non qualifié pour la révision exacte de la DevKitC-1. Aucun raccordement véhicule.
+- Le plan d'interconnexion n'est pas encore un schéma électrique complet : protections automobiles, masses, alimentation, connectique et sécurité doivent être finalisées.
+- Aucun test, build, CI, essai matériel, achat, écriture ECU, merge ou release n'a été effectué.
+
+### Prochaine action
+- Implémenter le propriétaire concret ESP32-S3/TWAI et le gate TX en profil matériel explicite, sans broches supposées : initialisation/arrêt déterministes, état sûr au reset, perte USB/session, arrêt vérifié, récupération latched et intégration à l'owner local. Puis traiter stockage durable et identité réelle de connexion USB. Ne pas lancer de tests/build/CI avant autorisation.
