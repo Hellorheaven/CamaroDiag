@@ -4730,3 +4730,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - La stratégie ne fige pas de modules tiers non vérifiés, de MPN, de fabricant PCBA, de coût ou de PCB. Les modules d'évaluation restent réservés au banc tant que leurs limites électriques et protections ne sont pas validées.
 - État matériel inchangé : schéma KiCad non commencé, PCB non commencé, BOM finale non établie, aucun achat/fabrication/assemblage effectué.
 - Aucun test, build, CI, mesure électrique, essai sur véhicule ou programmation ECU exécuté. PR #139 reste ouverte et en brouillon ; aucune fusion ni release.
+
+
+## 2026-12-29 — interconnexion modulaire et zéro soudure utilisateur
+
+- Extension de la contrainte d'assemblage : aucune soudure manuelle ne sera demandée à l'utilisateur, y compris THT ou broches de modules ; les cartes/modules doivent être livrés avec connecteurs déjà montés et les faisceaux sertis industriellement.
+- Création de `connectors/hardware/rev-a2-assembly-interconnect-plan.md` : découpage physique par domaines (calcul, temps réel, contrôleurs, PHY/protections, matrice DLC, puissance, DoIP), règles de connectique détrompée, séquence d'assemblage du prototype de banc, contrat PCBA et outillage utilisateur visé.
+- Mise à jour du README matériel pour référencer le plan d'interconnexion modulaire.
+- Les connecteurs et MPN restent volontairement non sélectionnés : courants, débits, impédances, environnement, distances d'isolement et retours de masse doivent être fermés avant achat. Aucun module de loisir ou carte d'évaluation n'est assimilé à une interface automobile qualifiée.
+- Aucun schéma KiCad, PCB, BOM finale, achat, fabrication, assemblage, mesure, test, build, CI ou essai véhicule exécuté. Aucun firmware, Firebase ou profil ECU modifié.
+- Commits : `277cd62d3cfdc0923d86cfef638dd0aa96854695` (plan d'interconnexion), `19dc4fa7a817e787977ad62704c81b2e4dccdbcf` (README).
