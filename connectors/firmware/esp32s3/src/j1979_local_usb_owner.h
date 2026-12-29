@@ -5,7 +5,7 @@
 namespace cd {
 // One local operator-approved session, bound to an immutable connection and
 // credential generation. All evidence is acquired locally, not from USB.
-// The board implementation owns physical interlock/STM32 start and stop;
+// The board implementation owns the ESP32-S3 TWAI driver, physical TX gate, start and stop;
 // this class owns the authorization, exclusive lease, and fail-closed policy.
 class J1979LocalUsbOwner final:public J1979UsbAuthSession::Security,
     public J1979UsbCampaign::Owner {
