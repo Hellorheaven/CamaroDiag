@@ -13,7 +13,7 @@ class J1979LocalUsbOwner final:public J1979UsbAuthSession::Security,
   using Profile=J1979UsbCampaign::Profile;
   struct Snapshot {
     uint64_t connection=0,credential=0,approval=0;
-    bool qualified=false,stable=false,allowlisted=false,recovery=false;
+    bool qualified=false,consented=false,stable=false,allowlisted=false,recovery=false; // consented is reserved for future mutating workflows; reads do not consume it.
     bool entropyReady=false;
   };
   class Board {
