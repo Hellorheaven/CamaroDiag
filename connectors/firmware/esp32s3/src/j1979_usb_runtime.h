@@ -45,6 +45,9 @@ class EspJ1979UsbChannel final:public J1979UsbService::Channel {
     }
     return within(start,timeout);
   }
+  bool checkNoBufferedInput()override{
+    return present()&&stream_.available()==0&&present();
+  }
   void close()override{
     if(!closed_){closed_=true;if(close_)close_();}
   }

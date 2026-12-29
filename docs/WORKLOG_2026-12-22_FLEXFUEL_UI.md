@@ -4318,3 +4318,11 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Les champs exportés peuvent inclure la sélection automatique confirmée, les IDs CAN, le protocole et les octets 0100/4100 déjà validés. Un rapport d'un autre VIN n'est jamais réutilisé. Le schéma de base de données des sessions listées n'est pas modifié ; il s'agit de la sauvegarde JSON exportée.
 - Fichiers modifiés : MainViewModel.kt, MileageAuditScreenContractTest.kt et ce journal. Régression source ajoutée, non exécutée.
 - Validation : revue statique seulement ; aucun test, build, compilation, CI, communication ECU, écriture, actionnement, modification Firebase, merge ou release.
+
+
+## 29 décembre 2026 — garde anti-trames supplémentaires sur le canal USB natif du Connector
+
+- Correction du chemin firmware ESP32-S3 CU/1 : après réception du proof hôte et avant toute admission CAN, le service exige désormais un canal USB toujours présent et l'absence de tout octet supplémentaire déjà en tampon. Une entrée excédentaire, une déconnexion ou un échec de cette vérification ferme la session et révoque l'autorisation avant `runApplication()` ; aucune commande de diagnostic n'est démarrée.
+- Le contrat `J1979UsbService::Channel` expose maintenant `checkNoBufferedInput()`. `EspJ1979UsbChannel` l'implémente par une vérification bornée de `Stream.available()` avec contrôle de présence avant/après. Le fake natif couvre le chemin nominal et le rejet d'une entrée excédentaire, avec assertion qu'aucun démarrage de canal CAN ni deuxième écriture USB n'a lieu dans le cas rejeté.
+- Fichiers modifiés : `connectors/firmware/esp32s3/src/j1979_usb_service.h`, `connectors/firmware/esp32s3/src/j1979_usb_runtime.h`, `connectors/firmware/esp32s3/native-tests/j1979_usb_auth_test.cpp`, et ce journal.
+- Revue statique uniquement. Les tests sources sont ajoutés/ajustés mais non exécutés conformément à la consigne de ne pas lancer de tests/build/CI avant la finalisation 2.1.2. Aucun firmware flashé, aucune communication ECU, aucune écriture physique.

@@ -14,6 +14,8 @@ class J1979UsbService {
     virtual uint32_t monotonicMs()=0;
     virtual bool readExact(uint8_t* data,size_t size,uint32_t timeout)=0;
     virtual bool writeExact(const uint8_t* data,size_t size,uint32_t timeout)=0;
+    // Reject bytes beyond the single approved proof before opening the CAN channel.
+    virtual bool checkNoBufferedInput()=0;
     virtual void close()=0;
   };
   static J1979UsbCampaign::Report serve(Channel& channel,Auth::Security& security,
@@ -44,7 +46,8 @@ class J1979UsbService {
     if(!channel.present()||!channel.readExact(hello,sizeof(hello),5000)||
        !auth.hello(hello,sizeof(hello),challenge,sizeof(challenge))||
        !channel.present()||!channel.writeExact(challenge,sizeof(challenge),1000)||
-       !channel.readExact(proof,sizeof(proof),29000)||!channel.present()){
+       !channel.readExact(proof,sizeof(proof),29000)||!channel.present()||
+       !channel.checkNoBufferedInput()||!channel.present()){
       auth.close();channel.close();return report;
     }
     class Output final:public J1979CampaignEvidence::Writer {
