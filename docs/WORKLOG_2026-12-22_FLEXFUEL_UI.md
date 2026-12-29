@@ -4165,3 +4165,15 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - La liste de profils UDS des opérations diagnostiques Android reste inchangée. Les libellés EN/FR sont présents.
 - Fichiers modifiés : `CalibrationWorkspaceScreen.kt`, `values/strings.xml`, `values-fr/strings.xml`.
 - Aucun test, build, compilation, CI ou accès ECU exécuté.
+
+
+## 29 décembre 2026 — première persistance de la preuve de découverte J2534 dans l'export d'identité
+
+- **BluetoothObdManager :** ajout de `captureJ2534ProfileDiscoveryEvidence()`. Le getter ne publie la preuve que si le pont J2534 exact est toujours le transport actif, connecté, physique et non simulé. Il recoupe protocole réellement négocié, largeur CAN et IDs TX/RX avec la preuve de transport. Les connexions manuelles, les sessions fermées et les états de simulation ne produisent aucune preuve de découverte.
+- **CalibrationViewModel / export JSON d'identité ECU :** capture séparée de la preuve J2534 et de la métadonnée de route au début de l'export. Le garde d'export vérifie que la même route et la même preuve sont encore courantes avant publication ; une reconnexion, une déconnexion ou un changement de transport annule la publication au lieu de réutiliser une preuve obsolète.
+- Le JSON ajoute `j2534ProfileDiscovery` avec IDs, protocole, requête/réponse brutes, epoch de transport et provenance. Le champ indique explicitement `ecuIdentityEstablished=false` : une réponse PID 00 prouve le profil de communication, pas l'identité du calculateur. En l'absence de preuve auto courante, l'export indique `NO_CURRENT_AUTOMATIC_DISCOVERY_EVIDENCE`, sans reprendre une capture historique.
+- **Revue statique :** les gardes de génération de compte, véhicule, connexion et identité déjà présents restent actifs ; la preuve J2534 est un champ distinct des preuves Mode 09 et GMLAN. Aucun champ ECU n'est inféré depuis le profil. Le mode manuel reste sans preuve auto.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `docs/WORKLOG_2026-12-22_FLEXFUEL_UI.md`.
+- Limite restante : la preuve est maintenant persistée dans l'export JSON d'identité, mais pas encore dans les enregistrements historiques de sessions OBD/FlexFuel ni dans tous les exports de diagnostic. Ce premier raccordement ne clôt donc pas l'issue #144.
+- Aucun test, build, compilation, CI, communication ECU, écriture, actionnement, modification Firebase, merge ou release. La revue est statique uniquement.
+- Prochaine action : propager la même preuve session-scoped aux historiques d'acquisition concernés, puis vérifier les exports OBD génériques sans mélanger les sessions ni les transports.
