@@ -5,8 +5,8 @@
 Complément au registre pinout/BOM Rev A1 : affectations candidates du module ESP32-S3-WROOM-1, noms de nets canoniques, classes de routage et séparation des broches physiques confirmées des signaux de sécurité encore à allouer.
 
 ## USB natif ESP32-S3
-- USB D+ = GPIO19 (broche 13 du module WROOM-1).
-- USB D− = GPIO20 (broche 14 du module WROOM-1).
+- USB D− = GPIO19 (broche 13 du module WROOM-1).
+- USB D+ = GPIO20 (broche 14 du module WROOM-1).
 - USB_DP et USB_DM restent les noms canoniques de nets ; protection ESD près du connecteur, paire 90 Ω différentiel ±10 % selon guide Espressif, plan de référence continu.
 - Cette affectation corrige l'inversion présente dans les documents Rev A, Rev A1 et le registre pinout/BOM. Source : ESP32-S3-WROOM-1/WROOM-1U Datasheet v1.8.
 

@@ -4473,3 +4473,11 @@ Aucun code fonctionnel modifié dans cette revue. Aucun test, build, compilation
 - Mise à jour du registre BOM et du CSV de connectivité ; séparation explicite des nets DLC et transceiver pour empêcher que le chemin ESD soit contourné dans la future capture.
 - Datasheet TI SLVSH16B Rev. B : 36 V de tension de service, 2,8 pF typiques, AEC-Q101, ±18 kV IEC 61000-4-2 et 3 A IEC 61000-4-5 pour la variante FD. Ce composant n'est pas une protection load-dump ou court-circuit batterie.
 - Aucun schéma KiCad, symbole/empreinte, ERC/DRC, PCB, Gerber, BOM achetable, mesure électrique, test/build/CI, flash ou connexion ECU créé/exécuté.
+
+
+## 29 décembre 2026 — correction du mapping USB natif ESP32-S3 après vérification Espressif
+
+- Vérification directe des guides matériels officiels Espressif : GPIO19 = USB D− et GPIO20 = USB D+. Le mapping inverse introduit dans une mise à jour documentaire récente était incorrect.
+- Correction cohérente de `rev-a1-electrical-design.md`, `rev-a1-wiring-net-schedule.md`, `rev-a1-pinout-bom.md` et de la notation dans `rev-a-interconnect.md`. Les contacts USB-C A6/B6 (D+) vont désormais à GPIO20 ; A7/B7 (D−) vont à GPIO19.
+- Sources : https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/schematic-checklist.html ; https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html
+- Revue documentaire et statique uniquement. Aucun schéma KiCad, ERC/DRC, PCB, Gerber, build, test, CI, mesure, flash, raccordement ECU ou fabrication effectué.

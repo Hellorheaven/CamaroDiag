@@ -155,7 +155,7 @@ Cette section complète les candidats par des faits vérifiés dans les document
 
 ### 9.1 ESP32-S3 / USB natif
 
-- Sur ESP32-S3, USB D− correspond à GPIO20 et USB D+ à GPIO19. Ces fonctions sont natives au périphérique USB du SoC ; ne pas intervertir les nets au connecteur.
+- Sur ESP32-S3, USB D− correspond à GPIO19 et USB D+ à GPIO20. Ces fonctions sont natives au périphérique USB du SoC ; ne pas intervertir les nets au connecteur.
 - Espressif recommande de réserver des empreintes de résistances série près du SoC et des capacités optionnelles, et de router D+/D− en paire différentielle parallèle, avec impédance différentielle 90 Ω ±10 %, plan de référence continu et transitions/vias minimisés.
 - Si le module final utilise une antenne PCB, la zone de dégagement RF doit être réservée dans le placement et confirmée avec le guide du module exact et le boîtier final.
 - La carte DevKitC-1 possède des options d'alimentation mutuellement exclusives : USB, 5 V ou 3,3 V. Le schéma final ne doit pas mettre en parallèle ces sources sans circuit de sélection/anti-retour conçu et vérifié.
@@ -232,8 +232,8 @@ Les pins 1, 6 et 14 ne doivent jamais être reliées directement à un GPIO. CAN
 |---|---|---|
 | A4, A9, B4, B9 | `VBUS_USB` | Contacts VBUS réunis ; protection et détection de présence. Aucun lien direct vers `VBAT_IN` ou `+5V_SYS`. |
 | A1, A12, B1, B12 | `GND_USB` | Contacts GND réunis ; jonction aux retours logiques/châssis définie par l'étude CEM. |
-| A6, B6 | `USB_DP_CONN` | D+ des deux orientations réunis, ESD USB 2.0 au plus près de J_USB, puis ESP32-S3 GPIO19 (USB D+). |
-| A7, B7 | `USB_DM_CONN` | D− des deux orientations réunis, ESD USB 2.0 au plus près de J_USB, puis ESP32-S3 GPIO20 (USB D−). |
+| A6, B6 | `USB_DP_CONN` | D+ des deux orientations réunis, ESD USB 2.0 au plus près de J_USB, puis ESP32-S3 GPIO20 (USB D+). |
+| A7, B7 | `USB_DM_CONN` | D− des deux orientations réunis, ESD USB 2.0 au plus près de J_USB, puis ESP32-S3 GPIO19 (USB D−). |
 | A5 (CC1) | `USB_CC1` | Résistance Rd dédiée vers GND_USB ; valeur/tolérance conformes au rôle UFP retenu. |
 | B5 (CC2) | `USB_CC2` | Résistance Rd indépendante vers GND_USB ; ne pas relier CC1 et CC2 ensemble. |
 | A8, B8 (SBU1/SBU2) | NC | Non utilisés en USB 2.0 ; pads conservés NC. |
@@ -247,8 +247,8 @@ Chaîne de signal : J_USB → protection ESD → paire USB 2.0 → GPIO19/20. É
 
 | Fonction | Net | Contraintes |
 |---|---|---|
-| D− | `USB_DM` → ESP32-S3 GPIO20 natif | respecter le routage différentiel et le plan de référence |
-| D+ | `USB_DP` → ESP32-S3 GPIO19 natif | ne pas inverser D+/D− |
+| D− | `USB_DM` → ESP32-S3 GPIO19 natif | respecter le routage différentiel et le plan de référence |
+| D+ | `USB_DP` → ESP32-S3 GPIO20 natif | ne pas inverser D+/D− |
 | VBUS | `USB_VBUS_SENSE` | détection/protection, aucun backfeed vers VBAT ou rail cible |
 | CC1/CC2 | `USB_CC1` / `USB_CC2` | résistances de rôle et orientation selon le mode périphérique retenu |
 | blindage | `USB_SHIELD` | raccordement châssis selon étude CEM |
