@@ -85,7 +85,7 @@ Le support d'une constante API ou d'un ProtocolID ne suffit pas à déclarer le 
 11. **MCU temps réel :** STM32G474RET6 candidat, trois contrôleurs FDCAN indépendants pour les trois réseaux Camaro 2012 (HS principal, chassis HS, SWCAN), capture d'horodatage, gestion des buffers et supervision des voies. Voir `rev-a2-stm32g474-pin-allocation.md` pour le mapping LQFP64 et les conflits de broches.
 12. **MCU hôte :** USB device, Wi-Fi/BLE optionnel, protocole de contrôle et transport.
 13. **Safety supervisor :** watchdog indépendant, PGOOD, fault latch, gates TX par PHY, arbitrage des broches, désactivation sur perte de session.
-14. **Debug/production :** SWD, UART, testpoints protégés et identification sérigraphiée ; aucun connecteur de programmation ECU sur la VCI.
+14. **Interlock/debug/production :** gates TX et états PHY sûrs, watchdogs indépendants, supervision PGOOD, SWD, UART, testpoints protégés et identification sérigraphiée ; aucun connecteur de programmation ECU sur la VCI. Voir `rev-a2-hardware-interlock.md`.
 
 ## 5. Règles d'interconnexion et sécurité
 
