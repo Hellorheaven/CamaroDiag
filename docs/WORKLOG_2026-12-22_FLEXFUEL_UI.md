@@ -5079,3 +5079,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Le document est une netlist de câblage prototype, pas un schéma CAO électrique complet : les protections de ligne CAN, le contrôle des masses et le comportement aux défauts restent à concevoir/revoir avant tout branchement véhicule.
 - Aucun build, test, CI, mesure électrique ou essai véhicule exécuté.
 - Commits : `2dc50df7179d239ce0f733f40711feb9ccdb40a7`, `941cfb08a8c0bb03030c47af88df4f6ce68149db`, `a3d7e7812a7b310c0be5cd3917754e3f6a014f0c`, `79237ceae4723201ff21743bd03488cecf2a294f`, `1f63d805aafab6777f893bcf922d8cbc1ff8eaa3`, `e148224cd8374a9d778d3f6c54ecc066f2175540` et `878ad63924dc5f4e1e083224dfa8159464a98c08`.
+
+
+## 2026-12-29 — alignement du consentement CU/1 avec la règle des lectures sans confirmation supplémentaire
+
+- Revue du parcours complet `hello → challenge HMAC → preuve hôte → grantRead → HostSessionArbiter → démarrage TWAI → capture → arrêt vérifié → rapport`.
+- Correction de `J1979LocalUsbOwner` : une lecture diagnostique authentifiée ne dépend plus d'un second indicateur `Snapshot.consented` (bouton physique ou confirmation redondante). Le consentement de lecture dans `InterfaceEvidence` est matérialisé par `granted_`, qui n'est accordé qu'après validation du challenge CU/1 et du credential hôte. Les exigences de qualification, stabilité électrique, profil exact, allowlist, générations et recovery restent obligatoires.
+- Le champ `Snapshot.consented` est conservé pour compatibilité et réservé à d'éventuels workflows mutateurs distincts ; il n'est pas consommé par la voie lecture.
+- Clarification des contrats de campagne et de politique : pour DiagnosticRead, le consentement est la requête authentifiée initiée par l'utilisateur dans CamaroDiag, pas une seconde demande sur le boîtier. Les écritures restent séparées et nécessitent leur consentement explicite.
+- Aucun test existant n'a été exécuté ; aucun build, CI, commande CAN ou essai physique n'a été lancé. Les tests natifs conservent le champ Snapshot pour rester source-compatibles.
+- Commits : `01612dbc472d467ae492fd917f9ca69abecc0da8`, `b46ab0567262ca1e37d78f0e41cc0fb9007a37dd`, `9a18560328b7ae5e6109b852753dc1a38a19d3da` et `a28afde5359f2f7871fd4c58a10ff49eea580795`.
