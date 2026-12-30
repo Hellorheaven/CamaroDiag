@@ -1,18 +1,21 @@
-# Matériel CamaroDiagConnector — MVP DIY sous 70 €
+# Matériel CamaroDiagConnector — plateforme modulaire
 
-> **MVP matériel prioritaire :** interface construite par l'utilisateur, sans fabricant, sans PCBA et sans soudure CMS. Budget livré estimé 40–56 €, plafond absolu 70 €. Le premier lot vise un seul canal CAN classique pour la Camaro Gen 5 : ESP32-S3 TWAI + module SN65HVD230 + inhibition matérielle TX en 74HC125 DIP-14 THT. Cette première réalisation n'annule pas la voie STM32 : l'architecture STM32G4 reste conservée comme backend alternatif et évolution multi-protocoles, avec ses propres coûts et PCB.
+> **Orientation d'architecture à étudier en priorité : Rev A4.** La cible proposée est une base commune permanente ESP32-S3 + STM32G4, avec des modules électroniques interchangeables selon le mode OBD véhicule, BENCH ECU fermé ou banc d'essai/programmation. Le changement de mode se fait normalement par profil firmware/configuration, sans reflasher systématiquement les contrôleurs. Voir [étude Rev A4 — plateforme modulaire double MCU](rev-a4-modular-dual-mcu-platform-architecture.md). Cette étude réoriente les choix précédents ; elle n'est pas encore un schéma fabricable ni une BOM approuvée.
 
-Le VCX FD (~150 €) reste un benchmark, pas un modèle à cloner. On ne paie pas pour CAN FD, multi-canaux ou protocoles legacy qui ne sont pas nécessaires au premier objectif. ELM327 n'est pas retenu. L'intégration firmware USB directe et la revue électrique restent à faire ; l'interface n'est pas encore fonctionnelle ni autorisée au raccordement véhicule. Le choix ESP32-S3 est un jalon de prototypage économique, pas un verrou irréversible du produit.
+
+> **Prototype de bring-up historique :** l'ensemble ESP32-S3 TWAI + module SN65HVD230 + inhibition TX 74HC125 DIP-14 THT reste documenté comme moyen de valider à faible coût un canal CAN classique. Il ne constitue plus, à lui seul, l'architecture produit cible proposée. L'étude Rev A4 examine une base finale ESP32-S3 + STM32G4 et des modules de mode interchangeables. Le budget inférieur à 70 € doit donc être réévalué pour cette base complète et ne doit pas être présenté comme acquis.
+
+Le VCX FD (~150 €) reste un benchmark fonctionnel, pas un modèle à cloner. ELM327 n'est pas retenu comme interface intermédiaire : CamaroDiagConnector reste autonome. Aucun prototype décrit ici n'est autorisé au raccordement véhicule avant revue électrique et validation appropriées.
 
 Voir [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md), [nomenclature d'achat](rev-a2-purchase-bom.md), [plan d'interconnexion](rev-a2-assembly-interconnect-plan.md), [stratégie d'assemblage](rev-a2-assembly-and-sourcing-strategy.md) et [évaluation des modules](rev-a2-prototype-module-assessment.md).
 
 ---
 
-# Archives matérielles multi-protocoles — hors MVP actif
+# Études et prototypes matériels antérieurs
 
-> **IMPORTANT — deux voies matérielles sont conservées.** L'ESP32-S3/TWAI est le prototype MVP économique prioritaire. Les dossiers STM32G474 / FDCAN / J2534 / SWCAN / DoIP ne sont ni supprimés ni abandonnés : ils constituent une architecture alternative sérieuse pour une version multi-protocoles et pourront devenir la base matérielle si les besoins, les performances ou le coût global le justifient. Ils ne doivent simplement pas être mélangés à la BOM du premier prototype.
+> Les dossiers ESP32-S3 seul et STM32G4 multi-protocoles ont été produits avant l'étude Rev A4. Ils sont conservés comme sources techniques et prototypes de bring-up, mais ne doivent plus être traités comme deux produits concurrents ni comme deux architectures finales séparées. La cible à instruire est désormais la base commune ESP32-S3 + STM32G4 avec modules de mode interchangeables.
 >
-> **Prototype prioritaire :** ESP32-S3-DevKitC-1 + TWAI natif + module SN65HVD230 + inhibition TX 74HC125N THT, un seul canal CAN classique. Le STM32G474 reste une cible alternative conservée, avec ses études de pinout et firmware dans les dossiers ci-dessous. Pas de dépendance à un ELM327 ni à une interface OBD externe. Aucun PCB fabricable n'est encore disponible.
+> Le prototype ESP32-S3-DevKitC-1 + TWAI + SN65HVD230 + 74HC125N reste utile pour valider un canal CAN classique. Les études STM32G4/FDCAN, J2534, SWCAN et DoIP alimentent la conception des modules futurs. Aucun PCB fabricable n'est encore disponible.
 
 Les documents listés ci-dessous décrivent des pistes multi-protocoles antérieures ou des exigences futures. Ils ne sont pas la nomenclature du MVP et ne constituent pas une autorisation de raccordement véhicule.
 
@@ -54,7 +57,7 @@ Les documents listés ci-dessous décrivent des pistes multi-protocoles antérie
 
 Le VXDIAG VCX FD est désormais le benchmark fonctionnel principal (et non le VCX PLUS). La référence et les limites de ses spécifications sont consignées dans [rev-a2-vcx-fd-reference-architecture.md](rev-a2-vcx-fd-reference-architecture.md) et son schéma de blocs dans [rev-a2-vcx-fd-block-architecture.mmd](rev-a2-vcx-fd-block-architecture.mmd).
 
-Cette section conserve les études multi-protocoles STM32 comme voie d'évolution maintenue. Elles ne constituent pas la BOM du premier prototype ESP32-S3 et ne doivent pas conduire à mélanger les deux architectures dans un même assemblage. Le firmware STM32G4 reste présent dans le dépôt ; la séparation des backends doit permettre de réutiliser les protocoles et règles de sécurité partagés.
+Ces études sont à réexaminer dans le cadre de la base commune Rev A4 : le STM32G4 est proposé comme contrôleur temps réel permanent, tandis que l'ESP32-S3 assure l'hôte et l'orchestration. Les circuits PHY et d'alimentation restent répartis dans les modules spécialisés selon le mode.
 
 - [Matrice contrôleurs/canaux](rev-a2-vcx-fd-channel-controller-matrix.md) : correction explicite pour conserver trois CAN FD indépendants tout en ajoutant SWCAN et Mid-Speed simultanés.
 
@@ -72,10 +75,12 @@ Cette section conserve les études multi-protocoles STM32 comme voie d'évolutio
 - [Étude comparative ELM327](rev-a2-elm327-integration-study.md) : analyse conservée à titre documentaire ; l'ELM327 n'est pas retenu dans l'architecture de référence, qui reste native.
 
 
-## Priorité actuelle — prototype DIY sous 70 €
-- [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md) — architecture, budget, périmètre et étapes.
+## Prochaine étape d'architecture
+- Fermer la répartition des fonctions ESP32-S3 / STM32G4.
+- Comparer un slot universel à plusieurs slots spécialisés.
+- Définir les interfaces du fond de panier et les domaines d'alimentation.
+- Recalculer le coût de la base complète et de chaque module.
 
-
-## Priorité actuelle
-- [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md)
-- [BOM d'achat estimative sous 70 €](rev-a2-purchase-bom.md)
+## Prototype de bring-up conservé
+- [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md) — ancien périmètre ESP32-S3 seul, conservé comme prototype de validation CAN.
+- [BOM d'achat estimative sous 70 €](rev-a2-purchase-bom.md) — estimation de cet ancien prototype, pas de la base Rev A4.
