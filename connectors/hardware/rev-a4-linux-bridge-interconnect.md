@@ -112,3 +112,17 @@ Le CDA/1 de `firmware_update_auth.h` est une authentification distincte du canal
 Autre écart à résoudre avant raccordement : `j1979_usb_runtime.h` décrit encore la composition active comme un chemin natif ESP32-S3/TWAI à un seul MCU et qualifie le chemin SPI interprocesseur d'archivé. Cela ne correspond pas à l'architecture cible Rev A4 retenue ici (ESP32-S3 broker + deux STM32G4 propriétaires des bus). Le runtime USB actuel ne peut donc pas être simplement copié pour le Pi : il faut d'abord une composition matérielle cohérente où le broker ESP32 délègue au bon propriétaire STM32, tout en conservant les gardes CU/1.
 
 **Conséquence de conception :** extraire un contrat de session/authentification indépendant du transport et du propriétaire de bus ; fournir ensuite des adaptateurs USB, Wi-Fi et UART vers ce contrat, puis un propriétaire de campagne qui parle au contrôleur STM32G4 sélectionné. Les capacités et le profil exacts restent négociés et vérifiés côté base ; aucun hôte ne peut déclarer lui-même la qualification électrique ou lever l'interlock.
+
+
+## 11. État réel des compositions firmware — correction après lecture des points d'entrée
+
+La revue des points d'entrée PlatformIO et des sources des deux MCU précise le statut d'implémentation :
+
+- `connectors/firmware/esp32s3/src/main.cpp` ne construit pas actuellement la composition `J1979UsbRuntime`. Le profil `esp32s3-binary-discovery` instancie `FrameReceiver` et `DiscoverySession` pour la découverte CD/1 ; le profil générique sans macro retombe sur le parseur texte historique. Les profils secure-update et integrity-update sont des fonctions distinctes.
+- `j1979_usb_runtime.h` contient des helpers de composition pour deux variantes : TWAI natif ESP32-S3 et ancien chemin distant SPI. Leur présence dans un header ne prouve pas qu'une de ces compositions est instanciée par le firmware livré. Le commentaire « native single-MCU composition » décrit le helper, pas une composition active sélectionnée dans `main.cpp`.
+- `connectors/firmware/stm32g4/src/main.cpp` maintient les broches candidates en entrée haute impédance et publie seulement un heartbeat de diagnostic ST-LINK. Il n'instancie ni le runtime FDCAN ni le serveur SPI. Les adaptateurs FDCAN/SPI et le cycle HAL sont des briques séparées, pas un backend bus produit opérationnel.
+- En conséquence, aucun chemin diagnostic USB/Wi-Fi/UART n'est à présenter comme raccordé aux deux STM32G4 à ce stade. Le Pi UART ne doit pas être ajouté en contournant cette absence.
+
+L'architecture cible reste celle décidée pour Rev A4 : ESP32-S3 broker/connectivité, deux STM32G4 propriétaires des bus physiques, Raspberry Pi pont Linux ARM32/ARM64. Le prochain lot logiciel doit d'abord définir et instancier le contrat inter-MCU côté STM32G4 (admission locale, propriétaire FDCAN, arrêt vérifié, liaison SPI esclave et messages versionnés), puis raccorder le broker ESP32 et le protocole hôte multi-transport. Le prototype TWAI ESP32 peut rester une cible de bring-up isolée, mais ne doit pas être confondu avec l'architecture produit dual-STM32.
+
+Aucun brochage, GPIO, autorisation TX ou capacité ECU n'est inféré par cette clarification. Aucun build, test ou essai matériel n'a été exécuté.
