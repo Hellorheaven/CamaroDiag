@@ -118,3 +118,10 @@ L'orientation « ESP32-S3 + un STM32G474 » n'est plus considérée comme seule 
 Cette évolution répond à la cible de trois CAN FD simultanés plus SWCAN et Mid-Speed indépendants sans dépendre nécessairement de contrôleurs CAN externes sur SPI. Chaque réseau conserve toutefois son transceiver physique dédié et ses protections. Le choix du deuxième STM32 sur la carte de base ou sur un module reste ouvert jusqu'à comparaison du routage, du coût et de la modularité.
 
 Référence : [étude Rev A4 à deux STM32G4 et processeur réseau optionnel](rev-a4-dual-stm32g4-network-processor-study.md). Aucun DoIP n'est considéré comme acquis : le média 100BASE-T1 et son interface restent à concevoir et valider.
+
+
+## 9. Correction de la topologie réseau Rev A4
+
+L'orientation à appliquer est désormais **deux STM32G4 + ESP32-S3 permanent + Raspberry Pi pont Linux ARM32/ARM64**. L'ESP32-S3 n'est pas une variante remplacée par le Pi : il assure l'USB direct Android/PC, le Wi-Fi et le broker unique vers les deux STM32G4. Le Pi est l'hôte du pont Linux et communique avec le broker par un transport interne à définir. Aucun hôte externe ne devient maître SPI direct des contrôleurs temps réel.
+
+Le code `StmJ1979SpiPort` existe déjà comme adaptateur HAL SPI esclave sur STM32G4, mais il n'est pas instancié par le point d'entrée STM32. La détection NSS/compte exact des horloges, les callbacks READY/admission/fault et le pin-mux restent à fournir par la couche carte. Le code utilise actuellement `HAL_SPI_TransmitReceive_IT`; DMA n'est pas activé dans cette implémentation. Ne pas annoncer le lien SPI comme opérationnel tant que ces éléments ne sont pas raccordés.
