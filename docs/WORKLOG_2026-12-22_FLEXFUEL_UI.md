@@ -5355,3 +5355,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Constat concret : la liste de broches de `main.cpp` correspond à des candidats haute impédance, mais omet PA4/NSS, PB5/FDCAN2_RX et PB4/FDCAN3_TX. Elle ne configure aucun périphérique. Le profil HAL actuel exige FDCAN1 + SPI1 et convient uniquement au canal initial, pas à une allocation multi-FDCAN.
 - Le backend `StmJ1979SpiPort` n'a pas été modifié ni dupliqué. Aucun pin-mux n'a été activé dans le firmware : la détection NSS/longueur de trame, les signaux READY/FAULT, les IRQ/DMA/DMAMUX et la répartition des FDCAN entre les deux MCU restent à décider.
 - Aucun build, test, CI ou essai physique exécuté. Aucun ordre ECU envoyé.
+
+
+## 2026-12-30 — répartition SPI/FDCAN et ressources DMA/IRQ des deux STM32G4
+
+- Ajout de `connectors/hardware/rev-a4-dual-stm32g4-resource-allocation.md` pour transformer la matrice de broches précédente en répartition concrète des responsabilités des deux STM32G474RET6.
+- Proposition retenue pour étude : SPI1 esclave indépendant sur chaque STM32 (PA4–PA7), avec sélection NSS distincte vers l'ESP32-S3 broker. STM32G4-A réserve FDCAN1/2/3 aux trois réseaux HS-CAN/CAN FD ; STM32G4-B réserve FDCAN1 au SWCAN via PHY SAE J2411, FDCAN2 au Mid-Speed via PHY ISO 11898-3 et garde FDCAN3 en réserve. Le MVP ne peuple que la voie HS-CAN #1 ; aucune autre voie n'est activée implicitement.
+- Analyse des ressources : le backend SPI existant reste en interruption HAL (`HAL_SPI_TransmitReceive_IT`). Les requêtes DMAMUX SPI1_RX=10 et SPI1_TX=11 sont documentées pour une évolution éventuelle, mais aucun canal DMA n'est réservé sans matrice complète. Le FDCAN G4 utilise sa Message RAM et ses lignes d'interruption ; pas de canal DMA FDCAN à prévoir.
+- Point matériel important ajouté : la Message RAM FDCAN est partagée entre les trois instances du sous-système et doit être partitionnée avec des offsets sans chevauchement. Le profil HAL actuel mono-FDCAN1 ne suffit donc pas à activer FDCAN2/3.
+- Le comptage exact des horloges SPI reste ouvert : le callback HAL seul n'est pas accepté comme preuve. Aucun GPIO de comptage, READY/FAULT, EXTI ou timer n'a été inventé ; ces signaux restent à affecter après étude de la carte et du circuit d'interlock.
+- Aucun firmware activé ou modifié. Aucun build, test, CI, compilation ARM ou essai physique exécuté ; aucun ordre ECU envoyé.
