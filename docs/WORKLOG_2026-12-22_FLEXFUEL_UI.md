@@ -5187,3 +5187,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - La note interdit de considérer un fil ouvert comme un état sain par simple pull-up d'une sortie fault open-drain ; la table vérité, les états power-off/reset et la polarité doivent être établis sur la datasheet du composant exact.
 - Mise à jour du document parent rev-a3-recovery-module-backplane.md avec le lien vers cette architecture.
 - Aucun MPN de gate, aucune valeur de temporisation/seuil/résistance, aucun pinout physique et aucune BOM finale ne sont revendiqués. Aucun build, test, CI ou essai matériel exécuté.
+
+
+## 2026-12-30 — étude de sélection des watchdogs Rev A3
+
+- Relecture du contrat interlock Rev A1, de l'étude Rev A2 (2 × TPS3435-Q1) et des documents Rev A3 avant de poursuivre le schéma de base.
+- Création de connectors/hardware/rev-a3-watchdog-supervisor-selection.md : proposition de deux TPS3850-Q1 indépendants, un par heartbeat ESP32-S3/STM32G4, avec watchdog à fenêtre ; description du brochage fonctionnel VSON-10 DRC ; combinaison conjointe de RESET et WDO ; latch externe requis car WDO est temporisé.
+- Comparaison documentée avec TPS3435-Q1 : watchdog de timeout et option WDO latched, mais pas de fenêtre ; il ne détecte donc pas un heartbeat trop rapide. La décision finale reste ouverte selon le heartbeat firmware et les états power-off.
+- Précaution importante : TPS3850-Q1 met WDO en haute impédance lorsque RESET est bas ; le contrat exige donc de surveiller RESET et WDO ensemble. Les rappels et la logique finale doivent maintenir SAFE_PERMIT bas hors tension et en cas de fil ouvert.
+- Mise à jour des documents parent Rev A3, de la note d'interlock et de l'index matériel.
+- Aucun condensateur, résistance, seuil, fréquence, délai, latch MPN ou gate n'est figé ; aucun schéma KiCad ni validation électrique n'est revendiqué. Aucun build, test, CI ou essai matériel exécuté.
