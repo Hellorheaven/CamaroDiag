@@ -125,6 +125,19 @@ Cela donne une correspondance fonctionnelle directe vers les broches 5–8 du co
 
 **Réserve importante :** les broches 21/23 sont aussi multiplexées avec des fonctions vidéo dans la documentation de la carte ; l'adaptateur doit donc réserver ces broches et désactiver les fonctions concurrentes. Vérifier la révision PCB exacte, le schéma de cette révision, le Device Tree de l'image Linux et les niveaux électriques avant de figer l'adaptateur. Cette analyse documentaire ne vaut pas validation électrique ni essai sur carte.
 
+## 8.2 Comparaison documentaire d'autres cartes candidates
+
+| SBC | UART exposé documenté | RTS/CTS | Conséquence pour l'adaptateur |
+|---|---|---|---|
+| Raspberry Pi 2 Model B | UART sur GPIO14/15 ; GPIO16/17 disposent des fonctions alternatives CTS0/RTS0 sur BCM2836 | Possible avec UART0 et le bon pin-mux | Candidate plausible ; confirmer la révision exacte, la configuration Linux et l'absence de console concurrente |
+| Raspberry Pi 3 B/B+ | Le GPIO14/15 porte le port série primaire ; le SoC BCM2837 expose CTS0/RTS0 sur GPIO16/17 | Possible en réaffectant le PL011 ; Bluetooth intégré utilise par défaut le PL011 sur les modèles concernés | Candidate plausible avec configuration explicite du Bluetooth/UART et validation de la route effective |
+| ODROID-C2 | UART sur le header 40 broches, notamment TX/RX ; le manuel décrit aussi un port console dédié | Aucun couple RTS/CTS n'est établi par les pinouts consultés | Ne pas la considérer compatible avec le brochage complet tant qu'un UART matériel avec RTS/CTS n'est pas identifié |
+| Orange Pi 3 LTS | UART0 TX/RX et UART1 TX/RX/RTS/CTS présents dans le schéma H6 | UART1 RTS/CTS est associé au groupe Wi-Fi/Bluetooth interne | Vérifier si une autre route UART complète est libre et exposée ; la route BT ne peut pas être réutilisée sans étude de conflit |
+
+Références : [documentation UART Raspberry Pi](https://www.raspberrypi.com/documentation/computers/configuration.html), [schéma Raspberry Pi 3 B+](https://pip-assets.raspberrypi.com/categories/532-raspberry-pi-3-model-b/documents/RP-008339-DS-1-raspberry-pi-3-b-plus-reduced-schematics.pdf), [manuel ODROID-C2](https://magazine.odroid.com/wp-content/uploads/odroid-c2-user-manual.pdf), [schéma Orange Pi 3 LTS](https://uelectronics.com/wp-content/uploads/2022/04/orange-pi-3-lts-schematic-v14.pdf).
+
+Cette matrice est documentaire et non exhaustive. Les signaux natifs ne sont pas directement connectés à la base : chaque adaptateur traduit vers le brochage CamaroDiag standard et doit respecter les niveaux électriques, les conflits de multiplexage et les états de reset.
+
 ## 9. Points à fermer avant gel et KiCad
 
 - choisir une référence de connecteur exacte et son homologue, avec dessins mécaniques et caractéristiques électriques ;
