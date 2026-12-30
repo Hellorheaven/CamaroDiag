@@ -84,3 +84,7 @@ Ces études sont à réexaminer dans le cadre de la base commune Rev A4 : le STM
 ## Prototype de bring-up conservé
 - [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md) — ancien périmètre ESP32-S3 seul, conservé comme prototype de validation CAN.
 - [BOM d'achat estimative sous 70 €](rev-a2-purchase-bom.md) — estimation de cet ancien prototype, pas de la base Rev A4.
+
+
+## Interconnexion du pont Linux
+- [Rev A4 — liaison Raspberry Pi ↔ ESP32-S3](rev-a4-linux-bridge-interconnect.md) — proposition de transport interne distinct de l'USB-C Android, arbitrage des sessions et extension DoIP.
