@@ -157,3 +157,23 @@ La configuration produit proposée devient :
 3. **Extension DoIP** : base + module Linux + interface 100BASE-T1 dédiée — uniquement après sélection et validation du PHY et de son adaptation.
 
 Détails et points de validation : [connectivité Android directe et module Linux/DoIP optionnel](rev-a4-android-connectivity-and-optional-linux-module.md).
+
+
+## 11. Pont Linux Raspberry Pi — rôle déjà prévu
+
+Le Raspberry Pi est déjà prévu comme **pont Linux CamaroDiag**, conformément à la matrice de distribution du dépôt. Son rôle ne se limite pas à une extension DoIP : il exécute les outils Linux natifs, assure les services de passerelle et peut héberger les fonctions Linux avancées. DoIP est une capacité supplémentaire qui exige une interface Ethernet automobile 100BASE-T1 dédiée.
+
+La matrice logicielle cible déjà prévue est :
+- `armhf` : ARM 32 bits / ARMv7 hard-float ;
+- `arm64` : ARM 64 bits ;
+- `amd64` : Linux x86-64.
+
+Les paquets Linux CLI et GUI font partie de la distribution unifiée prévue. Le pont natif C++20 et ses instructions de construction/paquetage existent déjà dans `connectors/host/linux-native/README.md`. Le périmètre actuel est encore partiel : ne pas confondre compilation/paquetage avec parité fonctionnelle complète ou validation de chaque carte Pi.
+
+Répartition :
+- ESP32-S3 : connectivité directe Android USB-C/Wi-Fi et point d'entrée de la base autonome ;
+- STM32G4-A/B : bus physiques, temps réel et contrôle des interfaces ;
+- Raspberry Pi : pont Linux ARM32/ARM64 et services Linux, raccordé à la base selon l'interface hôte définie ;
+- PC : pont Linux amd64 ou outils Windows, connexion directe conservée.
+
+Le Pi peut fonctionner comme hôte externe dès le prototypage ; son intégration dans le boîtier n'est pas une condition de fonctionnement de la base Android autonome.
