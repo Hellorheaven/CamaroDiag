@@ -5389,3 +5389,12 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Références fabricant consultées : documentation Radxa ROCK 5B/5B+ et UP 7000 ; fiche de gamme Orange Pi 5 Plus. Les modèles et révisions restent candidats, aucune carte n'est sélectionnée.
 - Aucun firmware, transport UART, brochage, alimentation ou schéma PCB modifié. Aucun achat, benchmark, compilation, build, test, CI ou essai physique exécuté.
 - Prochaine action technique : examiner le pont Linux C++20 existant et ses dépendances pour vérifier la portabilité effective ARM64/x86-64, les ABI déjà construites et les dépendances matérielles, puis définir un contrat UART abstrait sans figer de carte avant validation des besoins.
+
+
+## 2026-12-30 — vérification des architectures déjà prévues pour le pont Linux
+
+- Inspection de `connectors/host/linux-native/README.md` et de la matrice `.github/workflows/connectors-ci.yml` sur la branche de travail.
+- Constat : le pont C++20 et les paquets Debian déclarent déjà `amd64`, `arm64` et `armhf` ; le workflow de distribution prévoit Debian 13 pour ces trois cibles. Une carte Intel/AMD x86-64 ne nécessite donc pas d'ajouter une architecture logicielle nouvelle : `amd64` est déjà prévue dans le dépôt.
+- Aucune cible `i686` n'apparaît dans cette matrice. Elle ne doit pas être confondue avec `armhf`.
+- Complément de `rev-a4-linux-host-platforms.md` pour distinguer compatibilité déclarée dans le dépôt et validation effective : aucun workflow, build ou test n'a été exécuté pendant cette reprise.
+- Le backend série documenté reste USB CDC ; la compatibilité des paquets amd64/arm64/armhf ne prouve pas encore le fonctionnement du transport UART GPIO vers l'ESP32-S3.
