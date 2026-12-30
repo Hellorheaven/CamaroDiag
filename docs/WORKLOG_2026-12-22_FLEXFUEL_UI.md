@@ -5486,3 +5486,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Cette normalisation ne crée aucune preuve nouvelle : les gardes existantes restent obligatoires (identité physique non simulée, rapprochement Mode 09, VIN décodé, année modèle, répondant ECM 7E8 observé et identité GMLAN non en échec). Aucun OSID n'est déduit ou complété.
 - Commit : `204619abdb478457d8693671ea8bd4f1497d8cbb`.
 - Revue statique du diff uniquement. Aucun test, build, compilation, CI ou accès ECU exécuté.
+
+## 2026-12-30 — choix de la première famille d'adaptateurs : Raspberry Pi 2 / 3
+
+- Priorité utilisateur confirmée : commencer par Raspberry Pi 2 et Raspberry Pi 3, avant la LIME2 et les autres SBC.
+- Vérification des sources officielles Raspberry Pi et du manuel BCM2835 : header GPIO 40 broches commun ; UART0 PL011 TXD0/RXD0 sur GPIO14/15 (broches physiques 8/10) et CTS0/RTS0 sur GPIO16/17 (broches physiques 36/11). Niveaux logiques UART 3,3 V.
+- Correction de la matrice précédente : Raspberry Pi 2 utilise UART0 PL011 en port primaire par défaut. Raspberry Pi 3 affecte UART0/PL011 au Bluetooth et place le mini-UART sur GPIO14/15 par défaut ; le profil Pi 3 doit désactiver Bluetooth ou utiliser l'overlay miniuart-bt avec fréquence VPU fixe, puis désactiver la console série.
+- Conclusion de conception : un seul adaptateur physique 40 broches vers le connecteur CamaroDiag 2×10 peut servir Pi 2 et Pi 3 ; les profils logiciels diffèrent. Direction des signaux explicitée, et broches réservées à la liaison.
+- Mise à jour de la spécification du connecteur, de la matrice des plateformes et de la baseline. La LIME2 reste candidate secondaire, pas priorité immédiate.
+- Aucun achat, schéma KiCad, build, test, CI ou essai physique exécuté. La fiche est documentaire ; alimentation, ESD, résistances série, connecteur exact et validation matérielle restent à traiter.
+- Prochaine action : relever les révisions Pi 2 Model B et Pi 3 Model B/B+ pour confirmer les détails d'implantation et d'alimentation, puis dessiner la carte adaptatrice unique et son profil logiciel commun.
