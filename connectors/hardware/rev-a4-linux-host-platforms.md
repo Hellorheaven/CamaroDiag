@@ -54,7 +54,13 @@ Le pont Linux doit être indépendant du modèle de carte et ne dépendre que de
 
 Le backend actuel du pont Linux est limité à USB CDC `/dev/ttyACM*` et `/dev/ttyUSB*` à 115200 bauds ; il ne constitue pas encore le transport UART GPIO requis. La sélection d'une carte ne rend donc pas l'interconnexion opérationnelle.
 
-## 5. Critères de comparaison avant gel
+## 5. Compatibilité déjà prévue dans le dépôt
+
+La documentation et la chaîne de livraison du pont Linux C++20 déclarent déjà les cibles Debian suivantes : `amd64`, `arm64` et `armhf`. Le README Linux indique une construction native pour ces trois architectures et la matrice du workflow de distribution prévoit Debian 13 pour chacune. Cela signifie que le choix d'une carte x86-64 n'impose pas de créer une nouvelle architecture logicielle : **amd64 est déjà une cible de distribution prévue**.
+
+Cette constatation porte sur les cibles de compilation/paquetage déclarées dans le dépôt, pas sur une validation récente de leurs paquets ni sur la disponibilité du transport UART GPIO. Aucune exécution de workflow, compilation ou test n'a été lancée dans cette reprise. Aucune cible `i686` n'est déclarée dans cette matrice.
+
+## 6. Critères de comparaison avant gel
 
 Chaque candidate devra être notée sur la même grille, sans déduire une capacité du seul SoC :
 
@@ -70,7 +76,7 @@ Chaque candidate devra être notée sur la même grille, sans déduire une capac
 
 La carte doit être intégrable sans soudure CMS par l'utilisateur : connecteur/câble préassemblé ou petit faisceau, module prêt à l'emploi et éventuelle carte porteuse assemblée en usine.
 
-## 6. Décisions non prises
+## 7. Décisions non prises
 
 - aucun modèle de carte Linux n'est encore sélectionné ;
 - aucune interface UART/RTS/CTS ni broche n'est gelée ;
