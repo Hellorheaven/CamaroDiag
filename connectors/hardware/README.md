@@ -25,7 +25,8 @@ Les documents listés ci-dessous décrivent des pistes multi-protocoles antérie
 
 ## Dossiers de conception
 - [Architecture des trois voies de restauration ECU](../firmware/ECU_FIRMWARE_RECOVERY_MODULES.md) — OBD véhicule, BENCH ECU fermé par connecteurs externes et banc d'essai mémoire/MCU ; clips, ZIF, BOOT/BAM, BDM, JTAG/Nexus, SWD, BSL et ISP sont des adaptateurs de la troisième voie.
-- [Contrat d'interconnexion Rev A3](rev-a3-recovery-module-backplane.md) — responsabilités base/modules, signaux logiques réservés, séquence de sécurité et périmètre des trois modules ; pinout physique encore à concevoir.
+- [Contrat d'interconnexion Rev A3](rev-a3-recovery-module-backplane.md)
+- [Sélection watchdog Rev A3](rev-a3-watchdog-supervisor-selection.md) — comparaison TPS3850-Q1 fenêtre et TPS3435-Q1 timeout, deux contrôleurs et latch externe. — responsabilités base/modules, signaux logiques réservés, séquence de sécurité et périmètre des trois modules ; pinout physique encore à concevoir.
 - [Interlock matériel Rev A2](rev-a2-hardware-interlock.md) — surveillance séparée ESP32/STM32, watchdogs latched, états inactifs des PHY et séquence de coupure.
 - [Étude PHY J1850 Rev A2](rev-a2-j1850-phy-study.md) — composants VPW historiques obsolètes, architecture discrète VPW/PWM et exigences avant choix des MOSFETs/comparateurs.
 - [Arbre d'alimentation Rev A2](rev-a2-power-tree-candidates.md) — références candidates pour l'entrée VBAT, les rails 5/3,3 V et la sortie programmable J2534 ; valeurs et protections externes encore à dimensionner.
