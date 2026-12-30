@@ -179,6 +179,66 @@ Références : [documentation UART Raspberry Pi](https://www.raspberrypi.com/doc
 
 Cette matrice est documentaire et non exhaustive. Les signaux natifs ne sont pas directement connectés à la base : chaque adaptateur traduit vers le brochage CamaroDiag standard et doit respecter les niveaux électriques, les conflits de multiplexage et les états de reset.
 
+## 8.4 Schéma fonctionnel candidat — adaptateur Raspberry Pi 2/3 vers 2×10
+
+Cette section définit le premier schéma électrique de principe de l'adaptateur commun Pi 2/3. Elle ne fige ni le connecteur 2×10, ni les références de protection, ni les empreintes PCB.
+
+### Architecture de la carte
+
+- Carte adaptatrice passive, montée sur le header J8 40 broches du Raspberry Pi au moyen d'un connecteur femelle empilable 2×20 monté en usine.
+- Côté CamaroDiag, sortie vers le connecteur standard candidat 2×10. Le câble ou l'embase correspondante doit être préassemblé ; aucune soudure CMS/THT n'est demandée à l'utilisateur.
+- Les quatre lignes UART sont croisées uniquement selon leur direction logique et restent en 3,3 V. Aucun transceiver ni convertisseur de niveau n'est requis pour cette liaison Pi 2/3 ↔ ESP32-S3.
+- Les protections et passifs CMS éventuels sont montés en usine. Le PCB peut recevoir des composants traversants uniquement si leur montage utilisateur est évité.
+
+### Netlist fonctionnelle
+
+| J8 Raspberry Pi | Fonction Pi | Net carte adaptatrice | Contact 2×10 CamaroDiag |
+|---:|---|---|---:|
+| 8 | GPIO14 / TXD0 | PI_TX_TO_HOST | 5 — HOST_TX |
+| 10 | GPIO15 / RXD0 | HOST_RX_TO_PI | 6 — HOST_RX |
+| 11 | GPIO17 / RTS0 | PI_RTS_TO_HOST | 7 — HOST_RTS |
+| 36 | GPIO16 / CTS0 | HOST_CTS_FROM_HOST | 8 — HOST_CTS |
+| 6, 9, 14, 20, 25, 30, 34, 39 | GND | GND | 1, 2, 11, 12, 19, 20 |
+
+Les contacts 3 et 4 (+5V_HOST) ne sont pas raccordés au 5 V du header Pi. Les broches 1 et 17 (3V3), 2 et 4 (5V), ainsi que toutes les GPIO non listées restent non connectées, sauf les masses indiquées. Les broches d'alimentation Pi ne doivent pas être pontées entre elles sur l'adaptateur.
+
+### Décision d'alimentation pour le premier prototype
+
+Le Pi est alimenté par son entrée micro-USB/USB d'alimentation dédiée, avec une alimentation 5 V adaptée au modèle et à ses périphériques. Le 5 V du header J8 n'est ni prélevé ni injecté par l'adaptateur. Les contacts +5V_HOST 3/4 du connecteur CamaroDiag restent NC sur cette première révision.
+
+Cette séparation évite de contourner la protection d'entrée du Pi, de créer un chemin de retour entre deux alimentations ou de promettre une capacité de courant non dimensionnée. Elle implique une alimentation séparée pour le Pi lors du prototype. Une alimentation intégrée depuis la base ne pourra être étudiée que dans une révision ultérieure, avec budget de courant, chute de tension, démarrage, protection contre les surintensités et anti-retour documentés.
+
+### Traitement des signaux
+
+- TX, RX, RTS et CTS : pistes directes 3,3 V, sans inversion. Prévoir sur le PCB des empreintes de résistances série en ligne, initialement pontées à 0 Ω ; leur valeur définitive reste à déterminer après choix du connecteur, longueur de câble et étude électrique.
+- ESD : réserver une implantation pour une protection faible capacité adaptée aux lignes logiques rapides, placée au plus près du connecteur externe. La référence et la capacité parasite admissible ne sont pas sélectionnées à ce stade.
+- GND : relier les masses de retour du connecteur 2×10 à un plan de masse continu et au GND du Pi. Ne pas utiliser le blindage éventuel comme seul retour.
+- HOST_PRESENT_N : contact actif à l'état bas ; l'adaptateur le relie à GND. La base fournit le rappel au niveau haut. Une coupure du câble ou un retrait doit donc être interprété comme absent.
+- HOST_ID0/1 : réserver deux straps d'identification configurables sur la carte, sans fixer encore le code logique ni les valeurs de rappel côté base. Un code absent/inconnu doit refuser l'admission de la session Linux, sans agir sur les voies automobiles.
+- HOST_WAKE_N : non connecté sur cette première carte ; l'entrée doit rester inactive par son rappel côté base.
+- Contacts 15 à 18 : NC. Aucun routage vers GPIO Pi ou alimentation.
+
+### Vue bloc
+
+`J8 Pi 40 broches → résistances série optionnelles → protection ESD côté connecteur → J_CAMARO 2×10`
+
+Le chemin d'alimentation est indépendant :
+
+`Alimentation 5 V dédiée → entrée micro-USB/USB du Pi`
+
+Aucun chemin électrique n'est établi entre +5V_HOST et le 5 V du Raspberry Pi.
+
+### Conditions de conception PCB et assemblage
+
+1. Vérifier l'encombrement réel du connecteur empilable 2×20 et la hauteur disponible au-dessus du Pi 2 Model B et Pi 3 Model B/B+ avant de choisir l'épaisseur et les dimensions de carte.
+2. Prévoir le détrompage mécanique côté 2×10 (connecteur polarisé ou câble détrompé) ; ne pas compter sur un simple header nu pour empêcher une inversion.
+3. Placer les résistances série et la protection ESD sur le trajet des quatre signaux, sans dérivation longue ; confirmer l'implantation avec la référence exacte des composants.
+4. Dimensionner largeur/espacement des pistes, retours GND et connecteur sur les caractéristiques des composants retenus.
+5. Le connecteur 40 broches et le connecteur 2×10 doivent être montés en usine. L'utilisateur ne réalise que l'enfichage du Pi, le branchement du câble et la connexion de l'alimentation dédiée.
+6. La carte ne doit pas commander ni alimenter les transceivers automobiles, TXD, SAFE_PERMIT, MODULE_ENABLE, ECU_SUPPLY ou VPROG.
+
+**Statut :** netlist et stratégie d'alimentation séparée définies comme base de schéma. Les références de connecteurs, protections ESD, résistances série, straps d'identification, dimensions, empreintes et implantation restent à sélectionner sur fiches techniques. Aucun schéma KiCad ni PCB n'est encore créé ; aucune vérification électrique ou mécanique n'a été effectuée.
+
 ## 9. Points à fermer avant gel et KiCad
 
 - choisir une référence de connecteur exacte et son homologue, avec dessins mécaniques et caractéristiques électriques ;
