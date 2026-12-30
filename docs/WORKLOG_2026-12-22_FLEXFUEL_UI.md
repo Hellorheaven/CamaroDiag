@@ -5465,3 +5465,16 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - ODROID-C2 : les sources consultées confirment UART TX/RX sur le header, mais pas un couple RTS/CTS utilisable ; ne pas le déclarer compatible au brochage complet sans identifier une route matérielle documentée.
 - Orange Pi 3 LTS : le schéma H6 expose UART1 TX/RX/RTS/CTS, mais ce groupe est affecté à la fonction Wi-Fi/Bluetooth ; il faut identifier une autre route libre avant de concevoir l'adaptateur.
 - Aucun brochage SBC natif n'est câblé directement au produit ; les adaptateurs gardent le connecteur CamaroDiag standard. Aucune carte n'est achetée ni testée.
+
+
+## 2026-12-30 — correction du kit Connector selon la contrainte zéro soudure
+
+- Reprise du worklog, de la branche `chore/unified-ci`, de la PR #139 et des issues FlexFuel #142/#143/#144. PR #139 reste ouverte, brouillon et non fusionnée ; aucun merge ni release.
+- Revue statique du firmware ESP32-S3 : le chemin standard `main.cpp` répond actuellement à PING/CAPS/STATUS et annonce les capacités ECU désactivées. Le chemin TWAI diagnostic USB n'est pas encore raccordé ; aucune capacité ne doit être activée uniquement en changeant les chaînes CAPS.
+- Revue de l'évaluation modules et du plan d'assemblage : l'ancien 74HC125N DIP-14 exigeait une soudure THT utilisateur et contrevenait à la contrainte sans soudure. Cette procédure et sa ligne d'achat ont été explicitement annulées par addenda.
+- Mise à jour de `rev-a2-assembly-interconnect-plan.md`, `rev-a2-prototype-module-assessment.md` et `connectors/hardware/README.md` : achat limité à une carte ESP32-S3-DevKitC-1 N16R8 avec headers montés et un module Waveshare SN65HVD230 préassemblé, uniquement pour bring-up sur table ; aucun J1962/faisceau véhicule, passif nu, 74HC125 ou ELM327 externe à acheter maintenant. Prix précédemment relevés (10,50 € et 4,75 €) non revérifiés dans cette session.
+- Le SN65HVD230 reste un PHY CAN classique non isolé, sans CAN FD ni protection automobile complète. L'interlock TX matériel préassemblé reste non sélectionné ; pas de connexion véhicule ni transmission autorisée. Le firmware USB→TWAI doit être raccordé avant de qualifier le prototype.
+- Revue statique FlexFuel : `FlexFuelObdParameterStatusPanel` conserve volontairement les champs HW PN/CALID/CVN à null et ne promeut pas le nom Mode 09 en famille ECM. Issue #143 reste bloquée par l'absence d'un profil OEM de lecture E39/E39A vérifiable ; aucune capture complète ne peut être produite sans inventer des DID/valeurs. La correction GMLAN du 29/12 a supprimé le repli C1/C9 non prouvé ; l'OSID reste donc absent tant que la correspondance OEM n'est pas établie.
+- Les derniers commentaires PR confirment les corrections CAN #137, kilométrage #138 et la persistance des preuves de découverte J2534 #144. Elles restent soumises à revue/recette ; les issues restent ouvertes.
+- Aucun test, build, compilation, CI, communication ECU, écriture, actionnement, achat, fabrication, modification Firebase ou essai physique n'a été exécuté.
+- Prochaine action logicielle : reprendre un parcours FlexFuel indépendant de l'identité UDS complète (provenance et état des acquisitions existantes) sans inventer de profil ; poursuivre le raccordement réel ESP32-S3/TWAI→USB en parallèle de la sélection d'un interlock préassemblé.
