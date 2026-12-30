@@ -121,3 +121,8 @@ Le brochage et les valeurs ne seront publiés qu'après vérification des datash
 ## 7. Proposition de brochage Rev A3
 
 La proposition de connecteur et l'affectation logique 24 circuits sont détaillées dans [rev-a3-backplane-pinout-proposal.md](rev-a3-backplane-pinout-proposal.md). Elle sépare alimentation logique, identification I²C, données SPI, permission matérielle, défaut et mesures analogiques. Aucun rail ECU/VBAT/VPROG ne traverse le fond de panier. Les positions A1…B12 restent des repères logiques tant que la vue d'accouplement et le numéro de pièce exact ne sont pas figés.
+
+
+## 8. Chaîne d'interlock indépendante
+
+La séparation base/module, les conditions cumulatives de permission, la duplication des gates locales et les défauts à couvrir sont détaillés dans [rev-a3-independent-interlock.md](rev-a3-independent-interlock.md). Le TPS3850-Q1 reste un candidat de branche watchdog ; son entrée WDI unique ne suffit pas à surveiller deux MCU indépendants.
