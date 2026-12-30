@@ -95,3 +95,17 @@ Aucun troisième MCU n'est ajouté dans cette révision. Si une contrainte réel
 - Espressif — [ESP32-S3 Series Datasheet](https://documentation.espressif.com/esp32_s3_datasheet_en.pdf)
 - Espressif — [ESP32-S3 Hardware Design Guidelines](https://documentation.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/product-overview.html)
 - STMicroelectronics — [STM32G474RET6 product page](https://www.st.com/en/microcontrollers-microprocessors/stm32g474re.html)
+
+## 7. Ressources pour la cible complète type VCX FD
+
+La revue de la matrice existante `rev-a2-vcx-fd-channel-controller-matrix.md` ajoute une contrainte que la première carte M-OBD-CAN ne rencontre pas : la cible complète vise trois CAN FD indépendants simultanés, plus SWCAN et Mid-Speed/fault-tolerant CAN simultanés lorsque le véhicule les expose. Cela représente **cinq contrôleurs CAN indépendants**, pas seulement trois PHY.
+
+- FDCAN1/2/3 du STM32G474 : trois voies CAN FD.
+- Contrôleur externe indépendant #1 + PHY SAE J2411 : SWCAN classique.
+- Contrôleur externe indépendant #2 + PHY ISO 11898-3 : Mid-Speed/fault-tolerant CAN.
+- Les deux contrôleurs externes peuvent partager SPI avec CS et IRQ distincts uniquement après calcul du débit, des buffers, du DMA, des timestamps et des latences en trafic simultané. Les IRQ temps réel doivent arriver directement au STM32, pas via un expander lent.
+- Un seul MCP2518FD ne suffit pas à fournir deux réseaux supplémentaires simultanés ; deux contrôleurs externes sont requis, ou un composant multi-canaux réellement indépendant.
+
+Cette charge ne démontre pas qu'un troisième MCU est nécessaire : la solution de référence reste trois FDCAN internes et deux contrôleurs de liaison externes pilotés par le STM32. En revanche, elle rend obligatoire une étude de performance réelle avant de figer SPI, IRQ, horloges et pinout. Si cette étude montre que le STM32G474 ou le bus SPI ne tient pas le pire cas, nous comparerons alors un contrôleur multi-canaux ou un processeur différent avant de modifier la paire de base.
+
+La première carte reste limitée à une voie HS-CAN classique ; elle ne prétend donc pas implémenter dès sa première révision les cinq contrôleurs et DoIP.
