@@ -2926,10 +2926,10 @@ fun CanSnifferScreen(
     val selectedMonitorProfile = profile(monitorCan29Bit, state.bitrate)
     // Selection describes a network, not permission to start a passive monitor.
     val selectableCanProfiles = availableRawCanProfiles + transmitRawCanProfiles
-    // Manual choices must describe only profiles admitted by the active
-    // adapter/transport. Do not display generic classical-CAN profiles merely
-    // because the protocol exists in the catalogue; availability is transport-specific.
-    val listedCanProfiles = selectableCanProfiles.intersect(setOf(6, 7, 8, 9, 61, 62))
+    // This selector configures passive capture, not raw-frame transmission.
+    // Offer only profiles explicitly admitted for passive monitoring by the
+    // active adapter; transmit-only profiles belong to the separate TX gate.
+    val listedCanProfiles = availableRawCanProfiles.intersect(setOf(6, 7, 8, 9, 61, 62))
     val rawProfileAvailable = (!state.autoCanProfile || state.autoCanProfileConfirmed) && state.bitrate != 33_333 && parsedRawFrame?.let {
         profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
     } == true
@@ -3056,7 +3056,7 @@ fun CanSnifferScreen(
                                 DropdownMenuItem(text = {
                                     Text(if (speed == 33_333) stringResource(R.string.can_console_swcan_profile, if (extended) 29 else 11)
                                         else stringResource(R.string.can_console_capture_profile, speed / 1000, if (extended) 29 else 11))
-                                }, enabled = selected in selectableCanProfiles, onClick = {
+                                }, enabled = selected in availableRawCanProfiles, onClick = {
                                     onProfileChange(extended, speed)
                                     monitorFormatMenuExpanded = false
                                 })
