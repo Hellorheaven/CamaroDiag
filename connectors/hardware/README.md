@@ -24,6 +24,7 @@ Les documents listés ci-dessous décrivent des pistes multi-protocoles antérie
 6. **Connecteur de banc séparé** pour mémoire/MCU, avec alimentation à tension sélectionnée/mesurée et interverrouillage ; adaptateurs I²C 24xx, SPI 25xx, Microwire 93xx et NOR SPI, socket ZIF/clip validé.
 
 ## Dossiers de conception
+- [Architecture modulaire des trois voies de restauration firmware ECU](../firmware/ECU_FIRMWARE_RECOVERY_MODULES.md) — base principale et modules OBD, contacts directs/clips, JTAG/SWD/BSL/ISP ; disponibilité déterminée cible par cible.
 - [Interlock matériel Rev A2](rev-a2-hardware-interlock.md) — surveillance séparée ESP32/STM32, watchdogs latched, états inactifs des PHY et séquence de coupure.
 - [Étude PHY J1850 Rev A2](rev-a2-j1850-phy-study.md) — composants VPW historiques obsolètes, architecture discrète VPW/PWM et exigences avant choix des MOSFETs/comparateurs.
 - [Arbre d'alimentation Rev A2](rev-a2-power-tree-candidates.md) — références candidates pour l'entrée VBAT, les rails 5/3,3 V et la sortie programmable J2534 ; valeurs et protections externes encore à dimensionner.
