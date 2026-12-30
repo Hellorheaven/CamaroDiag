@@ -57,3 +57,32 @@ Le 74HC125N est un boîtier DIP-14 THT et peut être soudé par l'utilisateur. A
 - Espressif TWAI : https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/peripherals/twai.html
 
 Aucun achat, test, build ou raccordement véhicule n'a été réalisé.
+
+
+## Addendum de décision — achats compatibles zéro soudure (30 décembre 2026)
+
+La ligne 74HC125N DIP-14 de la présélection précédente est **annulée pour l'assemblage utilisateur**. Le texte indiquant que l'utilisateur pourrait souder ce composant THT est obsolète et contraire à la contrainte actuelle : aucune soudure, ni CMS ni traversant.
+
+### Achat possible maintenant — prototype de table seulement
+
+| Composant | Référence à rechercher | Quantité | Condition impérative | Usage |
+|---|---|---:|---|---|
+| Carte hôte | ESP32-S3-DevKitC-1 N16R8 | 1 | Headers déjà montés en usine | USB et contrôleur TWAI intégré |
+| PHY CAN | Waveshare SN65HVD230 module | 1 | Broches mâles et bornier CAN déjà montés | Réception CAN classique sur table |
+| Câble USB | câble de données correspondant au connecteur de la carte | 1 | Câble complet prêt à l'emploi | Alimentation USB et console série |
+| Cordons logiques | cordons préfabriqués compatibles avec les headers installés | jeu | Aucun fil nu à dénuder ou sertir | Interconnexion interne sur table uniquement |
+
+Prix indicatifs précédemment relevés : ESP32-S3-DevKitC-1 avec headers 10,50 € ; module SN65HVD230 4,75 €. Ces prix et stocks ne sont pas revérifiés dans cet addendum ; vérifier la variante et les connecteurs montés avant commande.
+
+### Ne pas acheter pour le moment
+
+- 74HC125N DIP-14, résistances et condensateurs nus, plaque de prototypage et tout composant à souder ;
+- connecteur J1962 mâle à câbler ou faisceau à sertir ;
+- module ELM327 externe : il ne remplace pas l'électronique autonome du Connector et ne fournit ni CAN FD, ni DoIP, ni J2534 complet ;
+- MCP2518FD, STM32 supplémentaire, PHY SWCAN/Mid-Speed ou modules DoIP avant gel du plan Rev A4 et vérification des interfaces réelles.
+
+### Limites avant tout achat orienté véhicule
+
+Le module SN65HVD230 choisi n'apporte ni isolation galvanique ni qualification complète aux transitoires automobiles. Son TXD ne doit pas être piloté par le MCU tant qu'un interlock TX matériel préassemblé et indépendant n'est pas sélectionné et documenté. Aucun raccordement J1962, aucune alimentation depuis la broche 16 et aucune transmission sur véhicule ne sont autorisés par cette présélection.
+
+Le firmware ESP32-S3 actuel ne fournit que la découverte PING/CAPS/STATUS dans son chemin standard ; les capacités ECU y sont désactivées parce que le chemin matériel/USB complet n'est pas raccordé, pas parce qu'une restriction produit arbitraire est souhaitée. Le chemin TWAI existant doit être intégré au service USB avant d'annoncer le diagnostic CAN.
