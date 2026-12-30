@@ -84,7 +84,36 @@ Chaque candidate devra être notée sur la même grille, sans déduire une capac
 
 La carte doit être intégrable sans soudure CMS par l'utilisateur : connecteur/câble préassemblé ou petit faisceau, module prêt à l'emploi et éventuelle carte porteuse assemblée en usine.
 
-## 7. Décisions non prises
+## 7. Filtre budgétaire et prix publics observés
+
+Le coût de la carte Linux ne doit pas être confondu avec le coût de la base autonome. L'objectif matériel historique de la base CamaroDiagConnector reste inférieur à 70 € ; aucune carte Linux chère ne doit être imposée dans cette enveloppe.
+
+Prix publics relevés à titre indicatif lors de la comparaison (prix et stocks variables, hors accessoires et parfois hors livraison/import) :
+- Raspberry Pi Zero 2 W : environ 17,90–17,94 € TTC chez des revendeurs européens. Son prix est intéressant, mais ses 512 Mo de RAM, son unique USB OTG et ses limites de connectique doivent être confrontés au logiciel réellement exécuté ; ce n'est pas automatiquement la carte recommandée.
+- ODROID-C4 2 Go : environ 61,35 € chez un distributeur européen, hors alimentation/boîtier. Cette seule carte consommerait presque toute l'enveloppe cible du connecteur : candidate de prototype seulement si elle est déjà disponible ou si le budget Linux est séparé.
+- ODROID-C4 4 Go : environ 94,90 € chez un revendeur européen, hors expédition ; trop cher pour être intégré à la base à moins de justifier un budget séparé.
+- ODROID-C5 : environ 92,04 € TTC chez un distributeur britannique/UE affiché, hors accessoires et expédition ; écarté de la catégorie économique à ce prix.
+- ODROID-M2 16 Go : environ 280,08 € TTC chez un distributeur européen ; hors cible pour ce projet.
+- ODROID-H5 : 230 USD sur la boutique fabricant, taxes, droits et frais non inclus ; hors cible économique.
+- Banana Pi BPI-M7 : 476,85 € chez un vendeur européen consulté ; clairement surdimensionné et hors budget.
+
+Sources tarifaires consultées :
+- Raspberry Pi Zero 2 W : https://shop.pimoroni.com/en-eu/products/raspberry-pi-zero-2-w
+- ODROID-C4 2 Go : https://www.odroid.nl/index.php?product_id=1190&route=product%2Fproduct
+- ODROID-C4 4 Go : https://www.reichelt.com/fr/fr/shop/produit/odroid_c4_4x_2_0_ghz_4_go_de_ram-283467
+- ODROID-C5 : https://www.odroid.co.uk/hard-kernel/Odroid-C5
+- ODROID-M2 : https://www.reichelt.com/fr/fr/shop/produit/odroid_m2_4x_2_3_ghz_16_go_de_ram-387417
+- ODROID-H5 : https://www.hardkernel.com/shop/odroid-h5/
+- Banana Pi BPI-M7 : https://banana-pi.eu/produit/banana-pi-bpi-m7/
+
+Conséquence de conception :
+1. Le connecteur doit fonctionner sans SBC Linux.
+2. La carte Linux est un accessoire optionnel, acheté séparément ou fournie par l'utilisateur.
+3. La cible économique doit être recherchée autour de 20–35 € carte seule, mais aucun modèle ne sera déclaré retenu avant d'avoir confirmé qu'il exécute réellement le pont nécessaire, avec une connectique UART adaptée et un support Linux acceptable.
+4. Si aucune carte adéquate n'entre dans cette fourchette, mieux vaut conserver l'option Pi déjà possédé par l'utilisateur que d'imposer une carte neuve coûteuse.
+5. Le prix complet doit inclure alimentation/régulation, stockage, refroidissement, connectique, boîtier et frais de livraison ; le prix carte seule ne suffit pas.
+
+## 8. Décisions non prises
 
 - aucun modèle de carte Linux n'est encore sélectionné ;
 - aucune interface UART/RTS/CTS ni broche n'est gelée ;
