@@ -13,7 +13,41 @@ La carte Linux est un **hôte logiciel optionnel**, pas le contrôleur des bus a
 
 La carte Linux ne devient jamais maître SPI des STM32G4 et ne commande aucune sortie TX, gate, SAFE_PERMIT, alimentation ECU ou VPROG. Son interface interne candidate reste UART 3,3 V full-duplex avec contrôle de flux RTS/CTS, sous réserve du dimensionnement électrique et du brochage définitif.
 
-## 2. Familles comparées
+## 2. Contrat commun pour cartes SBC interchangeables
+
+L'objectif est que les cartes filles et le logiciel CamaroDiagConnector ne dépendent pas du brochage natif propre à une marque de SBC. **Toutes les SBC candidates doivent présenter le même connecteur d'extension standardisé côté produit**, avec le même brochage fonctionnel, les mêmes niveaux électriques et le même contrat de communication vers l'ESP32-S3.
+
+Les SBC du commerce n'ont pas toutes le même connecteur ni le même pinout natif. On ne prétend donc pas qu'une ODROID, une Orange Pi, une Raspberry Pi ou une carte A20 soit directement enfichable sur le même connecteur. La compatibilité est obtenue par :
+- un connecteur standard unique sur la carte porteuse / interface hôte CamaroDiag ;
+- un petit adaptateur passif ou une carte porteuse spécifique à chaque famille/modèle de SBC, qui traduit son UART, son contrôle de flux et son alimentation vers ce connecteur commun ;
+- aucune carte fille fonctionnelle ne se raccorde directement aux GPIO natifs variables de la SBC.
+
+### Brochage fonctionnel commun — à figer électriquement
+
+| Signal logique | Direction côté SBC | Règle |
+|---|---|---|
+| GND | — | Référence commune, retours dimensionnés |
+| +5V_HOST | Entrée SBC ou sortie limitée selon variante retenue | Pas d'alimentation bidirectionnelle ; rôle et protection à figer |
+| HOST_TX | SBC → ESP32-S3 | UART logique 3,3 V |
+| HOST_RX | ESP32-S3 → SBC | UART logique 3,3 V |
+| HOST_RTS | SBC → ESP32-S3 | Contrôle de flux matériel si retenu |
+| HOST_CTS | ESP32-S3 → SBC | Contrôle de flux matériel si retenu |
+| HOST_PRESENT | SBC → base | Détection de présence, état sûr par défaut |
+| HOST_WAKE / RESET | Réservé | Ne pas relier à une commande de sécurité ou de bus automobile |
+
+Les numéros de broches physiques, le type de connecteur, le détrompage, la séquence d'alimentation, le budget de courant, les protections ESD et les états au démarrage restent à définir après choix du connecteur et vérification des cartes adaptatrices. Tous les signaux logiques doivent être explicitement adaptés en 3,3 V ; aucune tolérance 5 V n'est présumée. Le SBC ne reçoit aucune autorité sur les transceivers, TXD, SAFE_PERMIT, ECU power ou VPROG.
+
+### Contrat logiciel commun
+
+- Une seule interface de transport documentée vers l'ESP32-S3 : protocole de liaison versionné, framing, contrôle de flux, timeouts, reprise de session et identification de version.
+- Même service/CLI et mêmes commandes utilisateur sur les SBC prises en charge ; différences limitées au paquet système, à l'architecture CPU, au Device Tree, au pilote UART et à la configuration de démarrage.
+- Construire des paquets par architecture (notamment armhf/arm64/amd64 selon dépendances réellement supportées) à partir d'une base de code commune. Une image système binaire unique pour toutes les architectures n'est pas présumée.
+- Fournir une configuration matérielle déclarative par modèle/adaptateur ; le logiciel ne doit pas déduire le pinout à partir du seul nom commercial.
+- Une SBC non supportée par un noyau maintenu, un pilote UART fiable ou le contrat de broches ne doit pas être déclarée compatible, même si le programme se compile.
+
+Le but est une interchangeabilité au niveau du produit : remplacer la SBC ou son adaptateur ne change ni les cartes filles, ni le firmware des STM32/ESP32, ni le protocole applicatif. Les différences spécifiques restent confinées à l'adaptateur et à la couche de démarrage/transport Linux.
+
+## 3. Familles comparées
 
 | Famille | Exemples à étudier | Points forts | Risques / limites | Rôle proposé |
 |---|---|---|---|---|
