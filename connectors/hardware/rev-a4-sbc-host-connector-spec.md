@@ -125,12 +125,53 @@ Cela donne une correspondance fonctionnelle directe vers les broches 5–8 du co
 
 **Réserve importante :** les broches 21/23 sont aussi multiplexées avec des fonctions vidéo dans la documentation de la carte ; l'adaptateur doit donc réserver ces broches et désactiver les fonctions concurrentes. Vérifier la révision PCB exacte, le schéma de cette révision, le Device Tree de l'image Linux et les niveaux électriques avant de figer l'adaptateur. Cette analyse documentaire ne vaut pas validation électrique ni essai sur carte.
 
+## 8.3 Adaptateur de référence Raspberry Pi 2 / Raspberry Pi 3
+
+Les Raspberry Pi 2 Model B et Raspberry Pi 3 Model B/B+ utilisent le connecteur GPIO 40 broches au même format mécanique et avec le même brochage physique. Le même adaptateur peut donc être utilisé sur ces familles, sans conversion de niveau logique : les UART Raspberry Pi sont en 3,3 V. La compatibilité mécanique de l'adaptateur doit toutefois tenir compte des composants, du boîtier et de l'accès au connecteur de chaque carte.
+
+### Correspondance du header 40 broches
+
+| Signal CamaroDiag côté SBC | GPIO Raspberry Pi | Broche physique J8 | Fonction UART0 PL011 |
+|---|---:|---:|---|
+| HOST_TX (SBC → ESP32-S3) | GPIO14 | 8 | TXD0 |
+| HOST_RX (ESP32-S3 → SBC) | GPIO15 | 10 | RXD0 |
+| HOST_CTS (ESP32-S3 → entrée CTS SBC) | GPIO16 | 36 | CTS0 |
+| HOST_RTS (sortie RTS SBC → ESP32-S3) | GPIO17 | 11 | RTS0 |
+| GND | — | 6, 9, 14, 20, 25, 30, 34 ou 39 | Masse |
+
+Le brochage GPIO14/15 et CTS0/RTS0 sur GPIO16/17 est confirmé par le manuel des périphériques Broadcom BCM2835 ; les cartes Pi 2 et Pi 3 reprennent le header 40 broches. Les niveaux UART sont 3,3 V et ne tolèrent pas 5 V. Références : [manuel BCM2835, table d'affectation UART](https://pip-assets.raspberrypi.com/categories/579-raspberry-pi-zero/documents/RP-008249-DS-1-bcm2835-peripherals.pdf), [documentation officielle UART Raspberry Pi](https://www.raspberrypi.com/documentation/computers/configuration.html), [documentation officielle des cartes classiques](https://www.raspberrypi.com/documentation/computers/sbcs.html).
+
+### Profil logiciel Pi 2
+
+- Utiliser UART0/PL011 sur GPIO14/15 et ses lignes CTS0/RTS0 sur GPIO16/17.
+- Désactiver le login shell et la console noyau sur le port série tout en laissant le matériel UART activé.
+- Garder les broches GPIO14–17 réservées à la liaison CamaroDiag.
+- Utiliser le nom de périphérique stable fourni par l'OS (/dev/serial0) plutôt qu'un nom tty codé en dur ; vérifier sa cible sur l'image installée.
+
+### Profil logiciel Pi 3 / Pi 3 B+
+
+Sur Pi 3, le PL011 UART0 est utilisé par le contrôleur Bluetooth par défaut et le mini-UART devient le port primaire sur GPIO14/15. Pour réserver le PL011 à CamaroDiag, deux options documentées par Raspberry Pi sont possibles :
+
+1. Désactiver le Bluetooth avec l'overlay dtoverlay=disable-bt et le service hciuart.
+2. Garder le Bluetooth en le déplaçant sur le mini-UART avec l'overlay dtoverlay=miniuart-bt et une fréquence VPU fixe (core_freq=250 ou force_turbo=1), conformément à la documentation Raspberry Pi.
+
+Dans les deux cas, désactiver la console série et vérifier que UART0/PL011 est bien routé sur GPIO14/15 avec CTS0/RTS0 sur GPIO16/17. Le choix entre Bluetooth désactivé ou conservé sera un paramètre du profil Pi 3, pas une différence de PCB adaptateur.
+
+### Limites et précautions
+
+- Le brochage commun ne signifie pas que le Pi 2 et le Pi 3 utilisent par défaut le même périphérique Linux ni la même configuration Bluetooth.
+- Les broches physiques 11, 8, 10 et 36 ne doivent être utilisées par aucun autre HAT ou service GPIO pendant la session.
+- L'adaptateur doit croiser les directions selon le tableau ci-dessus et inclure les retours GND. Il ne doit pas relier le 5 V du header Pi à un rail d'alimentation sans conception spécifique anti-retour et limitation de courant.
+- La carte adaptatrice devra présenter le connecteur CamaroDiag 2×10 côté base. La liaison mécanique Pi peut être un header 40 broches traversant ou un faisceau court verrouillable ; la décision mécanique finale reste à prendre.
+- Le niveau 3,3 V est confirmé par la documentation Raspberry Pi, mais les résistances série, ESD, états de reset, courant d'alimentation et protections doivent être définis dans le schéma.
+- Aucun Pi 2 ou Pi 3 physique n'a été testé dans cette étape. Cette fiche est une correspondance documentaire, pas une qualification électrique.
+
 ## 8.2 Comparaison documentaire d'autres cartes candidates
 
 | SBC | UART exposé documenté | RTS/CTS | Conséquence pour l'adaptateur |
 |---|---|---|---|
-| Raspberry Pi 2 Model B | UART sur GPIO14/15 ; GPIO16/17 disposent des fonctions alternatives CTS0/RTS0 sur BCM2836 | Possible avec UART0 et le bon pin-mux | Candidate plausible ; confirmer la révision exacte, la configuration Linux et l'absence de console concurrente |
-| Raspberry Pi 3 B/B+ | Le GPIO14/15 porte le port série primaire ; le SoC BCM2837 expose CTS0/RTS0 sur GPIO16/17 | Possible en réaffectant le PL011 ; Bluetooth intégré utilise par défaut le PL011 sur les modèles concernés | Candidate plausible avec configuration explicite du Bluetooth/UART et validation de la route effective |
+| Raspberry Pi 2 Model B (révisions 1.1/1.2/1.3) | UART0 PL011 TX/RX sur GPIO14/15 ; CTS0/RTS0 sur GPIO16/17 (ALT3) | Oui, matériellement sur UART0 | Même adaptateur physique 40 broches ; désactiver la console série et réserver GPIO14–17 |
+| Raspberry Pi 3 Model B/B+ | Même brochage GPIO14/15 TX/RX et GPIO16/17 CTS/RTS ; UART0 PL011 est affecté au Bluetooth par défaut, UART1 mini-UART sur GPIO14/15 | Oui, avec PL011 réaffecté à l'en-tête et configuration Bluetooth adaptée | Même adaptateur physique que Pi 2 ; profil logiciel Pi 3 spécifique requis (miniuart-bt ou Bluetooth désactivé), console série désactivée |
 | ODROID-C2 | UART sur le header 40 broches, notamment TX/RX ; le manuel décrit aussi un port console dédié | Aucun couple RTS/CTS n'est établi par les pinouts consultés | Ne pas la considérer compatible avec le brochage complet tant qu'un UART matériel avec RTS/CTS n'est pas identifié |
 | Orange Pi 3 LTS | UART0 TX/RX et UART1 TX/RX/RTS/CTS présents dans le schéma H6 | UART1 RTS/CTS est associé au groupe Wi-Fi/Bluetooth interne | Vérifier si une autre route UART complète est libre et exposée ; la route BT ne peut pas être réutilisée sans étude de conflit |
 
