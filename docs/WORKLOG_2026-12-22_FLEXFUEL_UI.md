@@ -5456,3 +5456,12 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Réserve consignée : PG8/PG9 sont multiplexés avec d'autres fonctions ; réserver les broches dans le Device Tree, vérifier la révision PCB et le schéma exacts, désactiver la console série concurrente et confirmer l'image Linux maintenue avant de déclarer l'adaptateur compatible.
 - Mise à jour de la spécification du connecteur et de la matrice des plateformes. Aucun achat ni test matériel ; aucune compilation, build, CI ou essai physique exécuté.
 - Prochaine action : documenter les broches natives exactes et les alternatives UART/RTS/CTS des ODROID-C2, Raspberry Pi 2/3 et Orange Pi 3 LTS afin de comparer les coûts d'adaptation réels à la LIME2.
+
+## 2026-12-30 — comparaison des UART/RTS/CTS des SBC d'occasion
+
+- Ajout d'une matrice documentaire dans la spécification du connecteur pour Raspberry Pi 2/3, ODROID-C2 et Orange Pi 3 LTS.
+- A20-LIME2 reste la candidate la plus simple identifiée à ce stade : UART3 TX/RX/RTS/CTS sur GPIO-1 17/19/21/23, sous réserve du pin-mux et du Device Tree.
+- Raspberry Pi 2 et 3 peuvent exposer les signaux CTS0/RTS0 sur GPIO16/17 ; sur Pi 3, la route PL011 et le Bluetooth doivent être configurés explicitement pour éviter un conflit avec le port série primaire.
+- ODROID-C2 : les sources consultées confirment UART TX/RX sur le header, mais pas un couple RTS/CTS utilisable ; ne pas le déclarer compatible au brochage complet sans identifier une route matérielle documentée.
+- Orange Pi 3 LTS : le schéma H6 expose UART1 TX/RX/RTS/CTS, mais ce groupe est affecté à la fonction Wi-Fi/Bluetooth ; il faut identifier une autre route libre avant de concevoir l'adaptateur.
+- Aucun brochage SBC natif n'est câblé directement au produit ; les adaptateurs gardent le connecteur CamaroDiag standard. Aucune carte n'est achetée ni testée.
