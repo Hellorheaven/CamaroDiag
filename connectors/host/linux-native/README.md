@@ -1461,3 +1461,12 @@ Importer le CSV dans l'analyseur de traces Android. Les horodatages noyau sont r
 Le chemin actif des transactions ciblées exige désormais un contrôleur réellement actif, ni loopback ni écoute seule, avec état et débit confirmés par rtnetlink. Le SW-CAN ciblé n'est pas encore qualifié : il faut une preuve indépendante de l'adaptateur/transceiver monofilaire, de son mode électrique, de la route ECU et des commandes OEM. Ne pas brancher un simple transceiver CAN différentiel comme s'il était J2411.
 
 Références : [documentation SocketCAN du noyau](https://docs.kernel.org/networking/can.html), [configuration neoVI FIRE 2 (débit SW-CAN 33333)](https://guide.intrepidcs.com/docs/neoVI-FIRE2/Device-Configuration.html), [convertisseur monofilaire PCAN-AU5790](https://www.peak-system.com/products/hardware/couplers-converters/pcan-au5790/). Ces références ne certifient pas un adaptateur effectivement présent. Source et fixtures intégrées; compilation et recette groupées restent à effectuer.
+
+
+## Rôle du Raspberry Pi dans CamaroDiagConnector
+
+Ce pont Linux est destiné à être exécuté directement sur les systèmes Raspberry Pi compatibles : il constitue le **pont Linux ARM** de CamaroDiag, et pas seulement un outil de développement ou un composant réservé à DoIP. La matrice de distribution du projet prévoit les paquets Linux CLI et GUI pour `armhf` (ARMv7 hard-float) et `arm64`, en plus de `amd64`.
+
+Le Raspberry Pi peut être utilisé comme hôte Linux externe relié à la base ESP32-S3 + deux STM32G4. L'ESP32-S3 garde la connexion directe Android/PC ; le Pi fournit l'environnement Linux, les outils natifs, les services de passerelle et, avec une interface automobile 100BASE-T1 adaptée, les fonctions DoIP.
+
+La disponibilité d'un paquet armhf/arm64 ne garantit pas la compatibilité de chaque génération de Raspberry Pi : le système d'exploitation, le jeu d'instructions, les bibliothèques, la mémoire et les périphériques doivent correspondre à la cible. Le pont Linux demeure partiel sur les transports/fonctions explicitement signalés dans ce README ; aucune parité complète ni qualification véhicule n'est revendiquée.
