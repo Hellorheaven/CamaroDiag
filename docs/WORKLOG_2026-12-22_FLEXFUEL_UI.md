@@ -5323,3 +5323,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Commit documentation : d62e76db59374e2caa499394adaf4233c426fa71.
 - Aucun code de transport, d'authentification ou de commande bus modifié. Aucun build, test, CI, essai matériel ou échange ECU exécuté.
 - Prochaine action : réconcilier la composition firmware active avec l'architecture Rev A4 dual-STM32 avant de créer le backend UART ; ne pas développer un chemin Pi qui contournerait le propriétaire réel du bus.
+
+
+## 2026-12-30 — réconciliation des points d'entrée firmware avec la cible Rev A4
+
+- Relecture du point d'entrée `esp32s3/src/main.cpp`, des profils `platformio.ini`, de `j1979_usb_runtime.h/.cpp`, des ports SPI/TWAI, du point d'entrée STM32G4, de ses adaptateurs FDCAN/SPI et de la baseline Rev A4.
+- Correction importante du constat précédent : `j1979_usb_runtime.h` contient des helpers de composition TWAI mono-MCU et SPI distant, mais **aucune de ces compositions n'est instanciée par le `main.cpp` actuel**. Le profil `esp32s3-binary-discovery` instancie seulement la découverte CD/1 ; le profil générique retombe sur le parseur texte historique. Il était donc incorrect de qualifier le runtime TWAI de chemin diagnostic USB actif.
+- Le `main.cpp` STM32G4 maintient les broches candidates en haute impédance et ne démarre ni FDCAN ni serveur SPI. Les adaptateurs HAL présents ne constituent pas encore un runtime matériel opérationnel.
+- La cible produit Rev A4 reste ESP32-S3 broker + deux STM32G4 propriétaires des bus + Raspberry Pi pont Linux ARM32/ARM64. Le Pi n'est pas une simple extension DoIP : son rôle de pont Linux est confirmé. Il reste absent du chemin Android/PC direct.
+- Fichiers mis à jour : `connectors/hardware/rev-a4-implementation-baseline.md` (rôle Pi corrigé) et `connectors/hardware/rev-a4-linux-bridge-interconnect.md` (statut réel des compositions firmware et ordre d'intégration).
+- Aucun firmware, transport, brochage ou chemin TX modifié. Aucun build, test, CI, compilation ARM, essai matériel ou échange ECU lancé.
+- Suite concrète : implémenter d'abord le contrat inter-MCU STM32G4 (serveur SPI esclave, admission, FDCAN propriétaire et arrêt vérifié), puis son broker ESP32-S3 ; seulement après, raccorder le transport UART du pont Linux Raspberry Pi.
