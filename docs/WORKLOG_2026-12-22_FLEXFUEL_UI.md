@@ -5478,3 +5478,11 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Les derniers commentaires PR confirment les corrections CAN #137, kilométrage #138 et la persistance des preuves de découverte J2534 #144. Elles restent soumises à revue/recette ; les issues restent ouvertes.
 - Aucun test, build, compilation, CI, communication ECU, écriture, actionnement, achat, fabrication, modification Firebase ou essai physique n'a été exécuté.
 - Prochaine action logicielle : reprendre un parcours FlexFuel indépendant de l'identité UDS complète (provenance et état des acquisitions existantes) sans inventer de profil ; poursuivre le raccordement réel ESP32-S3/TWAI→USB en parallèle de la sélection d'un interlock préassemblé.
+
+
+## 2026-12-30 — normalisation VIN dans le statut FlexFuel
+
+- Correction applicative dans `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelObdParameterStatusPanel.kt` : les comparaisons du VIN Mode 09 et du VIN de l'observation GMLAN normalisent désormais les espaces périphériques et la casse avant comparaison avec le VIN sélectionné.
+- Cette normalisation ne crée aucune preuve nouvelle : les gardes existantes restent obligatoires (identité physique non simulée, rapprochement Mode 09, VIN décodé, année modèle, répondant ECM 7E8 observé et identité GMLAN non en échec). Aucun OSID n'est déduit ou complété.
+- Commit : `204619abdb478457d8693671ea8bd4f1497d8cbb`.
+- Revue statique du diff uniquement. Aucun test, build, compilation, CI ou accès ECU exécuté.
