@@ -7,7 +7,7 @@
 | Sujet | Décision de travail | Condition avant gel |
 |---|---|---|
 | Base processeurs temps réel | Deux STM32G474RET6 envisagés ; allocation FDCAN à établir | Confirmer pin-mux, charge, coût, consommation et interconnexion |
-| Processeur réseau | ESP32-S3 permanent ; Raspberry Pi comme pont Linux ARM32/ARM64 | Fixer l'interface interne Pi↔ESP32 et vérifier le modèle Pi avant intégration physique |
+| Processeur réseau | ESP32-S3 permanent ; carte Linux optionnelle et interchangeable (ARM64 ou x86-64) comme pont logiciel | Choisir une plateforme après comparaison ARM64/x86-64 ; fixer UART/RTS/CTS, alimentation et intégration mécanique |
 | Module de mode | Un seul slot universel pour la première révision | Vérifier connecteur, cycle d'insertion et déclassement |
 | Identification | I²C basse vitesse séparé du bus de données | Définir adresse, pull-ups, timeout et bus bloqué |
 | Données base-module | SPI dédié, CS inactif par défaut, READY séparé | Fixer fréquence, longueurs, intégrité, reset et framing |
@@ -132,7 +132,7 @@ La liaison G4-A ↔ G4-B doit être point à point, bornée, versionnée et supe
 
 ## 10. Connectivité hôte directe et extension Linux optionnelle
 
-La configuration à poursuivre est **2 × STM32G4 + ESP32-S3**, avec le **Raspberry Pi prévu comme pont Linux ARM32/ARM64** et non comme simple option DoIP. L'ESP32-S3 assure la connectivité directe Android/PC et le broker vers les STM32G4. Le Pi héberge le pont Linux natif et ses services ; il peut être absent sans supprimer la connectivité Android/PC directe.
+La configuration à poursuivre est **2 × STM32G4 + ESP32-S3**, avec une **carte Linux optionnelle et interchangeable** (ARM64 ou x86-64) comme pont logiciel. Le Raspberry Pi n'est plus une dépendance matérielle imposée : il reste une plateforme possible parmi d'autres. L'ESP32-S3 assure la connectivité directe Android/PC et le broker vers les STM32G4. La carte Linux héberge le pont natif et ses services ; elle peut être absente sans supprimer la connectivité Android/PC directe. Voir [l'étude comparative des plateformes Linux](rev-a4-linux-host-platforms.md).
 
 Exigences hôte :
 - Android doit se connecter directement au connecteur, sans PC, Pi, routeur externe ni adaptateur intermédiaire.
