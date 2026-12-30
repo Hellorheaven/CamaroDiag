@@ -109,3 +109,12 @@ La revue de la matrice existante `rev-a2-vcx-fd-channel-controller-matrix.md` aj
 Cette charge ne démontre pas qu'un troisième MCU est nécessaire : la solution de référence reste trois FDCAN internes et deux contrôleurs de liaison externes pilotés par le STM32. En revanche, elle rend obligatoire une étude de performance réelle avant de figer SPI, IRQ, horloges et pinout. Si cette étude montre que le STM32G474 ou le bus SPI ne tient pas le pire cas, nous comparerons alors un contrôleur multi-canaux ou un processeur différent avant de modifier la paire de base.
 
 La première carte reste limitée à une voie HS-CAN classique ; elle ne prétend donc pas implémenter dès sa première révision les cinq contrôleurs et DoIP.
+
+
+## 8. Réouverture de l'architecture : deux STM32G4 et processeur réseau optionnel
+
+L'orientation « ESP32-S3 + un STM32G474 » n'est plus considérée comme seule architecture de référence. Une étude dédiée compare maintenant deux STM32G474RET6, pouvant fournir jusqu'à six contrôleurs FDCAN sous réserve du pin-mux, avec un processeur réseau au choix : ESP32-S3 pour la variante compacte ou Raspberry Pi pour une variante Linux. Le Raspberry Pi peut être utilisé dès maintenant comme plateforme externe de développement ; son intégration produit reste optionnelle.
+
+Cette évolution répond à la cible de trois CAN FD simultanés plus SWCAN et Mid-Speed indépendants sans dépendre nécessairement de contrôleurs CAN externes sur SPI. Chaque réseau conserve toutefois son transceiver physique dédié et ses protections. Le choix du deuxième STM32 sur la carte de base ou sur un module reste ouvert jusqu'à comparaison du routage, du coût et de la modularité.
+
+Référence : [étude Rev A4 à deux STM32G4 et processeur réseau optionnel](rev-a4-dual-stm32g4-network-processor-study.md). Aucun DoIP n'est considéré comme acquis : le média 100BASE-T1 et son interface restent à concevoir et valider.
