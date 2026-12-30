@@ -5365,3 +5365,11 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Point matériel important ajouté : la Message RAM FDCAN est partagée entre les trois instances du sous-système et doit être partitionnée avec des offsets sans chevauchement. Le profil HAL actuel mono-FDCAN1 ne suffit donc pas à activer FDCAN2/3.
 - Le comptage exact des horloges SPI reste ouvert : le callback HAL seul n'est pas accepté comme preuve. Aucun GPIO de comptage, READY/FAULT, EXTI ou timer n'a été inventé ; ces signaux restent à affecter après étude de la carte et du circuit d'interlock.
 - Aucun firmware activé ou modifié. Aucun build, test, CI, compilation ARM ou essai physique exécuté ; aucun ordre ECU envoyé.
+
+
+## 2026-12-30 — proposition de comptage matériel des horloges SPI
+
+- Complément de l'allocation Rev A4 : le datasheet DS12288 Rev 6 donne PA0 (broche 12) en TIM2_ETR AF14 et PA1 (broche 13) en TIM2_CH2 AF1.
+- Proposition candidate ajoutée à `rev-a4-dual-stm32g4-resource-allocation.md` : dupliquer le net SCK vers PA0 pour compter les fronts via TIM2 ETR, et le net NSS vers PA1 pour capturer les compteurs aux fronts de sélection via TIM2_CH2. La différence des captures fournit une mesure indépendante du nombre d'horloges, sans dépendre de la latence d'une ISR pour réinitialiser le compteur.
+- Ce mécanisme reste une proposition : modes timer, capture deux fronts, limites de fréquence ETR, filtres, charge électrique et traitement des transactions interrompues doivent être confirmés dans RM0440 et dans le schéma avant toute implémentation.
+- Aucun GPIO de sécurité attribué et aucun changement de firmware. Aucun build, test, CI ou essai physique exécuté.
