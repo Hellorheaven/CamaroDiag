@@ -5376,3 +5376,16 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 
 
 - Vérification complémentaire dans ST RM0440 Rev 9 : TIM2 accepte le comptage ETR en mode externe 2 combiné à un autre mode esclave utilisant une autre entrée ; les timers généraux documentent aussi la capture d'entrée sur les deux fronts. La limite ETR correctement capturable est au plus TIMxCLK/4. La proposition PA0/PA1 est donc techniquement cohérente, mais impose une limite SPI issue de l'horloge TIM2 avec marge, un prescaler ETR 1:1 pour compter chaque bit et une gestion explicite des captures perdues/glitchées. Aucun débit SPI n'est fixé.
+
+
+## 2026-12-30 — comparaison des plateformes Linux hôtes ARM64 et x86-64
+
+- Relecture du présent worklog, de `rev-a4-linux-bridge-interconnect.md`, de `rev-a4-implementation-baseline.md` et du README matériel avant de remettre en question le choix Raspberry Pi.
+- Comparaison documentaire initiale : Radxa ROCK 5B/5B+ et Orange Pi 5 Plus (RK3588) comme candidates ARM64 ; UP 7000 Intel N-series et cartes/mini-PC Intel N100 comme pistes x86-64 ; Raspberry Pi conservé comme option de compatibilité et de prototypage, non comme dépendance d'architecture.
+- Décision de conception clarifiée : l'architecture autonome reste ESP32-S3 permanent + deux STM32G4. La carte Linux devient interchangeable et optionnelle ; elle communique avec le broker ESP32-S3 et n'accède jamais directement au SPI STM32 ni aux commandes de sécurité.
+- Distinction explicitée entre ARM64 (aarch64), ARM32 hard-float (armhf), x86-64 (amd64) et x86 32 bits (i686). i686 n'est pas retenu comme cible matérielle neuve ; maintien éventuel limité à la compatibilité logicielle héritée.
+- Nouveau document : `connectors/hardware/rev-a4-linux-host-platforms.md`, avec comparaison des familles, recommandation provisoire, contrat logiciel portable et critères de sélection.
+- Mise à jour de `connectors/hardware/rev-a4-implementation-baseline.md` pour supprimer le Raspberry Pi comme modèle imposé et renvoyer vers l'étude comparative ; README matériel complété.
+- Références fabricant consultées : documentation Radxa ROCK 5B/5B+ et UP 7000 ; fiche de gamme Orange Pi 5 Plus. Les modèles et révisions restent candidats, aucune carte n'est sélectionnée.
+- Aucun firmware, transport UART, brochage, alimentation ou schéma PCB modifié. Aucun achat, benchmark, compilation, build, test, CI ou essai physique exécuté.
+- Prochaine action technique : examiner le pont Linux C++20 existant et ses dépendances pour vérifier la portabilité effective ARM64/x86-64, les ABI déjà construites et les dépendances matérielles, puis définir un contrat UART abstrait sans figer de carte avant validation des besoins.
