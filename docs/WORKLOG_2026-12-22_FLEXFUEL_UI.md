@@ -5302,3 +5302,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Le document est référencé depuis la baseline Rev A4, l'étude de connectivité Android et l'index matériel.
 - Aucun pilote UART Linux/ESP32, schéma, PCB, build, test, CI, compilation ARM, essai matériel ou validation DoIP n'a été réalisé. Cette étape fixe une interface candidate à instruire, pas une implémentation terminée.
 - Commits : `22a588455df53afa68e7f0e3107b5b6307b30765`, `1c459a702ecf451ebec4c03007d3958c93a55118`, `f597770e68c4fac0d25035868e984df23d9642ad`, `7817591e54fbabb0f30c2482c15503eb246c37ea`.
+
+## 2026-12-30 — séparation du framing de découverte et du futur protocole hôte Raspberry Pi
+
+- Relecture du worklog, de la note d'interconnexion Pi↔ESP32-S3, du firmware ESP32-S3 (`main.cpp`, `binary_frame.h`, `frame_receiver.h`, `discovery_session.h`, `host_session_arbiter.h`, `host_interface_policy.h`) et du pont Linux natif (`native_cdc_serial.hpp`, `connector_discovery.hpp`, `connector_discovery.cpp`, `connector_discovery_cli.cpp`).
+- Constat confirmé : le framing binaire `CD/1` n'est qu'une découverte publique à trois opérations ordonnées (PING/CAPS/STATUS), sans authentification ni accès véhicule. Le CRC32 ne constitue pas une authentification ; ce framing ne sera pas détourné en protocole diagnostic.
+- Le client série Linux existant accepte uniquement `/dev/ttyACM*` et `/dev/ttyUSB*), à 115200 bauds. Il ne gère pas les UART GPIO Raspberry Pi (`ttyAMA*` / `ttyS*)) ni RTS/CTS. Le firmware ESP32-S3 actuel ne présente pas non plus de transport hôte UART.
+- Mise à jour de `connectors/hardware/rev-a4-linux-bridge-interconnect.md` : séparation explicite entre transport physique et protocole hôte authentifié commun ; découverte CD/1 conservée hors du chemin diagnostic ; backend UART Linux et endpoint firmware à réaliser ensemble après gel du brochage UART/RTS/CTS. Aucun GPIO n'est inventé.
+- Commit documentation : 745455289529e146be8da6904b456eda38850b80.
+- Aucun code firmware/host modifié, aucun build, test, CI, essai matériel ou échange ECU exécuté. Aucune modification Firebase, de version, de branche ou de PR ; PR #139 reste non fusionnée.
+- Prochaine action technique : examiner les primitives d'authentification/sessions déjà présentes dans le firmware pour définir le contrat commun USB/Wi-Fi/UART, puis seulement implémenter le transport UART avec le brochage de carte validé.
