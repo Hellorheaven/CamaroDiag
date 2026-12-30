@@ -125,7 +125,7 @@ Une empreinte non vérifiée, un numéro de pad déduit d'un schéma générique
 
 ## 9. Évolution vers deux contrôleurs temps réel
 
-La base de travail évolue vers deux STM32G474RET6, sous réserve de l'étude de pin-mux et de charge. Le processeur réseau devient une variante : ESP32-S3 pour la version compacte, Raspberry Pi pour la version Linux optionnelle. Le Raspberry Pi assure le pont Linux ARM32/ARM64 ; il n'est pas requis pour le chemin Android/PC direct et ne possède aucune autorité sur SAFE_PERMIT ou les gates TX.
+La base de travail évolue vers deux STM32G474RET6 et un ESP32-S3 permanent, sous réserve de l'étude de pin-mux et de charge. Le processeur réseau ne devient pas une variante SBC : l'ESP32-S3 reste présent dans toutes les configurations et conserve le broker, la connectivité directe Android/PC et l'arbitrage des sessions. Une SBC Linux ARM ou x86-64 est une extension optionnelle reliée uniquement à l'ESP32-S3.
 
 La liaison G4-A ↔ G4-B doit être point à point, bornée, versionnée et supervisée. Une perte de l'un des contrôleurs inhibe les voies qu'il possède ; aucun réarmement automatique. Le détail des variantes, des flux, des contraintes DoIP et des questions encore ouvertes figure dans [l'étude dédiée](rev-a4-dual-stm32g4-network-processor-study.md).
 
@@ -156,33 +156,33 @@ La configuration produit proposée devient :
 2. **Extension Linux** : base + module Raspberry Pi — outils et services Linux.
 3. **Extension DoIP** : base + module Linux + interface 100BASE-T1 dédiée — uniquement après sélection et validation du PHY et de son adaptation.
 
-Détails et points de validation : [connectivité Android directe et module Linux/DoIP optionnel](rev-a4-android-connectivity-and-optional-linux-module.md).
+Détails et points de validation : [connectivité Android directe et module Linux/DoIP optionnel](rev-a4-android-connectivity-and-optional-linux-module.md). Le connecteur et le brochage fonctionnel communs à toutes les SBC sont décrits dans [la spécification du connecteur hôte SBC interchangeable](rev-a4-sbc-host-connector-spec.md).
 
 
-## 11. Pont Linux Raspberry Pi — rôle déjà prévu
+## 11. Pont Linux SBC — rôle et portabilité
 
-Le Raspberry Pi est déjà prévu comme **pont Linux CamaroDiag**, conformément à la matrice de distribution du dépôt. Son rôle ne se limite pas à une extension DoIP : il exécute les outils Linux natifs, assure les services de passerelle et peut héberger les fonctions Linux avancées. DoIP est une capacité supplémentaire qui exige une interface Ethernet automobile 100BASE-T1 dédiée.
+Une SBC Linux interchangeable est prévue comme **pont Linux CamaroDiag**, sans modèle de fabricant imposé. Elle exécute les outils Linux natifs, assure les services de passerelle et peut héberger les fonctions Linux avancées. DoIP reste une capacité supplémentaire qui exige une interface Ethernet automobile 100BASE-T1 dédiée.
 
 La matrice logicielle cible déjà prévue est :
 - `armhf` : ARM 32 bits / ARMv7 hard-float ;
 - `arm64` : ARM 64 bits ;
 - `amd64` : Linux x86-64.
 
-Les paquets Linux CLI et GUI font partie de la distribution unifiée prévue. Le pont natif C++20 et ses instructions de construction/paquetage existent déjà dans `connectors/host/linux-native/README.md`. Le périmètre actuel est encore partiel : ne pas confondre compilation/paquetage avec parité fonctionnelle complète ou validation de chaque carte Pi.
+Les paquets Linux CLI et GUI font partie de la distribution unifiée prévue. Le pont natif C++20 et ses instructions de construction/paquetage existent déjà dans `connectors/host/linux-native/README.md`. Le périmètre actuel est encore partiel : ne pas confondre compilation/paquetage avec parité fonctionnelle complète ou validation de chaque SBC.
 
 Répartition :
 - ESP32-S3 : connectivité directe Android USB-C/Wi-Fi et point d'entrée de la base autonome ;
 - STM32G4-A/B : bus physiques, temps réel et contrôle des interfaces ;
-- Raspberry Pi : pont Linux ARM32/ARM64 et services Linux, raccordé à la base selon l'interface hôte définie ;
+- SBC Linux : pont Linux ARM32/ARM64 ou amd64 et services Linux, raccordé uniquement à l'ESP32-S3 par le connecteur hôte standard ;
 - PC : pont Linux amd64 ou outils Windows, connexion directe conservée.
 
-Le Pi peut fonctionner comme hôte externe dès le prototypage ; son intégration dans le boîtier n'est pas une condition de fonctionnement de la base Android autonome.
+La SBC peut fonctionner comme hôte externe dès le prototypage ; son intégration dans le boîtier n'est pas une condition de fonctionnement de la base Android autonome.
 
 
-## 12. Liaison du pont Linux à la base
+## 12. Liaison de la SBC Linux à la base
 
-Le Raspberry Pi doit pouvoir exécuter le pont Linux ARM32/ARM64 sans monopoliser l'USB-C externe utilisé par Android/PC. Le principe d'interconnexion proposé est une liaison hôte dédiée Pi↔ESP32-S3, avec l'ESP32 comme broker unique vers STM32G4-A/B. Un UART 3,3 V full-duplex avec RTS/CTS est le candidat initial ; débit, protections, brochage et connecteur restent à confirmer. Si le débit mesuré est insuffisant, comparer SPI ou Ethernet interne avant gel.
+Toute SBC prise en charge doit rejoindre l'ESP32-S3 par le même connecteur hôte et le même brochage fonctionnel. Le candidat de transport est un UART 3,3 V full-duplex avec RTS/CTS ; le backend série Linux actuel reste USB CDC et ne réalise pas encore cette liaison GPIO UART. Les broches physiques, le débit, les protections et l'alimentation doivent être fermés avec la fiche de connecteur et les adaptateurs de chaque modèle.
 
-Le Pi ne se raccorde pas comme second maître SPI aux STM32 et ne commande aucune gate ou permission matérielle. Android, PC et Pi sont arbitrés par l'ESP32 ; une seule session maître de diagnostic est admise. La panne ou l'absence du Pi ne doit pas affecter le chemin Android/USB/Wi-Fi de la base.
+La SBC ne se raccorde jamais comme second maître SPI aux STM32 et ne commande aucune gate ou permission matérielle. Android, PC et SBC sont arbitrés par l'ESP32 ; une seule session maître de diagnostic est admise. La panne ou l'absence de la SBC ne doit pas affecter le chemin Android/USB/Wi-Fi de la base.
 
-Détails de topologie, contrat de messages et travail logiciel : [interconnexion du pont Linux Raspberry Pi](rev-a4-linux-bridge-interconnect.md).
+Détails : [interconnexion du pont Linux](rev-a4-linux-bridge-interconnect.md) et [spécification du connecteur hôte SBC interchangeable](rev-a4-sbc-host-connector-spec.md).
