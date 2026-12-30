@@ -5098,3 +5098,32 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Cette limite interdit de qualifier le montage actuel de connecteur véhicule fonctionnel/sûr. Le prototype reste un montage de banc non raccordable au véhicule jusqu'à fermeture de ce point et des protections de ligne.
 - Aucun essai de blocage MCU, aucun test de watchdog, aucun build ni essai véhicule exécuté.
 - Commits : `24dabd783a08ed21b132154f860468672ee2b5ab`, `93bd9a2b07982af7c0aca8cf9a536a720c2eeefd` et `a1deb1cf8f0f685238e1e32a75f6747a0b620517`.
+
+
+## 2026-12-30 — architecture modulaire des trois voies de restauration firmware ECU
+
+### Décision intégrée
+- La restauration complète n'est plus décrite comme un accès universel à chaque puce. Le connecteur principal reçoit trois modules matériels spécialisés et interchangeables :
+  1. module OBD / faisceau de banc, pour le bootloader externe réellement exposé par le calculateur ;
+  2. module contacts directs, avec clips, pogo-pins, supports ZIF ou fils/pinces adaptés aux pastilles et broches accessibles ;
+  3. module interfaces MCU, avec adaptateurs JTAG, SWD, BSL, ISP et variantes spécifiques effectivement supportées.
+- Les trois voies sont séparées des lectures OBD et de la modification ciblée de paramètres. Aucune compatibilité n'est déduite d'une famille ECU sans identification et preuve.
+- Formalisation d'une interface de module commune : identification/révision, descripteur de capacités, données/commande, alimentation cible commutée, mesures tension/courant, détection de présence et interlock matériel.
+- Formalisation du workflow commun : identification cible, capacités et plages électriques, sauvegarde lorsque possible, validation de l'image, consentement explicite avant opération destructive, programmation, vérification et rapport.
+- Les pinces crocodile sont réservées aux points suffisamment robustes et espacés ; elles ne sont pas proposées comme raccordement direct universel aux pattes CMS fines. Les clips, adaptateurs et faisceaux sont spécifiques au composant ou à la carte.
+- Les accès externes OBD et directs ne sont pas garantis : bootloader désactivé/verrouillé, ports absents, protections, composants in-circuit ou pinout non confirmé doivent conduire à un refus propre plutôt qu'à une séquence supposée.
+- Le MVP ESP32-S3/TWAI reste le prototype diagnostic économique ; les fonctions de programmation nécessitent des circuits et contrôleurs spécialisés sur les modules. Le backend STM32G4 reste une voie d'évolution possible.
+
+### Fichiers créés/modifiés
+- `connectors/firmware/ECU_FIRMWARE_RECOVERY_MODULES.md` (créé) — architecture, limites, contrats logiciels, sécurité électrique et séquence de réalisation des trois modules.
+- `connectors/hardware/README.md` — ajout du lien vers la spécification modulaire.
+
+### Limites restantes
+- L'interface électrique commune base/modules n'est pas encore dimensionnée ni schématisée.
+- Aucun choix de connecteur modulaire, convertisseur de niveau, commutateur d'alimentation cible ou programmateur spécialisé n'est figé.
+- Aucun profil de puce/ECU concret, brochage, tension de programmation, séquence de boot ou méthode de déverrouillage n'est supposé.
+- Les trois modules restent à concevoir individuellement avec schémas, BOM, PCB et profils de cible documentés.
+
+### Restrictions
+- Aucun build, test, CI, essai matériel, raccordement véhicule, effacement ou écriture ECU exécuté.
+- Aucun changement de version, aucune fusion ni release.
