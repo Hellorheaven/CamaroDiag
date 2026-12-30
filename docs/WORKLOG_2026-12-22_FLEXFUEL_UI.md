@@ -5208,3 +5208,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Les documents Rev A2/A3 restent conservés comme études sources ; ils ne sont pas déclarés compatibles automatiquement avec la nouvelle architecture. Le brochage, le nombre de slots, les bus de fond de panier, les MPN et le coût complet restent ouverts.
 - Aucun schéma fabricable, BOM finale, build, test, CI, essai matériel, raccordement véhicule ou programmation ECU réalisé.
 - Aucun changement de version, aucune fusion ni release.
+
+
+## 2026-12-30 — reprise CamaroDiagConnector Rev A4 (suite)
+
+- Relecture du worklog, de la PR #139, de l'architecture Rev A4, de l'allocation STM32G474RET6, du brochage logique Rev A3 et du backend firmware STM32G4.
+- Constat de cohérence à corriger : le README STM32 décrivait encore le STM32 comme une voie alternative alors que Rev A4 en fait le contrôleur temps réel permanent ; le prototype ESP32-S3 seul est désormais explicitement un bring-up, non une architecture produit concurrente.
+- Création de `connectors/hardware/rev-a4-implementation-baseline.md` : contrat inter-MCU, signaux logiques, limites du paquet SPI diagnostic existant, contrat base-module, séquence de démarrage/arrêt, séparation des rails, périmètre M-OBD-CAN initial et critères d'entrée en capture KiCad.
+- Le slot universel unique est retenu comme décision de travail pour la première révision afin de limiter les conflits ; le connecteur mécanique exact, le pinout physique et le déclassement restent ouverts.
+- Mise à jour de `connectors/hardware/README.md` et `connectors/firmware/stm32g4/README.md` pour aligner l'index et le rôle du STM32 sur Rev A4.
+- Aucun schéma KiCad, BOM finale, PCB, firmware opérationnel supplémentaire, ERC/DRC, build, test, CI ou essai matériel n'a été réalisé. Aucun câble véhicule/ECU ne doit être raccordé à une carte non qualifiée.
+- Aucun changement de version, aucune fusion, release ou modification Firebase. PR #139 reste le chantier logiciel distinct ; le matériel continue sur la branche existante sans nouvelle branche.
