@@ -126,3 +126,10 @@ La revue des points d'entrée PlatformIO et des sources des deux MCU précise le
 L'architecture cible reste celle décidée pour Rev A4 : ESP32-S3 broker/connectivité, deux STM32G4 propriétaires des bus physiques, Raspberry Pi pont Linux ARM32/ARM64. Le prochain lot logiciel doit d'abord définir et instancier le contrat inter-MCU côté STM32G4 (admission locale, propriétaire FDCAN, arrêt vérifié, liaison SPI esclave et messages versionnés), puis raccorder le broker ESP32 et le protocole hôte multi-transport. Le prototype TWAI ESP32 peut rester une cible de bring-up isolée, mais ne doit pas être confondu avec l'architecture produit dual-STM32.
 
 Aucun brochage, GPIO, autorisation TX ou capacité ECU n'est inféré par cette clarification. Aucun build, test ou essai matériel n'a été exécuté.
+
+
+## 12. Précision sur le backend STM32 SPI déjà disponible
+
+La revue de `stm32g4/src/j1979_spi_port.h/.cpp` montre qu'un adaptateur concret `StmJ1979SpiPort` est déjà écrit : il utilise `HAL_SPI_TransmitReceive_IT`, vérifie l'état HAL et exige une confirmation de la couche carte sur le nombre exact de bits reçus après NSS. Il relie ensuite la machine d'état partagée `readlink::SpiSlave`. Il n'est toutefois pas instancié dans `main.cpp`, et ses callbacks d'admission, READY et défaut, le comptage NSS/horloges et le pin-mux ne sont pas encore raccordés. Ce composant ne doit donc pas être décrit comme une liaison physique opérationnelle.
+
+Le prochain travail est la couche carte STM32G4 et son intégration au propriétaire FDCAN/interlock. Il ne faut ni remplacer le protocole CI/2–CI/3 existant ni créer un deuxième serveur SPI parallèle. Le Pi reste pont Linux ARM32/ARM64 derrière le broker ESP32-S3 ; il n'accède pas directement au SPI des STM32.
