@@ -31,7 +31,8 @@ Les documents listés ci-dessous décrivent des pistes multi-protocoles antérie
 - [Arbre d'alimentation Rev A2](rev-a2-power-tree-candidates.md) — références candidates pour l'entrée VBAT, les rails 5/3,3 V et la sortie programmable J2534 ; valeurs et protections externes encore à dimensionner.
 - [Allocation STM32G474RET6 Rev A2](rev-a2-stm32g474-pin-allocation.md) — trois contrôleurs FDCAN internes, quatrième contrôleur MCP2518FD optionnel via SPI2, mapping LQFP64, GPIO expander et correction des conflits de broches.
 - [Architecture physique J2534 / GMLAN Rev A2](rev-a2-j2534-gmlan-architecture.md) — matrice DLC corrigée, ressources J2534-1, extensions GM, architecture des voies physiques et livrables requis avant fabrication.
-- [Architecture d'interconnexion Rev A](rev-a-interconnect.md) — blocs fonctionnels et liaisons candidates.
+- [Architecture d'interconnexion Rev A](rev-a-interconnect.md)
+- [Proposition de brochage du fond de panier modulaire Rev A3](rev-a3-backplane-pinout-proposal.md) — connecteur candidat 24 circuits, affectation logique, séparation des rails et interlock. — blocs fonctionnels et liaisons candidates.
 - [Rev A0 banc de développement](rev-a0-bench.md) — câblage des cartes de développement et simulateur, non destiné au véhicule.
 - [Avant-projet électrique Rev A1](rev-a1-electrical-design.md) — domaines d'alimentation, nets, connecteurs, placement PCB, câblage broche-à-broche des voies HS-CAN/SWCAN et points de décision avant schéma CAO.
 - [Nomenclature de câblage et registre BOM Rev A1](rev-a1-pinout-bom.md) — raccordement prototype pin-à-pin, mapping DLC fonctionnel, domaines USB/alimentation et BOM candidate non fabricable.
