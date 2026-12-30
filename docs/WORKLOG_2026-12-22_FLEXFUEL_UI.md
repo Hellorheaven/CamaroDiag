@@ -5408,3 +5408,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Mise à jour du tableau comparatif et ajout des liens fabricant dans `connectors/hardware/rev-a4-linux-host-platforms.md`.
 - Aucun modèle sélectionné : le H5 est intéressant pour son UART RTS/CTS directement exposé, mais son format, son alimentation et son prix sont des désavantages ; les cartes ARM64 doivent être évaluées sur le support Linux et le vrai accès UART, pas seulement sur le SoC.
 - Aucun achat, build, test, benchmark, CI ou essai physique exécuté.
+
+
+## 2026-12-30 — filtre prix des cartes Linux optionnelles
+
+- Consigne rappelée : le prix est un critère prioritaire ; ne pas faire absorber l'objectif de coût du connecteur par une carte Linux.
+- Vérification de prix publics européens : Raspberry Pi Zero 2 W autour de 17,90–17,94 € ; ODROID-C4 2 Go autour de 61,35 € ; ODROID-C4 4 Go autour de 94,90 € ; ODROID-C5 autour de 92,04 € ; ODROID-M2 16 Go autour de 280,08 € ; ODROID-H5 à 230 USD hors taxes/frais ; Banana Pi BPI-M7 autour de 476,85 € chez le vendeur consulté. Prix indicatifs, stocks, frais et configurations non homogènes.
+- Conclusion : les modèles ODROID M2/H5, C5, C4 4 Go et BPI-M7 ne sont pas des choix économiques au prix relevé. Le C4 2 Go consomme presque toute l'enveloppe cible du connecteur. Le Zero 2 W est très abordable mais ses 512 Mo RAM et sa connectique limitent son adéquation ; il n'est pas retenu sans étude du besoin logiciel.
+- Mise à jour de `rev-a4-linux-host-platforms.md` : ajout d'un filtre budgétaire, des prix observés, de leurs limites et d'une règle de coût complet.
+- Règle renforcée : base ESP32-S3 + deux STM32G4 autonome et sous 70 € cible ; Linux optionnel et séparé du budget de base. Recherche d'une carte autour de 20–35 € carte seule, sans la déclarer adaptée avant vérification du transport UART et du support Linux.
+- Aucun modèle sélectionné, aucun achat, build, test, benchmark, CI ou essai physique exécuté.
