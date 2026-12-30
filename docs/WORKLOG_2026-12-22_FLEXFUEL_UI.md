@@ -5259,3 +5259,17 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Le Pi 3B devient la plateforme Linux de développement prioritaire (1 Go RAM, quad-core 1,2 GHz, Wi-Fi 2,4 GHz, Ethernet 100 Mb/s, USB 2.0). Le Pi 2B est retenu pour les essais de compatibilité (1 Go RAM, Ethernet 100 Mb/s, pas de Wi-Fi intégré). Le Pi 1B/B+ est réservé aux essais legacy et doit être identifié précisément (GPIO 26 ou 40 broches selon version).
 - L'étude matérielle a été complétée avec les caractéristiques et les rôles proposés. Sources officielles Raspberry Pi référencées dans le document.
 - Modèles/révisions encore incertains : aucune intégration physique n'est décidée. Prochaine action pratique : identifier les cartes par sérigraphie et photos, puis préparer une image logicielle et un protocole hôte ↔ STM32 sans rendre le Pi obligatoire.
+
+
+## 2026-12-30 — connectivité Android directe et extension Raspberry Pi optionnelle
+
+- Retour utilisateur : conserver une base permanente ESP32 + STM32 et ajouter le Raspberry Pi uniquement lorsque les fonctions Linux ou DoIP le nécessitent ; le connecteur doit rester directement utilisable depuis Android.
+- Décision d'architecture de travail clarifiée : **2 × STM32G4 + ESP32-S3** dans la base autonome ; Raspberry Pi en module/extension Linux optionnel, sans dépendance pour le diagnostic courant.
+- La base doit offrir Android USB-C direct (connecteur en périphérique USB, téléphone en hôte OTG) et Wi-Fi direct via SoftAP ESP32-S3 ; PC USB direct conservé. BLE reste auxiliaire pour appairage/provisionnement ou commandes légères.
+- Un protocole applicatif versionné et borné est partagé entre USB et Wi-Fi. Une seule session maître de diagnostic est admise à la fois, sauf futur mode observateur défini. L'application Android ne commande jamais directement les broches TXD/gates ; les demandes passent par les STM32G4 et l'interlock indépendant.
+- Le Pi devient une extension pour services Linux, stockage, outils et passerelle avancée. Pour DoIP, il faut en plus une interface MAC et un PHY automobile 100BASE-T1 avec adaptation électrique ; le Pi seul ne fournit pas cette interface.
+- Le Pi 3B peut être étudié pour SoftAP après vérification ; les Pi 2B/1B/B+ nécessiteraient un adaptateur Wi-Fi. Les ports USB-A standard des Pi considérés sont des ports hôtes : ne pas supposer qu'ils remplacent l'USB périphérique direct Android de l'ESP32-S3.
+- Fichiers créés/mis à jour :
+  - `connectors/hardware/rev-a4-android-connectivity-and-optional-linux-module.md` — contrat de connectivité Android directe, rôles ESP32/Pi, protocole hôte et conditions DoIP.
+  - `connectors/hardware/rev-a4-implementation-baseline.md` — ajout des exigences hôte et de la configuration de base/extension.
+- Aucun schéma KiCad, BOM finale, firmware, build, test, CI ou validation matérielle exécuté. Aucun changement de version, aucune fusion ni release. PR #139 reste sur la branche existante.
