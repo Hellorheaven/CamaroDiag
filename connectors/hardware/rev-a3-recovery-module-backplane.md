@@ -126,3 +126,8 @@ La proposition de connecteur et l'affectation logique 24 circuits sont détaill�
 ## 8. Chaîne d'interlock indépendante
 
 La séparation base/module, les conditions cumulatives de permission, la duplication des gates locales et les défauts à couvrir sont détaillés dans [rev-a3-independent-interlock.md](rev-a3-independent-interlock.md). Le TPS3850-Q1 reste un candidat de branche watchdog ; son entrée WDI unique ne suffit pas à surveiller deux MCU indépendants.
+
+
+## 9. Sélection watchdog Rev A3
+
+La surveillance indépendante ESP32-S3/STM32G4 et la comparaison de deux TPS3850-Q1 avec l'alternative TPS3435-Q1 sont documentées dans [rev-a3-watchdog-supervisor-selection.md](rev-a3-watchdog-supervisor-selection.md). Le choix reste à confirmer selon les cadences firmware et l'analyse power-off ; aucun composant n'est déclaré validé.
