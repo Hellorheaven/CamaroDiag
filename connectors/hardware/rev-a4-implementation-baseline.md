@@ -7,7 +7,7 @@
 | Sujet | Décision de travail | Condition avant gel |
 |---|---|---|
 | Base processeurs temps réel | Deux STM32G474RET6 envisagés ; allocation FDCAN à établir | Confirmer pin-mux, charge, coût, consommation et interconnexion |
-| Processeur réseau | ESP32-S3 permanent ; carte Linux optionnelle et interchangeable (ARM64 ou x86-64) comme pont logiciel | Choisir une plateforme après comparaison ARM64/x86-64 ; fixer UART/RTS/CTS, alimentation et intégration mécanique |
+| Processeur réseau | ESP32-S3 permanent ; carte Linux optionnelle, interchangeable via connecteur SBC standardisé et adaptateur propre à chaque modèle | Figer connecteur commun, pinout fonctionnel, niveaux 3,3 V, budget d'alimentation, détection et contrat logiciel ; valider chaque adaptateur SBC |
 | Module de mode | Un seul slot universel pour la première révision | Vérifier connecteur, cycle d'insertion et déclassement |
 | Identification | I²C basse vitesse séparé du bus de données | Définir adresse, pull-ups, timeout et bus bloqué |
 | Données base-module | SPI dédié, CS inactif par défaut, READY séparé | Fixer fréquence, longueurs, intégrité, reset et framing |
