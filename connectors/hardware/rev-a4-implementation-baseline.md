@@ -7,7 +7,7 @@
 | Sujet | Décision de travail | Condition avant gel |
 |---|---|---|
 | Base processeurs temps réel | Deux STM32G474RET6 envisagés ; allocation FDCAN à établir | Confirmer pin-mux, charge, coût, consommation et interconnexion |
-| Processeur réseau | ESP32-S3 compact ou Raspberry Pi Linux optionnel | Identifier le Pi disponible et comparer les variantes sans le rendre obligatoire |
+| Processeur réseau | ESP32-S3 permanent ; Raspberry Pi comme pont Linux ARM32/ARM64 | Fixer l'interface interne Pi↔ESP32 et vérifier le modèle Pi avant intégration physique |
 | Module de mode | Un seul slot universel pour la première révision | Vérifier connecteur, cycle d'insertion et déclassement |
 | Identification | I²C basse vitesse séparé du bus de données | Définir adresse, pull-ups, timeout et bus bloqué |
 | Données base-module | SPI dédié, CS inactif par défaut, READY séparé | Fixer fréquence, longueurs, intégrité, reset et framing |
@@ -125,14 +125,14 @@ Une empreinte non vérifiée, un numéro de pad déduit d'un schéma générique
 
 ## 9. Évolution vers deux contrôleurs temps réel
 
-La base de travail évolue vers deux STM32G474RET6, sous réserve de l'étude de pin-mux et de charge. Le processeur réseau devient une variante : ESP32-S3 pour la version compacte, Raspberry Pi pour la version Linux optionnelle. Le Raspberry n'est pas requis pour démarrer en USB direct et ne possède aucune autorité sur SAFE_PERMIT ou les gates TX.
+La base de travail évolue vers deux STM32G474RET6, sous réserve de l'étude de pin-mux et de charge. Le processeur réseau devient une variante : ESP32-S3 pour la version compacte, Raspberry Pi pour la version Linux optionnelle. Le Raspberry Pi assure le pont Linux ARM32/ARM64 ; il n'est pas requis pour le chemin Android/PC direct et ne possède aucune autorité sur SAFE_PERMIT ou les gates TX.
 
 La liaison G4-A ↔ G4-B doit être point à point, bornée, versionnée et supervisée. Une perte de l'un des contrôleurs inhibe les voies qu'il possède ; aucun réarmement automatique. Le détail des variantes, des flux, des contraintes DoIP et des questions encore ouvertes figure dans [l'étude dédiée](rev-a4-dual-stm32g4-network-processor-study.md).
 
 
 ## 10. Connectivité hôte directe et extension Linux optionnelle
 
-La configuration de base à poursuivre est **2 × STM32G4 + ESP32-S3**. L'ESP32-S3 assure la connectivité directe Android/PC et les fonctions réseau embarquées. Un module Raspberry Pi est ajouté uniquement si les services Linux ou l'extension DoIP le justifient ; il ne remplace pas le chemin Android de base.
+La configuration à poursuivre est **2 × STM32G4 + ESP32-S3**, avec le **Raspberry Pi prévu comme pont Linux ARM32/ARM64** et non comme simple option DoIP. L'ESP32-S3 assure la connectivité directe Android/PC et le broker vers les STM32G4. Le Pi héberge le pont Linux natif et ses services ; il peut être absent sans supprimer la connectivité Android/PC directe.
 
 Exigences hôte :
 - Android doit se connecter directement au connecteur, sans PC, Pi, routeur externe ni adaptateur intermédiaire.
