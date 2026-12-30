@@ -5166,3 +5166,15 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 ### Restrictions
 - Aucun build, test, CI, essai matériel, raccordement véhicule, effacement ou écriture ECU exécuté.
 - Aucun changement de version, aucune fusion ni release.
+
+
+## 2026-12-30 — proposition de brochage du fond de panier modulaire Rev A3
+
+- Reprise de l'architecture des trois voies (OBD véhicule, BENCH ECU fermé, banc d'essai mémoire/MCU) et du contrat de signaux Rev A3.
+- Création de `connectors/hardware/rev-a3-backplane-pinout-proposal.md` : étude d'un connecteur Molex Micro-Fit 3.0 double rangée 24 circuits, affectation logique A1…A12/B1…B12, séparation I²C d'identification / SPI de données, présence module, enable, SAFE_PERMIT, FAULT_N et retours de mesures analogiques.
+- Décision de conception explicitée : aucun VBAT, VCC_ECU ou VPROG ne traverse le fond de panier. Les alimentations de cible sont générées et commutées localement par chaque module. SAFE_PERMIT reste une permission logique, avec gate locale par module et état inhibé par défaut.
+- Le maximum catalogue Micro-Fit « jusqu'à 10,5 A » n'est pas utilisé comme courant de conception. Le déclassement par référence, terminal, fil, nombre de contacts chargés, température et cuivre PCB doit être établi avant capture CAO. Le TPS3850-Q1 est seulement un candidat de watchdog/supervision, pas une sélection définitive.
+- Mise à jour de `rev-a3-recovery-module-backplane.md` et de l'index `connectors/hardware/README.md`.
+- Références fabricant ajoutées dans le document : fiche Molex Micro-Fit et fiche TI TPS3850-Q1.
+- Limites : repères A/B logiques uniquement ; vue d'accouplement, numéro de pièce exact, niveaux, limites de courant, seuils watchdog et schémas de gates restent à fermer. Aucun schéma KiCad final, BOM fabricable ou validation électrique revendiqués.
+- Aucun build, test, CI, essai matériel, raccordement véhicule ou programmation ECU exécuté.
