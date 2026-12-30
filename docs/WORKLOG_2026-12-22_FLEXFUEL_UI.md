@@ -5197,3 +5197,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Précaution importante : TPS3850-Q1 met WDO en haute impédance lorsque RESET est bas ; le contrat exige donc de surveiller RESET et WDO ensemble. Les rappels et la logique finale doivent maintenir SAFE_PERMIT bas hors tension et en cas de fil ouvert.
 - Mise à jour des documents parent Rev A3, de la note d'interlock et de l'index matériel.
 - Aucun condensateur, résistance, seuil, fréquence, délai, latch MPN ou gate n'est figé ; aucun schéma KiCad ni validation électrique n'est revendiqué. Aucun build, test, CI ou essai matériel exécuté.
+
+
+## 2026-12-30 — réorientation vers une plateforme modulaire commune ESP32-S3 + STM32G4
+
+- Retour utilisateur : l'architecture doit être étudiée comme une base permanente ESP32 + STM32, reconfigurée par firmware/profil selon les besoins OBD, BENCH ou banc d'essai, avec des modules électroniques interchangeables selon le mode ; ne pas poursuivre comme si les trois voies étaient trois appareils ou comme si ESP32 seul et STM32 étaient deux produits concurrents.
+- Création de `connectors/hardware/rev-a4-modular-dual-mcu-platform-architecture.md` : répartition proposée ESP32-S3 (hôte/orchestration) et STM32G4 (temps réel/PHY), trois modes sur une base commune, modules M-OBD / M-BENCH / M-PROG, extensions possibles, comparaison slot universel/multi-slots, firmware commun avec profils, interlocks base + gates locales et stratégie de réalisation.
+- Clarification importante : le changement de mode doit normalement charger une configuration à l'exécution ; le reflash des MCU n'est réservé qu'aux mises à jour de pilotes/capacités, avec bootloader et récupération communs. Les modules déclarent leurs capacités, qui sont croisées avec les pilotes et le profil de cible.
+- Révision de `connectors/hardware/README.md` : Rev A4 devient l'orientation à étudier ; l'ESP32-S3 seul est reclassé comme prototype de bring-up CAN, et le budget sous 70 € n'est plus présenté comme budget acquis pour la base complète.
+- Les documents Rev A2/A3 restent conservés comme études sources ; ils ne sont pas déclarés compatibles automatiquement avec la nouvelle architecture. Le brochage, le nombre de slots, les bus de fond de panier, les MPN et le coût complet restent ouverts.
+- Aucun schéma fabricable, BOM finale, build, test, CI, essai matériel, raccordement véhicule ou programmation ECU réalisé.
+- Aucun changement de version, aucune fusion ni release.
