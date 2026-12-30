@@ -5345,3 +5345,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Fichiers mis à jour : étude dual-STM32, audit processeurs/périphériques et interconnexion Linux.
 - Aucun code exécutable ni brochage modifié. Aucun build, test, CI, compilation ARM, essai matériel ou échange ECU lancé.
 - Prochaine action : définir la couche carte STM32G4 à partir du pin-mux réel et des ressources IRQ/DMA/NSS, instancier le port SPI esclave existant et relier ses callbacks à l'admission et à l'interlock ; ensuite intégrer le broker ESP32-S3.
+
+
+## 2026-12-30 — matrice pin-mux candidate STM32G474RET6
+
+- Relecture du journal et des sources firmware STM32G4 : `platformio.ini`, `j1979_hal_board.h/.cpp` et `main.cpp`.
+- Vérification du composant `STM32G474RET6` en boîtier LQFP64 et des AF dans le datasheet ST DS12288 Rev 6 (Tables 12 et 13).
+- Ajout de `connectors/hardware/rev-a4-stm32g474ret6-pinmux-matrix.md` : allocation candidate SPI1 PA4–PA7, FDCAN1 PA11/PA12, réserves FDCAN2 PB5/PB6 et FDCAN3 PA8/PB4, SWD PA13/PA14, avec conflits USB, JTAG/JTRST et UCPD PB6 explicités.
+- Constat concret : la liste de broches de `main.cpp` correspond à des candidats haute impédance, mais omet PA4/NSS, PB5/FDCAN2_RX et PB4/FDCAN3_TX. Elle ne configure aucun périphérique. Le profil HAL actuel exige FDCAN1 + SPI1 et convient uniquement au canal initial, pas à une allocation multi-FDCAN.
+- Le backend `StmJ1979SpiPort` n'a pas été modifié ni dupliqué. Aucun pin-mux n'a été activé dans le firmware : la détection NSS/longueur de trame, les signaux READY/FAULT, les IRQ/DMA/DMAMUX et la répartition des FDCAN entre les deux MCU restent à décider.
+- Aucun build, test, CI ou essai physique exécuté. Aucun ordre ECU envoyé.
