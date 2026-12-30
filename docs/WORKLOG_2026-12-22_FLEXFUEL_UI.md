@@ -5178,3 +5178,12 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Références fabricant ajoutées dans le document : fiche Molex Micro-Fit et fiche TI TPS3850-Q1.
 - Limites : repères A/B logiques uniquement ; vue d'accouplement, numéro de pièce exact, niveaux, limites de courant, seuils watchdog et schémas de gates restent à fermer. Aucun schéma KiCad final, BOM fabricable ou validation électrique revendiqués.
 - Aucun build, test, CI, essai matériel, raccordement véhicule ou programmation ECU exécuté.
+
+
+## 2026-12-30 — architecture de la chaîne d'interlock indépendante Rev A3
+
+- Création de connectors/hardware/rev-a3-independent-interlock.md pour détailler les conditions cumulatives de permission, la supervision des heartbeats, la séparation base/module, les gates locales et la matrice minimale de défauts.
+- Point technique établi à partir de la fiche TI : le TPS3850-Q1 dispose d'une entrée watchdog WDI unique. Il peut être étudié pour une branche de surveillance, mais ne suffit pas seul à surveiller indépendamment ESP32-S3 et STM32G4. Deux canaux indépendants ou une architecture différente dûment démontrée sont nécessaires.
+- La note interdit de considérer un fil ouvert comme un état sain par simple pull-up d'une sortie fault open-drain ; la table vérité, les états power-off/reset et la polarité doivent être établis sur la datasheet du composant exact.
+- Mise à jour du document parent rev-a3-recovery-module-backplane.md avec le lien vers cette architecture.
+- Aucun MPN de gate, aucune valeur de temporisation/seuil/résistance, aucun pinout physique et aucune BOM finale ne sont revendiqués. Aucun build, test, CI ou essai matériel exécuté.
