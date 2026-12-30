@@ -5273,3 +5273,21 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
   - `connectors/hardware/rev-a4-android-connectivity-and-optional-linux-module.md` — contrat de connectivité Android directe, rôles ESP32/Pi, protocole hôte et conditions DoIP.
   - `connectors/hardware/rev-a4-implementation-baseline.md` — ajout des exigences hôte et de la configuration de base/extension.
 - Aucun schéma KiCad, BOM finale, firmware, build, test, CI ou validation matérielle exécuté. Aucun changement de version, aucune fusion ni release. PR #139 reste sur la branche existante.
+
+
+## 2026-12-30 — confirmation du Raspberry Pi comme pont Linux ARM32/ARM64
+
+- Correction demandée par l'utilisateur : le Raspberry Pi était déjà destiné au rôle de pont Linux CamaroDiag, en cohérence avec la demande antérieure de compiler/distribuer les ponts Linux en ARM32 et ARM64. Ce rôle n'est pas une option à réinventer et ne se limite pas à DoIP.
+- Répartition désormais explicite :
+  - ESP32-S3 : connectivité directe Android USB-C/Wi-Fi et PC USB de la base autonome ;
+  - deux STM32G4 : gestion temps réel des bus et interfaces physiques ;
+  - Raspberry Pi : pont Linux natif ARM32/ARM64, outils et services de passerelle ; DoIP comme extension nécessitant une interface 100BASE-T1 dédiée ;
+  - PC Linux : même pont natif sur amd64 ; Windows conserve son propre pont.
+- La matrice logicielle déjà présente prévoit `armhf` (ARMv7 hard-float), `arm64` et `amd64`, avec distribution CLI/GUI dans la Release unifiée. Le README Linux documente la construction C++20 native et les paquets Debian.
+- Précision de statut : le pont Linux natif est encore partiel sur certains protocoles/transports. La présence d'une cible de compilation ou d'un paquet ne vaut pas parité fonctionnelle complète ni validation de chaque génération de Raspberry Pi.
+- Fichiers mis à jour :
+  - `connectors/hardware/rev-a4-android-connectivity-and-optional-linux-module.md`
+  - `connectors/hardware/rev-a4-implementation-baseline.md`
+  - `connectors/host/linux-native/README.md`
+- Commits de documentation : `976f961f54c3e22522c509be80ecd2d58d5d6c44`, `5b25e976a8b3ddfa8d54373ea4b572df6a9711fb`, `0a5857cc765b9ad11b01226a49c327b52fa78784`.
+- Aucun build, test, CI, essai matériel, nouvelle compilation ARM, changement de version, fusion ou release exécuté.
