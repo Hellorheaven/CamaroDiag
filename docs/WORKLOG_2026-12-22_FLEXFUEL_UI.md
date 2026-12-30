@@ -5230,3 +5230,12 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Point matériel mis en évidence : DoIP sur Ethernet automobile nécessite un contrôleur MAC et un PHY adaptés au média 100BASE-T1 ; aucun des deux MCU retenus ne fournit à lui seul cette interface Ethernet. À traiter comme module dédié, sans ajouter automatiquement un troisième processeur.
 - Les extensions SWCAN, K-Line, J1850, canaux CAN additionnels et supervision requièrent des périphériques physiques dédiés ; leur présence ne doit pas être confondue avec un besoin de MCU supplémentaire.
 - Aucun brochage final, schéma KiCad, BOM, PCB, firmware opérationnel ou capacité véhicule n'est revendiqué par cet audit. Aucun build, test, CI, essai matériel, accès ECU, écriture ou changement Firebase effectué. PR #139 reste ouverte, brouillon et non fusionnée.
+
+
+## 2026-12-30 — correction du budget de contrôleurs pour la cible complète
+
+- Confrontation de l'audit Rev A4 à `rev-a2-vcx-fd-channel-controller-matrix.md` : la cible multibus complète demande trois CAN FD simultanés + SWCAN + Mid-Speed/fault-tolerant CAN, soit cinq contrôleurs CAN indépendants lorsque ces réseaux sont présents et doivent fonctionner en parallèle.
+- Le budget cible est donc FDCAN1/2/3 internes au STM32G474 pour les trois CAN FD, plus deux contrôleurs CAN externes indépendants avec leurs PHY distincts pour SWCAN et Mid-Speed. Un MCP2518FD seul ne couvre qu'une voie externe ; deux circuits sont nécessaires ou un contrôleur multi-canaux réellement indépendant.
+- Les deux contrôleurs externes peuvent partager SPI sous réserve de CS/IRQ distincts et d'une étude de débit, DMA, horodatage, buffers et latence en simultané. Les IRQ ne doivent pas transiter par l'expander GPIO.
+- Cette contrainte ne justifie pas encore un troisième MCU ; elle impose une étude de performance avant gel du pinout. Si le budget STM32/SPI échoue, l'architecture processeur devra être réévaluée avant schéma final.
+- La première carte demeure limitée à un seul canal HS-CAN classique ; aucune prétention de parité VCX FD complète n'est faite pour ce premier PCB.
