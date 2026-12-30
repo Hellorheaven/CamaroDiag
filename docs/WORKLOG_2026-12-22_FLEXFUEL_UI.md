@@ -5496,3 +5496,15 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Mise à jour de la spécification du connecteur, de la matrice des plateformes et de la baseline. La LIME2 reste candidate secondaire, pas priorité immédiate.
 - Aucun achat, schéma KiCad, build, test, CI ou essai physique exécuté. La fiche est documentaire ; alimentation, ESD, résistances série, connecteur exact et validation matérielle restent à traiter.
 - Prochaine action : relever les révisions Pi 2 Model B et Pi 3 Model B/B+ pour confirmer les détails d'implantation et d'alimentation, puis dessiner la carte adaptatrice unique et son profil logiciel commun.
+
+
+## 2026-12-30 — schéma fonctionnel de l'adaptateur Raspberry Pi 2/3
+
+- Relecture du worklog et de la spécification du connecteur SBC avant de poursuivre la conception.
+- Définition d'une netlist fonctionnelle pour l'adaptateur unique Pi 2/3 : J8 GPIO14/TXD0 → HOST_TX (contact 5), GPIO15/RXD0 ← HOST_RX (6), GPIO17/RTS0 → HOST_RTS (7), GPIO16/CTS0 ← HOST_CTS (8), avec retours GND vers les contacts 1/2/11/12/19/20.
+- Décision de prototype : alimentation 5 V indépendante par l'entrée micro-USB/USB du Pi. Aucun raccordement du 5 V J8 vers +5V_HOST ; les contacts +5V_HOST 3/4 restent NC afin d'éviter back-powering et contournement des protections d'entrée avant dimensionnement.
+- Définition des traitements à prévoir sur le schéma : empreintes de résistances série initialement 0 Ω, protection ESD faible capacité à sélectionner, HOST_PRESENT_N actif bas, straps HOST_ID0/1 à coder ultérieurement, HOST_WAKE_N et contacts réservés non connectés.
+- Ajout des exigences mécaniques et d'assemblage : connecteur empilable 2×20 et connecteur 2×10 montés en usine, détrompage, contrôle de hauteur/encombrement Pi 2/3 ; aucune soudure demandée à l'utilisateur.
+- Mise à jour de `connectors/hardware/rev-a4-sbc-host-connector-spec.md`, section 8.4. Commit : `ea240fd7446f258bc568c0ccf8d21dd03e9a4a06`.
+- Les références de connecteurs, composants ESD, résistances série, codage ID, dimensions et empreintes restent à sélectionner. Aucun schéma KiCad/PCB créé ; aucun achat, build, test, CI ou essai physique exécuté.
+- Prochaine action : relever les références mécaniques exactes du header empilable Pi 40 broches et du connecteur 2×10 détrompé, puis établir une nomenclature indicative avec composants assemblés en usine.
