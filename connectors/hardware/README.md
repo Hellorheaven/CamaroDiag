@@ -7,7 +7,7 @@
 
 Le VCX FD (~150 €) reste un benchmark fonctionnel, pas un modèle à cloner. ELM327 n'est pas retenu comme interface intermédiaire : CamaroDiagConnector reste autonome. Aucun prototype décrit ici n'est autorisé au raccordement véhicule avant revue électrique et validation appropriées.
 
-Voir [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md), [nomenclature d'achat](rev-a2-purchase-bom.md), [plan d'interconnexion](rev-a2-assembly-interconnect-plan.md), [stratégie d'assemblage](rev-a2-assembly-and-sourcing-strategy.md) et [évaluation des modules](rev-a2-prototype-module-assessment.md).
+Voir [audit des processeurs et périphériques Rev A4](rev-a4-processor-peripheral-audit.md), qui confirme qu'aucun troisième MCU n'est actuellement justifié et identifie les contrôleurs/PHY externes requis, notamment pour un futur module DoIP. Voir également [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md), [nomenclature d'achat](rev-a2-purchase-bom.md), [plan d'interconnexion](rev-a2-assembly-interconnect-plan.md), [stratégie d'assemblage](rev-a2-assembly-and-sourcing-strategy.md) et [évaluation des modules](rev-a2-prototype-module-assessment.md).
 
 ---
 
