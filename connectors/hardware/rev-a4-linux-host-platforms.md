@@ -1,0 +1,81 @@
+# Rev A4 — comparaison des plateformes Linux hôtes
+
+**Statut :** étude de sélection ; aucune carte hôte Linux n'est gelée et aucun achat n'est requis. Cette étude ne modifie pas l'architecture de sécurité de la base.
+
+## 1. Rôle invariant du calculateur Linux
+
+La carte Linux est un **hôte logiciel optionnel**, pas le contrôleur des bus automobiles. L'architecture produit reste :
+
+- ESP32-S3 permanent : connectivité directe Android/PC, broker de sessions et passerelle unique vers les deux STM32G4 ;
+- deux STM32G4 : propriétaires des interfaces physiques et des fonctions temps réel ;
+- carte Linux : exécution du pont CamaroDiag natif, services Linux et extensions réseau éventuelles ; liaison à l'ESP32-S3 seulement ;
+- Android et PC doivent continuer à fonctionner lorsque la carte Linux est absente, arrêtée ou retirée.
+
+La carte Linux ne devient jamais maître SPI des STM32G4 et ne commande aucune sortie TX, gate, SAFE_PERMIT, alimentation ECU ou VPROG. Son interface interne candidate reste UART 3,3 V full-duplex avec contrôle de flux RTS/CTS, sous réserve du dimensionnement électrique et du brochage définitif.
+
+## 2. Familles comparées
+
+| Famille | Exemples à étudier | Points forts | Risques / limites | Rôle proposé |
+|---|---|---|---|---|
+| ARM64 haute performance | Radxa ROCK 5B/5B+, Orange Pi 5 Plus (RK3588) | CPU multicœur performant, options RAM importantes, eMMC/NVMe selon carte, format SBC | Support Linux, noyau, pilotes et mises à jour variables selon fabricant ; disponibilité et révisions à suivre | Candidate ARM64 principale |
+| ARM64 compacte / économique | Raspberry Pi 4/5, autres SBC ARM64 maintenues | Écosystème et documentation connus, format compact | Rapport coût/performance et stockage à comparer ; Pi 1/2/3 anciens ne sont pas la cible de production | Compatibilité secondaire / prototype |
+| x86-64 basse consommation | Cartes Intel N100/N97, mini-PC x86-64 | Ubuntu x86-64 courant, large compatibilité logicielle, compilation et outils natifs x86 faciles | Consommation, dissipation, démarrage, connectique interne, volume et coût parfois supérieurs | Candidate x86-64 |
+| x86-64 industriel | UP 7000 et cartes industrielles équivalentes | Watchdog, TPM, UART/GPIO, support OS publié et disponibilité longue annoncée selon modèle | Prix et alimentation plus élevés ; vérifier les SKU exacts et la plage thermique | Option si robustesse/longévité prioritaires |
+| x86 32 bits (i686) | Anciennes cartes Atom / PC industriels anciens | Peut exécuter des binaires Linux 32 bits historiques | Matériel ancien, faible marge, disponibilité et sécurité de maintenance défavorables | Compatibilité logicielle héritée uniquement |
+
+Références de départ :
+- Radxa ROCK 5B/5B+ : RK3588, Cortex-A76 + Cortex-A55, options mémoire et stockage selon révision : https://docs.radxa.com/en/rock5/rock5b/getting-started/introduction
+- Orange Pi 5 Plus : RK3588, double Ethernet 2,5 Gb/s et NVMe selon la fiche de la carte : https://dietpi.com/
+- UP 7000 : Intel N-series dont N100/N97, UART, watchdog, TPM et Ubuntu listé par le fabricant : https://up-board.org/up-7000/
+
+Les liens servent à identifier les gammes ; les fiches techniques exactes de la révision retenue devront être archivées avant achat ou intégration.
+
+## 3. Recommandation provisoire
+
+Ne pas choisir un modèle Raspberry Pi comme dépendance d'architecture. Définir d'abord une **cible Linux portable** et conserver au moins deux profils de livraison :
+
+1. **ARM64 (aarch64)** : cible principale pour une carte SBC compacte ; ROCK 5B+ et Orange Pi 5 Plus sont les premières candidates à comparer.
+2. **x86-64 (amd64)** : cible alternative officiellement prise en charge ; une carte Intel N100 économique ou une UP 7000 si les exigences industrielles justifient le coût.
+
+Le profil **ARM32 hard-float (armhf)** peut rester livré tant que les cartes Pi 32 bits et les déploiements existants le justifient, mais il ne doit pas contraindre le nouveau matériel. Le profil **i686** ne doit pas être ajouté au matériel de référence : le maintenir seulement si une dépendance logicielle ou un parc existant le réclame réellement.
+
+Attention aux noms : `armhf` désigne l'ABI ARM 32 bits hard-float, tandis que `i686` désigne x86 32 bits. Ce ne sont pas des cibles interchangeables. `amd64` désigne couramment x86-64 et fonctionne aussi sur les processeurs AMD64.
+
+## 4. Contrat logiciel à imposer à toutes les plateformes
+
+Le pont Linux doit être indépendant du modèle de carte et ne dépendre que de :
+- Linux avec noyau et espace utilisateur supportés ;
+- architecture CPU et ABI déclarées dans le paquet ;
+- UART série 3,3 V accessible via un pilote série standard, avec RTS/CTS si retenu ;
+- alimentation et état de démarrage contrôlés par la base ;
+- stockage persistant pour configuration et journaux bornés, sans dépendance à une carte microSD fragile ;
+- service systemd (ou mécanisme équivalent), permissions série explicites, journaux bornés et arrêt propre ;
+- aucune émission automatique ni reprise de session après reboot ou perte de lien.
+
+Le backend actuel du pont Linux est limité à USB CDC `/dev/ttyACM*` et `/dev/ttyUSB*` à 115200 bauds ; il ne constitue pas encore le transport UART GPIO requis. La sélection d'une carte ne rend donc pas l'interconnexion opérationnelle.
+
+## 5. Critères de comparaison avant gel
+
+Chaque candidate devra être notée sur la même grille, sans déduire une capacité du seul SoC :
+
+- image Linux maintenue, noyau, mises à jour de sécurité et disponibilité des sources ;
+- démarrage fiable après coupure et comportement après brownout ;
+- UART matériel exposé, RTS/CTS réel, niveaux 3,3 V et possibilité de désactiver les consoles de boot ;
+- stockage eMMC/NVMe préférable à microSD seule ;
+- consommation au repos et en charge, plage d'entrée d'alimentation, dissipation et refroidissement ;
+- température de fonctionnement, vibration, connectique verrouillable et montage mécanique ;
+- disponibilité du fabricant, durée de vie, révisions et documentation ;
+- prix complet avec alimentation, stockage, refroidissement, connecteurs et boîtier ;
+- construction des paquets et dépendances pour aarch64, armhf et amd64.
+
+La carte doit être intégrable sans soudure CMS par l'utilisateur : connecteur/câble préassemblé ou petit faisceau, module prêt à l'emploi et éventuelle carte porteuse assemblée en usine.
+
+## 6. Décisions non prises
+
+- aucun modèle de carte Linux n'est encore sélectionné ;
+- aucune interface UART/RTS/CTS ni broche n'est gelée ;
+- aucun budget d'alimentation ou de dissipation n'est alloué à la carte Linux ;
+- aucune prise en charge i686 n'est promise ;
+- aucune compilation, installation, benchmark ou test matériel n'a été exécuté dans le cadre de cette étude.
+
+**Décision à conserver :** la base ESP32-S3 + deux STM32G4 reste autonome. La carte Linux est interchangeable et optionnelle ; son choix ne doit pas modifier le chemin direct Android/PC ni les responsabilités de sécurité.
