@@ -1,6 +1,6 @@
-# STM32G474 — backend alternatif conservé / firmware de développement
+# STM32G474 — contrôleur temps réel permanent Rev A4 / firmware de développement
 
-**Voie STM32 conservée :** ce backend n'est pas abandonné. Il constitue l'alternative hybride ESP32-S3 + STM32G4 pour l'évolution multi-protocoles ; le MVP économique immédiat reste ESP32-S3/TWAI à un canal. Prototype uniquement : toutes les broches cibles proposées restent en haute impédance, sans actionneur, bus SPI ni connexion véhicule. Use only an isolated NUCLEO-G474RE board via ST-LINK USB. Build: `pio run -d firmware/stm32g4`. The serial output is a diagnostic heartbeat, not proof of physical interlock or authenticated device state. The board must be electrically qualified before any interprocessor or ECU cable is attached. PlatformIO board reference: https://docs.platformio.org/en/stable/boards/ststm32/nucleo_g474re.html.
+**Orientation Rev A4 :** le STM32G474RET6 est le contrôleur temps réel permanent de la base hybride ESP32-S3 + STM32G4. Le firmware ESP32-S3 reste l'hôte USB/réseau et l'orchestrateur. L'ancien MVP ESP32-S3/TWAI seul est conservé comme prototype de bring-up, pas comme architecture produit concurrente. Prototype uniquement : toutes les broches cibles proposées restent en haute impédance, sans actionneur, bus SPI ni connexion véhicule. Use only an isolated NUCLEO-G474RE board via ST-LINK USB. Build: `pio run -d firmware/stm32g4`. The serial output is a diagnostic heartbeat, not proof of physical interlock or authenticated device state. The board must be electrically qualified before any interprocessor or ECU cable is attached. PlatformIO board reference: https://docs.platformio.org/en/stable/boards/ststm32/nucleo_g474re.html.
 
 ## J1979 driver integration / Intégration du pilote
 
@@ -18,3 +18,8 @@ Le cycle HAL sélectionne un filtre RX exact, bloque les autres trames et démar
 Le contrat de séparation des backends est défini dans [BACKEND_PORTABILITY.md](../BACKEND_PORTABILITY.md). Les protocoles et validateurs communs doivent rester dans `connectors/firmware/shared/`. Ce dossier conserve les adaptateurs STM32 HAL/FDCAN et le rôle esclave SPI pour l'architecture hybride. Il ne faut ni supprimer cette cible ni la mélanger à la BOM du MVP ESP32-S3.
 
 La prochaine intégration STM32 devra implémenter le même contrat de qualification, admission, inhibition TX indépendante, arrêt vérifié et verrou de récupération que le backend ESP32. Le lien SPI ne constitue pas à lui seul une autorisation de transmission.
+
+
+## Rev A4 implementation baseline
+
+Le contrat logique inter-MCU, l'inventaire du module, la séquence de démarrage/changement de module et les frontières d'alimentation sont décrits dans [rev-a4-implementation-baseline.md](../../hardware/rev-a4-implementation-baseline.md). Le lien SPI de diagnostic existant ne vaut ni admission de session ni permission TX. Aucun périphérique physique ne doit être activé tant que les gates matérielles, le watchdog indépendant, le pinout final et la qualification de la carte ne sont pas établis.
