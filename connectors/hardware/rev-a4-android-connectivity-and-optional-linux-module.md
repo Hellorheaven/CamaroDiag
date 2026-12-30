@@ -98,3 +98,24 @@ Le Raspberry Pi déjà possédé par l'utilisateur sert d'abord au prototypage e
 - coût additionnel du slot/module Pi et intérêt d'une version DoIP distincte.
 
 Aucun schéma, routage, BOM finale, firmware opérationnel, test, build ou validation matérielle n'est revendiqué par cette note.
+
+
+## 9. Rôle confirmé du pont Linux Raspberry Pi
+
+Le Raspberry Pi est déjà destiné au rôle de **pont Linux** dans l'écosystème CamaroDiag ; ce n'est pas une fonction à décider plus tard et ce rôle ne dépend pas de DoIP. Il exécute la version Linux native du pont et assure les services Linux nécessaires entre l'application/les outils hôtes et le connecteur.
+
+La matrice de distribution Linux déjà définie dans le dépôt comprend :
+- **armhf** : ARM 32 bits (ARMv7 avec hard-float), pour les cartes Pi 32 bits compatibles ;
+- **arm64** : ARM 64 bits, pour les cartes Pi et systèmes ARM64 compatibles ;
+- **amd64** : PC Linux x86-64.
+
+Les paquets CLI et GUI sont prévus dans la distribution unifiée, avec la même version applicative. Le pont Linux natif est actuellement en C++20 et son README décrit une construction native sur la cible ainsi que des paquets Debian. Il reste toutefois partiel sur certains protocoles/transports : présence d'un paquet ou compilation pour une architecture ne signifie pas que toutes les fonctions ou tous les adaptateurs sont déjà opérationnels sur cette cible.
+
+Le Raspberry Pi sert donc à la fois de :
+1. pont Linux autonome pour les outils et transports pris en charge ;
+2. hôte de services Linux avancés et de passerelle entre interfaces ;
+3. hôte potentiel de la pile DoIP lorsqu'une interface Ethernet automobile 100BASE-T1 dédiée est ajoutée.
+
+La base ESP32-S3 + deux STM32G4 conserve son chemin direct Android/PC. Le Pi peut être raccordé comme hôte externe au connecteur, ou intégré ultérieurement sous forme de module. L'intégration mécanique n'est pas un préalable au rôle de pont Linux : elle dépendra du choix de carte, de l'alimentation, du stockage et du refroidissement.
+
+La distinction entre architectures de compilation et cartes physiques doit rester explicite : armhf/arm64 sont des cibles logicielles ; elles ne garantissent pas que chaque modèle Pi (notamment les générations anciennes) supporte le système d'exploitation, les dépendances ou les performances requis.
