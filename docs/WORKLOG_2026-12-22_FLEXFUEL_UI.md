@@ -5398,3 +5398,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Aucune cible `i686` n'apparaît dans cette matrice. Elle ne doit pas être confondue avec `armhf`.
 - Complément de `rev-a4-linux-host-platforms.md` pour distinguer compatibilité déclarée dans le dépôt et validation effective : aucun workflow, build ou test n'a été exécuté pendant cette reprise.
 - Le backend série documenté reste USB CDC ; la compatibilité des paquets amd64/arm64/armhf ne prouve pas encore le fonctionnement du transport UART GPIO vers l'ESP32-S3.
+
+
+## 2026-12-30 — extension de la comparaison aux fabricants ODROID et SBC concurrents
+
+- Élargissement de la comparaison au-delà de Raspberry Pi, Radxa et Orange Pi : ODROID (Hardkernel), Banana Pi, FriendlyElec/NanoPi et Khadas.
+- Candidats relevés sur documentation fabricant : ODROID-H5 (Intel N300 x86-64, UART TX/RX/RTS/CTS 3,3 V sur connecteur 24 broches, entrée 11–20 V, idle headless annoncé ~3,3 W, format 120 × 120 mm) ; ODROID-M2 (RK3588S2 ARM64, eMMC, M.2 NVMe, UART console) ; ODROID-C5 (S905X5M, eMMC optionnel, UART console, sans PCIe ni USB 3).
+- Autres candidats : Banana Pi BPI-M7 (RK3588, jusqu'à 32 Go et double Ethernet 2,5 Gb/s), NanoPi R6S (RK3588S, eMMC, UART 3,3 V et UART additionnels), Khadas Edge2 (RK3588S2, eMMC et UART via pogo).
+- Mise à jour du tableau comparatif et ajout des liens fabricant dans `connectors/hardware/rev-a4-linux-host-platforms.md`.
+- Aucun modèle sélectionné : le H5 est intéressant pour son UART RTS/CTS directement exposé, mais son format, son alimentation et son prix sont des désavantages ; les cartes ARM64 doivent être évaluées sur le support Linux et le vrai accès UART, pas seulement sur le SoC.
+- Aucun achat, build, test, benchmark, CI ou essai physique exécuté.
