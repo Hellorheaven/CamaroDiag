@@ -102,3 +102,13 @@ Le raccordement devra conserver deux couches distinctes :
 2. **Protocole hôte authentifié commun** : version, session, séquences anti-rejeu, authentification cryptographique, capacités et commandes explicitement autorisées. Le broker ESP32-S3 arbitre l'unique maître actif et transmet aux STM32G4 seulement après admission locale indépendante.
 
 La découverte `CD/1` reste une voie séparée, publique et sans autorité diagnostic. Le backend UART Linux et son point d'entrée firmware devront être ajoutés ensemble lorsque le brochage UART/RTS/CTS de la carte sera arrêté ; aucun numéro de GPIO n'est supposé ici. L'absence de Raspberry Pi, sa perte d'alimentation ou sa déconnexion ne doit pas modifier l'état sûr de la base ni interrompre la voie Android directe.
+
+## 10. Réutilisation des briques d'authentification existantes — limites
+
+La revue complémentaire a identifié une authentification diagnostic CU/1 déjà implémentée dans `j1979_usb_auth.h` et son propriétaire local `j1979_local_usb_owner.h`. CU/1 lie un challenge HMAC aux deux nonces et au profil de campagne exact, vérifie l'approbation locale et consomme le challenge avant l'opération. C'est une base bien plus pertinente que CD/1 pour le futur protocole hôte, mais elle n'est pas encore un contrat multi-transport : les classes et commentaires sont USB-spécifiques, le propriétaire exige `HostInterface::NativeUsb`, et la présence physique est fournie par le chemin USB.
+
+Le CDA/1 de `firmware_update_auth.h` est une authentification distincte du canal de mise à jour firmware. Il ne faut pas la réutiliser comme protocole diagnostic ni mélanger ses identifiants, clés ou autorisations avec CU/1.
+
+Autre écart à résoudre avant raccordement : `j1979_usb_runtime.h` décrit encore la composition active comme un chemin natif ESP32-S3/TWAI à un seul MCU et qualifie le chemin SPI interprocesseur d'archivé. Cela ne correspond pas à l'architecture cible Rev A4 retenue ici (ESP32-S3 broker + deux STM32G4 propriétaires des bus). Le runtime USB actuel ne peut donc pas être simplement copié pour le Pi : il faut d'abord une composition matérielle cohérente où le broker ESP32 délègue au bon propriétaire STM32, tout en conservant les gardes CU/1.
+
+**Conséquence de conception :** extraire un contrat de session/authentification indépendant du transport et du propriétaire de bus ; fournir ensuite des adaptateurs USB, Wi-Fi et UART vers ce contrat, puis un propriétaire de campagne qui parle au contrôleur STM32G4 sélectionné. Les capacités et le profil exacts restent négociés et vérifiés côté base ; aucun hôte ne peut déclarer lui-même la qualification électrique ou lever l'interlock.
