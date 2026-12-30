@@ -31,7 +31,7 @@ internal fun FlexFuelObdParameterStatusPanel(
     val vin = selectedVin.trim().uppercase(Locale.ROOT)
     val physicallyCorroborated = !state.ecuIdentityFromSimulation &&
         state.physicalEcmVinMode09Matched &&
-        state.ecuVinResponse == vin && state.vinComparison?.matches == true &&
+        state.ecuVinResponse.trim().uppercase(Locale.ROOT) == vin && state.vinComparison?.matches == true &&
         modelYear in FlexFuelObdParameterPlan.supportedModelYears &&
         state.vinModelYear == modelYear
     // Use the current Mode 09 ECM name only when its VIN is attributed
@@ -49,7 +49,7 @@ internal fun FlexFuelObdParameterStatusPanel(
     }.toSet()
     val osId = state.gmlanIdentity?.takeIf { identity ->
         val gmlanResponderId = identity.responseCanId.toIntOrNull(16)
-        physicallyCorroborated && !state.gmlanIdentityFailed && identity.vin == vin &&
+        physicallyCorroborated && !state.gmlanIdentityFailed && identity.vin.trim().uppercase(Locale.ROOT) == vin &&
             // The physical VIN admission is specifically attributed to the
             // Camaro ECM's 7E8 responder; do not accept another observed ECU.
             identity.responseCanId.length == 3 &&
