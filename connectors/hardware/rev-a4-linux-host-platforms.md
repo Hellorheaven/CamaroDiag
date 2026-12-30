@@ -74,6 +74,10 @@ Références de départ :
 
 Les liens servent à identifier les gammes ; les fiches techniques exactes de la révision retenue devront être archivées avant achat ou intégration.
 
+### Candidate ARM32/ARMv7 complémentaire : Olimex A20-OLinuXino-LIME2
+
+La LIME2 mérite une place explicite dans la comparaison d'occasion : son GPIO-1 expose PG6/PG7/PG8/PG9 sur les broches 17/19/21/23, correspondant au UART3 TX/RX/RTS/CTS du SoC A20. Le Device Tree Linux fournit un groupe de broches UART3 PG6–PG9. Elle pourrait donc satisfaire le transport série matériel complet sans adaptateur USB-UART, sous réserve de la révision PCB, du Device Tree et de la disponibilité d'une image maintenue. Voir [spécification d'adaptation SBC](rev-a4-sbc-host-connector-spec.md), [manuel Olimex](https://www.olimex.com/Products/OLinuXino/A20/A20-OLinuXino-LIME2/resources/A20-OLinuXino-LIME2-UM.pdf) et [Device Tree A20](https://kernel.googlesource.com/pub/scm/linux/kernel/git/arm64/linux/%2B/refs/heads/for-next/core/arch/arm/boot/dts/allwinner/sun7i-a20.dtsi). Les signaux PG8/PG9 sont multiplexés avec d'autres fonctions : les réserver dans le Device Tree est obligatoire. Cette candidate est intéressante pour le marché de l'occasion, mais n'est pas encore validée.
+
 ## 3. Recommandation provisoire
 
 Ne pas choisir un modèle Raspberry Pi comme dépendance d'architecture. Définir d'abord une **cible Linux portable** et conserver au moins deux profils de livraison :
