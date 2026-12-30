@@ -5312,3 +5312,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Commit documentation : 745455289529e146be8da6904b456eda38850b80.
 - Aucun code firmware/host modifié, aucun build, test, CI, essai matériel ou échange ECU exécuté. Aucune modification Firebase, de version, de branche ou de PR ; PR #139 reste non fusionnée.
 - Prochaine action technique : examiner les primitives d'authentification/sessions déjà présentes dans le firmware pour définir le contrat commun USB/Wi-Fi/UART, puis seulement implémenter le transport UART avec le brochage de carte validé.
+
+## 2026-12-30 — revue des authentifications CU/1 et de la composition MCU
+
+- Revue de `j1979_usb_auth.h`, `j1979_local_usb_owner.h`, `j1979_usb_runtime.h`, du client Linux `firmware_usb_authenticated.hpp` et du protocole séparé `firmware_update_auth.h`.
+- CU/1 fournit déjà un challenge HMAC liant les nonces et le profil de campagne, avec approbation locale, durée limitée et consommation du challenge. Il peut servir de base à un contrat hôte multi-transport, mais son implémentation actuelle reste USB-spécifique : propriétaire lié à `NativeUsb`, présence de connexion USB et client Linux USB.
+- CDA/1 authentifie la mise à jour firmware et doit rester distinct de l'authentification diagnostic CU/1.
+- Incohérence de composition détectée : `j1979_usb_runtime.h` décrit le chemin actif comme ESP32-S3/TWAI mono-MCU et le chemin SPI interprocesseur comme archivé, alors que la cible Rev A4 retenue pour le connecteur est ESP32-S3 broker + deux STM32G4. Le runtime actuel ne peut pas être simplement réutilisé pour le Pi avant résolution de cette frontière matérielle.
+- Mise à jour de `connectors/hardware/rev-a4-linux-bridge-interconnect.md` avec ces limites et l'ordre de conception requis : contrat CU/1 indépendant du transport, adaptateurs USB/Wi-Fi/UART, puis propriétaire de campagne relié au STM32G4 sélectionné.
+- Commit documentation : d62e76db59374e2caa499394adaf4233c426fa71.
+- Aucun code de transport, d'authentification ou de commande bus modifié. Aucun build, test, CI, essai matériel ou échange ECU exécuté.
+- Prochaine action : réconcilier la composition firmware active avec l'architecture Rev A4 dual-STM32 avant de créer le backend UART ; ne pas développer un chemin Pi qui contournerait le propriétaire réel du bus.
