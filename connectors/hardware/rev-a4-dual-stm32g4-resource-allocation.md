@@ -129,3 +129,27 @@ Aucune broche GPIO de sécurité n'est attribuée tant que la matrice complète 
 - Message RAM partagée et partitionnement par instance explicités.
 - NSS/horloges, signaux READY/FAULT, GPIO supervision, priorités NVIC et choix de DMA restent à finaliser.
 - Aucun firmware activé, aucun build, test, CI ou essai physique exécuté.
+
+
+## 3 bis. Proposition matérielle pour compter les horloges SPI
+
+Le datasheet DS12288 Rev 6 indique deux fonctions timer exploitables sur des broches distinctes du LQFP64 :
+- PA0 (broche 12) : TIM2_ETR, AF14 ;
+- PA1 (broche 13) : TIM2_CH2, AF1.
+
+Proposition à étudier pour chaque STM32 :
+- conserver PA5 comme SPI1_SCK et relier le même net SCK à PA0/TIM2_ETR ;
+- conserver PA4 comme SPI1_NSS et relier le même net NSS à PA1/TIM2_CH2 ;
+- configurer TIM2 en comptage d'horloges externes sur ETR, sur un seul front choisi cohérent avec le mode SPI ;
+- configurer CH2 en capture d'entrée sur les deux fronts NSS ; les valeurs capturées du compteur au début et à la fin de la sélection donnent le nombre de fronts SCK sur la transaction, par différence modulo 32 bits.
+
+Cette méthode permet de vérifier indépendamment la taille de transfert HAL, sans supposer que le callback SPI prouve le nombre exact d'horloges. Elle évite aussi de dépendre de la latence d'une interruption EXTI pour remettre le compteur à zéro au début de la trame.
+
+Conditions avant validation :
+1. vérifier dans RM0440 Rev 9 les modes TIM2 ETR external clock et capture CH2 sur TI2, y compris les deux polarités de capture ;
+2. vérifier la fréquence ETR maximale, le filtre d'entrée, le prescaler et la qualité électrique du net SCK ;
+3. vérifier le routage en étoile/branches SCK et NSS, les résistances série éventuelles et la charge totale des entrées ;
+4. définir la gestion des captures simultanées, débordements, NSS glitch et transactions interrompues ;
+5. faire correspondre le nombre de fronts capturés au nombre de bits attendu par le protocole avant d'appeler StmJ1979SpiPort::completed.
+
+PA0 et PA1 deviennent des candidats réservés au moniteur de trame, pas des GPIO de sécurité. Le comptage ne donne aucune autorité TX et ne remplace ni l'interlock ni les contrôles d'admission. La fréquence SPI reste non figée ; aucune vitesse maximale n'est annoncée dans cette proposition.
