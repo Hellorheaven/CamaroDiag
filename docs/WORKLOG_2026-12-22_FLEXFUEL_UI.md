@@ -5127,3 +5127,17 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 ### Restrictions
 - Aucun build, test, CI, essai matériel, raccordement véhicule, effacement ou écriture ECU exécuté.
 - Aucun changement de version, aucune fusion ni release.
+
+
+## 2026-12-30 — séparation OBD véhicule et faisceau ECU de banc fermé
+
+- Correction de l'architecture modulaire : la prise OBD J1962 du véhicule et le raccordement au calculateur fermé sur banc sont deux modules distincts, et non deux variantes d'un seul module.
+- Architecture désormais définie en quatre modules :
+  1. OBD véhicule (J1962) ;
+  2. faisceau de banc ECU sur les connecteurs externes d'origine, boîtier fermé ;
+  3. contacts directs / clips / adaptateurs mémoire ;
+  4. interfaces MCU JTAG/SWD/BSL/ISP et variantes documentées.
+- Le module de banc fermé comprend son faisceau détrompé propre à chaque ECU, l'alimentation de banc contrôlée et mesurée, les protections, les lignes de réveil si nécessaires et les transceivers des réseaux réellement présents. Il permet le diagnostic et la reprogrammation externe lorsque les fonctions sont exposées par les connecteurs ECU, sans ouverture du boîtier.
+- Distinction importante : l'accès via connecteurs externes ECU peut être différent du chemin OBD véhicule, mais il n'offre pas automatiquement un accès mémoire complet ni une restauration si le calculateur ne l'expose pas.
+- Mise à jour de `connectors/firmware/ECU_FIRMWARE_RECOVERY_MODULES.md` et du README matériel. Aucun pinout, brochage d'alimentation ou protocole ECU universel n'est inventé.
+- Aucun build, test, CI, essai matériel, raccordement véhicule ou écriture ECU exécuté.
