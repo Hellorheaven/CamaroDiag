@@ -88,3 +88,4 @@ Ces études sont à réexaminer dans le cadre de la base commune Rev A4 : le STM
 
 ## Interconnexion du pont Linux
 - [Rev A4 — liaison Raspberry Pi ↔ ESP32-S3](rev-a4-linux-bridge-interconnect.md) — proposition de transport interne distinct de l'USB-C Android, arbitrage des sessions et extension DoIP.
+- [Rev A4 — comparaison des plateformes Linux hôtes](rev-a4-linux-host-platforms.md) — alternatives ARM64 et x86-64 au Raspberry Pi, contrat logiciel portable et critères avant sélection.
