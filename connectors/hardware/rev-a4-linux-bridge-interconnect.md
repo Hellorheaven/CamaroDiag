@@ -1,0 +1,92 @@
+# Rev A4 — interconnexion du pont Linux Raspberry Pi avec la base ESP32 + 2 STM32G4
+
+**Statut :** proposition d'interface de travail, non figée électriquement. Cette note ferme le principe de séparation des ports hôtes ; elle ne revendique ni schéma, ni PCB, ni pilote Linux/ESP32 opérationnel.
+
+## 1. Objectif
+
+Le Raspberry Pi exécute le pont Linux CamaroDiag natif (cibles logicielles armhf/ARM32 et arm64). Il doit pouvoir communiquer avec la base autonome **ESP32-S3 + deux STM32G4** sans prendre le port USB-C externe réservé à la connexion directe Android/PC.
+
+Le Pi est un hôte Linux optionnel. L'ESP32-S3 reste le point d'entrée de la base et le seul maître logiciel de la liaison vers STM32G4-A. Les deux STM32G4 restent propriétaires des bus physiques et des sorties temps réel.
+
+## 2. Topologie de travail
+
+```text
+Téléphone / tablette Android
+        │ USB-C OTG ou Wi-Fi SoftAP
+        ▼
+     ESP32-S3 ◄──── liaison série dédiée ────► Raspberry Pi
+        │                                      │
+        │ SPI versionné                        ├─ CamaroDiag Linux bridge (armhf/arm64)
+        ▼                                      └─ Ethernet/USB Ethernet vers module DoIP
+    STM32G4-A/B                                      │
+        │                                            ▼
+ PHY + protections bus                       PHY 100BASE-T1 automobile
+        │
+      ECU / OBD / BENCH selon module
+```
+
+Le port USB-C externe de l'ESP32-S3 reste disponible pour Android/PC. Le Pi utilise une interface interne distincte. Le Pi n'est pas branché en parallèle sur les broches SPI des STM32G4 et ne devient pas un second maître de leurs bus.
+
+## 3. Interface Pi ↔ ESP32-S3 proposée
+
+Pour la première intégration, retenir comme candidat un UART point-à-point 3,3 V dédié, full-duplex, avec contrôle de flux matériel RTS/CTS. Prévoir au minimum :
+- Pi_TX → ESP_HOST_RX ;
+- ESP_HOST_TX → Pi_RX ;
+- Pi_RTS / Pi_CTS ↔ CTS/RTS ESP selon le sens retenu ;
+- GND logique de référence ;
+- HOST_PRESENT / HOST_READY ou un mécanisme de découverte équivalent ;
+- RESET/ENABLE uniquement si l'étude électrique démontre qu'un contrôle du Pi est nécessaire ; le Pi ne doit jamais pouvoir réarmer l'interlock.
+
+Les GPIO UART du Raspberry Pi sont en logique 3,3 V, mais la compatibilité des niveaux, le comportement au démarrage, les pull-ups/down, la protection ESD et l'état haute impédance doivent être confirmés sur les cartes et révisions exactes. Ne jamais alimenter le Raspberry Pi depuis un GPIO ni faire transiter sa puissance par le connecteur logique de la base. Prévoir une alimentation Pi dédiée, protégée et dimensionnée.
+
+Le débit UART initial n'est pas gelé. Une cible de départ de 1 à 3 Mbit/s peut être étudiée, sous réserve de marges d'horloge, câblage, DMA, pertes et débit applicatif mesuré. Si le débit utile ne suffit pas aux flux demandés, comparer SPI haute vitesse ou Ethernet interne avant de modifier le pinout. Le transport doit être mesuré avec les charges et taux de trames réels.
+
+## 4. Contrat de messages et arbitrage
+
+Le lien Pi↔ESP32 transporte le même protocole applicatif versionné que les clients USB/Wi-Fi, encapsulé sur UART. Il doit inclure framing borné, version, longueur, séquence, session, CRC, délais, contrôle de flux, capacités négociées et fermeture propre.
+
+L'ESP32-S3 reste le broker unique vers STM32G4-A. Android, PC et Pi ne peuvent pas lancer simultanément des commandes concurrentes : un seul maître diagnostic actif est admis. Le broker refuse les sessions concurrentes ou attribue explicitement un mode observateur sans capacité de commande.
+
+Le Pi ne peut jamais :
+- piloter directement les TXD des PHY, SAFE_PERMIT, les gates ou les rails ECU/VPROG ;
+- contourner les contrôles d'identité/capacité du module ;
+- réarmer une voie après reset, perte de lien ou défaut ;
+- transformer une connexion série en preuve de compatibilité ECU.
+
+Perte UART, reboot Pi ou retrait du module Linux ferme la session Pi et laisse la base dans un état déterminé ; cela ne doit pas couper le chemin Android/USB ni réarmer les bus.
+
+## 5. Rôle DoIP
+
+Le Raspberry Pi peut héberger les services réseau et le pont logiciel DoIP. La liaison Ethernet vers le véhicule doit passer par un module physique 100BASE-T1 automobile (PHY, couplage, protection et connectique adaptés). Le port Ethernet standard d'un Pi ou un adaptateur USB-Ethernet 100BASE-TX ne se raccorde pas directement à une paire 100BASE-T1.
+
+Le flux DoIP peut être traité sur le Pi et son interface 100BASE-T1 dédiée ; l'interaction avec le reste du connecteur et l'interlock doit être définie pour chaque module. Le Pi n'obtient pas d'autorité d'émission sur les autres réseaux de la base.
+
+## 6. Modes d'utilisation
+
+| Mode | Chemin hôte | Comportement |
+|---|---|---|
+| Android direct | Android ↔ USB-C ou Wi-Fi ↔ ESP32 ↔ STM32G4 | Fonctionne sans Pi |
+| PC direct | PC ↔ USB-C ↔ ESP32 ↔ STM32G4 | Fonctionne sans Pi |
+| Linux bridge | Pi ↔ UART interne ↔ ESP32 ↔ STM32G4 | Le pont Linux ARM32/ARM64 utilise la base comme interface physique |
+| Linux + DoIP | Pi ↔ interface 100BASE-T1 dédiée | Services DoIP sur le Pi ; autres bus restent gérés par STM32 |
+| Pi absent/en panne | Android/PC ↔ ESP32 ↔ STM32G4 | Diagnostic de base préservé ; session Linux terminée |
+
+## 7. Travail logiciel à réaliser ensuite
+
+1. Définir le framing commun hôte USB, Wi-Fi et UART ; ne pas créer trois protocoles indépendants.
+2. Ajouter au firmware ESP32-S3 un transport hôte UART secondaire et le broker de sessions.
+3. Ajouter au pont Linux C++20 un backend de transport série dédié, sélection explicite du port et détection du connecteur.
+4. Définir le service de démarrage Linux (permissions udev, groupes, logs bornés, redémarrage sans émission automatique).
+5. Documenter les paquets ARM32/ARM64 existants sans déclarer la parité complète avant raccordement réel à la base.
+6. Mesurer débit, latence, pertes, récupération de lien et concurrence Android/Linux sur banc isolé.
+
+## 8. Points non gelés
+
+- UART, SPI ou Ethernet interne final après étude des débits et broches réellement disponibles ;
+- connecteur interne, brochage, protections, isolation éventuelle et alimentation du Pi ;
+- modèle exact de Raspberry Pi et système Raspberry Pi OS compatible ;
+- port série et service C++ Linux à raccorder ;
+- PHY 100BASE-T1, alimentation, couplage et module DoIP ;
+- arbitrage de sessions détaillé et stratégie de reprise.
+
+Aucun test, build, compilation ARM, essai matériel ou validation DoIP n'a été exécuté dans le cadre de cette note.
