@@ -5251,3 +5251,11 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - DoIP reste non acquis : le Raspberry Pi ne remplace pas le PHY automobile 100BASE-T1 ni son adaptation électrique.
 - PR #139 vérifiée ouverte, brouillon, non fusionnée ; branche `chore/unified-ci`. Aucun build, test, CI, schéma KiCad, PCB ou essai physique exécuté dans cette étape.
 - Prochaine action : relever le modèle exact des deux Raspberry Pi disponibles, puis établir le pin-mux des deux STM32G474 et le schéma de liaison inter-MCU avant tout gel d'architecture.
+
+
+## 2026-12-30 — inventaire provisoire Raspberry Pi
+
+- L'utilisateur indique posséder probablement un Pi 3B, un Pi 2B et peut-être un Pi 1B.
+- Le Pi 3B devient la plateforme Linux de développement prioritaire (1 Go RAM, quad-core 1,2 GHz, Wi-Fi 2,4 GHz, Ethernet 100 Mb/s, USB 2.0). Le Pi 2B est retenu pour les essais de compatibilité (1 Go RAM, Ethernet 100 Mb/s, pas de Wi-Fi intégré). Le Pi 1B/B+ est réservé aux essais legacy et doit être identifié précisément (GPIO 26 ou 40 broches selon version).
+- L'étude matérielle a été complétée avec les caractéristiques et les rôles proposés. Sources officielles Raspberry Pi référencées dans le document.
+- Modèles/révisions encore incertains : aucune intégration physique n'est décidée. Prochaine action pratique : identifier les cartes par sérigraphie et photos, puis préparer une image logicielle et un protocole hôte ↔ STM32 sans rendre le Pi obligatoire.
