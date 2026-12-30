@@ -128,3 +128,32 @@ Une empreinte non vérifiée, un numéro de pad déduit d'un schéma générique
 La base de travail évolue vers deux STM32G474RET6, sous réserve de l'étude de pin-mux et de charge. Le processeur réseau devient une variante : ESP32-S3 pour la version compacte, Raspberry Pi pour la version Linux optionnelle. Le Raspberry n'est pas requis pour démarrer en USB direct et ne possède aucune autorité sur SAFE_PERMIT ou les gates TX.
 
 La liaison G4-A ↔ G4-B doit être point à point, bornée, versionnée et supervisée. Une perte de l'un des contrôleurs inhibe les voies qu'il possède ; aucun réarmement automatique. Le détail des variantes, des flux, des contraintes DoIP et des questions encore ouvertes figure dans [l'étude dédiée](rev-a4-dual-stm32g4-network-processor-study.md).
+
+
+## 10. Connectivité hôte directe et extension Linux optionnelle
+
+La configuration de base à poursuivre est **2 × STM32G4 + ESP32-S3**. L'ESP32-S3 assure la connectivité directe Android/PC et les fonctions réseau embarquées. Un module Raspberry Pi est ajouté uniquement si les services Linux ou l'extension DoIP le justifient ; il ne remplace pas le chemin Android de base.
+
+Exigences hôte :
+- Android doit se connecter directement au connecteur, sans PC, Pi, routeur externe ni adaptateur intermédiaire.
+- USB-C : le connecteur expose une interface USB périphérique utilisable par Android en mode USB OTG/Host ; rôle CC, alimentation, protection ESD, permissions Android et classe/protocole USB restent à spécifier.
+- Wi-Fi : l'ESP32-S3 doit pouvoir fournir un point d'accès local sécurisé (SoftAP) pour une connexion Android sans routeur.
+- PC : connexion USB directe conservée.
+- BLE : appairage/provisionnement ou commandes légères uniquement, sauf mesure démontrant son aptitude au flux diagnostic.
+- Un seul contrôleur de diagnostic actif à la fois entre Android, PC et module Linux, sauf futur mode observateur explicitement limité.
+
+USB et Wi-Fi doivent partager un protocole applicatif versionné et borné : négociation de version/capacités, session, framing, taille maximale, séquence, statut, CRC, délais, contrôle de flux et rejet des messages hors session. Le réseau utilise des identifiants uniques par appareil ; aucun mot de passe partagé par défaut. L'application Android ne commande jamais directement les broches TXD ou les gates : toutes les demandes passent par les STM32G4 et restent soumises à l'interlock matériel.
+
+Rôle du module Raspberry Pi :
+- services Linux, stockage, outils et passerelle avancée ;
+- extension DoIP uniquement avec interface MAC exploitable et PHY automobile 100BASE-T1, couplage et protections adaptés ;
+- aucune dépendance du diagnostic de base envers le Pi ; son absence, son retrait ou son plantage ne doit pas interrompre le chemin Android USB/Wi-Fi ni modifier l'état sûr des bus.
+
+Ne pas considérer un Pi 3B/2B/1B comme substitut USB-device direct sans validation spécifique : les ports USB-A standard de ces cartes sont des ports hôtes. Le Pi 3B peut être étudié pour un point d'accès Wi-Fi, mais le mode AP, la sécurité et la stabilité doivent être vérifiés ; les Pi 2B/1B/B+ nécessitent un adaptateur Wi-Fi externe s'ils doivent fournir ce service. Le Pi n'est donc pas retenu comme remplaçant automatique de l'ESP32-S3.
+
+La configuration produit proposée devient :
+1. **Base autonome** : 2 × STM32G4 + ESP32-S3 — diagnostic courant, Android USB-C/Wi-Fi direct et PC USB.
+2. **Extension Linux** : base + module Raspberry Pi — outils et services Linux.
+3. **Extension DoIP** : base + module Linux + interface 100BASE-T1 dédiée — uniquement après sélection et validation du PHY et de son adaptation.
+
+Détails et points de validation : [connectivité Android directe et module Linux/DoIP optionnel](rev-a4-android-connectivity-and-optional-linux-module.md).
