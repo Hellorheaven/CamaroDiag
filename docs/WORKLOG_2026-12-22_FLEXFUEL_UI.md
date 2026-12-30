@@ -5508,3 +5508,16 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Mise à jour de `connectors/hardware/rev-a4-sbc-host-connector-spec.md`, section 8.4. Commit : `ea240fd7446f258bc568c0ccf8d21dd03e9a4a06`.
 - Les références de connecteurs, composants ESD, résistances série, codage ID, dimensions et empreintes restent à sélectionner. Aucun schéma KiCad/PCB créé ; aucun achat, build, test, CI ou essai physique exécuté.
 - Prochaine action : relever les références mécaniques exactes du header empilable Pi 40 broches et du connecteur 2×10 détrompé, puis établir une nomenclature indicative avec composants assemblés en usine.
+
+
+## 2026-12-30 — console CAN : séparer profils de capture passive et profils TX
+
+- Revue statique de `CanSnifferScreen` dans `app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt` à partir de l'issue #137 et du contrat de capacités du transport.
+- Correction : le menu de sélection du profil de capture passive ne propose désormais que `availableRawCanProfiles` parmi les profils CAN classiques/SW-CAN connus. Les profils disponibles uniquement pour l'émission brute ne sont plus présentés comme des profils de surveillance passive ; les profils génériques 6/7/8/9 ne sont plus affichés sans admission du transport.
+- Le gate d'émission brute reste séparé et continue d'utiliser `transmitRawCanProfiles` via `rawProfileAvailable` et les contrôles d'autorisation existants. Aucun profil non admis n'est activé, aucun fallback n'est ajouté.
+- Commit : `b6a10e3a65211819f5913c9f98421ab10975323f` (remplace le commit intermédiaire `34219a9` dans le même fichier ; le résultat final n'inclut que la séparation passive/TX).
+- Revue statique des références : le menu configure le profil de capture/monitoring ; les profils TX demeurent consommés par la voie distincte de trame brute. Aucune modification du moteur de transport, du démarrage, de l'arrêt ou des autorisations TX.
+- Connector : le firmware ESP32-S3 conserve volontairement PING/CAPS/STATUS uniquement. `TwaiJ1979ReadLink` existe mais suppose un TWAI déjà initialisé et une admission matérielle externe ; aucun brochage de carte, interlock indépendant ou profil électrique qualifié n'est encore établi. Il serait incorrect de l'instancier dans le firmware USB ou d'annoncer CAN actif sans ces prérequis. Le raccordement USB/TWAI reste donc en attente de fermeture du profil de carte et de l'interlock.
+- FlexFuel : le producteur `ProfiledUdsReadSession.identityCapture` existe dans le module diagnostic, mais les seules constructions de `DocumentedUdsReadProfile` trouvées dans le dépôt sont synthétiques dans les tests ; aucune définition de profil OEM de production E39/E39A n'est disponible pour appeler ce producteur sur la cible. L'issue #143 ne peut pas être raccordée honnêtement au statut avec les DID synthétiques des tests.
+- Aucun test, build, compilation, CI, communication ECU, écriture, actionnement, achat, fabrication, Firebase ou essai physique exécuté.
+- Prochaine action : continuer les corrections applicatives indépendantes (notamment le parcours de récupération CAN et l'affichage des états kilométriques) ; pour FlexFuel, intégrer la capture dès qu'une définition OEM E39/E39A traçable existe, sans introduire de DID supposé.
