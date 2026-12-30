@@ -6,7 +6,8 @@
 
 | Sujet | Décision de travail | Condition avant gel |
 |---|---|---|
-| Base | ESP32-S3 permanent + STM32G474RET6 permanent | Confirmer références, boîtiers et budgets mémoire/IO |
+| Base processeurs temps réel | Deux STM32G474RET6 envisagés ; allocation FDCAN à établir | Confirmer pin-mux, charge, coût, consommation et interconnexion |
+| Processeur réseau | ESP32-S3 compact ou Raspberry Pi Linux optionnel | Identifier le Pi disponible et comparer les variantes sans le rendre obligatoire |
 | Module de mode | Un seul slot universel pour la première révision | Vérifier connecteur, cycle d'insertion et déclassement |
 | Identification | I²C basse vitesse séparé du bus de données | Définir adresse, pull-ups, timeout et bus bloqué |
 | Données base-module | SPI dédié, CS inactif par défaut, READY séparé | Fixer fréquence, longueurs, intégrité, reset et framing |
@@ -19,17 +20,19 @@ Le slot unique réduit les chemins de conflit et le coût de la première carte.
 
 ## 2. Contrat inter-MCU
 
-Le STM32G4 est le contrôleur temps réel et le seul propriétaire des périphériques de bus automobile. L'ESP32-S3 est l'hôte USB/réseau et orchestre les sessions. L'ESP32 ne pilote jamais directement les entrées TXD, les gates de PHY, les rails ECU ou les sorties de programmation.
+Les STM32G4-A et G4-B sont les contrôleurs temps réel et propriétaires des périphériques de bus automobile qu'ils desservent. Le processeur réseau (ESP32-S3 ou Raspberry Pi selon la variante) orchestre les sessions et transporte les données. Il ne pilote jamais directement les entrées TXD, les gates de PHY, les rails ECU ou les sorties de programmation.
 
 | Signal | Sens | Règle |
 |---|---|---|
-| CD_SPI_SCK | ESP32 → STM32 | Horloge maître ; fréquence à fixer après marge de timing |
-| CD_SPI_MOSI | ESP32 → STM32 | Commandes et configuration versionnées |
-| CD_SPI_MISO | STM32 → ESP32 | Réponses et télémétrie |
-| CD_SPI_CS_N | ESP32 → STM32 | Rappel externe inactif ; transaction bornée |
-| CD_SPI_READY | STM32 → ESP32 | Réponse disponible, jamais permission TX |
-| ESP_HEARTBEAT | ESP32 → superviseur | Surveillance indépendante du logiciel STM32 |
-| STM_HEARTBEAT | STM32 → superviseur | Surveillance indépendante du logiciel ESP32 |
+| CD_SPI_SCK | Processeur réseau → STM32G4-A | Horloge maître ; fréquence à fixer après marge de timing |
+| CD_SPI_MOSI | Processeur réseau → STM32G4-A | Commandes et configuration versionnées |
+| CD_SPI_MISO | STM32G4-A → processeur réseau | Réponses et télémétrie |
+| CD_SPI_CS_N | Processeur réseau → STM32G4-A | Rappel externe inactif ; transaction bornée |
+| CD_SPI_READY | STM32G4-A → processeur réseau | Réponse disponible, jamais permission TX |
+| G4_LINK_SPI_* | STM32G4-A ↔ STM32G4-B | Liaison point à point versionnée, débit et latence à calculer |
+| NET_HEARTBEAT | ESP32/Pi → superviseur | Surveillance indépendante du processeur réseau |
+| G4A_HEARTBEAT | STM32G4-A → superviseur | Surveillance indépendante du G4-A |
+| G4B_HEARTBEAT | STM32G4-B → superviseur | Surveillance indépendante du G4-B |
 | SAFETY_OK | Interlock → MCU | Retour d'état uniquement, jamais sortie d'autorisation |
 
 Le prototype firmware partagé interprocessor_link.h est un paquet de diagnostic Ping/Status de 16 octets. Il ne constitue pas le protocole produit : il n'encode ni commande de bus, ni identité de module, ni état d'interlock, ni version négociée. Ne pas étendre ses opcodes pour autoriser une émission avant définition du contrat complet et de sa machine d'états.
@@ -96,7 +99,7 @@ Cette réduction est une stratégie de fabrication, pas une restriction logiciel
 
 La capture ne peut commencer que lorsque les éléments suivants sont déterminés par des sources fabricant :
 - référence exacte de chaque MCU/module et boîtier ;
-- pinout réconcilié entre ESP32-S3, STM32G474 et signaux d'interlock ;
+- pinout réconcilié entre les deux STM32G474, le processeur réseau retenu et les signaux d'interlock ;
 - référence exacte du connecteur et vue d'accouplement ;
 - références des régulateurs, superviseurs, gates et PHY ;
 - plage d'entrée, courants, dissipation et protections de chaque rail ;
@@ -118,3 +121,10 @@ Une empreinte non vérifiée, un numéro de pad déduit d'un schéma générique
 7. Fichiers fabrication/assemblage et procédure de programmation des deux MCU.
 
 **État :** cette baseline fixe le contrat de travail ; aucun schéma KiCad, PCB routé, ERC/DRC, build firmware ou validation électrique n'est revendiqué.
+
+
+## 9. Évolution vers deux contrôleurs temps réel
+
+La base de travail évolue vers deux STM32G474RET6, sous réserve de l'étude de pin-mux et de charge. Le processeur réseau devient une variante : ESP32-S3 pour la version compacte, Raspberry Pi pour la version Linux optionnelle. Le Raspberry n'est pas requis pour démarrer en USB direct et ne possède aucune autorité sur SAFE_PERMIT ou les gates TX.
+
+La liaison G4-A ↔ G4-B doit être point à point, bornée, versionnée et supervisée. Une perte de l'un des contrôleurs inhibe les voies qu'il possède ; aucun réarmement automatique. Le détail des variantes, des flux, des contraintes DoIP et des questions encore ouvertes figure dans [l'étude dédiée](rev-a4-dual-stm32g4-network-processor-study.md).
