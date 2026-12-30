@@ -132,7 +132,7 @@ La liaison G4-A ↔ G4-B doit être point à point, bornée, versionnée et supe
 
 ## 10. Connectivité hôte directe et extension Linux optionnelle
 
-La configuration à poursuivre est **2 × STM32G4 + ESP32-S3**, avec une **carte Linux optionnelle et interchangeable** (ARM64 ou x86-64) comme pont logiciel. Le Raspberry Pi n'est plus une dépendance matérielle imposée : il reste une plateforme possible parmi d'autres. L'ESP32-S3 assure la connectivité directe Android/PC et le broker vers les STM32G4. La carte Linux héberge le pont natif et ses services ; elle peut être absente sans supprimer la connectivité Android/PC directe. Voir [l'étude comparative des plateformes Linux](rev-a4-linux-host-platforms.md).
+La configuration à poursuivre est **2 × STM32G4 + ESP32-S3**, avec une **carte Linux optionnelle et interchangeable** (ARM32/armhf, ARM64 ou x86-64) comme pont logiciel. La première plateforme de référence pour l'adaptateur interchangeable est Raspberry Pi 2 Model B / Raspberry Pi 3 Model B/B+ ; les autres SBC restent prises en charge au moyen d'adaptateurs propres à leurs brochages. L'ESP32-S3 assure la connectivité directe Android/PC et le broker vers les STM32G4. La carte Linux héberge le pont natif et ses services ; elle peut être absente sans supprimer la connectivité Android/PC directe. Voir [l'étude comparative des plateformes Linux](rev-a4-linux-host-platforms.md).
 
 Exigences hôte :
 - Android doit se connecter directement au connecteur, sans PC, Pi, routeur externe ni adaptateur intermédiaire.
