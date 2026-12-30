@@ -5141,3 +5141,28 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Distinction importante : l'accès via connecteurs externes ECU peut être différent du chemin OBD véhicule, mais il n'offre pas automatiquement un accès mémoire complet ni une restauration si le calculateur ne l'expose pas.
 - Mise à jour de `connectors/firmware/ECU_FIRMWARE_RECOVERY_MODULES.md` et du README matériel. Aucun pinout, brochage d'alimentation ou protocole ECU universel n'est inventé.
 - Aucun build, test, CI, essai matériel, raccordement véhicule ou écriture ECU exécuté.
+
+
+## 2026-12-30 — rétablissement des trois voies et première conception du backplane Rev A3
+
+### Développement effectué
+- Réécriture de `connectors/firmware/ECU_FIRMWARE_RECOVERY_MODULES.md` pour rétablir les trois voies principales voulues : OBD véhicule, BENCH sur connecteurs externes ECU boîtier fermé, et BANC D'ESSAI pour accès mémoire/MCU.
+- Regroupement des clips, pinces adaptées, pogo-pins, supports ZIF, EEPROM/Flash, BOOT/BAM, BDM, JTAG/Nexus, SWD, BSL et ISP comme adaptateurs/sous-interfaces de la troisième voie, et non comme voies principales séparées.
+- Création de `connectors/hardware/rev-a3-recovery-module-backplane.md` : contrat logique base ↔ module, responsabilités de la base et des trois modules, signaux réservés, séquence fail-safe, exigences de mesure et interlock matériel.
+- Mise à jour de `connectors/hardware/README.md` pour pointer vers les deux documents de référence.
+
+### Décisions conservées
+- Le BENCH ECU fermé reste distinct de l'OBD véhicule : il utilise les connecteurs externes d'origine du calculateur déposé, sans ouverture du boîtier.
+- La voie banc d'essai regroupe programmation mémoire et interfaces MCU spécialisées ; les adaptateurs restent identifiés par composant/cible.
+- Aucun brochage de faisceau, ordre de réveil, tension ou courant ECU n'est inventé. Le backplane Rev A3 définit les fonctions logiques, pas encore le pinout physique.
+- Le MVP ESP32-S3/TWAI reste un prototype diagnostic économique et n'est pas présenté comme programmateur mémoire. Le backend STM32G4 reste conservé.
+
+### Limites et prochaine étape
+- Choisir le connecteur modulaire après bilan de courant par contact, contraintes mécaniques, nombre de cycles et besoin éventuel d'isolation.
+- Produire le schéma électrique du backplane, notamment watchdog/interlock indépendant, détection de module, mesure tension/courant et coupure locale.
+- Développer ensuite le module OBD, le module BENCH fermé et le module banc d'essai séparément, avec profils de cibles documentés.
+- Les signaux logiques et le protocole de données restent des propositions d'architecture ; SPI est une piste, pas un choix figé.
+
+### Restrictions
+- Aucun build, test, CI, essai matériel, raccordement véhicule, effacement ou écriture ECU exécuté.
+- Aucun changement de version, aucune fusion ni release.
