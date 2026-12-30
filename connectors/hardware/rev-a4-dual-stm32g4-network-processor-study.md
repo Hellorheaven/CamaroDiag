@@ -68,7 +68,7 @@ La liaison inter-MCU transporte des messages et événements structurés ; elle 
 
 ### Raspberry Pi
 
-Pour la variante Raspberry Pi, étudier une liaison SPI dédiée vers STM32G4-A, avec UART de maintenance facultatif. Le Pi reste un hôte applicatif :
+Le Raspberry Pi communique avec le broker ESP32-S3 par un transport hôte interne dédié (UART 3,3 V RTS/CTS candidat, non figé). Il n'est pas un maître SPI direct des STM32G4. L'ESP32-S3 reste l'unique broker vers les contrôleurs temps réel. Le Pi reste un hôte applicatif :
 - il peut demander une session et lire les données ;
 - il ne pilote jamais directement les broches TXD des PHY, les gates de puissance, les rails ECU ou VPROG ;
 - la permission de transmission reste décidée par le contrôleur temps réel et la chaîne matérielle indépendante ;
@@ -78,7 +78,7 @@ Conserver un USB-C distinct pour le fonctionnement PC direct du contrôleur temp
 
 ### ESP32-S3
 
-Pour la variante compacte, l'ESP32-S3 peut rester hôte USB/réseau léger et communiquer avec STM32G4-A par SPI. Il ne remplace pas les deux contrôleurs temps réel et ne reçoit aucune autorité de sécurité.
+L'ESP32-S3 est présent dans la configuration de base et communique avec les deux STM32G4 par des liaisons SPI séparées ou une topologie explicitement arbitrée, à déterminer par pin-mux et budget de débit. Il ne remplace pas les contrôleurs temps réel et ne reçoit aucune autorité de sécurité.
 
 ## 6. DoIP : sujet séparé
 
@@ -120,7 +120,7 @@ Le choix dépendra du coût réel, des connecteurs, du routage, des retours de m
 ## 10. État de cette étude
 
 - Orientation proposée : deux STM32G4 pour les réseaux temps réel.
-- Processeur réseau : ESP32-S3 ou Raspberry Pi selon deux variantes produit ; Pi optionnel, non requis au démarrage.
+- ESP32-S3 permanent pour connectivité et broker ; Raspberry Pi pont Linux ARM32/ARM64 prévu, mais non requis au démarrage Android/PC.
 - Aucun composant supplémentaire n'est encore figé.
 - Aucun schéma KiCad, PCB, BOM finale ou firmware multi-MCU n'est revendiqué.
 - Aucun build, test, CI ou essai physique n'a été exécuté dans le cadre de cette étude.
@@ -147,3 +147,16 @@ L'utilisateur indique posséder probablement un Raspberry Pi 3 Model B, un Raspb
 ### Identification à faire avant choix
 
 Photographier la face supérieure et la sérigraphie de chaque carte, ou relever la révision imprimée (par exemple Raspberry Pi 2 Model B v1.1/v1.2/v1.3). Ne pas brancher une carte inconnue sur le prototype avant d'avoir identifié son entrée d'alimentation et son état matériel.
+
+
+## 12. Clarification du transport SPI esclave STM32G4 déjà présent dans le dépôt
+
+Le code contient déjà `StmJ1979SpiPort` (`connectors/firmware/stm32g4/src/j1979_spi_port.h/.cpp`). Il adapte `readlink::SpiSlavePort` à `HAL_SPI_TransmitReceive_IT` et impose une trame de taille fixe, un état HAL prêt et un contrôle externe du nombre de fronts d'horloge avant d'appeler la machine d'état partagée. Ce n'est donc pas une simple interface théorique.
+
+Cependant, ce port n'est pas instancié par `main.cpp` et n'est pas encore un périphérique matériel prêt à relier :
+- le callback de comptage des bits, la détection NSS et la qualification de trame propre doivent être fournis par la couche carte ;
+- les callbacks `Admission`, `Ready` et `Fault` doivent être raccordés à l'interlock indépendant et au superviseur ;
+- le SPI1, son pin-mux, les IRQ et l'éventuel DMA doivent être arbitrés avec les FDCAN, SWD, horloges et autres fonctions des deux MCU ;
+- le code actuel utilise le transfert HAL en interruption, pas DMA ; le choix DMA/IRQ doit être justifié par le débit et les latences mesurés avant de le remplacer.
+
+Le prochain lot ne doit donc pas réécrire `SpiSlave` ni inventer un pinout. Il doit créer la couche carte après allocation réelle des broches et définir l'instanciation séparée de chaque STM32G4. Le protocole interprocesseur CI/2–CI/3 existant est le format applicatif des échanges de lecture ; CI/1 reste réservé à la découverte.
