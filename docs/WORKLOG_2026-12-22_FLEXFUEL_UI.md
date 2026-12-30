@@ -5418,3 +5418,11 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Mise à jour de `rev-a4-linux-host-platforms.md` : ajout d'un filtre budgétaire, des prix observés, de leurs limites et d'une règle de coût complet.
 - Règle renforcée : base ESP32-S3 + deux STM32G4 autonome et sous 70 € cible ; Linux optionnel et séparé du budget de base. Recherche d'une carte autour de 20–35 € carte seule, sans la déclarer adaptée avant vérification du transport UART et du support Linux.
 - Aucun modèle sélectionné, aucun achat, build, test, benchmark, CI ou essai physique exécuté.
+
+
+## 2026-12-30 — prise en compte du marché de l'occasion SBC
+
+- Nouvelle orientation : rechercher les cartes Linux en occasion avant de recommander un achat neuf ; conserver la carte Linux comme option facultative et indépendante du budget de la base autonome.
+- Exemples d'annonces publiques observées le 2026-12-30 : ODROID-C2 2 Go + RTC/boîtier DIN à 24,63 € sur eBay ; Raspberry Pi 2 avec boîtier/alimentation à 20 € sur Leboncoin ; Raspberry Pi 3 B+ à 40 € à Valence ; Orange Pi 3 LTS 2 Go / 8 Go eMMC à 45 € sur Leboncoin. Ces annonces sont des instantanés, pas des prix moyens ni des choix validés.
+- Mise à jour du comparatif matériel avec ces exemples et les contrôles à faire avant achat : support Linux maintenu, SoC, RAM, stockage, UART/RTS/CTS réellement accessibles, état et accessoires inclus.
+- Aucun achat ni sélection finale ; aucun build, test, CI ou essai physique exécuté.
