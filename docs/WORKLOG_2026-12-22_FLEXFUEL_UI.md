@@ -5219,3 +5219,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Mise à jour de `connectors/hardware/README.md` et `connectors/firmware/stm32g4/README.md` pour aligner l'index et le rôle du STM32 sur Rev A4.
 - Aucun schéma KiCad, BOM finale, PCB, firmware opérationnel supplémentaire, ERC/DRC, build, test, CI ou essai matériel n'a été réalisé. Aucun câble véhicule/ECU ne doit être raccordé à une carte non qualifiée.
 - Aucun changement de version, aucune fusion, release ou modification Firebase. PR #139 reste le chantier logiciel distinct ; le matériel continue sur la branche existante sans nouvelle branche.
+
+
+## 2026-12-30 — audit des processeurs et périphériques Rev A4
+
+- Reprise de l'architecture existante et confrontation des décisions Rev A4 avec les fiches constructeur Espressif et ST.
+- Ajout de `connectors/hardware/rev-a4-processor-peripheral-audit.md` et lien depuis le README matériel.
+- Conclusion documentée : ESP32-S3 + STM32G474RET6 restent suffisants comme paire de processeurs pour la base actuelle ; aucun troisième MCU généraliste n'est justifié à ce stade.
+- Capacités vérifiées : ESP32-S3 = USB 2.0 Full-Speed OTG, Wi-Fi/BLE et TWAI CAN classique ; STM32G474RET6 = trois contrôleurs FDCAN, sous réserve du pin-mux LQFP64. Les transceivers physiques restent obligatoires.
+- Point matériel mis en évidence : DoIP sur Ethernet automobile nécessite un contrôleur MAC et un PHY adaptés au média 100BASE-T1 ; aucun des deux MCU retenus ne fournit à lui seul cette interface Ethernet. À traiter comme module dédié, sans ajouter automatiquement un troisième processeur.
+- Les extensions SWCAN, K-Line, J1850, canaux CAN additionnels et supervision requièrent des périphériques physiques dédiés ; leur présence ne doit pas être confondue avec un besoin de MCU supplémentaire.
+- Aucun brochage final, schéma KiCad, BOM, PCB, firmware opérationnel ou capacité véhicule n'est revendiqué par cet audit. Aucun build, test, CI, essai matériel, accès ECU, écriture ou changement Firebase effectué. PR #139 reste ouverte, brouillon et non fusionnée.
