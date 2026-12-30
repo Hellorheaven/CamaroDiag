@@ -76,10 +76,10 @@ Ces études sont à réexaminer dans le cadre de la base commune Rev A4 : le STM
 
 
 ## Prochaine étape d'architecture
-- Fermer la répartition des fonctions ESP32-S3 / STM32G4.
-- Comparer un slot universel à plusieurs slots spécialisés.
-- Définir les interfaces du fond de panier et les domaines d'alimentation.
-- Recalculer le coût de la base complète et de chaque module.
+- La répartition permanente ESP32-S3 / STM32G4 est proposée dans Rev A4.
+- Le slot universel unique est retenu comme décision de travail pour le premier prototype ; la référence mécanique et le brochage physique restent ouverts.
+- Les contrats logiques base-module et inter-MCU sont consignés dans Rev A4 implementation baseline.
+- Recalculer le coût de la base complète et de chaque module après sélection des MPN et dimensionnement électrique.
 
 ## Prototype de bring-up conservé
 - [MVP DIY économique](rev-a2-diy-under-70-eur-mvp.md) — ancien périmètre ESP32-S3 seul, conservé comme prototype de validation CAN.
