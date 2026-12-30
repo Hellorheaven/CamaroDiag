@@ -89,3 +89,6 @@ Ces études sont à réexaminer dans le cadre de la base commune Rev A4 : le STM
 ## Interconnexion du pont Linux
 - [Rev A4 — liaison Raspberry Pi ↔ ESP32-S3](rev-a4-linux-bridge-interconnect.md) — proposition de transport interne distinct de l'USB-C Android, arbitrage des sessions et extension DoIP.
 - [Rev A4 — comparaison des plateformes Linux hôtes](rev-a4-linux-host-platforms.md) — alternatives ARM64 et x86-64 au Raspberry Pi, contrat logiciel portable et critères avant sélection.
+
+
+> **Correction d'assemblage du 30/12/2026 :** la procédure 74HC125N DIP-14/THT et les passifs nus ne sont pas destinés à l'utilisateur et sont annulés comme kit d'achat. La contrainte est désormais zéro soudure, y compris traversante : modules avec connecteurs montés en usine et faisceaux préfabriqués uniquement. Voir l'addendum de [l'évaluation des modules](rev-a2-prototype-module-assessment.md) et du [plan d'interconnexion](rev-a2-assembly-interconnect-plan.md). Seuls l'ESP32-S3-DevKitC-1 prééquipé et le module SN65HVD230 préassemblé peuvent être achetés pour un prototype de table non connecté au véhicule ; aucun faisceau J1962 ni circuit d'interlock TX n'est encore approuvé.
