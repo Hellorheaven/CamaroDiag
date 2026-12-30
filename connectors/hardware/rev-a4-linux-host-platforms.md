@@ -106,6 +106,14 @@ Sources tarifaires consultées :
 - ODROID-H5 : https://www.hardkernel.com/shop/odroid-h5/
 - Banana Pi BPI-M7 : https://banana-pi.eu/produit/banana-pi-bpi-m7/
 
+Marché de l'occasion (instantané de recherche, 2026-12-30 ; annonces susceptibles de disparaître) :
+- ODROID-C2 2 Go avec RTC et boîtier DIN : annonce eBay à 24,63 €. C'est un exemple particulièrement intéressant à étudier, mais il faudra vérifier la génération du SoC, l'image Linux maintenue et la disponibilité réelle des GPIO/UART avant achat : https://www.ebay.fr/itm/960224879953
+- Raspberry Pi 2 Model B : annonce Leboncoin à 20 € avec boîtier et alimentation ; à réserver à des essais si ses ressources et son support logiciel conviennent : https://www.leboncoin.fr/ck/ordinateurs/carte-raspberry
+- Raspberry Pi 3 B+ : annonce Leboncoin à 40 € à Valence ; prix à comparer à une carte plus récente ou à un lot complet : https://www.leboncoin.fr/ck/accessoires_informatique/raspberry
+- Orange Pi 3 LTS 2 Go / 8 Go eMMC : annonce Leboncoin à 45 € ; vérifier que le prix comprend bien la carte seule et que l'état/stockage sont corrects : https://www.leboncoin.fr/ck/ordinateurs/boitier-serveur/p-2
+
+Ces annonces démontrent qu'il existe des pistes d'occasion, mais ne constituent ni un prix moyen ni une recommandation d'achat. Une carte à 20–45 € n'est intéressante que si elle est complète, saine, supportée par une distribution maintenue et dispose du transport série requis. Éviter les vieux modèles simplement parce qu'ils sont peu chers : support noyau, stockage, RAM, UART/RTS/CTS et consommation doivent rester vérifiés.
+
 Conséquence de conception :
 1. Le connecteur doit fonctionner sans SBC Linux.
 2. La carte Linux est un accessoire optionnel, acheté séparément ou fournie par l'utilisateur.
