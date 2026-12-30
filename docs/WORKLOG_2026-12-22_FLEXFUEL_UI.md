@@ -5239,3 +5239,15 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Les deux contrôleurs externes peuvent partager SPI sous réserve de CS/IRQ distincts et d'une étude de débit, DMA, horodatage, buffers et latence en simultané. Les IRQ ne doivent pas transiter par l'expander GPIO.
 - Cette contrainte ne justifie pas encore un troisième MCU ; elle impose une étude de performance avant gel du pinout. Si le budget STM32/SPI échoue, l'architecture processeur devra être réévaluée avant schéma final.
 - La première carte demeure limitée à un seul canal HS-CAN classique ; aucune prétention de parité VCX FD complète n'est faite pour ce premier PCB.
+
+
+## 2026-12-30 — réouverture de l'architecture matérielle : deux STM32G4 et Raspberry Pi optionnel
+
+- Relecture de la baseline Rev A4, de l'audit processeurs/périphériques et de la matrice des canaux type VCX FD.
+- Décision de travail réorientée : étudier deux STM32G474RET6 comme contrôleurs temps réel, avec jusqu'à six FDCAN matériels disponibles sous réserve du pin-mux et du dimensionnement. L'objectif est de traiter trois CAN FD et les réseaux SWCAN/Mid-Speed avec leurs PHY dédiés sans dépendre obligatoirement de contrôleurs CAN externes SPI.
+- Le processeur réseau devient optionnel : ESP32-S3 pour une version compacte, Raspberry Pi pour une variante Linux. Les Raspberry Pi déjà possédés par l'utilisateur peuvent servir de plateformes de développement ; modèle exact à identifier avant toute intégration physique.
+- La chaîne de sécurité reste indépendante : le Pi/ESP32 ne produit pas SAFE_PERMIT et ne commande pas directement les gates TX, rails ECU ou VPROG. USB direct doit rester possible sans Pi ; la perte du Pi ou d'un MCU doit laisser les voies concernées inhibées.
+- Documents créés/mis à jour : étude dédiée `connectors/hardware/rev-a4-dual-stm32g4-network-processor-study.md`, audit processeurs et baseline Rev A4. Le choix « deux MCU sur carte principale ou second MCU en module » reste ouvert jusqu'à étude du coût, du pinout, des retours de masse et du routage.
+- DoIP reste non acquis : le Raspberry Pi ne remplace pas le PHY automobile 100BASE-T1 ni son adaptation électrique.
+- PR #139 vérifiée ouverte, brouillon, non fusionnée ; branche `chore/unified-ci`. Aucun build, test, CI, schéma KiCad, PCB ou essai physique exécuté dans cette étape.
+- Prochaine action : relever le modèle exact des deux Raspberry Pi disponibles, puis établir le pin-mux des deux STM32G474 et le schéma de liaison inter-MCU avant tout gel d'architecture.
