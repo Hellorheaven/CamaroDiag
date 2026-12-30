@@ -102,3 +102,8 @@ Les sorties open-drain d'un superviseur ne sont pas automatiquement fail-safe co
 - revue croisée des états OFF, STARTUP, IDLE, SESSION et FAULT.
 
 Aucune valeur de fréquence heartbeat, délai, seuil de tension, résistance ou numéro de broche n'est inventé dans cette note. Aucun test matériel, test logiciel, build ou CI n'a été exécuté.
+
+
+## 8. Surveillance des deux contrôleurs — comparaison des watchdogs
+
+La proposition de deux TPS3850-Q1 (un WDI indépendant par MCU), le traitement conjoint des sorties RESET/WDO et le latch externe requis sont détaillés dans [rev-a3-watchdog-supervisor-selection.md](rev-a3-watchdog-supervisor-selection.md). Le TPS3435-Q1 de l'étude Rev A2 reste l'alternative à timeout simple avec sortie latched ; il ne détecte pas un heartbeat trop rapide.
