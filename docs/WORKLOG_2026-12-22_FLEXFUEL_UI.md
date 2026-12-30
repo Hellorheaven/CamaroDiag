@@ -5435,3 +5435,15 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Ajout d'un brochage fonctionnel candidat (GND, alimentation hôte à définir, UART TX/RX 3,3 V, RTS/CTS, détection de présence ; signaux réservés) et des points restant à figer : connecteur/détrompage, numéros de broches, alimentation, protections et états au démarrage.
 - Contrat logiciel : service et CLI communs, protocole de liaison versionné, configuration déclarative par modèle et paquets adaptés à chaque architecture ; pas de promesse d'une image binaire universelle.
 - Aucun brochage physique ni adaptateur spécifique déclaré validé ; aucun build, test, CI ou essai physique exécuté.
+
+## 2026-12-30 — spécification du connecteur hôte SBC interchangeable
+
+- Relecture du worklog, de la baseline Rev A4, de la matrice des plateformes Linux et du README matériel sur `chore/unified-ci`.
+- Création de `connectors/hardware/rev-a4-sbc-host-connector-spec.md` : connecteur mécanique candidat 2×10 au pas de 2,54 mm, brochage fonctionnel candidat, UART 3,3 V TX/RX + RTS/CTS, présence, réveil optionnel, identification d'adaptateur, masses et alimentation +5V_HOST limitée base→adaptateur.
+- Règle d'interchangeabilité explicitée : chaque modèle SBC utilise un adaptateur propre à sa révision ; les cartes filles CamaroDiag et le logiciel hôte ne dépendent jamais du GPIO natif du fabricant. L'ESP32-S3 reste permanent et arbitre les sessions ; la SBC Linux est optionnelle.
+- Les règles de reset, haute impédance, absence de back-powering, protection, retrait et admission de session sont consignées. Les broches réservées restent non connectées.
+- Correction de la baseline : suppression de l'ancienne formulation contradictoire présentant Raspberry Pi comme variante du processeur réseau ; ESP32-S3 reste présent dans toutes les configurations, la SBC est une extension optionnelle reliée uniquement à lui.
+- Liens ajoutés depuis `rev-a4-implementation-baseline.md`, `rev-a4-linux-host-platforms.md` et le README matériel.
+- Le connecteur 2×10/2,54 mm reste un candidat, pas une référence gelée. Le courant +5V_HOST, le détrompage final, l'empreinte, les protections, le codage HOST_ID et les adaptateurs concrets restent à fermer sur fiches techniques exactes.
+- Aucun schéma KiCad, firmware, achat, build, test, CI ou essai physique exécuté.
+- Prochaine action : relever les brochages et fonctions UART/RTS/CTS réels des cartes d'occasion candidates (en priorité A20-LIME2, ODROID-C2, Raspberry Pi 2/3 et Orange Pi 3 LTS), puis établir les premiers schémas d'adaptateurs vers le connecteur commun sans figer de carte avant preuve documentaire.
