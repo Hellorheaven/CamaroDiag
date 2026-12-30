@@ -1,213 +1,190 @@
-# CamaroDiagConnector — architecture modulaire des quatre voies de mise à jour et de restauration ECU
+# CamaroDiagConnector — architecture des trois voies de restauration ECU
 
-## Décision d'architecture
+## Décision de référence
 
-CamaroDiagConnector est composé d'une **unité principale** et de **modules matériels spécialisés interchangeables**. L'unité principale fournit l'hôte, l'orchestration, l'identification des modules, la journalisation et les mécanismes communs de sécurité. Chaque méthode d'accès au calculateur est portée par un module physique distinct.
+La restauration et la programmation du firmware ECU reposent sur **trois voies principales distinctes**, raccordées à la même base CamaroDiagConnector :
 
-L'objectif est de concevoir quatre voies complémentaires, sans prétendre qu'elles sont toutes disponibles sur chaque ECU. La présence d'un connecteur, d'une puce ou d'une interface ne suffit pas à prouver qu'elle est accessible, documentée ou utilisable pour une restauration.
+1. **OBD véhicule** — accès depuis la prise diagnostic J1962 du véhicule.
+2. **BENCH ECU fermé** — accès au calculateur déposé, boîtier fermé, par ses connecteurs externes d'origine et un faisceau dédié.
+3. **BANC D'ESSAI / PROGRAMMATION** — accès sur établi aux mémoires, pastilles et interfaces internes accessibles, au moyen d'adaptateurs dédiés.
 
-Les quatre voies sont indépendantes :
-1. connexion à la prise OBD du véhicule, via le connecteur J1962 ;
-2. connexion au calculateur fermé sur banc, par ses connecteurs externes d'origine et un faisceau d'interconnexion dédié ;
-3. accès électrique direct aux broches ou pastilles de la mémoire / puce, avec adaptateur ou clip ;
-4. accès par interface de programmation ou de debug du microcontrôleur (JTAG, SWD, BSL, ISP et variantes réellement prises en charge).
+Cette organisation est la référence. Les clips, pinces, pogo-pins, supports ZIF, EEPROM ISP, BOOT/BAM, BDM, JTAG/Nexus, SWD et autres interfaces sont des **adaptateurs ou sous-interfaces de la troisième voie**, pas des voies principales supplémentaires.
 
-Elles ne doivent pas être confondues avec les lectures diagnostiques OBD ni avec la modification ciblée de paramètres ECU.
+Les trois voies partagent la base, la gestion de session, les protections communes, l'identification de cible, la journalisation et les rapports. Elles ne partagent pas leurs brochages, tensions, transceivers ni séquences d'accès. Aucun accès n'est universel et aucune capacité ne doit être annoncée sans preuve propre à la cible.
 
-## 1. Unité principale et connectique modulaire
+## 1. Base commune CamaroDiagConnector
 
-L'unité principale ne doit pas intégrer en permanence tous les connecteurs spécialisés. Elle expose une interface de module détrompée et verrouillable, avec au minimum les fonctions suivantes :
+La base comprend :
+- le contrôleur hôte et le firmware principal ;
+- la liaison USB native vers Android et, séparément, les transports sans fil autorisés pour les fonctions non destructives ;
+- le protocole de commande/données versionné entre l'application et le boîtier ;
+- un emplacement modulaire détrompé et verrouillable ;
+- l'identification matérielle et la révision du module inséré ;
+- la gestion de session, les états sûrs, les journaux et les rapports ;
+- une permission matérielle indépendante pour toute sortie pouvant transmettre ou alimenter une cible.
 
-- alimentation logique basse tension régulée ;
-- masse logique et référence électrique identifiée ;
-- liaison de commande/données avec le contrôleur principal ;
-- identification électronique du module et de sa révision ;
-- détection de présence et verrouillage mécanique/électrique ;
-- ligne d'autorisation matérielle indépendante ;
-- mesure de tension et de courant du domaine alimenté ;
-- signal d'arrêt d'urgence / défaut ;
-- alimentation cible séparée, commutée et limitée, uniquement lorsqu'elle est nécessaire et explicitement autorisée par le profil du module.
+La base ne doit pas appliquer directement une tension de programmation sur un connecteur de module. La commutation et la limitation de l'alimentation cible appartiennent au module qui connaît la nature de la cible et sa plage électrique.
 
-Le brochage définitif, le type de connecteur et les niveaux électriques seront figés dans le schéma après sélection des composants. Aucun module ne doit pouvoir appliquer une tension de programmation sur une broche de l'unité principale ou de l'ECU par simple insertion.
+### Contrat logique commun base ↔ module
 
-**Règle de raccordement :** les modules ne sont pas connectables/déconnectables à chaud pendant une session. Le firmware doit constater l'état inactif, couper les alimentations cibles, invalider la session et seulement ensuite accepter le retrait ou l'insertion.
+Le brochage physique reste à sélectionner après choix du connecteur et des composants. Le contrat fonctionnel réserve les signaux suivants :
 
-Chaque module fournit un descripteur déclarant ses capacités réelles : identifiant matériel, révision, protocoles pris en charge, plages électriques, canaux, fonctions disponibles et limites connues. Une capacité non déclarée ou non vérifiée reste indisponible.
+| Signal logique | Sens | Fonction |
+|---|---|---|
+| MODULE_ID | module → base | Identité, révision et classe du module ; valeur invalide = refus |
+| MODULE_PRESENT | module → base | Détection mécanique/électrique de présence |
+| MODULE_DATA | bidirectionnel | Canal de commande et données versionné |
+| MODULE_ENABLE | base → module | Autorisation de fonctionnement non destructive |
+| SAFE_PERMIT | base → module | Permission matérielle indépendante, inactive par défaut |
+| FAULT_N | module → base | Défaut verrouillant la session et coupant les sorties |
+| TARGET_VSENSE | module → base | Mesure de tension cible, si ce domaine existe |
+| TARGET_ISENSE | module → base | Mesure de courant cible, si ce domaine existe |
+| LOGIC_SUPPLY / GND | base → module | Alimentation logique limitée et référence définie |
 
-## 2. Module A — prise OBD véhicule
+Ce tableau est un **contrat de signaux**, pas encore un pinout. Le transport de données (SPI ou autre), le connecteur, le nombre de contacts, les niveaux, les protections et les composants seront arrêtés dans le schéma Rev A3 après vérification des contraintes de chaque module.
 
-### Rôle
+Règles impératives :
+- insertion/retrait uniquement session arrêtée, sorties désactivées et alimentation cible coupée ;
+- SAFE_PERMIT doit être généré par une chaîne matérielle indépendante du logiciel principal ; un GPIO MCU seul n'est pas une sécurité suffisante ;
+- absence, incohérence d'identité, défaut, timeout ou mesure hors plage ⇒ sorties désactivées et session invalidée ;
+- aucun hot-plug ;
+- aucune alimentation cible commune non contrôlée entre OBD, BENCH et banc d'essai ;
+- les domaines USB/logique, alimentation automobile, alimentation ECU et programmation mémoire restent séparés selon les besoins du module.
 
-Accéder au calculateur depuis la prise diagnostic J1962 du véhicule, sans ouvrir le boîtier ECU, lorsque le calculateur expose une procédure de reprogrammation externe. Ce module utilise le réseau de diagnostic du véhicule ; il n'est pas le faisceau de banc direct décrit au module B.
+## 2. Voie 1 — OBD véhicule (prise J1962)
 
-### Blocs matériels
+### Fonction
+Connexion au véhicule par la prise diagnostic standard, sans déposer ni ouvrir le calculateur. Cette voie utilise les réseaux et services effectivement accessibles depuis le DLC.
 
-- connecteur J1962 côté véhicule ;
-- faisceau protégé et sélection de bus correspondant aux lignes effectivement câblées ;
-- transceivers automobiles adaptés aux bus effectivement implémentés ;
-- protections d'entrée, ESD, transitoires, inversion et surintensité ;
-- sélection de voie matérielle avec état haute impédance au repos ;
-- mesure de l'alimentation et de la référence de masse ;
-- interlock TX matériel indépendant du MCU ;
-- identification du profil de bus et du module avant toute activation.
+### Sous-ensembles matériels
+- fiche J1962 et câblage documenté des lignes utilisées ;
+- transceivers automobiles correspondant aux bus réellement implémentés ;
+- protections contre ESD, inversion, transitoires, courts-circuits et erreurs de câblage ;
+- sélection de voie break-before-make et état haute impédance au repos ;
+- mesure de la tension d'entrée et surveillance de l'alimentation ;
+- interlock TX matériel indépendant.
 
-### Capacités logicielles
+### Logiciel
+- identification du véhicule et des calculateurs accessibles ;
+- diagnostic et lecture des données ;
+- détection d'une procédure de reprogrammation externe uniquement si documentée pour l'ECU exact ;
+- sauvegarde préalable si une méthode de lecture complète est réellement disponible ;
+- transfert et vérification uniquement avec une procédure OEM/bootloader confirmée.
 
-- identification ECU et collecte des preuves disponibles ;
-- découverte bornée des services de diagnostic ;
-- détection d'une capacité de reprogrammation externe documentée ;
-- sauvegarde préalable lorsqu'une lecture complète est réellement supportée ;
-- transfert de firmware uniquement via une procédure constructeur/bootloader confirmée ;
-- suivi des étapes, gestion des délais et annulation selon les états sûrs définis par le protocole ;
-- vérification de fin de programmation et rapport.
+UDS/ISO-TP, KWP ou une API J2534 ne constituent pas, à eux seuls, une preuve qu'un ECU peut être sauvegardé ou flashé par OBD. Une lecture diagnostique, une modification ciblée de paramètres et une restauration complète du firmware sont trois opérations distinctes.
 
-UDS/ISO-TP, KWP et autres protocoles sont des familles possibles, pas une promesse de compatibilité universelle. Les identifiants de service, séquences de session, niveaux de sécurité, clés, conditions d'accès et formats de fichier doivent provenir d'une source fiable et être associés à une famille ECU identifiée. Aucun identifiant ou algorithme de déverrouillage ne doit être deviné.
+## 3. Voie 2 — BENCH ECU fermé (connecteurs externes)
 
-**Limite :** si le bootloader externe est désactivé, verrouillé, absent ou non documenté, le module OBD ne peut pas garantir une restauration. L'accès sans ouverture n'est donc pas universel.
+### Fonction
+Connecter le calculateur déposé, **sans ouvrir son boîtier**, par son ou ses connecteurs externes d'origine. Le faisceau BENCH reproduit les connexions électriques nécessaires à son démarrage et à sa communication sur établi.
 
-## 3. Module B — faisceau de banc sur connecteurs externes ECU (sans ouverture)
+Cette voie est différente de la prise OBD véhicule : elle peut exposer des alimentations, réveils et réseaux directement au connecteur ECU, selon la documentation de la référence visée.
 
-### Rôle
+### Sous-ensembles matériels
+- faisceau adaptateur dédié à une référence et une révision ECU identifiées ;
+- connecteurs mâle/femelle détrompés et verrouillables ;
+- alimentation de banc réglable dans les seules plages documentées, limitée en courant et mesurée ;
+- commutation séparée des alimentations permanentes, après-contact et réveils lorsqu'ils existent ;
+- transceivers pour les réseaux réellement câblés sur le connecteur ECU ;
+- protections individuelles, détection d'inversion, court-circuit et surintensité ;
+- coupure matérielle d'urgence et mesure de tension/courant.
 
-Relier le connecteur principal au calculateur déposé ou posé sur établi, en utilisant ses connecteurs externes d'origine et un faisceau de banc dédié, sans ouvrir le boîtier. Ce module se branche sur les prises ECU accessibles de l'extérieur, pas sur les pattes d'une puce. Il peut fournir les alimentations et masses de banc contrôlées ainsi que les lignes de communication nécessaires, uniquement selon le brochage vérifié du calculateur.
+### Parcours
+1. choisir le profil ECU et la révision du faisceau ;
+2. afficher le brochage complet avec provenance de chaque broche ;
+3. vérifier la correspondance du faisceau avant toute alimentation ;
+4. contrôler les rails et la limite de courant ;
+5. alimenter l'ECU selon la séquence propre au profil ;
+6. identifier l'ECU et les services réellement disponibles ;
+7. effectuer diagnostic, lecture ou reprogrammation uniquement si la méthode externe est démontrée ;
+8. couper les alimentations selon une séquence documentée et produire le rapport.
 
-### Blocs matériels
+**Aucun brochage, ordre de réveil, tension ou courant générique n'est imposé.** Chaque faisceau doit être construit à partir d'une documentation fiable et contrôlé broche par broche. Le boîtier reste fermé ; cette voie ne donne pas accès aux pastilles internes ni aux mémoires qui ne sont pas exposées par les connecteurs.
 
-- faisceau adaptateur vers le ou les connecteurs externes de la référence ECU ciblée ;
-- connecteurs détrompés, verrouillables et repérés, avec brochage documenté broche par broche ;
-- alimentation de banc séparée, réglable uniquement dans les plages spécifiées, limitée en courant et mesurée ;
-- commutation protégée des alimentations et lignes d'allumage/réveil lorsqu'elles sont nécessaires ;
-- transceivers CAN, K-Line ou autres bus uniquement selon les réseaux réellement présents sur les broches ;
-- protections contre inversion, court-circuit, surintensité, transitoires et erreurs de câblage ;
-- mesure des tensions et courants, détection de polarité et arrêt matériel en défaut.
+## 4. Voie 3 — BANC D'ESSAI / PROGRAMMATION mémoire et MCU
 
-### Capacités logicielles
+### Fonction
+Intervenir sur établi lorsque les deux voies externes ne donnent pas accès à la zone mémoire ou à l'interface requise. Selon la cible, cela peut nécessiter l'ouverture du calculateur, l'accès à des points de test, une connexion directe à un composant ou un adaptateur de programmation dédié.
 
-- sélection du profil de faisceau et affichage du brochage avant raccordement ;
-- vérification de la cohérence du câblage et des alimentations avant mise sous tension ;
-- démarrage contrôlé de l'ECU sur banc et identification par ses interfaces externes ;
-- diagnostic et reprogrammation via les protocoles externes réellement supportés ;
-- sauvegarde préalable, transfert d'image et vérification lorsque la procédure de l'ECU le permet ;
-- journal des broches alimentées, tensions, courants, états et communications.
+Cette voie regroupe les sous-familles suivantes :
 
-**Limite :** ce module évite l'ouverture du boîtier, mais ne garantit pas une restauration complète. Il ne peut agir que sur les fonctions accessibles par les connecteurs externes. Le brochage, les alimentations, les réveils et les réseaux doivent être établis pour chaque référence ECU ; aucun pinout universel ni tension d'alimentation générique ne sera appliqué.
+| Sous-famille / adaptateur | Cibles | Remarques |
+|---|---|---|
+| EEPROM série | I²C 24xx, SPI 25xx, Microwire 93xx | Référence, organisation, tension et protection identifiées avant lecture/écriture |
+| Flash série | NOR SPI et autres familles documentées | Algorithme, taille de page/secteur et effacement propres au composant |
+| Contacts directs | clips SOIC, pogo-pins, fils, pinces adaptées | Adaptateur spécifique ; éviter les pinces crocodile sur pattes CMS fines |
+| Supports | ZIF et adaptateurs SOIC/TSSOP | Pour composants déposés ou montages validés |
+| Interfaces MCU | BOOT/BAM, BDM, JTAG/Nexus, SWD, BSL, ISP | Dépend du MCU, de sa révision, des broches exposées et des protections |
+| Interfaces spécifiques | protocoles de programmation constructeur documentés | Pilote et adaptateur propres à la famille cible |
 
-## 4. Module C — contacts directs / clips / fils
+Les termes BOOT/BAM, BDM, JTAG/Nexus, SWD, BSL et ISP ne désignent pas un brochage commun. Chaque adaptateur doit déclarer sa cible, ses lignes, niveaux logiques, tension de référence, reset/boot éventuels et limites de fonctionnement.
 
-### Rôle
+### Matériel
+- contrôleur de programmation compatible avec l'interface choisie ;
+- buffers et convertisseurs de niveau adaptés à la cible ;
+- sélection de tension documentée et mesurée, avec limitation de courant ;
+- isolation du bus hôte lorsque nécessaire ;
+- protections ESD, inversion, surintensité et contention ;
+- support ZIF, clip ou faisceau spécifique ;
+- coupure indépendante et état haute impédance au repos.
 
-Relier le connecteur principal à des broches, pastilles de test ou contacts d'une mémoire/puce lorsque l'accès direct est techniquement possible. Le module accepte des faisceaux de contact interchangeables, préparés pour une cible précise.
+Le 12 V automobile ne doit jamais être appliqué à une broche de mémoire ou de logique. Une programmation in-circuit n'est permise que si l'alimentation et les bus concurrents sont maîtrisés ; sinon le composant doit être isolé ou déposé selon une procédure documentée.
 
-### Interfaces à prévoir comme familles de modules/adaptateurs
+## 5. Contrat logiciel commun
 
-- JTAG ;
-- SWD ;
-- BSL / bootloader série constructeur ;
-- ISP et variantes propres au composant ;
-- interfaces de debug/prog spécifiques à certaines familles automobiles (par exemple NEXUS ou autres interfaces documentées).
+Les pilotes propres aux trois voies implémentent une interface commune sans masquer leurs différences :
 
-Ces interfaces ne sont pas interchangeables électriquement. Le module de base peut recevoir plusieurs adaptateurs, mais chaque adaptateur doit définir son pinout, ses niveaux logiques, ses tensions de référence, ses lignes reset/boot, ses protections et sa compatibilité.
+- RecoveryModuleDescriptor : ID, révision, type de voie, adaptateurs installés, capacités et plages électriques ;
+- RecoveryTargetIdentity : type de cible (ECU, MCU, mémoire), référence exacte, révision et provenance ;
+- RecoveryCapabilityReport : opérations permises, preuves, limites et zones inaccessibles ;
+- RecoveryPowerController : alimentation, limite de courant, mesures, séquence et coupure ;
+- RecoveryTransport : transport spécifique avec délais, erreurs et annulation ;
+- FirmwareImage : origine, format, taille, cible compatible, empreinte et métadonnées ;
+- RecoverySession : état, progression, journal persistant, annulation et verrouillage ;
+- RecoveryVerificationReport : sauvegarde initiale, zones lues/écrites, comparaison indépendante et résultat.
 
-### Capacités logicielles
+### États de session
+DISCONNECTED → MODULE_IDENTIFIED → TARGET_IDENTIFIED → CAPABILITIES_CONFIRMED → WIRING_CHECKED → POWER_READY → BACKUP_VERIFIED → IMAGE_VALIDATED → WRITE_CONSENTED → PROGRAMMING → READBACK_VERIFIED → COMPLETE
 
-- identification du fabricant et du composant si l'interface le permet ;
-- détection des capacités exposées et de l'état de protection ;
-- lecture/backup des zones accessibles ;
-- programmation/effacement seulement si le composant, son interface et les autorisations sont connus ;
-- vérification par relecture ou mécanisme de vérification constructeur ;
-- compte rendu distinguant les zones accessibles, protégées, ignorées et non vérifiables.
+Les branches non applicables (par exemple sauvegarde complète impossible) doivent être explicitement décrites par un profil cible ; elles ne sont jamais sautées silencieusement. Une identité ambiguë, une alimentation hors plage, un faisceau inconnu, une image incompatible, une sauvegarde exigée mais absente ou une vérification impossible entraîne le refus de l'opération destructive.
 
-**Limite :** les ports peuvent être absents des connecteurs, masqués, désactivés par fusibles, verrouillés ou nécessiter un mode de démarrage particulier. Le module ne doit jamais annoncer JTAG/SWD/BSL disponible sur la seule base de la famille supposée du calculateur.
+Le consentement explicite intervient juste avant toute écriture/effacement et présente la cible, la zone, l'image, les risques, les conditions d'alimentation et la possibilité réelle de restauration. Les lectures diagnostiques ne nécessitent pas de confirmation redondante.
 
-## 5. Module D — JTAG / SWD / BSL / ISP et interfaces MCU
+## 6. Sauvegarde, programmation et récupération
 
-Accéder au microcontrôleur ou à un composant programmable via une interface de debug/programming dédiée, lorsqu'elle est physiquement exposée et autorisée par la conception de la cible.
+Pour chaque cible prise en charge :
+- sauvegarder l'image complète et les régions ciblées lorsque la méthode le permet ;
+- conserver le dump brut original sans écrasement ;
+- produire un manifeste avec cible, voie, module, adaptateur, régions, tailles, date et SHA-256 ;
+- effectuer deux acquisitions indépendantes lorsque la méthode le permet et comparer les résultats ;
+- documenter les régions protégées, absentes, non lues ou non vérifiables ;
+- vérifier l'image et son format avant toute opération ;
+- préserver les secteurs voisins lors des opérations read-modify-erase-write lorsque la mémoire l'exige ;
+- relire indépendamment après programmation et comparer octet par octet lorsque possible ;
+- enregistrer les mesures d'alimentation, événements, interruptions et résultat final.
 
-### Interfaces à prévoir comme familles d'adaptateurs
+Une perte d'alimentation ou de communication ne déclenche jamais une répétition destructive automatique. La session passe en état de récupération, conserve le journal et exige une nouvelle identification et une stratégie compatible avec la cible.
 
-- JTAG ;
-- SWD ;
-- BSL / bootloader série constructeur ;
-- ISP et variantes propres au composant ;
-- interfaces de debug/prog spécifiques à certaines familles automobiles (par exemple NEXUS ou autres interfaces documentées).
+## 7. Organisation mécanique et évolution
 
-Ces interfaces ne sont pas interchangeables électriquement. Chaque adaptateur doit définir son pinout, ses niveaux logiques, ses tensions de référence, ses lignes reset/boot, ses protections et sa compatibilité.
+- **Base** : contrôleur, USB, sécurité, protocole hôte et interface modulaire.
+- **Module OBD** : fiche J1962 et interfaces bus véhicule.
+- **Module BENCH** : alimentation de banc et faisceaux ECU fermés spécifiques.
+- **Module BANC D'ESSAI** : programmateur mémoire/MCU et adaptateurs interchangeables.
 
-### Capacités logicielles
+Le prototype ESP32-S3/TWAI à un canal reste le MVP diagnostic économique ; il ne devient pas automatiquement un programmateur mémoire. Les fonctions de programmation nécessitent des circuits dédiés. Le backend STM32G4 reste conservé comme option d'évolution pour les interfaces temps réel et multi-protocoles.
 
-- identification du fabricant et du composant si l'interface le permet ;
-- détection des capacités exposées et de l'état de protection ;
-- lecture/backup des zones accessibles ;
-- programmation/effacement seulement si le composant, son interface et les autorisations sont connus ;
-- vérification par relecture ou mécanisme de vérification constructeur ;
-- compte rendu distinguant les zones accessibles, protégées, ignorées et non vérifiables.
+## 8. Ordre de développement matériel
 
-**Limite :** les ports peuvent être absents des connecteurs, masqués, désactivés par fusibles, verrouillés ou nécessiter un mode de démarrage particulier. Le module ne doit jamais annoncer JTAG/SWD/BSL disponible sur la seule base de la famille supposée du calculateur.
+1. figer le contrat logique base ↔ module et choisir le connecteur après revue des courants, signaux et détrompage ;
+2. concevoir le module OBD autour des protections et de l'interlock déjà identifiés ;
+3. concevoir le module BENCH fermé et son premier faisceau ECU uniquement après obtention d'un pinout fiable ;
+4. concevoir le module banc d'essai avec un premier programmateur mémoire identifié, puis les adaptateurs MCU ;
+5. créer des profils versionnés par référence exacte, sans extrapolation de compatibilité ;
+6. produire schémas, BOM, PCB et procédures de raccordement pour chaque module.
 
-## 6. Contrat logiciel commun aux modules de restauration
+## 9. État et limites
 
-Les quatre modules doivent utiliser un workflow commun, avec pilotes spécifiques isolés derrière des interfaces :
+Cette spécification fixe l'architecture fonctionnelle des trois voies et leur contrat commun. Elle ne constitue pas un schéma électrique final, un pinout ECU ni une qualification physique.
 
-- `RecoveryModuleDescriptor` : identité matérielle, révision, capacités, limites et plages électriques ;
-- `RecoveryTargetIdentity` : ECU, MCU ou mémoire identifiés, référence exacte et provenance ;
-- `RecoveryCapabilityReport` : opérations réellement supportées et preuves associées ;
-- `RecoveryPowerController` : sélection de tension, limitation, mesure, coupure et détection de défaut ;
-- `RecoveryTransport` : transport propre au module, avec délais et annulation ;
-- `FirmwareImage` : image, format, origine, taille, empreinte et compatibilité démontrée ;
-- `RecoverySession` : état, progression, journal, annulation et verrouillage ;
-- `RecoveryVerificationReport` : sauvegarde source, zones traitées, résultat de relecture et limites.
-
-États minimaux du workflow :
-
-1. module détecté et authentifié ;
-2. cible identifiée avec niveau de confiance et preuves ;
-3. capacités réelles déterminées ;
-4. alimentation et raccordement contrôlés ;
-5. sauvegarde préalable réalisée et vérifiée si elle est supportée ;
-6. image et compatibilité vérifiées ;
-7. consentement explicite demandé juste avant toute opération destructive ;
-8. programmation ou restauration exécutée selon la procédure spécifique ;
-9. vérification finale ;
-10. rapport exportable et session fermée avec sorties désactivées.
-
-Si une sauvegarde préalable est impossible, si l'identité est ambiguë, si l'image n'est pas compatible, si la tension sort de sa plage ou si la vérification échoue, l'opération destructive est refusée. Une exception ne peut être introduite que par une procédure documentée, propre à la cible et explicitement autorisée ; pas par un contournement générique.
-
-## 7. Sécurité électrique et séparation des domaines
-
-- Aucun GPIO du MCU principal ne pilote directement une broche ECU.
-- Les domaines USB/logique, bus véhicule et alimentation cible sont séparés et protégés.
-- Les sorties de programmation sont à haute impédance au reset, à l'absence de module et en défaut.
-- La permission d'écriture dépend d'un interlock matériel indépendant du logiciel.
-- Les tensions de programmation ne sont jamais déduites d'une valeur habituelle : elles viennent de la fiche du composant et du profil de cible.
-- Pas de hot-plug pendant une session ; coupure et vérification avant changement de module.
-- Un arrêt, une perte d'alimentation ou une déconnexion pendant une écriture déclenche un état de récupération explicite et un rapport incomplet.
-- Aucun effacement/écriture automatique au branchement ou pendant une détection.
-
-## 8. Organisation mécanique et évolutivité
-
-Le produit est organisé en cinq éléments physiques :
-
-- **base CamaroDiagConnector** : hôte, contrôleur, USB et interface de modules ;
-- **module A OBD véhicule** : connexion à la prise J1962 ;
-- **module B faisceau ECU de banc** : connexion aux prises externes du calculateur fermé ;
-- **module C contacts directs** : clips, fils, pogo-pins, ZIF et adaptateurs mémoire ;
-- **module D debug/programming** : JTAG/SWD/BSL/ISP et adaptateurs spécifiques.
-
-Les modules spécialisés peuvent être fabriqués séparément, remplacés ou enrichis sans refaire la base. Les adaptateurs propres à un ECU ou à une puce restent des accessoires identifiés, et non des câbles universels supposés compatibles.
-
-Le MVP ESP32-S3/TWAI à un canal reste le premier prototype économique de diagnostic. Il ne devient pas automatiquement un programmateur mémoire ou MCU : les modules de restauration nécessiteront les contrôleurs, buffers, convertisseurs de niveau, alimentations et protections adaptés. Le backend STM32G4 reste conservé comme option d'évolution lorsque les interfaces temps réel ou programmateurs l'exigent.
-
-## 9. Périmètre et état
-
-Cette architecture fixe la modularité et les contrats fonctionnels ; elle ne constitue pas un schéma électrique final ni une promesse de prise en charge d'une puce donnée.
-
-À concevoir ensuite, dans cet ordre :
-1. interface électrique commune entre base et modules ;
-2. module OBD véhicule ;
-3. module faisceau de banc sur connecteurs externes ECU ;
-4. module contacts directs et adaptateurs mémoire ;
-5. module JTAG/SWD/BSL/ISP ;
-6. profils de cibles documentés, un par famille ECU/composant effectivement étudiée ;
-7. schémas, BOM, PCB et procédures de banc pour chaque module.
-
-Aucun build, test, CI, essai matériel, raccordement véhicule ou écriture ECU n'est réalisé par cette spécification.
+Aucun build, test, CI, essai matériel, raccordement véhicule ou écriture ECU n'est réalisé par cette documentation. Les opérations de programmation restent désactivées tant que la cible, le matériel, les protections, la sauvegarde et la récupération n'ont pas été qualifiés.
