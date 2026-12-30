@@ -5334,3 +5334,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Fichiers mis à jour : `connectors/hardware/rev-a4-implementation-baseline.md` (rôle Pi corrigé) et `connectors/hardware/rev-a4-linux-bridge-interconnect.md` (statut réel des compositions firmware et ordre d'intégration).
 - Aucun firmware, transport, brochage ou chemin TX modifié. Aucun build, test, CI, compilation ARM, essai matériel ou échange ECU lancé.
 - Suite concrète : implémenter d'abord le contrat inter-MCU STM32G4 (serveur SPI esclave, admission, FDCAN propriétaire et arrêt vérifié), puis son broker ESP32-S3 ; seulement après, raccorder le transport UART du pont Linux Raspberry Pi.
+
+
+## 2026-12-30 — inspection du backend SPI esclave STM32G4 existant
+
+- Inspection des sources `stm32g4/src/j1979_spi_port.h/.cpp`, `j1979_read_session.h`, `j1979_hal_board.h/.cpp`, du transport partagé `j1979_spi_transport.h`, du protocole `j1979_interprocessor_read.h`, du profil PlatformIO et des études Rev A4.
+- Découverte/correction : un adaptateur HAL SPI esclave `StmJ1979SpiPort` existe déjà et appelle `HAL_SPI_TransmitReceive_IT`; il relie la machine d'état `readlink::SpiSlave` après vérification de la taille fixe et du compte d'horloges fourni par la couche carte. Ce n'est pas un backend DMA : le transfert est actuellement en interruption.
+- Limites concrètes : `main.cpp` STM32G4 n'instancie toujours pas ce port ; la détection NSS et le comptage exact des bits, les callbacks Admission/READY/Fault, le raccordement à l'interlock et le pin-mux SPI1 restent à implémenter dans la couche carte. L'adaptateur existant ne doit pas être dupliqué.
+- Correction des études Rev A4 : architecture cohérente avec les décisions utilisateur, soit deux STM32G4 + ESP32-S3 permanent + Raspberry Pi pont Linux ARM32/ARM64. Le Pi n'est pas un substitut à l'ESP32 et n'est pas maître SPI direct des STM32 ; son transport candidat passe par le broker ESP32. DoIP reste une extension avec PHY 100BASE-T1.
+- Fichiers mis à jour : étude dual-STM32, audit processeurs/périphériques et interconnexion Linux.
+- Aucun code exécutable ni brochage modifié. Aucun build, test, CI, compilation ARM, essai matériel ou échange ECU lancé.
+- Prochaine action : définir la couche carte STM32G4 à partir du pin-mux réel et des ressources IRQ/DMA/NSS, instancier le port SPI esclave existant et relier ses callbacks à l'admission et à l'interlock ; ensuite intégrer le broker ESP32-S3.
