@@ -177,3 +177,12 @@ Répartition :
 - PC : pont Linux amd64 ou outils Windows, connexion directe conservée.
 
 Le Pi peut fonctionner comme hôte externe dès le prototypage ; son intégration dans le boîtier n'est pas une condition de fonctionnement de la base Android autonome.
+
+
+## 12. Liaison du pont Linux à la base
+
+Le Raspberry Pi doit pouvoir exécuter le pont Linux ARM32/ARM64 sans monopoliser l'USB-C externe utilisé par Android/PC. Le principe d'interconnexion proposé est une liaison hôte dédiée Pi↔ESP32-S3, avec l'ESP32 comme broker unique vers STM32G4-A/B. Un UART 3,3 V full-duplex avec RTS/CTS est le candidat initial ; débit, protections, brochage et connecteur restent à confirmer. Si le débit mesuré est insuffisant, comparer SPI ou Ethernet interne avant gel.
+
+Le Pi ne se raccorde pas comme second maître SPI aux STM32 et ne commande aucune gate ou permission matérielle. Android, PC et Pi sont arbitrés par l'ESP32 ; une seule session maître de diagnostic est admise. La panne ou l'absence du Pi ne doit pas affecter le chemin Android/USB/Wi-Fi de la base.
+
+Détails de topologie, contrat de messages et travail logiciel : [interconnexion du pont Linux Raspberry Pi](rev-a4-linux-bridge-interconnect.md).
