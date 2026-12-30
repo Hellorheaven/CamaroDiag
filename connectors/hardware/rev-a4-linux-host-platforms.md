@@ -74,6 +74,14 @@ Références de départ :
 
 Les liens servent à identifier les gammes ; les fiches techniques exactes de la révision retenue devront être archivées avant achat ou intégration.
 
+### Plateforme de référence prioritaire : Raspberry Pi 2 / Raspberry Pi 3
+
+La première famille d'adaptateurs à développer est Raspberry Pi 2 Model B et Raspberry Pi 3 Model B/B+. Ces cartes partagent le header GPIO 40 broches et les lignes UART0 PL011 : GPIO14 TXD0 (broche physique 8), GPIO15 RXD0 (10), GPIO16 CTS0 (36) et GPIO17 RTS0 (11). Le même adaptateur mécanique peut donc couvrir les deux générations, sous réserve de la révision de carte et de l'encombrement.
+
+Le Pi 2 utilise UART0 comme port primaire par défaut. Sur Pi 3, le PL011 est affecté au Bluetooth par défaut : il faut désactiver Bluetooth ou le déplacer sur mini-UART avec le Device Tree overlay miniuart-bt et la configuration d'horloge décrite par Raspberry Pi. Dans les deux cas, la console série doit être désactivée et le port matériel conservé. Les UART sont en 3,3 V. Références : [documentation UART Raspberry Pi](https://www.raspberrypi.com/documentation/computers/configuration.html) et [spécification de l'adaptateur Pi 2/3](rev-a4-sbc-host-connector-spec.md).
+
+La famille Pi 2/3 devient la **première plateforme de référence de l'adaptateur SBC**, avant la LIME2 et les autres cartes. Cela ne signifie pas que le Pi remplace l'ESP32-S3 : il reste une SBC Linux optionnelle raccordée au broker ESP32-S3.
+
 ### Candidate ARM32/ARMv7 complémentaire : Olimex A20-OLinuXino-LIME2
 
 La LIME2 mérite une place explicite dans la comparaison d'occasion : son GPIO-1 expose PG6/PG7/PG8/PG9 sur les broches 17/19/21/23, correspondant au UART3 TX/RX/RTS/CTS du SoC A20. Le Device Tree Linux fournit un groupe de broches UART3 PG6–PG9. Elle pourrait donc satisfaire le transport série matériel complet sans adaptateur USB-UART, sous réserve de la révision PCB, du Device Tree et de la disponibilité d'une image maintenue. Voir [spécification d'adaptation SBC](rev-a4-sbc-host-connector-spec.md), [manuel Olimex](https://www.olimex.com/Products/OLinuXino/A20/A20-OLinuXino-LIME2/resources/A20-OLinuXino-LIME2-UM.pdf) et [Device Tree A20](https://kernel.googlesource.com/pub/scm/linux/kernel/git/arm64/linux/%2B/refs/heads/for-next/core/arch/arm/boot/dts/allwinner/sun7i-a20.dtsi). Les signaux PG8/PG9 sont multiplexés avec d'autres fonctions : les réserver dans le Device Tree est obligatoire. Cette candidate est intéressante pour le marché de l'occasion, mais n'est pas encore validée.
