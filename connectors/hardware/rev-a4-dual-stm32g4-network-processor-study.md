@@ -124,3 +124,26 @@ Le choix dépendra du coût réel, des connecteurs, du routage, des retours de m
 - Aucun composant supplémentaire n'est encore figé.
 - Aucun schéma KiCad, PCB, BOM finale ou firmware multi-MCU n'est revendiqué.
 - Aucun build, test, CI ou essai physique n'a été exécuté dans le cadre de cette étude.
+
+
+## 11. Plateformes Raspberry Pi déjà disponibles — inventaire provisoire
+
+L'utilisateur indique posséder probablement un Raspberry Pi 3 Model B, un Raspberry Pi 2 Model B et peut-être un Raspberry Pi 1 Model B. Les révisions exactes restent à confirmer par lecture de la sérigraphie au dos de chaque carte.
+
+| Modèle supposé | Caractéristiques utiles | Rôle proposé dans le projet |
+|---|---|---|
+| Raspberry Pi 3 Model B | BCM2837 quad-core 1,2 GHz 64 bits, 1 Go RAM, Wi-Fi 2,4 GHz, Bluetooth/BLE, Ethernet 100 Mb/s, 4 USB 2.0, GPIO 40 broches | Plateforme Linux principale pour prototype d'API, réseau, journalisation et tests de charge applicative. Référence officielle : [Raspberry Pi 3 Model B](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/). |
+| Raspberry Pi 2 Model B | Quad-core 900 MHz, 1 Go RAM, Ethernet 100 Mb/s, 4 USB 2.0, GPIO 40 broches ; la révision 1.3 utilise BCM2837B0 | Compatibilité Linux et tests de repli ; pas de Wi-Fi intégré. Référence officielle : [Raspberry Pi 2 Model B](https://www.raspberrypi.com/products/raspberry-pi-2-model-b/). |
+| Raspberry Pi 1 Model B ou B+ | BCM2835 ARM11 ; ressources nettement plus limitées. Le B+ dispose de 4 USB, Ethernet 100 Mb/s et GPIO 40 broches ; le premier Model B a un connecteur GPIO 26 broches et seulement 2 USB | Plateforme minimale legacy uniquement, pour vérifier que les protocoles applicatifs restent légers ; pas candidat à l'hôte principal. Références : [Pi 1 Model B+](https://www.raspberrypi.com/products/raspberry-pi-1-model-b-plus/) et [documentation SBC](https://www.raspberrypi.com/documentation/computers/sbcs.html). |
+
+### Conséquences d'architecture
+
+- Le Pi 3B est suffisamment doté pour servir de premier hôte Linux de développement. Son Ethernet est 100 Mb/s et son Wi-Fi est 2,4 GHz ; ce n'est pas une preuve de compatibilité DoIP sur 100BASE-T1.
+- Le Pi 2B peut héberger les services de diagnostic légers, mais il faudra une connexion réseau filaire ou un adaptateur USB Wi-Fi. Il ne dispose pas de Wi-Fi intégré.
+- Le Pi 1B/B+ sert surtout à mesurer la compatibilité minimale ; son architecture ARMv6 peut imposer des contraintes de distribution logicielle et de paquets modernes. Le distinguer du B+ est important pour les ports GPIO et USB.
+- Aucun Pi n'est requis pour les opérations temps réel de bus : celles-ci restent exécutées par les deux STM32G4.
+- Pour l'intégration finale, préférer une variante avec module Compute Module ou un SBC dédié après étude thermique, alimentation automobile, fixation, vibrations, stockage et démarrage. Les cartes de développement existantes servent d'abord aux prototypes sur table.
+
+### Identification à faire avant choix
+
+Photographier la face supérieure et la sérigraphie de chaque carte, ou relever la révision imprimée (par exemple Raspberry Pi 2 Model B v1.1/v1.2/v1.3). Ne pas brancher une carte inconnue sur le prototype avant d'avoir identifié son entrée d'alimentation et son état matériel.
