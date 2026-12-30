@@ -5291,3 +5291,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
   - `connectors/host/linux-native/README.md`
 - Commits de documentation : `976f961f54c3e22522c509be80ecd2d58d5d6c44`, `5b25e976a8b3ddfa8d54373ea4b572df6a9711fb`, `0a5857cc765b9ad11b01226a49c327b52fa78784`.
 - Aucun build, test, CI, essai matériel, nouvelle compilation ARM, changement de version, fusion ou release exécuté.
+
+
+## 2026-12-30 — contrat d'interconnexion du pont Linux Raspberry Pi
+
+- Poursuite de l'intégration matérielle après confirmation que le Raspberry Pi est le pont Linux ARM32/ARM64 déjà prévu dans CamaroDiag.
+- Création de `connectors/hardware/rev-a4-linux-bridge-interconnect.md` : topologie Pi↔ESP32-S3, séparation du port USB-C Android/PC, transport interne candidat, framing commun, arbitrage des sessions, modes dégradés et extension DoIP.
+- Proposition de travail : UART 3,3 V full-duplex avec RTS/CTS entre Pi et ESP32-S3, sans partager l'USB-C externe et sans connecter le Pi comme second maître SPI aux STM32. Le choix reste provisoire jusqu'à étude du pin-mux, des niveaux électriques, des états au démarrage et mesure de débit ; SPI/Ethernet interne restent des alternatives si nécessaire.
+- L'ESP32-S3 reste le broker unique vers les deux STM32G4. Android, PC et Pi ne peuvent pas lancer des commandes concurrentes ; une seule session maître de diagnostic est admise. Le Pi ne peut ni piloter TXD/gates ni réarmer l'interlock.
+- Le document est référencé depuis la baseline Rev A4, l'étude de connectivité Android et l'index matériel.
+- Aucun pilote UART Linux/ESP32, schéma, PCB, build, test, CI, compilation ARM, essai matériel ou validation DoIP n'a été réalisé. Cette étape fixe une interface candidate à instruire, pas une implémentation terminée.
+- Commits : `22a588455df53afa68e7f0e3107b5b6307b30765`, `1c459a702ecf451ebec4c03007d3958c93a55118`, `f597770e68c4fac0d25035868e984df23d9642ad`, `7817591e54fbabb0f30c2482c15503eb246c37ea`.
