@@ -108,6 +108,23 @@ Les premières fiches à instruire sont :
 
 Aucune de ces cartes n'est déclarée compatible sur la seule base de son SoC ou de son connecteur GPIO.
 
+## 8.1 Première candidate documentée — Olimex A20-OLinuXino-LIME2
+
+La LIME2 est une candidate particulièrement intéressante pour valider l'adaptateur standard, car son connecteur GPIO-1 expose les quatre signaux du UART3 sur des contacts séparés :
+
+| Fonction A20 UART3 | Broche GPIO-1 LIME2 | Signal processeur |
+|---|---:|---|
+| TX | 17 | PG6 |
+| RX | 19 | PG7 |
+| RTS | 21 | PG8 |
+| CTS | 23 | PG9 |
+
+Le manuel Olimex Rev H identifie ces broches sur le connecteur GPIO-1 ; le manuel Allwinner A20 attribue PG6/PG7 à UART3_TX/RX et PG8/PG9 à UART3_RTS/CTS. Le Device Tree Linux expose également un groupe de broches UART3 PG6–PG9 et un overlay UART3. Références : [manuel utilisateur LIME2](https://www.olimex.com/Products/OLinuXino/A20/A20-OLinuXino-LIME2/resources/A20-OLinuXino-LIME2-UM.pdf), [manuel Allwinner A20](https://dl.linux-sunxi.org/A20/A20%20User%20Manual%202013-03-22.pdf), [Device Tree Linux sun7i-a20](https://kernel.googlesource.com/pub/scm/linux/kernel/git/arm64/linux/%2B/refs/heads/for-next/core/arch/arm/boot/dts/allwinner/sun7i-a20.dtsi) et [overlays UART Armbian sun7i-a20](https://github.com/armbian/sunxi-DT-overlays/blob/master/sun7i-a20/README.sun7i-a20-overlays).
+
+Cela donne une correspondance fonctionnelle directe vers les broches 5–8 du connecteur CamaroDiag, sans devoir émuler RTS/CTS par GPIO. Le profil Linux devra activer UART3 avec RTS/CTS, désactiver la console sur ces lignes et vérifier le nom réel du périphérique série sur l'image retenue.
+
+**Réserve importante :** les broches 21/23 sont aussi multiplexées avec des fonctions vidéo dans la documentation de la carte ; l'adaptateur doit donc réserver ces broches et désactiver les fonctions concurrentes. Vérifier la révision PCB exacte, le schéma de cette révision, le Device Tree de l'image Linux et les niveaux électriques avant de figer l'adaptateur. Cette analyse documentaire ne vaut pas validation électrique ni essai sur carte.
+
 ## 9. Points à fermer avant gel et KiCad
 
 - choisir une référence de connecteur exacte et son homologue, avec dessins mécaniques et caractéristiques électriques ;
