@@ -153,3 +153,12 @@ Conditions avant validation :
 5. faire correspondre le nombre de fronts capturés au nombre de bits attendu par le protocole avant d'appeler StmJ1979SpiPort::completed.
 
 PA0 et PA1 deviennent des candidats réservés au moniteur de trame, pas des GPIO de sécurité. Le comptage ne donne aucune autorité TX et ne remplace ni l'interlock ni les contrôles d'admission. La fréquence SPI reste non figée ; aucune vitesse maximale n'est annoncée dans cette proposition.
+
+
+### Vérification RM0440 Rev 9 — résultat complémentaire
+
+Le chapitre des timers généraux confirme que TIM2 peut utiliser ETR en mode horloge externe 2 tout en combinant ce comptage avec un autre mode esclave utilisant une autre entrée. Le chapitre décrit aussi la capture d'entrée et la détection des deux fronts avec CCxP/CCxNP. Le principe ETR + capture CH2 est donc supporté par l'architecture timer, sous réserve de confirmer le routage exact des entrées sur le STM32G474RET6 et la configuration HAL retenue.
+
+Limite de fréquence à respecter : RM0440 indique que la fréquence ETR correctement capturable est au plus égale à un quart de TIMxCLK ; au-delà, il faut utiliser le prescaler ETR, ce qui ferait perdre la correspondance un-front/une-incrément si le prescaler n'est pas à 1:1. Le profil de carte devra donc imposer une fréquence SPI maximale strictement inférieure à cette limite, avec marge de synchronisation et de signal-integrity. La fréquence SPI ne peut pas être fixée avant le choix de l'horloge TIM2 et du routage.
+
+Pour identifier le sens des deux captures NSS, l'ISR de capture peut lire le niveau logique de l'entrée NSS monitor et distinguer l'événement bas/haut ; elle doit traiter les captures sans délai bloquant et détecter tout écrasement/perte de capture. La mesure reste rejetée en cas de glitch, de capture manquante ou de désaccord avec la longueur HAL.
