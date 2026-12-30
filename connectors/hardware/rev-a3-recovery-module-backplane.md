@@ -116,3 +116,8 @@ Le premier lot de conception doit produire :
 - module banc d'essai séparant alimentation logique, VCC cible et signaux de programmation.
 
 Le brochage et les valeurs ne seront publiés qu'après vérification des datasheets, des marges électriques, de la dissipation, des protections et des conditions de défaut. Aucun test/build/CI ni essai matériel n'est exécuté dans cette étape.
+
+
+## 7. Proposition de brochage Rev A3
+
+La proposition de connecteur et l'affectation logique 24 circuits sont détaillées dans [rev-a3-backplane-pinout-proposal.md](rev-a3-backplane-pinout-proposal.md). Elle sépare alimentation logique, identification I²C, données SPI, permission matérielle, défaut et mesures analogiques. Aucun rail ECU/VBAT/VPROG ne traverse le fond de panier. Les positions A1…B12 restent des repères logiques tant que la vue d'accouplement et le numéro de pièce exact ne sont pas figés.
