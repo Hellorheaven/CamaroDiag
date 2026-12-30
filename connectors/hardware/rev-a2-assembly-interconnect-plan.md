@@ -67,3 +67,18 @@ USB de l'ESP32-S3 vers CamaroDiag. Le connecteur USB exact (USB natif ou USB-UAR
 - Ne pas connecter au véhicule avant revue du brochage, du niveau logique, des masses, du TX gate, des protections et du faisceau.
 
 Netlist point-à-point : [rev-a2-diy-netlist.csv](rev-a2-diy-netlist.csv). **Statut :** câblage THT du MVP détaillé avec inhibition TX et découplage local. Ce n'est pas encore un schéma CAO final ni une autorisation de raccordement.
+
+
+## Addendum obligatoire — assemblage utilisateur sans aucune soudure (30 décembre 2026)
+
+Cet addendum remplace toute instruction antérieure demandant à l'utilisateur de souder, même un composant traversant.
+
+- Le montage décrit plus haut avec le 74HC125N DIP-14, les résistances, le condensateur et la plaque THT est **retiré de la procédure d'assemblage utilisateur**. Il peut rester une référence historique d'étude, mais ne constitue pas un kit à assembler ni une liste d'achat.
+- Aucun composant nu, circuit intégré DIP, résistance, condensateur, connecteur ou module à broches non montées ne doit être acheté pour être assemblé par l'utilisateur.
+- Tous les modules doivent être livrés avec connecteurs et borniers montés en usine. Les faisceaux doivent être préfabriqués et présertis ; aucune opération de sertissage, soudure, reprise de piste ou câblage volant n'est demandée.
+- Le 74HC125N n'est pas remplacé par un autre composant choisi au hasard. Le besoin d'inhibition TX indépendante reste ouvert jusqu'à sélection d'un module préassemblé dont le schéma, les niveaux, le comportement au reset et la tenue électrique sont documentés. En attendant, aucune transmission CAN véhicule n'est autorisée par cette proposition.
+- La seule présélection achetable à ce stade pour un **prototype de table non raccordé au véhicule** est : (1) ESP32-S3-DevKitC-1 N16R8 avec headers montés ; (2) module Waveshare SN65HVD230 avec broches et bornier déjà montés ; (3) câble USB de données adapté à la carte ; (4) cordons préfabriqués à connecteurs compatibles pour la liaison logique interne. Ne pas acheter de connecteur J1962 ni de faisceau véhicule à ce stade.
+- Le module SN65HVD230 n'est pas un contrôleur autonome, ne fournit pas CAN FD, n'est pas isolé et sa protection antistatique annoncée ne démontre pas la tenue aux transitoires automobiles. Cette présélection ne constitue donc ni un outil de diagnostic complet ni une autorisation de branchement sur Camaro.
+- Le chemin firmware USB→TWAI diagnostic reste à implémenter : le firmware actuel répond à la découverte mais n'expose pas encore de canal CAN véhicule utilisable. Ne pas acheter d'autres cartes MCU/PHY avant raccordement logiciel et fermeture de l'architecture Rev A4.
+
+**Décision d'achat :** acheter uniquement les éléments de prototype de table si l'utilisateur souhaite commencer le bring-up ; ne pas acheter le 74HC125N, les passifs nus, la plaque THT, le J1962 à câbler, ni un ELM327 externe. La liste produit complète reste suspendue à la conception d'un module d'interlock préassemblé et au chemin firmware/USB.
