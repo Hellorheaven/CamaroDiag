@@ -119,3 +119,8 @@ Le Raspberry Pi sert donc à la fois de :
 La base ESP32-S3 + deux STM32G4 conserve son chemin direct Android/PC. Le Pi peut être raccordé comme hôte externe au connecteur, ou intégré ultérieurement sous forme de module. L'intégration mécanique n'est pas un préalable au rôle de pont Linux : elle dépendra du choix de carte, de l'alimentation, du stockage et du refroidissement.
 
 La distinction entre architectures de compilation et cartes physiques doit rester explicite : armhf/arm64 sont des cibles logicielles ; elles ne garantissent pas que chaque modèle Pi (notamment les générations anciennes) supporte le système d'exploitation, les dépendances ou les performances requis.
+
+
+## 10. Interconnexion physique du pont Linux
+
+Le Pi ne doit pas partager le port USB-C externe réservé à Android/PC. La liaison de travail est un port interne dédié Pi↔ESP32-S3 ; l'ESP32 reste l'unique broker vers les STM32G4. Un UART 3,3 V full-duplex avec RTS/CTS est le candidat initial, sous réserve d'une mesure de débit et de l'étude des niveaux/états au démarrage. Le détail est dans [l'interconnexion du pont Linux](rev-a4-linux-bridge-interconnect.md).
