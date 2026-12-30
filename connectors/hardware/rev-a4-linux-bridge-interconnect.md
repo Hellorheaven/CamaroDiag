@@ -90,3 +90,15 @@ Le flux DoIP peut être traité sur le Pi et son interface 100BASE-T1 dédiée ;
 - arbitrage de sessions détaillé et stratégie de reprise.
 
 Aucun test, build, compilation ARM, essai matériel ou validation DoIP n'a été exécuté dans le cadre de cette note.
+
+## 9. Séparation obligatoire entre découverte et protocole diagnostic
+
+La revue du code existant confirme que le framing binaire `CD/1` (`binary_frame.h`, `FrameReceiver`, `DiscoverySession`) est strictement limité à la découverte publique : trois opérations ordonnées `PING`, `CAPS`, `STATUS`, sans authentification ni accès à une cible véhicule. Son CRC32 détecte une corruption accidentelle ; il ne prouve ni l'identité de l'hôte ni l'intégrité contre un acteur actif. Il ne doit donc pas être réutilisé comme enveloppe d'autorisation ou comme protocole diagnostic.
+
+Le transport Linux `native_cdc_serial.hpp` est actuellement un client série local limité aux ports USB `/dev/ttyACM*` et `/dev/ttyUSB*`, configurés à 115200 bauds. Il revendique le périphérique de façon exclusive et restaure les paramètres du terminal à la fermeture, mais ne prend pas encore en charge les UART GPIO du Raspberry Pi, les noms `ttyAMA*` / `ttyS*`, ni le contrôle de flux RTS/CTS. Il n'existe donc pas encore de backend Pi UART opérationnel.
+
+Le raccordement devra conserver deux couches distinctes :
+1. **Transport** : USB CDC, Wi-Fi et UART transportent des octets avec délais bornés, contrôle de flux, détection de perte de lien et fermeture de session.
+2. **Protocole hôte authentifié commun** : version, session, séquences anti-rejeu, authentification cryptographique, capacités et commandes explicitement autorisées. Le broker ESP32-S3 arbitre l'unique maître actif et transmet aux STM32G4 seulement après admission locale indépendante.
+
+La découverte `CD/1` reste une voie séparée, publique et sans autorité diagnostic. Le backend UART Linux et son point d'entrée firmware devront être ajoutés ensemble lorsque le brochage UART/RTS/CTS de la carte sera arrêté ; aucun numéro de GPIO n'est supposé ici. L'absence de Raspberry Pi, sa perte d'alimentation ou sa déconnexion ne doit pas modifier l'état sûr de la base ni interrompre la voie Android directe.
