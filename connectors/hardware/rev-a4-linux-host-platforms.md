@@ -17,11 +17,19 @@ La carte Linux ne devient jamais maître SPI des STM32G4 et ne commande aucune s
 
 | Famille | Exemples à étudier | Points forts | Risques / limites | Rôle proposé |
 |---|---|---|---|---|
-| ARM64 haute performance | Radxa ROCK 5B/5B+, Orange Pi 5 Plus (RK3588) | CPU multicœur performant, options RAM importantes, eMMC/NVMe selon carte, format SBC | Support Linux, noyau, pilotes et mises à jour variables selon fabricant ; disponibilité et révisions à suivre | Candidate ARM64 principale |
-| ARM64 compacte / économique | Raspberry Pi 4/5, autres SBC ARM64 maintenues | Écosystème et documentation connus, format compact | Rapport coût/performance et stockage à comparer ; Pi 1/2/3 anciens ne sont pas la cible de production | Compatibilité secondaire / prototype |
-| x86-64 basse consommation | Cartes Intel N100/N97, mini-PC x86-64 | Ubuntu x86-64 courant, large compatibilité logicielle, compilation et outils natifs x86 faciles | Consommation, dissipation, démarrage, connectique interne, volume et coût parfois supérieurs | Candidate x86-64 |
+| ARM64 haute performance | Radxa ROCK 5B/5B+, Orange Pi 5 Plus, Banana Pi BPI-M7, NanoPi R6S, ODROID-M2, Khadas Edge2 | SoC RK3588/RK3588S2, options RAM importantes, eMMC/NVMe selon carte, Ethernet rapide sur certains modèles | Support Linux, noyau, pilotes, connecteurs UART et mises à jour variables selon fabricant ; certaines cartes sont surdimensionnées ou coûteuses | Famille ARM64 à comparer |
+| ARM64 compacte / économique | ODROID-C5, Raspberry Pi 4/5, autres SBC ARM64 maintenues | Faible consommation possible, formats compacts, eMMC sur certaines références | Performances et E/S limitées selon modèle ; vérifier UART exposé, PCIe/USB et maintenance logicielle | Candidats économiques / prototypes |
+| x86-64 basse consommation | ODROID-H5 (Intel N300), cartes Intel N100/N97, mini-PC x86-64 | Compatibilité x86-64 native, outils Linux courants ; H5 expose UART TX/RX/RTS/CTS 3,3 V | H5 plus grand et alimentation 11–20 V ; prix et dissipation à intégrer ; connecteur UART doit être câblé proprement | Candidate x86-64 à examiner |
 | x86-64 industriel | UP 7000 et cartes industrielles équivalentes | Watchdog, TPM, UART/GPIO, support OS publié et disponibilité longue annoncée selon modèle | Prix et alimentation plus élevés ; vérifier les SKU exacts et la plage thermique | Option si robustesse/longévité prioritaires |
 | x86 32 bits (i686) | Anciennes cartes Atom / PC industriels anciens | Peut exécuter des binaires Linux 32 bits historiques | Matériel ancien, faible marge, disponibilité et sécurité de maintenance défavorables | Compatibilité logicielle héritée uniquement |
+
+Exemples supplémentaires vérifiés sur les fiches fabricants :
+- ODROID-H5 : Intel N300 x86-64, connecteur 24 broches avec UART TXD/RXD/RTS/CTS en 3,3 V ; entrée 11–20 V ; consommation idle headless annoncée autour de 3,3 W ; format 120 × 120 mm : https://www.hardkernel.com/shop/odroid-h5/
+- ODROID-M2 : RK3588S2 ARM64, eMMC intégré, M.2 NVMe et UART console ; vérifier la distribution Linux et l'accès UART utilisable en production : https://www.hardkernel.com/shop/odroid-m2-with-8gbyte-ram/
+- ODROID-C5 : Amlogic S905X5M, eMMC optionnel, UART console et GPIO ; absence de PCIe et d'USB 3.0 : https://www.hardkernel.com/shop/odroid-c5/
+- Banana Pi BPI-M7 : RK3588, 8/16/32 Go RAM, eMMC et double Ethernet 2,5 Gb/s : https://docs.banana-pi.org/en/BPI-M7/BananaPi_BPI-M7
+- NanoPi R6S : RK3588S, eMMC, UART debug 3,3 V et plusieurs UART annoncés : https://www.friendlyelec.com/index.php?product_id=289&route=themecontrol%2Fproduct
+- Khadas Edge2 : RK3588S2, eMMC, connecteur pogo exposant UART ; les interfaces accessibles dépendent du boîtier/version : https://www.khadas.com/product-page/edge2
 
 Références de départ :
 - Radxa ROCK 5B/5B+ : RK3588, Cortex-A76 + Cortex-A55, options mémoire et stockage selon révision : https://docs.radxa.com/en/rock5/rock5b/getting-started/introduction
