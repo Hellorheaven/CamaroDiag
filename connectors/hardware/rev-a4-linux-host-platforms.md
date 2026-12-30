@@ -47,6 +47,8 @@ Les numéros de broches physiques, le type de connecteur, le détrompage, la sé
 
 Le but est une interchangeabilité au niveau du produit : remplacer la SBC ou son adaptateur ne change ni les cartes filles, ni le firmware des STM32/ESP32, ni le protocole applicatif. Les différences spécifiques restent confinées à l'adaptateur et à la couche de démarrage/transport Linux.
 
+Le brochage et les règles électriques communs sont détaillés dans [la spécification du connecteur hôte SBC interchangeable](rev-a4-sbc-host-connector-spec.md). Ce contrat s'applique à toutes les familles comparées ; chaque modèle exige son adaptateur documenté.
+
 ## 3. Familles comparées
 
 | Famille | Exemples à étudier | Points forts | Risques / limites | Rôle proposé |
