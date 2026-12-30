@@ -5447,3 +5447,12 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Le connecteur 2×10/2,54 mm reste un candidat, pas une référence gelée. Le courant +5V_HOST, le détrompage final, l'empreinte, les protections, le codage HOST_ID et les adaptateurs concrets restent à fermer sur fiches techniques exactes.
 - Aucun schéma KiCad, firmware, achat, build, test, CI ou essai physique exécuté.
 - Prochaine action : relever les brochages et fonctions UART/RTS/CTS réels des cartes d'occasion candidates (en priorité A20-LIME2, ODROID-C2, Raspberry Pi 2/3 et Orange Pi 3 LTS), puis établir les premiers schémas d'adaptateurs vers le connecteur commun sans figer de carte avant preuve documentaire.
+
+## 2026-12-30 — premier adaptateur UART documenté : Olimex A20-LIME2
+
+- Croisement du manuel Olimex A20-LIME2 Rev H, du manuel Allwinner A20, du Device Tree Linux sun7i-a20 et de la documentation d'overlays UART.
+- Constat documentaire : le GPIO-1 de la LIME2 expose PG6/PG7/PG8/PG9 aux broches 17/19/21/23 ; le SoC A20 associe ces broches à UART3 TX/RX/RTS/CTS. Un overlay Linux UART3 existe avec contrôle RTS/CTS activable.
+- La LIME2 devient la première candidate d'adaptateur SBC à étudier en priorité pour le connecteur commun ; les quatre signaux peuvent rejoindre HOST_TX/RX/RTS/CTS sans émulation GPIO.
+- Réserve consignée : PG8/PG9 sont multiplexés avec d'autres fonctions ; réserver les broches dans le Device Tree, vérifier la révision PCB et le schéma exacts, désactiver la console série concurrente et confirmer l'image Linux maintenue avant de déclarer l'adaptateur compatible.
+- Mise à jour de la spécification du connecteur et de la matrice des plateformes. Aucun achat ni test matériel ; aucune compilation, build, CI ou essai physique exécuté.
+- Prochaine action : documenter les broches natives exactes et les alternatives UART/RTS/CTS des ODROID-C2, Raspberry Pi 2/3 et Orange Pi 3 LTS afin de comparer les coûts d'adaptation réels à la LIME2.
