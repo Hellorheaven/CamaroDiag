@@ -15,7 +15,9 @@
 
 Sources :
 - NEVEN, [ESP32-S3-DevKitC-1 N16R8](https://www.neven7.eu/p/esp32-s3-devkitc-1-development-board) — la page distingue les variantes « soldered » et « without pins ».
-- Go Tronic, [module CAN Waveshare SN65HVD230](https://www.gotronic.fr/art-module-sn65hvd230-can-48593.htm) — module 3,3 V, broches mâles 2,54 mm et bornier CAN à vis.\n- Otronic, [40 cordons Dupont femelle-femelle de 20 cm](https://www.otronic.nl/fr/dupont-jumper-cables-40-pieces-femelle-femelle-20c.html) — nappe séparable, connecteurs femelles préassemblés.\n- Espressif, [guide DevKitC-1](https://documentation.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.0.html) — câble USB 2.0 Standard-A vers Micro-B, port USB-to-UART ; le câble doit transporter les données.
+- Go Tronic, [module CAN Waveshare SN65HVD230](https://www.gotronic.fr/art-module-sn65hvd230-can-48593.htm) — module 3,3 V, broches mâles 2,54 mm et bornier CAN à vis.
+- Otronic, [40 cordons Dupont femelle-femelle de 20 cm](https://www.otronic.nl/fr/dupont-jumper-cables-40-pieces-femelle-femelle-20c.html) — nappe séparable, connecteurs femelles préassemblés.
+- Espressif, [guide DevKitC-1](https://documentation.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.0.html) — câble USB 2.0 Standard-A vers Micro-B, port USB-to-UART ; le câble doit transporter les données.
 - Texas Instruments, [datasheet SN65HVD230](https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf).
 
 ## 2. Ce que ce lot permet — et ne permet pas
