@@ -195,3 +195,18 @@ Cette proposition conserve GPIO4/5/6 (TWAI TX/RX et TX_GATE_N du profil existant
 Ce tableau est une **proposition de pinout de développement**, pas une validation du produit ni une affectation déjà présente dans le firmware. Aucun GPIO UART n'a été ajouté au profil C++ et aucun runtime CH/1 n'a été activé.
 
 Source fabricant : [Espressif — ESP32-S3-DevKitC-1 v1.1, Hardware Reference et Header Block](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
+
+## 10. Réservation GPIO candidate des liens internes STM32
+
+Pour compléter le candidat UART hôte, une première réservation de douze GPIO est proposée sur ESP32-S3-DevKitC-1 v1.1 :
+
+| Signal | GPIO | Signal | GPIO |
+|---|---:|---|---:|
+| STM32-A SPI2 SCK/MOSI/MISO/NSS | 7 / 8 / 9 / 10 | STM32-A READY / FAULT_N | 11 / 12 |
+| STM32-B SPI3 SCK/MOSI/MISO/NSS | 13 / 14 / 21 / 1 | STM32-B READY / FAULT_N | 2 / 47 |
+
+Les deux bus SPI sont distincts, y compris SCK, MOSI et MISO. Les lignes READY et FAULT_N sont des retours séparés ; FAULT_N reste une supervision et ne remplace pas l'interlock local. Les directions sont SCK/MOSI/NSS en sortie ESP32, MISO/READY/FAULT_N en entrée ESP32.
+
+Cette réservation complète le candidat UART1 GPIO17/18/15/16 et le profil TWAI GPIO4/5/6. Elle laisse GPIO48 libre et évite GPIO19/20 (USB natif), GPIO43/44 (UART0), GPIO35–37 (mémoire Octal N16R8), GPIO0/3/45/46 (strapping) et GPIO39–42 (réserve debug JTAG). Les fonctions alternatives FSPI des GPIO11–14/47 et la variante de carte doivent encore être revues.
+
+**Non gelé :** il faut confirmer le support simultané des deux SPI maîtres sur SPI2/SPI3 dans la version ESP-IDF retenue, le pin-mux réel, les états au reset, les pulls, les protections et l'intégrité des signaux. Aucun GPIO SPI n'est ajouté au profil C++ et aucun transport inter-MCU n'est instancié.
