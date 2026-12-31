@@ -5598,3 +5598,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Commits : `912b5ff9fd0ca2c52b081bcedc29f371929997db` (ASCII), `8fa9845ea0bb2a115709619b4218cc6c1379e706` (CD/1).
 - Revue statique des valeurs source et des fixtures de référence uniquement. Aucun test, build, compilation, CI, appareil USB ou firmware physique utilisé.
 - Cette correction remplace la conclusion erronée de l'entrée précédente du même jour ; aucun fichier firmware n'a été modifié.
+
+
+## 2026-12-31 — restitution des résultats de détection automatique J2534
+
+- Revue du parcours Android → pont J2534 Windows → `J2534Device.OpenAutomatic` : la détection automatique est déjà activée par défaut dans l'écran Calibration, et le pont essaie les profils HS-CAN compatibles avec la largeur CAN déclarée. Il ne retient un profil qu'après une réponse positive complète Mode 01 PID 00, puis rouvre et confirme le profil unique. Le SW-CAN reste explicitement manuel en raison de sa configuration de broche dédiée.
+- Défaut d'intégration trouvé : `ConnectionViewModel.connectJ2534Bridge` supprimait tous les détails des erreurs et affichait le même message générique, y compris lorsqu'aucun profil ne répondait, que plusieurs profils répondaient (ambiguïté) ou que la confirmation finale échouait.
+- Correction : ces trois résultats de détection sont maintenant traduits séparément en français et en anglais. Le message précise que la sélection automatique a échoué sans conserver de profil, et invite à vérifier les identifiants/câblage ou à choisir le profil manuellement. Les erreurs non reconnues conservent le message générique ; aucun texte brut d'exception ni secret de jumelage n'est affiché.
+- Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/ConnectionViewModel.kt`, `app/src/main/res/values/strings.xml` et `app/src/main/res/values-fr/strings.xml`.
+- Revue statique des trois messages exacts émis par `J2534Device.OpenAutomatic` et du bloc de présentation Android. Aucun test, build, compilation, CI, connexion J2534 réelle ou communication ECU exécuté.
+- L'issue #144 reste ouverte : la détection HS-CAN est déjà implémentée, mais la couverture SW-CAN automatique et la validation physique des profils restent distinctes et ne sont pas déclarées résolues par cette amélioration d'affichage.
