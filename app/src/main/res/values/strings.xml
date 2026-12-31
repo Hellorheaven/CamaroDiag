@@ -2038,6 +2038,9 @@
     <string name="flexfuel_obd_parameters_route">Planned workflow only — this panel does not start a profiled UDS scan or an OEM parameter operation. The adjacent ECU identification action performs the separate Mode 09/GMLAN identification path. Any future write requires an independently verified OEM definition, backup, readback and explicit consent; no full firmware reflash.</string>
     <string name="flexfuel_obd_parameters_observed_identity">Observed read-only evidence: ECU family candidate %1$s · corroborated OS ID %2$s · selected VIN match %3$s.</string>
     <string name="flexfuel_obd_parameters_candidate_note">The Mode 09 family label and GMLAN OS ID are candidate observations only. Neither proves E39/E39A hardware, calibration identity, or FlexFuel support. Hardware part number, CALID and CVN still require a documented physical ECU profile.</string>
+    <string name="flexfuel_obd_parameters_mode09_calid">Mode 09 CALID observations (responder not individually mapped): %1$s</string>
+    <string name="flexfuel_obd_parameters_mode09_cvn">Mode 09 CVN observations (responder not individually mapped): %1$s</string>
+    <string name="flexfuel_obd_parameters_mode09_provenance">These values came from the current Mode 09 identification operation. The API does not preserve a CALID/CVN-to-responder mapping; they remain observations only and are not used to qualify the ECU profile.</string>
     <string name="flexfuel_obd_vin_match_verified">verified</string>
     <string name="flexfuel_obd_vin_match_unverified">not verified</string>
     <string name="flexfuel_obd_parameters_identity">Blocked: ECU family, OS and physical VIN are not all corroborated.</string>
