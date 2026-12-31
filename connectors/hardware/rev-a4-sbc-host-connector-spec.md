@@ -239,6 +239,69 @@ Aucun chemin électrique n'est établi entre +5V_HOST et le 5 V du Raspberry Pi.
 
 **Statut :** netlist et stratégie d'alimentation séparée définies comme base de schéma. Les références de connecteurs, protections ESD, résistances série, straps d'identification, dimensions, empreintes et implantation restent à sélectionner sur fiches techniques. Aucun schéma KiCad ni PCB n'est encore créé ; aucune vérification électrique ou mécanique n'a été effectuée.
 
+## 8.5 Présélection des connecteurs et de la protection
+
+Cette présélection sert à rendre le schéma et la nomenclature concrets. Elle ne constitue pas un gel d'achat : les dessins cotés, empreintes officielles, disponibilités et compatibilités de couple devront être vérifiés avant création du PCB.
+
+### Connecteur côté Raspberry Pi — header empilable 2×20
+
+Cible mécanique :
+- femelle 2×20, pas 2,54 mm, compatible avec le header J8 40 broches ;
+- broches mâles traversantes suffisamment longues pour être soudées sur le PCB adaptateur en usine ;
+- corps surélevé pour dégager les ports USB/Ethernet et permettre le passage de la carte ;
+- connecteur monté en usine, sans soudure par l'utilisateur.
+
+Présélection de hauteur : version extra-haute à double entretoise, corps d'environ 13,7 mm et broches longues d'environ 14,7 mm. Une version basse (corps 8–8,5 mm) peut être plus compacte, mais son dégagement au-dessus des connecteurs du Pi doit être démontré avec les dessins mécaniques et la carte réelle. Références de comparaison fournisseur : [The Pi Hut — extra-tall double-shroud stacking header](https://thepihut.com/collections/the-pi-hut/products/stacking-header-for-pi-a-b-pi-2-pi-3-2x20-extra-tall-header) et [Kiwi Electronics — header 15 mm](https://www.kiwi-electronics.com/en/electronics-parts-components-113/connectors-headers-sockets-176/headers-369/40-pin-gpio-stacking-header-15mm-pins-2x20-female-11397).
+
+Aucune référence fabricant de header 2×20 n'est encore gelée. Le composant exact devra fournir un plan coté exploitable, une longueur de broche traversante adaptée à l'épaisseur PCB et une tenue mécanique suffisante ; une simple embase femelle courte n'est pas acceptable pour ce montage.
+
+### Connecteur côté CamaroDiag — candidat Molex Micro-Fit 3.0, 20 circuits
+
+La famille Micro-Fit 3.0 est présélectionnée pour son pas de 3,00 mm, son format double rangée, son verrouillage et son interface polarisée. Le PCB adaptateur reçoit l'embase mâle verticale traversante ; le faisceau est préparé et serti en usine.
+
+| Fonction | Référence candidate | Détails vérifiés |
+|---|---|---|
+| Embase PCB mâle | Molex 43045-2013 | 20 circuits, 2 rangées, vertical, traversant, pas 3,00 mm, boîtier shrouded, détrompage PCB, hauteur accouplée annoncée 17,64 mm |
+| Boîtier câble femelle | Molex 43025-2010 | 20 circuits, 2 rangées, pas 3,00 mm, verrouillage et polarisation côté accouplement |
+| Contacts femelles | Molex 43030-0001 | Candidat de contact femelle étamé pour conducteurs 24–20 AWG ; confirmer compatibilité avec le boîtier et section de fil lors du dossier de fabrication |
+
+Fiches fabricant : [43045-2013](https://www.molex.com/en-us/products/part-detail/0430452013), [43025-2010](https://www.molex.com/en-us/products/part-detail/430252010), [43030-0001](https://www.molex.com/en-us/products/part-detail/430300001).
+
+La référence 43045-2013 est signalée par Molex avec des informations de catalogue limitées ; obtenir et archiver son dessin officiel avant empreinte. Vérifier également la compatibilité explicite du couple 43045-2013 / 43025-2010 et le terminal exact dans les tableaux d'accouplement Molex. La géométrie d'orientation et la numérotation des cavités devront être dessinées sur le schéma pour éviter toute inversion du faisceau.
+
+Le câble doit être assemblé et contrôlé en usine : sertissage des 20 contacts, insertion dans le boîtier, contrôle de rétention et test de continuité/contact par contact. Aucun outil de sertissage ne sera demandé à l'utilisateur. Les contacts non utilisés restent câblés NC ou absents selon le plan de faisceau final ; aucune broche non utilisée ne doit être reliée à une alimentation par commodité.
+
+### Protection ESD — candidat à évaluer
+
+Présélection d'un composant quatre voies : Texas Instruments TPD4E05U06-Q1, boîtier DFN2510/USON 2,5 × 1,0 mm, capacité d'entrée typique 0,5 pF, spécification ESD IEC 61000-4-2 ±12 kV contact / ±15 kV air, plage annoncée −40 à +125 °C. Cette référence est un candidat de protection ESD des quatre lignes UART, pas une protection contre surtension continue, inversion, court-circuit ou transitoires automobiles sur faisceau véhicule. Sa tension de clamp et les limites absolues des GPIO doivent être examinées dans le schéma complet ; elle ne permet pas de déclarer l'interface protégée contre toutes les erreurs de câblage.
+
+Fiche fabricant : [TI TPD4E05U06-Q1](https://www.ti.com/product/TPD4E05U06-Q1).
+
+Le composant est CMS : il sera monté par le fabricant du PCB. La disposition doit placer le réseau près du connecteur externe, avec un chemin de retour GND court et large. La sélection finale dépendra du routage, du câble, des niveaux logiques et des exigences ESD de l'ensemble.
+
+### Nomenclature préliminaire de l'adaptateur Pi 2/3
+
+| Désignation | Quantité | Statut |
+|---|---:|---|
+| Header empilable femelle Pi 2×20, extra-haut | 1 | Famille définie ; référence fabricant à trouver |
+| Embase Micro-Fit 3.0 verticale 20 circuits | 1 | Candidat 43045-2013 |
+| Boîtier câble Micro-Fit 3.0 femelle 20 circuits | 1 | Candidat 43025-2010 |
+| Contacts femelles sertis | Jusqu'à 20 | Candidat 43030-0001 ; faisceau usine |
+| Protection ESD 4 voies | 1 | Candidat TPD4E05U06-Q1 |
+| Résistances série 0 Ω / empreintes configurables | 4 | Valeur finale non fixée |
+| Straps d'identification HOST_ID0/1 | 2 | Codage et valeurs à définir |
+| PCB adaptateur | 1 | Fabrication et assemblage usine |
+| Faisceau 20 voies | 1 | Longueur, blindage éventuel et brochage à définir |
+
+Cette liste ne contient pas l'alimentation 5 V séparée du Pi, son câble USB, ni son bloc secteur. Ils restent distincts de l'alimentation CamaroDiag. Aucun prix total fiable n'est donné tant que les distributeurs, minimums de commande, coût du faisceau assemblé et frais de fabrication ne sont pas comparés.
+
+### Décisions de conception à conserver
+
+- Micro-Fit 3.0 est la famille candidate retenue pour le connecteur 2×10 côté CamaroDiag, mais le couple exact n'est pas gelé avant vérification des dessins et accouplements.
+- Le header Pi 2×20 sera extra-haut si nécessaire au dégagement des ports ; son numéro de pièce reste ouvert.
+- Les composants CMS seront assemblés en usine et le faisceau serti sera livré terminé.
+- La carte reste passive : aucun changement de l'architecture de sécurité, aucune commande TX ou alimentation ECU par l'adaptateur.
+
 ## 9. Points à fermer avant gel et KiCad
 
 - choisir une référence de connecteur exacte et son homologue, avec dessins mécaniques et caractéristiques électriques ;
