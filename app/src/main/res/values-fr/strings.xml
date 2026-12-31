@@ -687,6 +687,9 @@
     <string name="msg_obdb_signal_read_failed">Échec de la lecture du signal OBDb.</string>
     <string name="msg_j2534_bridge_invalid_form">Vérifiez l’adresse IPv4 locale du PC, le port TCP, le code d’appairage TLS et le profil/les identifiants CAN. L’adaptateur actif n’a pas été déconnecté.</string>
     <string name="msg_j2534_bridge_connect_failed">Impossible de se connecter au pont J2534.</string>
+<string name="msg_j2534_auto_no_profile">La détection automatique n’a trouvé aucun profil HS-CAN avec une réponse ECU confirmée. Vérifiez les identifiants CAN et le câblage, ou choisissez un profil manuellement.</string>
+<string name="msg_j2534_auto_ambiguous">Plusieurs profils HS-CAN ont reçu une réponse ECU positive. La sélection automatique a été arrêtée ; choisissez le profil manuellement.</string>
+<string name="msg_j2534_auto_confirmation_failed">L’ECU a répondu pendant la détection, mais la confirmation finale du profil a échoué. Aucun profil J2534 n’a été conservé ; réessayez ou choisissez-le manuellement.</string>
     <string name="live_pid_fuel_system_status">État du système d’alimentation</string>
     <string name="live_pid_ltft">Correction de carburant à long terme B1</string>
     <string name="cal_warning_metadata_missing">Métadonnées de calibration absentes : l’import ne peut pas être associé à un VIN, un CAL ID, un CVN, un OS, un matériel et un binaire source précis.</string>
