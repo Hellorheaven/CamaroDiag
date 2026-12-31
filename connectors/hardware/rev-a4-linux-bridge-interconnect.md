@@ -133,3 +133,20 @@ Aucun brochage, GPIO, autorisation TX ou capacité ECU n'est inféré par cette 
 La revue de `stm32g4/src/j1979_spi_port.h/.cpp` montre qu'un adaptateur concret `StmJ1979SpiPort` est déjà écrit : il utilise `HAL_SPI_TransmitReceive_IT`, vérifie l'état HAL et exige une confirmation de la couche carte sur le nombre exact de bits reçus après NSS. Il relie ensuite la machine d'état partagée `readlink::SpiSlave`. Il n'est toutefois pas instancié dans `main.cpp`, et ses callbacks d'admission, READY et défaut, le comptage NSS/horloges et le pin-mux ne sont pas encore raccordés. Ce composant ne doit donc pas être décrit comme une liaison physique opérationnelle.
 
 Le prochain travail est la couche carte STM32G4 et son intégration au propriétaire FDCAN/interlock. Il ne faut ni remplacer le protocole CI/2–CI/3 existant ni créer un deuxième serveur SPI parallèle. Le Pi reste pont Linux ARM32/ARM64 derrière le broker ESP32-S3 ; il n'accède pas directement au SPI des STM32.
+
+## 13. Affectation GPIO candidate sur le DevKitC-1-N16R8
+
+La fiche officielle Espressif du DevKitC-1 expose GPIO17 (U1TXD), GPIO18 (U1RXD), GPIO15 et GPIO16 sur le connecteur J1. Pour le connecteur hôte normalisé, la proposition de travail est :
+
+| Signal logique | ESP32-S3 | Rôle UART1 |
+|---|---:|---|
+| HOST_TX (SBC → base) | GPIO18 | RX |
+| HOST_RX (base → SBC) | GPIO17 | TX |
+| HOST_RTS (SBC → base) | GPIO16 | CTS |
+| HOST_CTS (base → SBC) | GPIO15 | RTS |
+
+Le choix évite les ressources déjà réservées dans le profil logiciel (GPIO4/5/6), l'USB natif (GPIO19/20), l'UART0 du pont USB-série (GPIO43/44) et les GPIO35–37 utilisées par la mémoire Octal du N16R8. GPIO15/16 ont une fonction alternative XTAL_32K_P/N : leur emploi comme lignes de contrôle suppose que l'option d'horloge externe 32,768 kHz ne soit pas montée. RTS/CTS est routé par la matrice GPIO vers UART1 ; il ne possède aucune fonction d'autorisation d'émission automobile.
+
+**Statut : candidat documentaire seulement.** Avant gel, vérifier le schéma de la révision exacte du DevKitC-1, les charges de GPIO15/16, le pin-mux des deux liens SPI ESP32↔STM32G4, les signaux READY/FAULT, les états au reset, les résistances, la protection ESD et le comportement de la liaison hors tension. Le profil firmware actuel n'assigne encore aucun de ces quatre GPIO et aucun runtime UART n'est intégré.
+
+Référence fabricant : [Espressif — ESP32-S3-DevKitC-1 v1.1](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
