@@ -227,3 +227,8 @@ Ce choix implique que **les deux bus SPI utilisent la matrice GPIO** : SPI2 n'ut
 GPIO21 et GPIO47 sont exposés sur J3 du DevKitC-1. GPIO47 a une fonction alternative d'horloge différentielle, mais reste utilisable comme GPIO si cette fonction n'est pas activée. GPIO48 demeure libre pour les deux révisions de carte. Le choix reste candidat jusqu'à vérification du schéma de la carte réellement montée et du circuit de reset/pulls.
 
 Références : Espressif ESP32-S3 datasheet v2.2, tableau 2-2 (glitches de démarrage) et tableau 2-4 (IO_MUX) ; ESP-IDF v4.4.7 ESP32-S3 SPI Master Driver, rubriques GPIO Matrix/IO_MUX et limites de fréquence.
+
+
+### Cohérence avec le mode SPI du backend STM32 existant
+
+La lecture de `connectors/firmware/stm32g4/src/j1979_spi_port.cpp` confirme que le helper `StmJ1979SpiPort::admitted()` exige actuellement SPI esclave, deux lignes, 8 bits, MSB first, `SPI_POLARITY_LOW` et `SPI_PHASE_1EDGE` : c'est le mode SPI 0 (CPOL=0, CPHA=0 au sens usuel), horloge au repos bas. Cela rend cohérent le choix d'un état SCK bas pour le budget ESP32 et évite qu'un glitch bas de SCK soit une transition depuis un repos haut. Le helper n'est toutefois pas instancié dans le `main.cpp` STM32G4, qui reste en bring-up haute impédance ; cette lecture confirme le contrat du helper, pas une liaison active.
