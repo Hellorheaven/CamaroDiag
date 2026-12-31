@@ -5587,3 +5587,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Commits : `eb5b7ecfb66c2979f49a76405cf9aad7e905285a` (ASCII), `1c9c187f6e3db6b0ce660a1f20746fdc429715ba` (CD/1).
 - Revue statique des chaînes canoniques et du chemin d'appel uniquement. Aucun test, build, compilation, CI, appareil USB ou firmware physique utilisé.
 - Limite restante : la découverte doit encore être qualifiée sur la carte réelle ; les capacités CAN/ECU restent désactivées. Prochaine action : poursuivre le raccordement des couches de transport et de session du Connector sans activer TWAI tant que le profil de carte et l'interlock matériel ne sont pas définis.
+
+
+## 2026-12-31 — correction de la version canonique de découverte du Connector
+
+- Revue croisée du firmware, de la version produit et des clients de référence après la correction Android précédente.
+- La conclusion précédente « firmware 0.1.0 » était erronée : `connectors/firmware/esp32s3/src/main.cpp` et `discovery_session.h` construisent la réponse PONG avec `CD_RELEASE_VERSION`. Le fallback contrôlé dans `cd_product_version.h` vaut `2.1.2`, et `version.properties` définit également la version produit `2.1.2`. Les fixtures des clients Android de référence et des tests de communication attendent déjà `2.1.2`.
+- Correction des deux validateurs de l'application CamaroDiag : découverte ASCII et CD/1 binaire attendent maintenant `PONG CamaroDiagConnectors 2.1.2`. Le rapport ASCII expose aussi `firmwareId=2.1.2`. La version de l'application et la version firmware restent cohérentes avec la source unique du dépôt.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/CamaroDiagConnectorDiscovery.kt` et `communication/src/main/java/com/camarodiag/gen5/data/obd/CamaroDiagConnectorBinaryDiscovery.kt`.
+- Commits : `912b5ff9fd0ca2c52b081bcedc29f371929997db` (ASCII), `8fa9845ea0bb2a115709619b4218cc6c1379e706` (CD/1).
+- Revue statique des valeurs source et des fixtures de référence uniquement. Aucun test, build, compilation, CI, appareil USB ou firmware physique utilisé.
+- Cette correction remplace la conclusion erronée de l'entrée précédente du même jour ; aucun fichier firmware n'a été modifié.
