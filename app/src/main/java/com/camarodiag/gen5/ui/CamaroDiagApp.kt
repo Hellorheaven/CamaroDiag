@@ -1168,6 +1168,21 @@ fun CamaroDiagApp(
                                 onExportLfx2012FuelHistory = { withExportFolder {
                                     viewModel.exportLfx2012FuelHistory("CamaroDiag_LFX_fuel_${System.currentTimeMillis()}.csv")
                                 } })
+                        } else if (vehicle.modelYear in 2013..2015 && vehicle.engine.rpo == "LFX") item {
+                            LfxFuelSurveyCard(
+                                state = calibrationWorkspace,
+                                vehicle = vehicle,
+                                isConnected = viewModel.canConsoleReadObd(),
+                                canReadSurvey = viewModel.canReadLfxFuelSurvey(),
+                                fuelSurveyAvailable = viewModel.canReadPhysicalFuelSurvey(),
+                                canExportFuelHistory = viewModel.canExportLfx2012FuelHistory(),
+                                busy = fuelBusy,
+                                onRead = { if (!fuelBusy) viewModel.readLfx2012FuelSnapshot() },
+                                onStop = viewModel::stopLfx2012FuelSnapshot,
+                                onExport = { withExportFolder {
+                                    viewModel.exportLfx2012FuelHistory("CamaroDiag_LFX_fuel_${System.currentTimeMillis()}.csv")
+                                } }
+                            )
                         } else if (!(vehicle.modelYear in 2013..2015 && vehicle.engine.rpo == "LFX")) item {
                             Text(stringResource(R.string.flexfuel_vehicle_not_qualified), color = TextMuted)
                         }

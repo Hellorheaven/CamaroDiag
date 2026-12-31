@@ -1088,6 +1088,8 @@
     <string name="flexfuel_lfx2012_retained_sample">Observation antérieure datée conservée ; la dernière acquisition n’a pas abouti.</string>
     <string name="flexfuel_lfx2012_title">FlexFuel LFX 2012 : identification du calculateur (lecture seule)</string>
     <string name="flexfuel_lfx2012_read_fuel">Lire l’éthanol ECU et les corrections carburant (lecture seule)</string>
+    <string name="flexfuel_lfx_survey_title">Observations carburant SAE en direct (LFX 2013–2015)</string>
+    <string name="flexfuel_lfx_survey_scope">Relevé SAE Mode 01 en lecture seule. Seuls les PID annoncés par l’ECU sont interrogés et chaque valeur est liée au même calculateur moteur répondant, avec VIN vérifié. Cela ne prouve ni la présence d’un capteur d’éthanol, ni l’activation FlexFuel, ni la compatibilité E85.</string>
     <string name="flexfuel_lfx2012_reading_fuel">Lecture physique des PID SAE Mode 01…</string>
     <string name="flexfuel_lfx2012_source_j2534">J2534 Windows</string>
     <string name="flexfuel_lfx2012_source_elm">OBD physique ELM/STN</string>

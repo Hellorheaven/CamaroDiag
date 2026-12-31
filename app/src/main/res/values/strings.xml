@@ -1085,6 +1085,8 @@
     <string name="flexfuel_lfx2012_retained_sample">Previous dated observation retained; the latest acquisition did not complete.</string>
     <string name="flexfuel_lfx2012_title">2012 LFX FlexFuel: ECU identification (read-only)</string>
     <string name="flexfuel_lfx2012_read_fuel">Read ECU ethanol and fuel trims (read-only)</string>
+    <string name="flexfuel_lfx_survey_title">Live SAE fuel observations (LFX 2013–2015)</string>
+    <string name="flexfuel_lfx_survey_scope">Read-only SAE Mode 01 survey. Only ECU-advertised PIDs are requested and every value is tied to the same VIN-verified primary powertrain responder. This does not prove a fitted ethanol sensor, FlexFuel activation or E85 compatibility.</string>
     <string name="flexfuel_lfx2012_reading_fuel">Reading physical SAE Mode 01 PIDs…</string>
     <string name="flexfuel_lfx2012_source_j2534">Windows J2534</string>
     <string name="flexfuel_lfx2012_source_elm">physical ELM/STN OBD</string>

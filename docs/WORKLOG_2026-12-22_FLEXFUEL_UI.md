@@ -5608,3 +5608,13 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Fichiers modifiés : `app/src/main/java/com/camarodiag/gen5/ui/ConnectionViewModel.kt`, `app/src/main/res/values/strings.xml` et `app/src/main/res/values-fr/strings.xml`.
 - Revue statique des trois messages exacts émis par `J2534Device.OpenAutomatic` et du bloc de présentation Android. Aucun test, build, compilation, CI, connexion J2534 réelle ou communication ECU exécuté.
 - L'issue #144 reste ouverte : la détection HS-CAN est déjà implémentée, mais la couverture SW-CAN automatique et la validation physique des profils restent distinctes et ne sont pas déclarées résolues par cette amélioration d'affichage.
+
+## 2026-12-31 — extension du relevé SAE carburant LFX 2013–2015
+
+- Le transport physique possédait déjà un relevé SAE Mode 01 strict : découverte des pages de PID annoncés, lecture des PID 0x51/0x52 et corrections 0x06–0x09, attribution au répondant primaire 7E8/18DAF110, contrôle du VIN avant/après et absence de fallback ELM lorsque J2534 est sélectionné.
+- Le relevé et son historique étaient néanmoins bloqués au profil LFX 2012, alors que ces échanges restent des PID SAE standard et que le périmètre applicatif FlexFuel couvre les Camaro LFX 2012–2015.
+- Ajout de `isFuelSurveyProfile` pour la plage 2012–2015 ; la garde `isTargetProfile` reste strictement limitée à 2012 pour le parcours d'identité/calibration spécifique. Les fonctions de relevé, épinglage et export de l'historique utilisent la nouvelle garde ; aucune garde d'identité OEM n'est élargie.
+- Ajout d'une carte de relevé autonome pour LFX 2013–2015 dans l'onglet FlexFuel. Elle affiche les valeurs ECU réellement rapportées, les états PID non annoncé/absence de réponse, le type carburant SAE, le répondant, l'horodatage et l'export d'historique. Elle ne réutilise pas les références de pièces, l'identité ou le précontrôle spécifiques à 2012.
+- Les ressources FR/EN précisent le périmètre et les limites. Aucun DID, service GM, adresse mémoire ou statut d'activation FlexFuel n'est ajouté. Aucune écriture ni action ECU.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt`, nouveau `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelFuelSurveyCard.kt`, ressources `values/strings.xml` et `values-fr/strings.xml`.
+- Revue statique des gardes et du chemin d'acquisition uniquement. Aucun test, build, compilation, CI, communication ECU ou essai physique exécuté.

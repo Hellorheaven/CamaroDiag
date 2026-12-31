@@ -14,15 +14,19 @@ object Lfx2012FuelReadOnly {
     const val LTFT_BANK_2 = 0x09
     val PIDS = listOf(ETHANOL, STFT_BANK_1, LTFT_BANK_1, STFT_BANK_2, LTFT_BANK_2)
 
-    /** A selected profile is only the intended target, not proof of the
-     * fitted engine, ECU or active calibration. Reject contradictory model years. */
-    fun isTargetProfile(modelYear: Int, engineCode: String, vin: String?): Boolean {
+    /** A selected LFX profile is only a survey target, not proof of fitted hardware,
+     * ethanol sensor presence, FlexFuel activation or calibration compatibility. */
+    fun isFuelSurveyProfile(modelYear: Int, engineCode: String, vin: String?): Boolean {
         val normalized = vin?.trim()?.uppercase(java.util.Locale.ROOT) ?: return false
-        return modelYear == 2012 && engineCode.equals("LFX", ignoreCase = true) &&
+        return modelYear in 2012..2015 && engineCode.equals("LFX", ignoreCase = true) &&
             normalized.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
             com.camarodiag.gen5.domain.model.VehicleVinMatcher.isCamaroCandidate(normalized) &&
-            com.camarodiag.gen5.domain.model.VehicleVinMatcher.modelYearFromVin(normalized) == 2012
+            com.camarodiag.gen5.domain.model.VehicleVinMatcher.modelYearFromVin(normalized) == modelYear
     }
+
+    /** The special calibration-identity follow-up remains restricted to the 2012 path. */
+    fun isTargetProfile(modelYear: Int, engineCode: String, vin: String?): Boolean =
+        modelYear == 2012 && isFuelSurveyProfile(modelYear, engineCode, vin)
 
     /** ELM is an identification candidate only; the acquisition verifies the
      * physical responder. J2534 must already select the primary OBD ECU. */

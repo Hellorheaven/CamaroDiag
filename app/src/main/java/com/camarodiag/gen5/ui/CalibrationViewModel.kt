@@ -552,6 +552,21 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
 
     internal fun deleteFlexFuelArchive(token: FlexFuelArchiveContext, entry: FlexFuelArchiveStore.Entry) = runFlexFuelArchive(token) { scope, guard -> flexFuelArchiveStore.delete(scope, entry, guard); null }
     fun canReadPhysicalFuelSurvey(): Boolean = obdManager.isPhysicalFuelSurveyAvailable()
+    /** Live SAE fuel survey admission for the supported LFX 2012–2015 range.
+     * This grants read-only PID acquisition only; it is not FlexFuel activation evidence. */
+    fun canReadLfxFuelSurvey(): Boolean {
+        val vehicle = _vehicle.value
+        val vin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
+        val state = _calibrationWorkspace.value
+        return Lfx2012FuelReadOnly.isFuelSurveyProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
+            hasPremiumLicense() && !functionalCampaignBlocked() &&
+            !obdManager.isSimulationActive && !obdManager.isDemoMode &&
+            obdManager.isPhysicalFuelSurveyAvailable() &&
+            !state.isReading && !state.isGmlanReading && !state.isFuelSnapshotReading &&
+            !hasPendingFuelSnapshotCleanup() && !state.isJ2534BridgeConnecting &&
+            !state.isJ2534MemoryCapturing && !state.isUdsReading && !state.doIpReading &&
+            !state.doIpGatewayReading && !state.isObdbSignalReading
+    }
 
     /** A cancelled acquisition keeps the transport reserved until its coroutine has released it. */
     private fun hasPendingFuelSnapshotCleanup(): Boolean = fuelSnapshotJob?.isCompleted == false
@@ -576,7 +591,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             ) || !fuelHistory.matchesExportSnapshot(exportSnapshot, pinnedComparison)) return false
         val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
         val expectedSession = "account-$account-connection-$connection"
-        return Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin) &&
+        return Lfx2012FuelReadOnly.isFuelSurveyProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin) &&
             expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
             captured.all { it.identity.vin == expectedVin && it.identity.sessionId == expectedSession } &&
             isCurrentAccountGeneration(account) && currentSimulationProfile == profile &&
@@ -593,7 +608,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         }
         val vehicle = _vehicle.value
         val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
-        if (!Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin)) {
+        if (!Lfx2012FuelReadOnly.isFuelSurveyProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin)) {
             _calibrationWorkspace.update { it.copy(fuelSnapshotError = localizedContext.getString(R.string.flexfuel_lfx2012_profile_required), fuelSnapshotCancelled = false) }
             return
         }
@@ -734,7 +749,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         val history = state.fuelHistorySummary ?: return false
         val selected = _vehicle.value
         val vin = selected.vin.trim().uppercase(java.util.Locale.ROOT)
-        return Lfx2012FuelReadOnly.isTargetProfile(selected.modelYear, selected.engine.rpo, vin) &&
+        return Lfx2012FuelReadOnly.isFuelSurveyProfile(selected.modelYear, selected.engine.rpo, vin) &&
             sample.verifiedVin == vin && history.session.vin == vin &&
             history.session.sessionId == "account-$accountSessionGeneration-connection-$connectionAttemptGeneration" &&
             history.session.source == sample.source && history.session.responder == sample.verifiedResponder &&
@@ -764,7 +779,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 // available; the initial UI predicate alone can become stale
                 // between rendering and dispatching this action.
                 canReadPhysicalFuelSurvey() && fuelSnapshotJob?.isCompleted != false &&
-                Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
+                Lfx2012FuelReadOnly.isFuelSurveyProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
                 sample.verifiedVin == vin && sample.hasReportedFuelData &&
                 history.session.vin == vin && history.session.sessionId == expectedSession &&
                 history.session.source == sample.source &&
@@ -804,7 +819,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         return hasPremiumLicense() && !functionalCampaignBlocked() &&
             !obdManager.isSimulationActive && !obdManager.isDemoMode &&
             fuelSnapshotJob?.isCompleted != false &&
-            Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
+            Lfx2012FuelReadOnly.isFuelSurveyProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
             history.session.vin == vin && history.session.sessionId == sessionId &&
             history.pinnedReferenceAtUtcMillis != null && history.count > 0 &&
             !state.isFuelSnapshotReading && !state.isReading && !state.isGmlanReading &&
@@ -832,7 +847,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
                 vehicle == _vehicle.value && profile == currentSimulationProfile && hasPremiumLicense() &&
                 !functionalCampaignBlocked() && !obdManager.isSimulationActive && !obdManager.isDemoMode &&
                 fuelSnapshotJob?.isCompleted != false &&
-                Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
+                Lfx2012FuelReadOnly.isFuelSurveyProfile(vehicle.modelYear, vehicle.engine.rpo, vin) &&
                 previousSummary.session.vin == vin &&
                 previousSummary.session.sessionId == expectedSession &&
                 previousSummary.pinnedReferenceAtUtcMillis == pinnedTimestamp &&
@@ -868,7 +883,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
         if (!requirePremiumLicense()) return
         val vehicle = _vehicle.value
         val expectedVin = vehicle.vin.trim().uppercase(java.util.Locale.ROOT)
-        if (!Lfx2012FuelReadOnly.isTargetProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin)) {
+        if (!Lfx2012FuelReadOnly.isFuelSurveyProfile(vehicle.modelYear, vehicle.engine.rpo, expectedVin)) {
             _calibrationWorkspace.update {
                 it.copy(message = localizedContext.getString(R.string.flexfuel_lfx2012_profile_required))
             }
@@ -905,7 +920,7 @@ internal class CalibrationViewModel(archiveRoot: File, private val host: MainVie
             !obdManager.isDemoMode && !functionalCampaignBlocked() &&
             connectionAttemptGeneration == connection && fuelSnapshotGeneration == generation &&
             _vehicle.value == vehicle && hasPremiumLicense() &&
-            Lfx2012FuelReadOnly.isTargetProfile(
+            Lfx2012FuelReadOnly.isFuelSurveyProfile(
                 vehicle.modelYear, vehicle.engine.rpo, expectedVin
             ) && expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
             observed.all { it.identity.vin == expectedVin && it.identity.sessionId == expectedSession } &&
