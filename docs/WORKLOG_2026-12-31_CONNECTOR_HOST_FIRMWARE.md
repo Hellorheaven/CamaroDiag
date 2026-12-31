@@ -19,3 +19,13 @@
 - Référence fabricant consultée : https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/salesdrawingpdf/430/43025/430251210_sd.pdf
 - Mise à jour du contrat matériel/firmware, commit `4ab68b13ce221bfd291c00f06eb5772b3b25c21e`.
 - Aucun code firmware, schéma, PCB ou test matériel ajouté/exécuté.
+
+## Suite — plan de cavités et audit firmware hôte
+
+- Dessins Molex examinés : SD-43025-002 (réceptacle 43025-2010, 20 circuits), SD-43045-005 (header vertical traversant, 20 circuits, finitions A/B/C/D) et SD-43030-XXXX (contacts femelles).
+- Correction importante de nomenclature : le header 43045-2013 est en finition B (or sélectif 0,381 µm côté contact, étain côté queue). Le terminal 43030-0001 est étamé côté contact ; il est écarté pour cette combinaison. Le terminal 43030-0002 est en finition B or sélectif 0,381 µm côté contact, étain côté sertissage, 20–24 AWG, et constitue le nouveau candidat cohérent. Le boîtier 43025-2010 accepte les contacts femelles de la série 43030.
+- Repérage Molex établi sur les vues fabricants : côté face d'accouplement du boîtier câble, rangée basse 1→10 de gauche à droite et rangée haute 11→20 de gauche à droite ; côté composants du header PCB, les deux rangées sont vues en miroir. Le contrat établit une correspondance cavité N ↔ contact logique 2×10 N. L'orientation physique du connecteur 2×10 côté base reste ouverte car sa référence n'est pas encore sélectionnée.
+- Audit du firmware existant : `host_interface_policy.h` et `host_session_arbiter.h` existent déjà avec une politique d'admission et une propriété exclusive par génération. Ils ne gèrent pas encore heartbeat/bail temporel, déconnexion ou protocole de transport, ne font aucune E/S matérielle et ne sont pas intégrés dans le `main.cpp` de découverte USB. Le fichier de test natif dédié existe mais n'a pas été exécuté.
+- Mise à jour de `rev-a4-sbc-host-connector-spec.md` et `rev-a4-host-firmware-contract.md`.
+- Aucune compilation, aucun test, aucune CI, aucun achat, aucune fabrication ni essai matériel réalisés.
+- Prochaine étape : figer le choix mécanique du connecteur 2×10 côté base et dessiner le faisceau avec les deux vues d'accouplement ; côté firmware, concevoir l'intégration du broker à partir de l'arbitre existant sans exposer de commandes de sortie matérielle et sans déclarer les transports non implémentés.
