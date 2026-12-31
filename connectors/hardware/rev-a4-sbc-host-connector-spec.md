@@ -263,11 +263,11 @@ La famille Micro-Fit 3.0 est présélectionnée pour son pas de 3,00 mm, son for
 |---|---|---|
 | Embase PCB mâle | Molex 43045-2013 | 20 circuits, 2 rangées, vertical, traversant, pas 3,00 mm, boîtier shrouded, détrompage PCB, hauteur accouplée annoncée 17,64 mm |
 | Boîtier câble femelle | Molex 43025-2010 | 20 circuits, 2 rangées, pas 3,00 mm, verrouillage et polarisation côté accouplement |
-| Contacts femelles | Molex 43030-0001 | Candidat de contact femelle étamé pour conducteurs 24–20 AWG ; confirmer compatibilité avec le boîtier et section de fil lors du dossier de fabrication |
+| Contacts femelles | Molex 43030-0002 | Contact femelle à placage or sélectif, 20–24 AWG, en bande (chain), placage de contact 0,381 µm et étamage côté sertissage ; choisi pour correspondre à la finition B du header 43045-2013 |
 
-Fiches fabricant : [43045-2013](https://www.molex.com/en-us/products/part-detail/0430452013), [43025-2010](https://www.molex.com/en-us/products/part-detail/430252010), [43030-0001](https://www.molex.com/en-us/products/part-detail/430300001).
+Fiches et dessins fabricant : [header 43045-2013 — dessin SD-43045-005](https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/salesdrawingpdf/430/43045/430451014_sd.pdf), [boîtier 43025-2010 — dessin SD-43025-002](https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/salesdrawingpdf/430/43025/430251210_sd.pdf), [terminal femelle 43030-0002 — dessin SD-43030-XXXX](https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/salesdrawingpdf/430/43030/430300002_sd.pdf).
 
-La référence 43045-2013 est signalée par Molex avec des informations de catalogue limitées ; obtenir et archiver son dessin officiel avant empreinte. Vérifier également la compatibilité explicite du couple 43045-2013 / 43025-2010 et le terminal exact dans les tableaux d'accouplement Molex. La géométrie d'orientation et la numérotation des cavités devront être dessinées sur le schéma pour éviter toute inversion du faisceau.
+Les dessins fabricants SD-43045-005 et SD-43025-002 confirment respectivement le header vertical traversant de 20 circuits et l'accouplement de la série 43025 avec la série 43045. Le dessin SD-43030-XXXX classe 43030-0002 comme contact femelle 20–24 AWG, finition B or sélectif, en bande. Cette finition B correspond à celle du header 43045-2013 : or sélectif 0,381 µm sur la zone de contact et étain sur la terminaison. Le précédent candidat 43030-0001 (étain sur la zone de contact) est donc écarté pour cette combinaison. Les dimensions du dessin header donnent un pas de 3,00 mm, une implantation traversante et un pas de rangées de 3,00 mm ; reprendre les cotes et tolérances du dessin officiel, sans recréer une empreinte depuis les seules valeurs résumées.
 
 Le câble doit être assemblé et contrôlé en usine : sertissage des 20 contacts, insertion dans le boîtier, contrôle de rétention et test de continuité/contact par contact. Aucun outil de sertissage ne sera demandé à l'utilisateur. Les contacts non utilisés restent câblés NC ou absents selon le plan de faisceau final ; aucune broche non utilisée ne doit être reliée à une alimentation par commodité.
 
@@ -286,7 +286,7 @@ Le composant est CMS : il sera monté par le fabricant du PCB. La disposition do
 | Header empilable femelle Pi 2×20, extra-haut | 1 | Famille définie ; référence fabricant à trouver |
 | Embase Micro-Fit 3.0 verticale 20 circuits | 1 | Candidat 43045-2013 |
 | Boîtier câble Micro-Fit 3.0 femelle 20 circuits | 1 | Candidat 43025-2010 |
-| Contacts femelles sertis | Jusqu'à 20 | Candidat 43030-0001 ; faisceau usine |
+| Contacts femelles sertis | Jusqu'à 20 | Candidat retenu 43030-0002, finition or B, 20–24 AWG ; faisceau usine |
 | Protection ESD 4 voies | 1 | Candidat TPD4E05U06-Q1 |
 | Résistances série 0 Ω / empreintes configurables | 4 | Valeur finale non fixée |
 | Straps d'identification HOST_ID0/1 | 2 | Codage et valeurs à définir |
@@ -297,7 +297,7 @@ Cette liste ne contient pas l'alimentation 5 V séparée du Pi, son câble USB, 
 
 ### Décisions de conception à conserver
 
-- Micro-Fit 3.0 est la famille candidate retenue pour le connecteur 2×10 côté CamaroDiag, mais le couple exact n'est pas gelé avant vérification des dessins et accouplements.
+- Micro-Fit 3.0 est la famille retenue au niveau de la combinaison documentaire : header 43045-2013 finition B + réceptacle 43025-2010 + contacts femelles 43030-0002 finition B. Les dimensions et l'orientation sont confirmées par les dessins de série ; l'empreinte KiCad, l'intégration mécanique au boîtier et le faisceau de production restent à valider.
 - Le header Pi 2×20 sera extra-haut si nécessaire au dégagement des ports ; son numéro de pièce reste ouvert.
 - Les composants CMS seront assemblés en usine et le faisceau serti sera livré terminé.
 - La carte reste passive : aucun changement de l'architecture de sécurité, aucune commande TX ou alimentation ECU par l'adaptateur.
@@ -313,4 +313,4 @@ Cette liste ne contient pas l'alimentation 5 V séparée du Pi, son câble USB, 
 - définir le Device Tree/profil logiciel et le nommage stable du port série ;
 - faire valider l'implantation et le détrompage par les dessins mécaniques du fabricant avant empreinte KiCad.
 
-**État :** brochage fonctionnel candidat rédigé. Connecteur physique exact, courants, protections, adaptateurs SBC, protocole UART et schéma restent non gelés. Aucun achat, schéma KiCad, build, test, CI ou essai physique n'a été réalisé par cette étape.
+**État :** couple Molex et terminal de même finition identifiés sur dessins fabricants. Le plan logique de cavités 1–20 est maintenant documenté dans le contrat hôte ; l'orientation physique du connecteur 2×10 côté base reste liée au choix de son modèle exact. Les courants, protections, adaptateurs SBC, protocole UART et schéma restent à finaliser. Aucun achat, schéma KiCad, build, test, CI ou essai physique n'a été réalisé par cette étape.
