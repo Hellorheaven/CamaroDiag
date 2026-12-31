@@ -5576,3 +5576,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Le total connu des trois références matérielles (DevKitC-1 10,50 €, SN65HVD230 4,75 €, cordons 1,85 €) est 17,10 € TTC, hors câble USB et livraison.
 - Fichier modifié : `connectors/hardware/rev-a4-prototype-purchase-list.md`. Commit : `321ecaaa292e90afba8d9b04f995d78e2231c90b`.
 - Aucune commande passée. Usage toujours limité à la table, sans DLC, véhicule ou ECU.
+
+
+## 2026-12-31 — correction de l'identité firmware du Connector dans Android
+
+- Revue du parcours USB direct : `ConnectionViewModel.discoverCamaroDiagConnector` → `BluetoothObdManager.discoverCamaroDiagConnector` → découverte ASCII ou CD/1 binaire → fermeture de la sonde USB isolée. Le chemin reste strictement découverte seulement et ne crée pas de canal ECU.
+- Écart bloquant trouvé entre les clients Android et le firmware embarqué : les deux validateurs Android attendaient `PONG CamaroDiagConnectors 2.1.2`, alors que les réponses réellement codées dans `connectors/firmware/esp32s3/src/main.cpp` et `discovery_session.h`, ainsi que les clients Windows/Linux de référence, annoncent `PONG CamaroDiagConnectors 0.1.0`. L'identification Android rejetait donc systématiquement la réponse canonique du firmware.
+- Correction des validateurs ASCII et CD/1 Android vers la version firmware effectivement annoncée `0.1.0`. Le `firmwareId` de la capacité rapportée par la découverte ASCII est aligné sur cette même valeur. La version de l'application CamaroDiag reste distincte et n'est pas modifiée.
+- Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/CamaroDiagConnectorDiscovery.kt`, `communication/src/main/java/com/camarodiag/gen5/data/obd/CamaroDiagConnectorBinaryDiscovery.kt`.
+- Commits : `eb5b7ecfb66c2979f49a76405cf9aad7e905285a` (ASCII), `1c9c187f6e3db6b0ce660a1f20746fdc429715ba` (CD/1).
+- Revue statique des chaînes canoniques et du chemin d'appel uniquement. Aucun test, build, compilation, CI, appareil USB ou firmware physique utilisé.
+- Limite restante : la découverte doit encore être qualifiée sur la carte réelle ; les capacités CAN/ECU restent désactivées. Prochaine action : poursuivre le raccordement des couches de transport et de session du Connector sans activer TWAI tant que le profil de carte et l'interlock matériel ne sont pas définis.
