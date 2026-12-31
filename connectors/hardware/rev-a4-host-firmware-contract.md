@@ -240,3 +240,25 @@ Le profil C++ ne doit être ajouté qu'après définition du schéma de reset :
 Le fichier `connectors/firmware/esp32s3/platformio.ini` ne définit actuellement aucune valeur `CD_UPDATE_ISOLATION_GPIO` dans les environnements `esp32s3-secure-usb-update` et `esp32s3-integrity-usb-update`. Le `main.cpp` garde donc ces compositions inactives tant qu'un profil de carte explicite ne fournit pas cette broche. Aucun GPIO candidat du budget SPI/UART n'est implicitement réservé ou utilisé par ces environnements à ce stade. Ne pas attribuer arbitrairement une broche d'isolation : elle doit provenir du schéma d'un interverrouillage USB exclusif indépendant, avec polarité et état sûr documentés.
 
 **Conclusion :** la faisabilité logique du budget GPIO est confirmée, mais la révision de la carte, les états électriques de reset et le schéma de l'interlock restent des conditions de gel. Aucun profil C++ GPIO, runtime UART/CH/1 ou pilote SPI inter-MCU n'est ajouté par cette revue.
+
+
+## 8. Correction de sélection NSS après revue des glitches au démarrage
+
+Le tableau 7 ci-dessus décrivait un mapping préliminaire. La lecture du tableau 2-2 du datasheet ESP32-S3 v2.2 montre que GPIO1 et GPIO10, utilisés auparavant comme NSS, présentent un glitch bas typique d'environ 60 µs au démarrage. Ces broches ne doivent donc pas être retenues comme sélections actives-bas directes des STM32.
+
+**Mapping candidat corrigé — il remplace le précédent :**
+
+| Fonction | SPI2 / STM32-A | SPI3 / STM32-B |
+|---|---:|---:|
+| SCK | GPIO7 | GPIO12 |
+| MOSI | GPIO8 | GPIO13 |
+| MISO | GPIO9 | GPIO14 |
+| NSS_N | GPIO47 | GPIO21 |
+| READY | GPIO10 | GPIO1 |
+| FAULT_N | GPIO11 | GPIO2 |
+
+Les deux NSS sont ainsi placés sur GPIO21 et GPIO47, non répertoriés parmi les broches présentant le glitch bas de démarrage du tableau 2-2. Les GPIO1/2 et GPIO7–14 affectés aux signaux de données ou de supervision peuvent présenter ce glitch : READY doit donc être défini actif haut (un glitch bas reste « non prêt ») et FAULT_N actif bas (un glitch bas reste « défaut »). Les NSS doivent en plus recevoir des résistances externes de rappel à l'état inactif côté STM32. SCK doit être défini au repos bas si le mode SPI choisi le permet ; aucune transaction n'est acceptée avant READY stable et validation de framing côté STM32.
+
+Ce pinout route **les deux bus par matrice GPIO**. SPI2 ne peut pas conserver son chemin IO_MUX natif puisque NSS_A est déplacé sur GPIO47 ; SPI3 utilise également la matrice. La documentation ESP-IDF v4.4.7 indique une limite générale de 40 MHz pour SPI via matrice et une limite de 26 MHz pour le full-duplex via matrice. Ces chiffres sont des limites du pilote documentées, pas une qualification du matériel ; la fréquence d'exploitation devra être déterminée ultérieurement avec les délais MISO, le routage et les charges réelles. Aucun débit ni fréquence de production n'est déclaré.
+
+Cette correction évite le risque de sélection parasite associé aux glitches des GPIO1/10. Elle ne remplace pas l'interlock matériel local, le maintien en reset des STM32 si nécessaire, ni la vérification des états de toutes les lignes au démarrage. Le profil C++ reste volontairement inchangé.
