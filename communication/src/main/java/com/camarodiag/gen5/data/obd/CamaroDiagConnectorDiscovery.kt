@@ -133,7 +133,7 @@ object CamaroDiagConnectorDiscovery {
     /** Shared policy for both public discovery formats; neither grants ECU access. */
     internal fun verifyReplies(exchange: (Int) -> String, ensureActive: () -> Unit): Report {
         val ping = exchange(1)
-        if (ping != "PONG CamaroDiagConnectors 0.1.0") throw IOException("Unsupported connector identity/version")
+        if (ping != "PONG CamaroDiagConnectors 2.1.2") throw IOException("Unsupported connector identity/version")
         val caps = exchange(2)
         if (caps != EXPECTED_CAPS)
             throw IOException("Prototype capability response differs from the published read-only firmware")
@@ -141,6 +141,6 @@ object CamaroDiagConnectorDiscovery {
         if (status != "STATUS mode=prototype write=disabled")
             throw IOException("Unsupported connector status")
         ensureActive()
-        return Report("0.1.0", listOf(ping, caps, status))
+        return Report("2.1.2", listOf(ping, caps, status))
     }
 }
