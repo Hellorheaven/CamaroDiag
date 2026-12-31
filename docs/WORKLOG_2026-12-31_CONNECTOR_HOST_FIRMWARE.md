@@ -107,3 +107,11 @@
 - Aucun build, test, CI, achat, fabrication ou essai matériel exécuté.
 - Sources : datasheet Espressif ESP32-S3 v2.2, tableau 2-2 et fonctions IO_MUX ; guide DevKitC-1 v1.1 ; ESP-IDF v4.4.7 ESP32-S3 SPI Master Driver.
 - Suite : vérifier le comportement électrique de NSS sur GPIO21/47 au reset et définir les pulls externes, les états READY/FAULT et le mode SPI avant de créer le profil C++.
+
+
+## Vérification du mode SPI déjà exigé par le helper STM32
+
+- Lecture de `stm32g4/src/j1979_spi_port.cpp` et `j1979_spi_port.h` : `StmJ1979SpiPort::admitted()` exige SPI esclave 2 lignes, 8 bits, MSB first, CPOL bas et CPHA première transition, soit mode SPI 0.
+- Le mode 0 confirme un SCK au repos bas, cohérent avec les glitches bas transitoires documentés sur GPIO7–14 ; les NSS restent déplacés vers GPIO21/47, hors de la liste des glitches de démarrage.
+- Le helper SPI n'est toujours pas instancié dans `stm32g4/src/main.cpp`, qui reste en bring-up inerte et broches en entrée. Cette lecture ne prouve aucune liaison SPI fonctionnelle.
+- Aucun changement de code, build, test ou CI.
