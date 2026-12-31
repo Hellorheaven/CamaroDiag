@@ -85,6 +85,13 @@ internal fun FlexFuelObdParameterStatusPanel(
         // substituted with a vendor's calibration-area programming method.
         service = FlexFuelObdParameterPlan.ServiceFamily.UNKNOWN
     )
+    // The current Mode 09 adapter API returns CALID/CVN lists without a
+    // per-responder mapping. Preserve them as observations for the operator,
+    // but never promote them into the E39/E39A profile evidence above.
+    val observedCalids = state.calibrationIdResponse.lineSequence()
+        .map(String::trim).filter(String::isNotEmpty).take(6).joinToString(" · ")
+    val observedCvns = state.cvnResponse.lineSequence()
+        .map(String::trim).filter(String::isNotEmpty).take(6).joinToString(" · ")
     val status = FlexFuelObdParameterPlan.assess(evidence)
     val missingRequirements = FlexFuelObdParameterPlan.missingRequirements(evidence)
     val missingIdentityFields = FlexFuelObdParameterPlan.missingIdentityFields(evidence)
@@ -102,6 +109,18 @@ internal fun FlexFuelObdParameterStatusPanel(
             color = TextMuted, fontSize = 11.sp)
         Text(stringResource(R.string.flexfuel_obd_parameters_candidate_note),
             color = TextMuted, fontSize = 11.sp)
+        if (observedCalids.isNotEmpty()) {
+            Text(stringResource(R.string.flexfuel_obd_parameters_mode09_calid, observedCalids),
+                color = TextMuted, fontSize = 11.sp)
+        }
+        if (observedCvns.isNotEmpty()) {
+            Text(stringResource(R.string.flexfuel_obd_parameters_mode09_cvn, observedCvns),
+                color = TextMuted, fontSize = 11.sp)
+        }
+        if (observedCalids.isNotEmpty() || observedCvns.isNotEmpty()) {
+            Text(stringResource(R.string.flexfuel_obd_parameters_mode09_provenance),
+                color = TextMuted, fontSize = 11.sp)
+        }
         if (modelYear == 2012) {
             Text(stringResource(R.string.flexfuel_bin_parameter_qualification_title),
                 color = CamaroAmber, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
