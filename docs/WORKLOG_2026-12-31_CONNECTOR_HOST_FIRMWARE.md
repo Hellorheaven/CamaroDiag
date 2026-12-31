@@ -50,3 +50,14 @@
 - Suite : vérifier le schéma fabricant exact de la carte ESP32-S3 N16R8 et les GPIO disponibles, puis établir une revue d'architecture de la liaison UART/RTS/CTS et des niveaux électriques avant toute implémentation CH/1.
 
 - Mise en cohérence du contrat matériel/firmware rev-A4 avec la spécification CH/1 (lien relatif vers `connectors/protocol/host-link-ch1.md`) ; commit `662f4784cb4b03f49b8a85cdaffa0d08a401a4c5`.
+
+## Affectation GPIO UART candidate — audit DevKitC-1 N16R8
+
+- Lecture du profil ESP32-S3 et du pilote TWAI : GPIO4 (TWAI TX), GPIO5 (TWAI RX) et GPIO6 (TX_GATE_N) sont déjà affectés dans le profil de bring-up ; ils ne sont pas réutilisés pour l'hôte SBC.
+- Consultation de la documentation fabricant Espressif du DevKitC-1 v1.1 : le N16R8 est le module WROOM-1 16 Mo flash / 8 Mo PSRAM ; GPIO17 expose U1TXD, GPIO18 U1RXD ; GPIO15/16 sont disponibles sur J1 avec fonctions alternatives XTAL_32K_P/N ; GPIO19/20 servent à l'USB natif ; GPIO43/44 à l'UART0 du pont USB-série ; GPIO35–37 sont utilisés par la mémoire Octal sur N16R8.
+- Proposition documentaire non gelée : UART1 TX=GPIO17 vers HOST_RX, RX=GPIO18 depuis HOST_TX ; RTS=GPIO15 vers HOST_CTS ; CTS=GPIO16 depuis HOST_RTS. L'inversion RTS/CTS est explicitée depuis le point de vue SBC. GPIO15/16 ne doivent pas être utilisés si une horloge externe 32,768 kHz est ajoutée.
+- Cette proposition évite les broches TWAI/gate, USB natif, UART0 de programmation et mémoire Octal. Elle doit encore être confrontée au schéma exact de la révision DevKitC-1, au pin-mux SPI vers les deux STM32G4, READY/FAULT, aux charges des GPIO, aux états de reset, protections et au mapping du pilote UART.
+- Mise à jour documentaire des deux contrats matériels/firmware. Aucun GPIO n'est encore ajouté au profil C++, aucun runtime CH/1 ni service Linux UART n'est intégré.
+- Source fabricant : https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html
+- Aucun build, test, CI, achat, fabrication ou essai matériel exécuté.
+- Suite : vérifier le schéma de la révision exacte du DevKitC-1 et la répartition des GPIO ESP32-S3 avec les deux liaisons SPI STM32G4 avant de geler le pinout ; ensuite seulement, définir les constantes de profil et commencer le transport UART/CH/1.
