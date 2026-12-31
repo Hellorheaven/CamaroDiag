@@ -75,3 +75,7 @@
 - Mise à jour des contrats matériel/firmware et de l'interconnexion Linux. Aucun code C++ modifié, aucun runtime SPI/UART/CH/1 activé.
 - Aucun build, test, CI, achat, fabrication ou essai matériel exécuté.
 - Prochaine étape : confirmer le support simultané SPI2/SPI3 dans la version ESP-IDF réellement fournie par PlatformIO, puis établir les états électriques et les composants d'adaptation/protection avant de créer le profil GPIO firmware.
+
+- Vérification de la documentation Espressif ESP-IDF v4.4 pour ESP32-S3 : SPI2 et SPI3 sont deux contrôleurs généralistes avec bus indépendants utilisables en mode maître ; SPI0/SPI1 sont réservés à la mémoire interne. La configuration PlatformIO actuelle vise Arduino 2.0.17 / ESP-IDF 4.4.7 : le principe d'un contrôleur maître indépendant par STM32 est donc cohérent au niveau API/documentation.
+- Le point bloquant n'est plus la disponibilité de deux contrôleurs SPI, mais la vérification des GPIO via matrice, du mode/format exact, des limites de fréquence, du DMA et des performances simultanées. Aucun pilote n'est instancié, aucune compilation ni mesure n'est effectuée.
+- Référence : https://docs.espressif.com/projects/esp-idf/en/release-v4.4/esp32s3/api-reference/peripherals/spi_master.html.
