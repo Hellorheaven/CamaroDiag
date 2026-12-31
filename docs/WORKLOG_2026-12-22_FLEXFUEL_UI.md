@@ -5620,3 +5620,10 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Revue statique des gardes et du chemin d'acquisition uniquement. Aucun test, build, compilation, CI, communication ECU ou essai physique exécuté.
 
 - Complément de revue statique : la carte 2013–2015 signale aussi explicitement lorsque la plage d'historique ne possède pas de mesure actuelle, afin de ne pas présenter un relevé ancien comme une valeur live. Le commentaire du lecteur partagé précise désormais le périmètre LFX 2012–2015.
+
+## 2026-12-31 — correction de ressource du panneau FlexFuel LFX 2013–2015
+
+- La revue statique du nouveau composant `FlexFuelFuelSurveyCard.kt` a détecté une référence à `R.string.flexfuel_lfx2012_can_rx` absente des ressources française et anglaise.
+- Ajout des deux traductions avec le paramètre de format correspondant au répondant CAN vérifié.
+- Fichiers modifiés : `app/src/main/res/values/strings.xml`, `app/src/main/res/values-fr/strings.xml` et ce journal.
+- Revue statique des clés de ressources référencées par la carte ; aucun build, compilation, test ou CI exécuté.
