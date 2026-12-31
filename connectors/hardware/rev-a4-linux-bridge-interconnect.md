@@ -171,3 +171,22 @@ La documentation officielle ESP-IDF v4.4 pour ESP32-S3 confirme que SPI2 et SPI3
 
 Cela lève le doute sur le nombre de contrôleurs disponibles, mais pas sur les performances en fonctionnement simultané, la fréquence SPI, le DMA, le routage GPIO exact ni l'intégrité du PCB. Aucun pilote n'est encore instancié.
 Référence : https://docs.espressif.com/projects/esp-idf/en/release-v4.4/esp32s3/api-reference/peripherals/spi_master.html.
+
+
+## 15. Revue de disponibilité GPIO ESP32-S3
+
+La matrice GPIO de l'ESP32-S3 permet de router les signaux d'entrée/sortie des périphériques vers des GPIO disponibles. Les affectations SPI proposées pour les deux STM32G4 sont donc réalisables au niveau du routage logique, même si les GPIO retenus ont des fonctions alternatives FSPI. Le futur pilote devra demander explicitement le routage par matrice/IO_MUX et vérifier les limites temporelles dans la configuration réelle ; cela ne constitue pas une validation de fréquence ou de débit.
+
+Le budget candidat reste :
+- UART1 hôte : GPIO17 TX, GPIO18 RX, GPIO15 RTS, GPIO16 CTS ;
+- SPI2 vers STM32-A : GPIO7/8/9/10, READY/FAULT GPIO11/12 ;
+- SPI3 vers STM32-B : GPIO13/14/21/1, READY/FAULT GPIO2/47 ;
+- GPIO4/5/6 restent affectés au prototype TWAI/TX_GATE_N ;
+- GPIO19/20 (USB natif), GPIO43/44 (UART0), GPIO35–37 (mémoire Octal N16R8), GPIO0/3/45/46 (strapping) et GPIO39–42 (réserve JTAG) ne sont pas réaffectés ;
+- GPIO48 reste libre pour couvrir les deux révisions DevKitC-1, car la LED RGB est sur GPIO48 sur la révision initiale et GPIO38 sur v1.1.
+
+Cette vérification confirme uniquement l'exposition et la disponibilité documentaire des GPIO sur la DevKitC-1. Elle ne confirme pas la révision physique de la carte, les pulls, les états reset, l'ESD, le signal-integrity, le DMA ou les performances simultanées. Les NSS doivent rester inactifs matériellement pendant le reset ; READY doit démarrer « non prêt » et FAULT dans l'état qui interdit l'admission. Les polarités, résistances et niveaux doivent être décidés dans le schéma avant le profil C++.
+
+Le chemin de mise à jour isolé n'a pas de GPIO assigné : les environnements PlatformIO secure-update/integrity-update ne définissent pas `CD_UPDATE_ISOLATION_GPIO`. Le runtime reste donc non activé sans profil matériel explicite ; ne pas réutiliser arbitrairement une broche SPI/UART pour cette fonction.
+
+Sources fabricant/SDK : datasheet ESP32-S3 v2.2, guide et schéma DevKitC-1 v1.1, guide GPIO ESP-IDF v4.4.3.
