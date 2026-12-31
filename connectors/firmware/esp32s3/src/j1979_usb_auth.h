@@ -90,6 +90,26 @@ template<bool Freeze,bool Live=false> class J1979UsbAuthSessionT {
       J1979UsbCampaign::runApplication(arbiter,owner,link,writer,profile_,scratch);
     close();return report;
   }
+  // Native ESP32-S3/TWAI path: no SPI bridge or second processor.
+  // Freeze/live scopes remain unavailable on this raw-link adapter until
+  // their application-level ownership and evidence contracts are implemented.
+  J1979UsbCampaign::Report executeNative(const uint8_t* data,size_t size,
+      HostSessionArbiter& arbiter,J1979UsbCampaign::Owner& owner,
+      J1979CanReadLink& link,J1979CampaignEvidence::Writer& writer,
+      J1979CanReadExchange::Result& scratch){
+    J1979UsbCampaign::Report report;
+    if(Freeze||Live||!poll()||!data||size!=ProofSize||!header(data,3)){close();return report;}
+    state_=State::Closed;
+    transcript_[0]=0x43;
+    uint8_t expected[TagSize]{};
+    if(!security_.hmac(transcript_,TranscriptSize,expected)||
+       !equalTag(expected,data+4)||!security_.connectionPresent()||
+       !security_.localApproval(profile_)||
+       uint32_t(security_.monotonicMs()-issued_)>=30000u||
+       !security_.grantRead(profile_)){close();return report;}
+    report=J1979UsbCampaign::run(arbiter,owner,link,writer,profile_,scratch);
+    close();return report;
+  }
   bool close(){
     state_=State::Closed;std::memset(transcript_,0,sizeof(transcript_));
     security_.revokeRead();return false;

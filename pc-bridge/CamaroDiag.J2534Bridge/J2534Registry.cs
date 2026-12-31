@@ -22,7 +22,10 @@ internal static class J2534Registry
     internal static bool IsVirtualLabProvider(string keyName, string? marker, string library) =>
         string.Equals(keyName, "CamaroDiag - Virtual PassThru Laboratory", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(marker, "CamaroDiag.CDPT1.VirtualLab.v1", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(Path.GetFileName(library), "CamaroDiagVirtualPassThru.dll", StringComparison.OrdinalIgnoreCase);
+        string.Equals(Path.GetFileName(library), "CamaroDiagVirtualPassThru.dll", StringComparison.OrdinalIgnoreCase) ||
+        // Upstream GM ECU Simulator registers this exact key in both views.
+        // Do not classify a generic PassThruShim filename as virtual by itself.
+        string.Equals(keyName, "GmEcuSim", StringComparison.OrdinalIgnoreCase);
 
     public static IReadOnlyList<J2534Adapter> Discover()
     {

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dtc_clear_outcome_active">Confirmed or pending codes are still reported. Rescan and diagnose the remaining faults.</string>
+    <string name="dtc_clear_outcome_incomplete">Readback is incomplete. The absence of codes could not be established.</string>
+    <string name="dtc_clear_outcome_permanent">Only permanent codes are reported. The ECU clears them after the required monitoring conditions are met.</string>
+    <string name="dtc_clear_outcome_empty">No standard codes were reported in the completed readback.</string>
+</resources>

@@ -1,5 +1,7 @@
 // Final-gate synthetic fixtures, never a claim of a real ECU test.
 #include "j1979_mode09_data.hpp"
+#include "gds_calibration_history_preview.hpp"
+#include "gmlan_envelope_preview.hpp"
 #include <cassert>
 #include <cstdint>
 #include <cstdlib>
@@ -29,6 +31,40 @@ bool rejected(std::string_view req,std::string_view rx){
 }
 }
 int main(){
+    {
+        namespace gm = cd::gmlan_envelope;
+        const std::string body(184,'F');
+        const auto h=gm::decode("rx","5a29"+body);
+        assert(h&&h->kind=="HISTORY_BUFFER_CANDIDATE"&&h->history_body==body);
+        const auto extra=gm::decode("rx","5A29"+body+"00");
+        assert(extra&&extra->kind=="READ_5A_REPLY"&&!extra->history_body);
+        const auto ae=gm::decode("tx","ae 01"),ee=gm::decode("rx","EE01");
+        assert(ae&&ae->kind=="CONTROL_AE_REQUEST"&&ee&&ee->kind=="CONTROL_EE_REPLY_CANDIDATE");
+        const auto negative=gm::decode("rx","7FA978"),wrong=gm::decode("rx","AE01");
+        assert(negative&&negative->kind=="NEGATIVE_REPLY"&&wrong&&wrong->kind=="UNCLASSIFIED");
+        assert(!gm::decode("unknown","A901")&&!gm::decode("tx","X1"));
+        assert(!gm::decode("rx",std::string(8192,'0')));
+        assert(gm::json(*h).find("\"paired\":false")!=std::string::npos);
+        assert(gm::json(*h).find("\"permits_transmission\":false")!=std::string::npos);
+    }
+    {
+        namespace gds = cd::gds_history;
+        const std::string data="035501020304FEDCBA9807"+std::string(160,'0')+"09";
+        const auto be=gds::decode(data,"per-slot","be"), le=gds::decode(data,"global","le");
+        assert(be&&le&&be->header=="0355"&&be->slots.size()==10&&!be->events);
+        assert(be->slots[0].calibration==0x01020304u&&be->slots[0].cvn==0xFEDCBA98u);
+        assert(be->slots[0].raw=="01020304FEDCBA9807"&&be->slots[0].counter==7u&&be->slots[9].counter==9u);
+        assert(le->events==3u&&le->slots[0].calibration==0x04030201u&&le->slots[0].cvn==0x98BADCFEu);
+        assert(!le->slots[0].counter&&le->slots[0].tail==7u);
+        const auto report=gds::json(*be);
+        assert(report.find("\"cvn_hex\":\"FEDCBA98\"")!=std::string::npos);
+        assert(report.find("\"layout_verified\":false")!=std::string::npos);
+        assert(report.find("\"permits_programming\":false")!=std::string::npos);
+        assert(!gds::decode(data+"00","global","be")&&!gds::decode(data,"auto","be"));
+        assert(!gds::decode(data,"global","auto")&&!gds::decode("GG"+data.substr(2),"global","be"));
+        const auto all=gds::decode(std::string(184,'F'),"global","be");
+        assert(all&&all->slots[9].cvn==0xffffffffu);
+    }
     using namespace cd::j1979::mode09;
     const auto vin=reply(2,"1G1FA1RXXR0123456");
     DataRecord item;

@@ -14,12 +14,20 @@ data class CanTraceFilter(
     val dataPrefix: List<Int> = emptyList(),
     val searchText: String = "",
     val fromTimestampSeconds: Double? = null,
-    val toTimestampSeconds: Double? = null
+    val toTimestampSeconds: Double? = null,
+    /** Null matches either width; an explicit width never matches an unknown source. */
+    val extendedId: Boolean? = null,
+    /** Exact capture channel when the source preserved it. */
+    val busChannel: String? = null
 ) {
     init {
         require(canId == null || canId in 0..0x1FFFFFFF) {
             "CAN ID must be a valid 11-bit or 29-bit identifier."
         }
+        require(extendedId != false || canId == null || canId <= 0x7FF) {
+            "A standard CAN identifier cannot exceed 0x7FF."
+        }
+        require(busChannel == null || busChannel.isNotBlank())
         require(dataPrefix.all { it in 0..0xFF }) {
             "Every data-prefix value must be a byte."
         }
@@ -33,6 +41,8 @@ data class CanTraceFilter(
 
     fun matches(frame: CanTraceFrame): Boolean {
         if (canId != null && frame.canId != canId) return false
+        if (extendedId != null && frame.extendedId != extendedId) return false
+        if (busChannel != null && frame.busChannel != busChannel) return false
         if (direction != null && frame.direction != direction) return false
         if (dataPrefix.size > frame.data.size) return false
         if (dataPrefix.isNotEmpty() && frame.data.take(dataPrefix.size) != dataPrefix) return false
@@ -52,29 +62,22 @@ data class CanTraceFilter(
         val normalizedQuery = query.uppercase(Locale.ROOT)
             .removePrefix("0X")
             .replace(Regex("[\\s:_-]+"), "")
+        if (normalizedQuery.isEmpty()) return true
         val idHex = frame.canId.toString(16).uppercase(Locale.ROOT)
-        val paddedIdHex = idHex.padStart(if (frame.canId <= 0x7FF) 3 else 8, '0')
+        val width = when (frame.extendedId) {
+            true -> 8
+            false -> 3
+            null -> if (frame.canId > 0x7FF) 8 else 3
+        }
+        val paddedIdHex = idHex.padStart(width, '0')
         val dataHex = frame.data.joinToString("") {
             it.toString(16).uppercase(Locale.ROOT).padStart(2, '0')
         }
-        val rawHex = frame.data.joinToString(" ") {
-            it.toString(16).uppercase(Locale.ROOT).padStart(2, '0')
-        }
-        val searchable = buildString {
-            append(idHex)
-            append(' ')
-            append(paddedIdHex)
-            append(' ')
-            append(rawHex)
-            append(' ')
-            append(dataHex)
-            append(' ')
-            append(frame.direction.name)
-            append(' ')
-            append(frame.lineNumber)
-        }.uppercase(Locale.ROOT).replace(Regex("[\\s:_-]+"), "")
-
-        return searchable.contains(normalizedQuery)
+        // Keep metadata separate from payload so a match cannot span an
+        // unrelated field boundary. Allow an ID followed by its payload.
+        return listOf(idHex, paddedIdHex, dataHex, paddedIdHex + dataHex,
+            frame.direction.name, frame.lineNumber.toString())
+            .any { it.contains(normalizedQuery, ignoreCase = true) }
     }
 
     companion object {
@@ -87,6 +90,18 @@ data class CanTraceFilter(
             return normalized.toLongOrNull(16)
                 ?.takeIf { it in 0L..0x1FFFFFFFL }
                 ?.toInt()
+        }
+
+        /** Infer width only from an explicit padded identifier or a value
+         * outside the 11-bit range. Short ambiguous inputs match either width. */
+        fun identifierIsExtended(value: String): Boolean? {
+            val id = parseCanId(value) ?: return null
+            val digits = value.trim().removePrefix("0x").removePrefix("0X").length
+            return when {
+                digits == 8 || id > 0x7FF -> true
+                digits == 3 -> false
+                else -> null
+            }
         }
 
         /** Parse a byte-prefix such as "03 22 F1" or "0x03,0x22,0xF1". */

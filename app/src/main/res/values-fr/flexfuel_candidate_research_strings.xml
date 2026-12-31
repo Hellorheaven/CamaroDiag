@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flexfuel_candidate_research_title">Recherche FlexFuel déjà réalisée — LFX 2012 E39</string>
+    <string name="flexfuel_candidate_research_summary">OS de référence %1$d : %2$d champs candidats couvrant %3$d positions d’octets dans le fichier.</string>
+    <string name="flexfuel_candidate_os_matches">L’OS lu sur le calculateur correspond à la référence, mais cela ne valide ni le sens des champs ni leurs effets.</string>
+    <string name="flexfuel_candidate_os_differs">L’OS lu sur le calculateur diffère de la référence. Les positions candidates ne doivent pas être extrapolées à cet OS.</string>
+    <string name="flexfuel_candidate_os_unverified">L’OS du calculateur réel n’a pas été confirmé physiquement ; les positions restent documentaires.</string>
+    <string name="flexfuel_candidate_evidence_warning">Les libellés GDS2, les noms de paramètres d’outils et les 15 octets candidats des BIN sont des preuves distinctes. Il manque une calibration avant/après confirmée, les checksums, la sauvegarde et la récupération.</string>
+    <string name="flexfuel_candidate_show_positions">Afficher les positions de fichier étudiées</string>
+    <string name="flexfuel_candidate_hide_positions">Masquer les positions de fichier</string>
+    <string name="flexfuel_candidate_offsets_not_acts">Positions dans les fichiers BIN privés uniquement : ni adresses ECU, ni fonctions vérifiées des octets, ni commandes diagnostiques, ni autorisation de flashage.</string>
+    <string name="flexfuel_candidate_field_activation">Activation FlexFuel candidate</string>
+    <string name="flexfuel_candidate_field_sensor">Type de capteur candidat</string>
+    <string name="flexfuel_candidate_field_diagnostic">Diagnostic capteur candidat</string>
+    <string name="flexfuel_candidate_field_frequency">Fréquence par défaut candidate</string>
+    <string name="flexfuel_candidate_field_composition_threshold">Seuil de composition candidat</string>
+    <string name="flexfuel_candidate_field_delay_volume">Volume de retard candidat</string>
+    <string name="flexfuel_candidate_field_transition_volume">Volume de transition candidat</string>
+    <string name="flexfuel_candidate_field_unknown">Champ candidat</string>
+    <string name="flexfuel_candidate_gmlan_route">Autre voie étudiée : GMLAN 0x%1$02X (DID constructeur sur 1 octet), DISTINCT du UDS 0x2E. Aucun DID FlexFuel du E39/OS 12648907 vérifié dans la définition ECU CTS ; commande désactivée.</string>
+    <string name="flexfuel_candidate_write_method">Écriture trouvée chez des outils tiers : zone de calibration E39/E39A via CAN/OBD (BitBox, MD Flasher), sans firmware complet. Ceci ne prouve pas une écriture isolée par DID.</string>
+    <string name="flexfuel_candidate_regions_prefix">Deux régions de fichier candidates (pas des secteurs ECU) : %1$s</string>
+    <string name="flexfuel_candidate_write_unqualified">Protocole constructeur OS 12648907, sommes de contrôle et récupération non qualifiés ; écriture ECU désactivée.</string>
+    <string name="flexfuel_candidate_boot_program">Programme de démarrage %1$s : identifié dans les %2$d BIN, distinct de l’OS moteur. Services 34/36 présents dans ce programme. Analyse des acquittements capturés disponible ; utilitaire de programmation spécifique encore non identifié.</string>
+    <string name="flexfuel_candidate_tuning_tools_prefix">Autres références d’outils de calibration (B0178/B0184 : pas des services OBD) : %1$s</string>
+    <string name="flexfuel_candidate_gds2_labels_prefix">Libellés diagnostiques GDS2 (distincts des paramètres de calibration) : %1$s</string>
+    <string name="flexfuel_candidate_hpt_experiments_header">Comparaisons individuelles HPT + BIN Camaro 2012 LFX (10 BIN relus le 17/12, 120 contrôles SUM/CVN concordants) :</string>
+    <string name="flexfuel_candidate_field_range"> (+%1$d octet(s))</string>
+    <string name="flexfuel_candidate_hpt_pair">ECM %1$d — %2$s : %3$s%4$s | %5$s → %6$s</string>
+    <string name="flexfuel_candidate_reference_load_sites">Lectures candidates dans le BIN de référence · %1$d</string>
+    <string name="flexfuel_candidate_experimental_mapping_warning">Ces correspondances BIN sont expérimentales. Les numéros ECM ne sont pas des DID ; aucune écriture OBD FlexFuel qualifiée.</string>
+    <string name="flexfuel_candidate_reference_bin_reads_note">BIN de référence 12648907 · Les 24 lectures repérées dans le programme restent hors des chemins directs étudiés pour les 964 entrées de lecture 22, les 71 entrées de lecture 1A et les 28 entrées d’écriture. Des appels indirects restent à vérifier.</string>
+    <string name="flexfuel_candidate_ram_checksum_block_note">3B 3B : le programme modifie cinq variables d’un bloc RAM protégé par checksum. Une sauvegarde et une restauration de ce bloc sont présentes dans cet OS ; leur déclenchement par cette commande n’est pas démontré. Les lectures 1A 3B / 22 0052 utilisent un autre emplacement. Aucun des sept réglages n’est ainsi identifié.</string>
+    <string name="flexfuel_candidate_gm_memory_read_note">Lecture mémoire GM 23 : les sept positions candidates sont hors des exclusions d’adresse de l’OS étudié. Une comparaison de traces 23/63 avec écho exact est disponible ; aucun DID constructeur ni lecture physique n’est encore qualifié.</string>
+</resources>

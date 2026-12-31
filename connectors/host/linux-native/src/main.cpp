@@ -1,6 +1,12 @@
 #define _POSIX_C_SOURCE 200809L
 #include "cf1.h"
 #include "native_evidence_io.hpp"
+#include "gds_calibration_history_preview.hpp"
+#include "flexfuel_cross_os.hpp"
+#include "e39_diagnostic_dispatch.hpp"
+#include "vat_numeric_review.hpp"
+#include "gmlan_envelope_preview.hpp"
+#include "knowledge_native.hpp"
 #include "connector_discovery.hpp"
 #include "native_interrupt.hpp"
 #include "programming_journal.hpp"
@@ -54,6 +60,7 @@
 #include "j1979_elm_can_campaign.hpp"
 #include "j1979_catalogue_projection.hpp"
 #include "j1979_isotp.h"
+#include "j1979_socketcan_bitrate.hpp"
 #include "j1979_cm1.hpp"
 #include "j1979_host_maintenance.hpp"
 #include "j1979_cu45_session.hpp"
@@ -4811,8 +4818,15 @@ int offline_cli(int argc,char** argv){
 
 static void usage(FILE *stream) {
     fprintf(stream,
-        "CamaroDiag Linux native C++20 — SAE J1979\n"
+        "CamaroDiag Linux native C++20 — SAE J1979 v" CAMARODIAG_VERSION "\\n"
         "Usage:\n"
+        "  camarodiag-native --knowledge-compare REFERENCE CANDIDATE (local binary comparison)\n"
+        "  camarodiag-native --knowledge-key-status\n"
+        "  camarodiag-native --knowledge-head (signed GitHub metadata)\n"
+        "  camarodiag-native --knowledge-inspect (download and decode in memory)\n"
+        "  camarodiag-native --knowledge-sync (update encrypted local cache)\n"
+        "  camarodiag-native --knowledge-status (offline)\n"
+        "  camarodiag-native --knowledge-query DTC|FLEXFUEL|PID:01:52 [--vehicle MAKE MODEL YEAR ENGINE] [--en] (documentary lookup, offline)\n"
         "  camarodiag-native doip --help\n"
         "  camarodiag-native discover-connector --list-ports\n"
         "  camarodiag-native discover-connector --port /dev/ttyACM0 ping|caps|status|verify [--binary]\n");
@@ -4851,6 +4865,8 @@ static void usage(FILE *stream) {
         "    Historical aliases: --addressing 11bit|29bit, --source RX (repeat), --discovery-timeout SECONDS, --budget SECONDS, --confirm-functional-pid00. Do not mix equivalent options.\n"
         "  camarodiag-native --j1979-network --interface can0 --addressing 11bit --discover-only --discovery-ms 1500 --budget-seconds 180 --output responders.json --confirm-functional-pid00\n"
         "  camarodiag-native --j1979-network --interface can0 --addressing 11bit --source 7E8 --vin VIN --output network.json --confirm-functional-pid00 --confirm-physical-channels\n"
+        "  camarodiag-native --inspect-socketcan-link --interface can0\n"
+        "  camarodiag-native --capture-socketcan-passive --interface can0 --baud 33333 --duration-ms 10000 --output NEW.csv\n"
         "  camarodiag-native probe-gmlan-identity --help\n"
         "  camarodiag-native scan-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --confirm-physical-channel [--vin VIN] [--budget 180]\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --vin VIN --budget-ms 180000 --confirm-physical-channel [--journal capture.scj]\n"
@@ -4946,6 +4962,10 @@ static void usage(FILE *stream) {
         "  camarodiag-native --inspect-j1979-native-can-plan TX RX VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --compare-j1979-dpf-reports TX RX VIN FIRST.json SECOND.json COMPARISON.json\n"
         "  camarodiag-native --assess-j1979-gm-dpf WORKSHEET.json (offline JSON assessment to stdout)\n"
+        "  camarodiag-native --inspect-gmlan-envelope tx|rx DATA_HEX (assembled application payload, offline only)\n"
+        "  camarodiag-native --inspect-flexfuel-cross-os FIRST_BIN SECOND_BIN (offline structural anchors)\n"
+        "  camarodiag-native --inspect-e39-diagnostic-dispatch ORIGINAL_BIN (offline OS 12648907)\n"
+        "  camarodiag-native --inspect-gds-calibration-history per-slot|global be|le DATA_HEX [SECOND_DATA_HEX] (92 data bytes each, offline preview or comparison)\n"
         "  camarodiag-native --audit-j1979-scr-history BEFORE_HEX AFTER_HEX DECLARED_KM (conditional offline review)\n"
         "      Linux, Windows or pinned Android CAN archives; ordered observations only, no verified chronology or activation.\n"
         "  camarodiag-native --inspect-j1979-dpf-report TX RX VIN REPORT.json ASSESSMENT.json\n"
@@ -6398,6 +6418,23 @@ static int scr_history_review_cli(int argc,char** argv){
     return 0;
 }
 int main(int argc, char **argv) {
+    if(argc==2&&(!strcmp(argv[1],"--version")||!strcmp(argv[1],"-V"))){
+        printf("CamaroDiag %s\n",CAMARODIAG_VERSION);
+        return 0;
+    }
+    // Reject mixed arguments before any hardware or network dispatch.
+    for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::gmlan_envelope::command)
+        return cd::gmlan_envelope::cli(argc,argv);
+    for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::vat_numeric::command)
+        return cd::vat_numeric::cli(argc,argv);
+    for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::e39_diagnostic_dispatch::command)
+        return cd::e39_diagnostic_dispatch::cli(argc,argv);
+    for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::flexfuel_cross_os::command)
+        return cd::flexfuel_cross_os::cli(argc,argv);
+    for(int i=1;i<argc;++i)if(std::string_view(argv[i])==cd::gds_history::command)
+        return cd::gds_history::cli(argc,argv);
+    for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--knowledge-compare")||!strcmp(argv[i],"--knowledge-key-status")||!strcmp(argv[i],"--knowledge-head")||!strcmp(argv[i],"--knowledge-inspect")||!strcmp(argv[i],"--knowledge-sync")||!strcmp(argv[i],"--knowledge-status")||!strcmp(argv[i],"--knowledge-query"))
+        return cd::knowledge::cli(argc,argv);
     // Reject mixed hardware arguments before any compatibility dispatch.
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--audit-j1979-scr-history"))
         return scr_history_review_cli(argc,argv);
@@ -6544,6 +6581,8 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"verify-legacy-freeze"))return verify_legacy_compat_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"verify-legacy"))return verify_legacy_compat_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-network"))return verify_network_compat_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"--capture-socketcan-passive"))return cd::j1979::socketcan::passive_capture_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"--inspect-socketcan-link"))return cd::j1979::socketcan::inspect_link_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"probe-gmlan-identity"))return cd::gmlan::cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-scan-can"))return verify_scan_can_cli(argc,argv);
     if(argc==5&&!strcmp(argv[1],"--inspect-j1979-historical-can-network"))return historical_can_network_cli(argv[2],argv[3],argv[4]);

@@ -8,6 +8,8 @@ namespace CamaroDiag.J2534Bridge;
 internal sealed partial class BridgeDesktopForm
 {
     private J2534Device? consoleDevice;
+    private const string ConsoleAutomaticProfile = "Auto";
+    private readonly Label consoleDetectedProfile = new() { Dock = DockStyle.Fill, AutoSize = true };
     private CancellationTokenSource? doIpConsoleDiscoveryCancellation;
     private readonly TextBox doIpConsoleHost = new() { Dock = DockStyle.Fill };
     private readonly TextBox doIpExpectedVin = new()
@@ -136,12 +138,17 @@ internal sealed partial class BridgeDesktopForm
         outer.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
         outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var fields = Grid();
-        foreach (var p in new[] { "33", "34", "35", "36", "63", "64" })
+        foreach (var p in new[] { ConsoleAutomaticProfile, "33", "34", "35", "36", "63", "64" })
             consoleProtocol.Items.Add(p);
-        consoleProtocol.SelectedItem = "33";
+        consoleProtocol.SelectedItem = ConsoleAutomaticProfile;
+        adapter.SelectedIndexChanged += (_, _) =>
+        {
+            if (!busy && consoleDevice is null) ResetConsoleAutomaticProfile();
+        };
         Row(fields, "CAN requête (hex)", consoleRequestId);
         Row(fields, "CAN réponse (hex)", consoleResponseId);
         Row(fields, "Profil de communication", consoleProtocol);
+        Row(fields, "Profil détecté / configuré", consoleDetectedProfile);
         Row(fields, "Délai réponse (ms)", consoleTimeout);
         var connectionButtons = new FlowLayoutPanel { Dock = DockStyle.Fill };
         connectionButtons.Controls.Add(consoleOpen);
@@ -1457,6 +1464,18 @@ internal sealed partial class BridgeDesktopForm
         }
     }
 
+    private void ResetConsoleAutomaticProfile()
+    {
+        if (!consoleProtocol.Items.Contains(ConsoleAutomaticProfile))
+            consoleProtocol.Items.Insert(0, ConsoleAutomaticProfile);
+        consoleProtocol.SelectedItem = ConsoleAutomaticProfile;
+        consoleDetectedProfile.Text = "";
+    }
+
+    private static string ConsoleProfileDescription(int protocol) =>
+        $"{J2534Device.ProfileBaudRate(protocol) / 1000.0:0.###} kbit/s, " +
+        $"{(protocol is 34 or 36 or 64 ? 29 : 11)} bits (profil {protocol})";
+
     private async Task OpenConsoleChannelAsync()
     {
         if (busy || consoleDevice != null) return;
@@ -1470,34 +1489,107 @@ internal sealed partial class BridgeDesktopForm
             ShowError("Aucun pilote J2534 sélectionné.");
             return;
         }
-        NativeGmlanBenchProbe.Options chosen;
+        var profile = consoleProtocol.SelectedItem?.ToString() ?? "";
+        var automatic = profile == ConsoleAutomaticProfile;
+        var adapterIndex = adapter.SelectedIndex;
+        var request = consoleRequestId.Text.Trim();
+        var response = consoleResponseId.Text.Trim();
+        var timeout = (int)consoleTimeout.Value;
+        NativeGmlanBenchProbe.Options Parse(string candidate) =>
+            NativeGmlanBenchProbe.Parse([
+                NativeGmlanBenchProbe.Command, "--adapter-index", adapterIndex.ToString(),
+                "--request-can-id", request, "--response-can-id", response, "--protocol", candidate
+            ]);
+        var candidates = new List<NativeGmlanBenchProbe.Options>();
         try
         {
-            chosen = NativeGmlanBenchProbe.Parse([
-                NativeGmlanBenchProbe.Command, "--adapter-index", adapter.SelectedIndex.ToString(),
-                "--request-can-id", consoleRequestId.Text.Trim(),
-                "--response-can-id", consoleResponseId.Text.Trim(),
-                "--protocol", consoleProtocol.SelectedItem?.ToString() ?? ""
-            ]);
+            if (automatic)
+            {
+                // This console has an explicit ECU address pair. Never guess
+                // another target, switch to single-wire pins or infer an ECU
+                // response from PassThruConnect. Only standard OBD pairs have
+                // a qualified read-only discovery request here.
+                foreach (var number in new[] { "33", "34", "35", "36" })
+                {
+                    NativeGmlanBenchProbe.Options candidate;
+                    try { candidate = Parse(number); }
+                    catch (ArgumentException) { continue; }
+                    if (StandardObdPhysicalPolicy.SupportsChannel(candidate.RequestCanId,
+                        candidate.ResponseCanId, candidate.ProtocolNumber))
+                        candidates.Add(candidate);
+                }
+                if (candidates.Count == 0)
+                    throw new ArgumentException("Auto nécessite une paire CAN physique OBD standard. Pour un autre réseau ou calculateur, choisissez le profil manuel.");
+            }
+            else candidates.Add(Parse(profile));
         }
         catch (ArgumentException ex) { ShowError(ex.Message); return; }
 
-        await RunBusyAsync(async () =>
+        consoleProtocol.Enabled = consoleRequestId.Enabled = consoleResponseId.Enabled =
+            consoleOpen.Enabled = adapter.Enabled = false;
+        consoleDetectedProfile.Text = "";
+        try
         {
-            var device = new J2534Device(selected.Adapter);
-            try
+            await RunBusyAsync(async () =>
             {
-                await Task.Run(() => device.Open(chosen.RequestCanId, chosen.ResponseCanId,
-                    chosen.Can29Bit, chosen.ProtocolNumber));
-                consoleDevice = device;
-                consoleOpen.Enabled = false;
-                consoleClose.Enabled = true;
-                ConsoleLine("SYSTEM", $"Canal ouvert : {selected.Adapter.DisplayName}, " +
-                    $"TX 0x{chosen.RequestCanId:X}, RX 0x{chosen.ResponseCanId:X}, " +
-                    $"profil {chosen.ProtocolNumber}.", Color.DarkSlateGray);
+                foreach (var chosen in candidates)
+                {
+                    var device = new J2534Device(selected.Adapter);
+                    var keep = false;
+                    try
+                    {
+                        if (automatic)
+                            ConsoleLine("SYSTEM", "Auto : essai " + ConsoleProfileDescription(chosen.ProtocolNumber), Color.DarkSlateGray);
+                        var confirmed = await Task.Run(() =>
+                        {
+                            device.Open(chosen.RequestCanId, chosen.ResponseCanId,
+                                chosen.Can29Bit, chosen.ProtocolNumber, automaticDiscovery: automatic);
+                            return !automatic || device.ConfirmStandardObdProfile(timeout);
+                        });
+                        if (!confirmed) continue;
+                        if (IsDisposed || Disposing) return;
+                        consoleDevice = device;
+                        keep = true;
+                        consoleClose.Enabled = true;
+                        consoleDetectedProfile.Text = (automatic ? "Auto confirmé : " : "Manuel (non vérifié) : ") +
+                            ConsoleProfileDescription(chosen.ProtocolNumber);
+                        ConsoleLine("SYSTEM", $"Canal ouvert : {selected.Adapter.DisplayName}, " +
+                            $"TX 0x{chosen.RequestCanId:X}, RX 0x{chosen.ResponseCanId:X}, " +
+                            consoleDetectedProfile.Text, automatic ? Color.DarkGreen : Color.DarkSlateGray);
+                        return;
+                    }
+                    catch (J2534Device.DiscoveryProfileRejectedException ex) when (automatic)
+                    {
+                        ConsoleLine("SYSTEM", "Profil non accepté : " + ex.Message, Color.DarkOrange);
+                    }
+                    finally
+                    {
+                        if (!keep)
+                        {
+                            // Do not probe another candidate if the previous
+                            // physical channel cannot be closed reliably.
+                            await Task.Run(() => device.CloseChecked());
+                            device.Dispose();
+                        }
+                    }
+                }
+                if (automatic && !IsDisposed && !Disposing)
+                {
+                    consoleProtocol.Items.Remove(ConsoleAutomaticProfile);
+                    consoleProtocol.SelectedIndex = -1;
+                    consoleDetectedProfile.Text = "Auto : aucune réponse OBD confirmée";
+                    ConsoleLine("SYSTEM", "Auto désactivé pour cette connexion. Choisissez un profil manuel.", Color.DarkOrange);
+                }
+            });
+        }
+        finally
+        {
+            if (!IsDisposed && !Disposing && consoleDevice is null)
+            {
+                consoleProtocol.Enabled = consoleRequestId.Enabled = consoleResponseId.Enabled =
+                    consoleOpen.Enabled = adapter.Enabled = true;
             }
-            catch { device.Dispose(); throw; }
-        });
+        }
     }
 
     private async Task CloseConsoleChannelAsync()
@@ -1506,11 +1598,19 @@ internal sealed partial class BridgeDesktopForm
         await RunBusyAsync(async () =>
         {
             var active = consoleDevice;
-            await Task.Run(() => active.Close());
-            active.Dispose();
-            consoleDevice = null;
-            consoleOpen.Enabled = true;
-            consoleClose.Enabled = false;
+            try { await Task.Run(() => active.CloseChecked()); }
+            finally
+            {
+                active.Dispose();
+                consoleDevice = null;
+                if (!IsDisposed && !Disposing)
+                {
+                    consoleProtocol.Enabled = consoleRequestId.Enabled = consoleResponseId.Enabled =
+                        consoleOpen.Enabled = adapter.Enabled = true;
+                    consoleClose.Enabled = false;
+                    ResetConsoleAutomaticProfile();
+                }
+            }
             ConsoleLine("SYSTEM", "Canal J2534 fermé.", Color.DarkSlateGray);
         });
     }

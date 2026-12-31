@@ -1,0 +1,116 @@
+# CamaroDiagConnector Rev A1 — schéma fonctionnel de câblage
+
+**Statut :** diagramme fonctionnel préliminaire, non fabricable. Source Mermaid versionnée ; ce fichier n’est pas un schéma KiCad et ne fournit ni empreintes ni numéros de pads PCB.
+
+Le diagramme consolide les nets et brochages documentés dans rev-a1-electrical-design.md et rev-a1-pinout-bom.md.
+
+```mermaid
+flowchart LR
+  subgraph DLC["J_OBD — DLC J1962 (fonctions candidates, à confirmer sur Camaro)"]
+    O1["1 · SWCAN"]
+    O4["4 · Chassis GND"]
+    O5["5 · Signal GND"]
+    O6["6 · CAN-H"]
+    O14["14 · CAN-L"]
+    O16["16 · VBAT"]
+  end
+  subgraph PWR["02_POWER_SUPERVISOR — architecture, composants non sélectionnés"]
+    F1["Fusible / eFuse TBD"]
+    REV["Protection inversion + TVS TBD"]
+    BUCK["Pré-régulateur automobile TBD"]
+    V5["+5V_SYS / +5V_CAN"]
+    V3["+3V3_SYS"]
+    PG["PGOOD / mesure rails"]
+    SUP["Superviseur indépendant + watchdogs TBD"]
+    LATCH["RECOVERY_LATCH matériel"]
+    ALLOW["CD_TX_ALLOW — défaut = 0"]
+    GND["GND / stratégie de jonction TBD"]
+    O4 --- GND
+    O5 --- GND
+    O16 --> F1 --> REV --> BUCK --> V5 --> V3
+    REV --> PG --> SUP --> ALLOW
+    LATCH --> SUP
+  end
+  subgraph MCU["03_MCU_USB + 04_STM32_SPI_FDCAN"]
+    USB["J_USB USB-C"]
+    ESP["ESP32-S3 module exact TBD"]
+    STM["STM32G474RET6 candidate"]
+    USB -->|"D− GPIO19 / D+ GPIO20"| ESP
+    ESP -->|"SPI master SCK/MOSI/CS"| STM
+    STM -->|"SPI MISO"| ESP
+    READY["READY / heartbeat / IRQ : pins TBD"]
+    ESP -.-> READY
+    STM -.-> READY
+    HB1["CD_HOST_ALIVE (heartbeat surveillé)"]
+    HB2["CD_STM_ALIVE (heartbeat surveillé)"]
+    REQ["CD_TX_ALLOW_REQ"]
+    ESP -.-> HB1
+    STM -.-> HB2
+    STM -.-> REQ
+  end
+  subgraph HSCAN["01_DLC_PROTECTION — HS-CAN"]
+    ESDH["Protection ESD/transitoire HS-CAN TBD"]
+    U4["U_HSCAN · TCAN1042V-Q1 SOIC-8 candidate"]
+    O6 --> ESDH --> U4
+    O14 --> ESDH --> U4
+    STM -->|"FDCAN1_TX via clamp indépendant"| U4
+    U4 -->|"RXD / FDCAN1_RX"| STM
+    V5 -->|"VCC pin 3"| U4
+    V3 -->|"VIO pin 5"| U4
+    GND -->|"GND pin 2"| U4
+    ALLOW -->|"STB pin 8 : standby par défaut"| U4
+  end
+  subgraph SWCAN["01_DLC_PROTECTION — SWCAN séparé"]
+    ESDS["Protection SWCAN TBD"]
+    U5["U_SWCAN · NCV7356D1R2G SOIC-8 candidate"]
+    O1 --> ESDS --> U5
+    STM -->|"TxD pin 1 via inhibition indépendante"| U5
+    U5 -->|"RxD pin 4"| STM
+    O16 -->|"VBAT pin 5 après protection / réseau fabricant"| U5
+    U5 -->|"LOAD pin 6 et réseau d’application"| ESDS
+    GND -->|"GND pin 8"| U5
+    ALLOW -.->|"MODE0/MODE1 : état inactif à vérifier"| U5
+  end
+  subgraph BENCH["05_BENCH_PORT — exclu du premier PCB VCI"]
+    JB["J_BENCH détrompé TBD"]
+    VREF["VREF sense / TARGET_VCC_SW"]
+    JB --> VREF
+    ALLOW -.->|"coupure matérielle dédiée requise"| VREF
+  end
+  classDef candidate fill:#fff3cd,stroke:#9a6700,color:#222;
+  classDef unresolved fill:#fce8e6,stroke:#b3261e,color:#222;
+  classDef known fill:#e7f1ff,stroke:#2457a7,color:#222;
+  class U4,U5,STM candidate;
+  class SUP,LATCH,ALLOW,READY,ESDH,ESDS,F1,REV,BUCK,JB unresolved;
+  class O1,O4,O5,O6,O14,O16,USB,ESP known;
+```
+
+## Règles de lecture
+
+- Les broches DLC 1, 6, 14 et 16 sont des affectations fonctionnelles candidates ; leur présence/fonction sur chaque Camaro 2012–2015 doit être confirmée sur le schéma GM du marché et de la variante exacte.
+- Les composants TCAN1042V-Q1 SOIC-8 et NCV7356D1R2G SOIC-8 sont des candidats, pas une BOM approuvée. Le réseau SWCAN et les protections doivent être capturés d’après les datasheets des références finales.
+- Le STM32G474RET6 et ses pins PA5/PA6/PA7, PA11/PA12, PB6 décrivent le profil prototype NUCLEO documenté, pas le pinout de production.
+- READY, IRQ, heartbeats, RECOVERY_LATCH, TX_ALLOW_REQ et les GPIO de l’interlock restent à allouer après choix des modules/packages et revue des conflits.
+- Les clamps TXD, le standby HS-CAN et le mode inactif SWCAN nécessitent un schéma matériel indépendant. Le diagramme exprime les fonctions, pas leur implémentation électrique finale.
+- L’entrée VBAT, les protections, le buck, les rails, les seuils et le superviseur ne sont pas dimensionnés. Aucune valeur ni MPN n’est présumé.
+- Le bloc BENCH est explicitement séparé et exclu du premier PCB VCI de diagnostic.
+
+## Découpage CAO recommandé
+
+1. 01_DLC_PROTECTION : J_OBD, protections, U_HSCAN, U_SWCAN et testpoints.
+2. 02_POWER_SUPERVISOR : entrée VBAT, protections, conversion, mesure et interlock TX.
+3. 03_MCU_USB : USB-C et module ESP32-S3.
+4. 04_STM32_SPI_FDCAN : STM32G4, SPI, FDCAN, reset et signaux de contrôle.
+5. 05_BENCH_PORT : carte fille distincte, non peuplée sur le premier PCB VCI.
+
+## Conditions avant capture KiCad et routage
+
+- sélectionner et vérifier les MPN exacts, packages et footprints ;
+- résoudre le superviseur/watchdog, le verrou de défaut et les étages d’inhibition ;
+- établir le budget d’alimentation/transitoires et calculer les protections ;
+- figer le pinout de production des deux MCU ;
+- confirmer le mapping DLC sur documentation GM de la Camaro ciblée ;
+- capturer les symboles et brochages depuis les bibliothèques fabricants ;
+- effectuer la revue ERC puis la revue PCB/DRC seulement au jalon de validation autorisé.
+
+Aucun Gerber, fichier de fabrication, schéma électrique qualifié ou compatibilité véhicule n’est revendiqué.

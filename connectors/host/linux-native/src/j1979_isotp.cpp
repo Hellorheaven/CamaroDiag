@@ -4,6 +4,7 @@
 #include "j1979_can.h"
 #include "j1979_freeze_scope.h"
 #include "gmlan_identity.hpp"
+#include "qualified_socket_internal.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -60,14 +61,19 @@ bool j1979_isotp_valid_interface(const char *name) {
     }
     return true;
 }
-bool j1979_isotp_open(j1979_isotp_link *link, const char *name,
-                      uint32_t tx, uint32_t rx,
-                      const volatile sig_atomic_t *cancel_flag) {
+// OEM routes may use module pairs outside the standard J1979 7E0..7E7
+// range. Only the private compiled-profile operation below can open those.
+static bool qualified_pair(uint32_t tx,uint32_t rx){
+    return tx>0&&rx>0&&tx!=rx&&tx<=0x1fffffffu&&rx<=0x1fffffffu&&
+        (tx>0x7ffu)==(rx>0x7ffu)&&tx!=0x7dfu&&(tx&0x1fff0000u)!=0x18db0000u;
+}
+static bool open_impl(j1979_isotp_link *link,const char *name,uint32_t tx,uint32_t rx,
+                      const volatile sig_atomic_t *cancel_flag,bool qualified) {
     if (!link) return false;
     *link = {};
     link->socket_fd = -1;
     if (!j1979_isotp_valid_interface(name) ||
-        !j1979_can_physical_pair(tx, rx) ||
+        !(qualified?qualified_pair(tx,rx):j1979_can_physical_pair(tx, rx)) ||
         (cancel_flag && *cancel_flag))
         return false;
     unsigned index = if_nametoindex(name);
@@ -94,17 +100,22 @@ bool j1979_isotp_open(j1979_isotp_link *link, const char *name,
     memcpy(link->interface_name, name, strlen(name) + 1u);
     return true;
 }
-bool j1979_isotp_current(void *context) {
+bool j1979_isotp_open(j1979_isotp_link *link,const char *name,uint32_t tx,uint32_t rx,
+                      const volatile sig_atomic_t *cancel_flag){
+    return open_impl(link,name,tx,rx,cancel_flag,false);
+}
+static bool current_impl(void *context,bool qualified) {
     const auto *link = static_cast<const j1979_isotp_link *>(context);
     return link && link->socket_fd >= 0 && link->interface_index &&
         (!link->cancel_flag || !*link->cancel_flag) &&
         j1979_isotp_valid_interface(link->interface_name) &&
-        j1979_can_physical_pair(link->tx_can_id, link->rx_can_id) &&
+        (qualified?qualified_pair(link->tx_can_id,link->rx_can_id):j1979_can_physical_pair(link->tx_can_id, link->rx_can_id)) &&
         if_nametoindex(link->interface_name) == link->interface_index;
 }
+bool j1979_isotp_current(void *context){return current_impl(context,false);}
 static int ready(const j1979_isotp_link *link, short events,
-                 uint64_t deadline) {
-    while (j1979_isotp_current((void *)link)) {
+                 uint64_t deadline,bool qualified=false) {
+    while (current_impl((void *)link,qualified)) {
         uint64_t now = monotonic_ms();
         if (!now || now >= deadline) return 1; /* timeout */
         uint64_t remaining = deadline - now;
@@ -124,12 +135,12 @@ static int ready(const j1979_isotp_link *link, short events,
 }
 static int exchange_scoped(void *context, const uint8_t *request,
                          size_t n, uint8_t *response,
-                         size_t *response_size, unsigned timeout_ms,const cd::J1979FreezeScope* scope,unsigned mode=0,unsigned frame=0,bool gm_identity=false,bool gm_failure=false) {
+                         size_t *response_size, unsigned timeout_ms,const cd::J1979FreezeScope* scope,unsigned mode=0,unsigned frame=0,bool gm_identity=false,bool gm_failure=false,bool flexfuel_candidate=false,bool qualified=false,const std::function<bool()>* qualified_before_send=nullptr,bool* qualified_send_attempted=nullptr) {
     auto *link = static_cast<j1979_isotp_link *>(context);
     if(!response_size)return -1;
     const auto capacity=*response_size;*response_size=0;
-    if (!j1979_isotp_current(link) ||
-        !request || !(gm_identity?cd::gmlan::allowed_identity({request,n}):gm_failure?cd::gmlan::allowed_failure_query({request,n}):scope?scope->allows(request,n):mode!=0?
+    if (!current_impl(link,qualified) ||
+        !request || !(qualified?(n>=1&&n<=67):gm_identity?cd::gmlan::allowed_identity({request,n}):gm_failure?cd::gmlan::allowed_failure_query({request,n}):flexfuel_candidate?(cd::gmlan::allowed_flexfuel_candidate({request,n})||cd::gmlan::allowed_e39_calibration_read({request,n})||cd::gmlan::allowed_e39_boot_part_read({request,n})): scope?scope->allows(request,n):mode!=0?
             cd::j1979::pid::allows_bitmap({request,n},mode,frame):j1979_can_allowed_read(request,n)) ||
         !response || capacity == 0 ||
         capacity > J1979_CAN_MAX_PAYLOAD + 1u ||
@@ -147,21 +158,24 @@ static int exchange_scoped(void *context, const uint8_t *request,
                            MSG_DONTWAIT);
         if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {queue_empty=true;break;}
         if (got < 0 && errno == EINTR) continue;
-        if (got < 0 || !j1979_isotp_current(link) || monotonic_ms() >= deadline)
+        if (got < 0 || !current_impl(link,qualified) || monotonic_ms() >= deadline)
             return -1;
         if (drained == 63) return -1;
     }
-    if (!queue_empty || ready(link, POLLOUT, deadline) != 0 || !j1979_isotp_current(link))
+    if (!queue_empty || ready(link, POLLOUT, deadline,qualified) != 0 || !current_impl(link,qualified))
         return -1;
     // poll can wake after its requested timeout (scheduler latency).
     // Recheck immediately before the first and only transmission.
+    if(qualified&&(!qualified_before_send||!(*qualified_before_send)()))return -1;
+    if(!current_impl(link,qualified))return -1;
     const auto before_send = monotonic_ms();
     if (!before_send || before_send >= deadline) return -1;
+    if(qualified&&qualified_send_attempted)*qualified_send_attempted=true;
     ssize_t sent = send(link->socket_fd, request, n, MSG_DONTWAIT);
     if (sent < 0 || (size_t)sent != n) return -1; /* No retry after uncertain TX */
     unsigned pending = 0;
-    while (j1979_isotp_current(link)) {
-        int state = ready(link, POLLIN, deadline);
+    while (current_impl(link,qualified)) {
+        int state = ready(link, POLLIN, deadline,qualified);
         if (state == 1) return pending ? -1 : 1;
         if (state != 0) return -1;
         ssize_t received = recv(link->socket_fd, response, capacity, MSG_DONTWAIT|MSG_TRUNC);
@@ -169,7 +183,7 @@ static int exchange_scoped(void *context, const uint8_t *request,
         if (received < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) continue;
         if (received <= 0 || (size_t)received > J1979_CAN_MAX_PAYLOAD || (size_t)received > capacity)
             return -1;
-        if (!j1979_isotp_current(link) || monotonic_ms() >= deadline)
+        if (!current_impl(link,qualified) || monotonic_ms() >= deadline)
             return -1;
         /* A physically pinned ISO-TP socket still cannot attribute a
          * delayed or unsolicited payload to this particular request.
@@ -182,6 +196,12 @@ static int exchange_scoped(void *context, const uint8_t *request,
                 if (++pending > 8) return -1;
                 continue;
             }
+        } else if (qualified) {
+            if(!cd::qualified::matches_reply({request,n},{response,static_cast<size_t>(received)}))return -1;
+        } else if (flexfuel_candidate && cd::gmlan::allowed_e39_boot_part_read({request,n})) {
+            if(!cd::gmlan::decode_boot_part({response,static_cast<size_t>(received)}))return -1;
+        } else if (flexfuel_candidate && cd::gmlan::allowed_e39_calibration_read({request,n})) {
+            if(!cd::gmlan::matches_e39_memory_reply({request,n},{response,static_cast<size_t>(received)}))return -1;
         } else if (response[0] != static_cast<uint8_t>(request[0] + 0x40u) ||
                    (size_t)received < n ||
                    (n > 1 && memcmp(response + 1, request + 1, n - 1) != 0)) {
@@ -207,6 +227,12 @@ int j1979_isotp_exchange_gmlan_failure(void* context,const uint8_t* request,size
     uint8_t* response,size_t* size,unsigned timeout){
     return exchange_scoped(context,request,n,response,size,timeout,nullptr,0,0,false,true);
 }
+int j1979_isotp_exchange_flexfuel_candidate(void* context,const uint8_t* request,size_t n,
+    uint8_t* response,size_t* size,unsigned timeout){
+    const auto* link=static_cast<const j1979_isotp_link*>(context);
+    if(!link||link->tx_can_id!=0x7e0||link->rx_can_id!=0x7e8){if(size)*size=0;return -1;}
+    return exchange_scoped(context,request,n,response,size,timeout,nullptr,0,0,false,false,true);
+}
 namespace cd::hostfreeze {
 int exchange(j1979_isotp_link& link,const J1979FreezeScope& scope,const uint8_t* request,size_t n,
     uint8_t* response,size_t* size,unsigned timeout){
@@ -224,4 +250,61 @@ bool j1979_isotp_close_checked(j1979_isotp_link *link) {
 
 void j1979_isotp_close(j1979_isotp_link *link) {
     (void)j1979_isotp_close_checked(link);
+}
+
+namespace cd::qualified::detail {
+QualifiedSocket::QualifiedSocket(){link_.socket_fd=-1;}
+QualifiedSocket::~QualifiedSocket(){
+    close();
+    // The target bytes are local temporary data; do not retain them.
+    for(volatile std::uint8_t& b:write_)b=0;
+}
+bool QualifiedSocket::open(const char* interface,const Parameter& p,Bytes requested){
+    if(ever_opened_||!p.route()||!p.default_session_verified()||!p.allows(requested)||
+        std::none_of(qualified_parameters().begin(),qualified_parameters().end(),[&](const Parameter& candidate){return &candidate==&p;}))
+        return false;
+    ever_opened_=true;parameter_=&p;write_=p.write_request(requested);
+    opened_=open_impl(&link_,interface,p.route()->tx(),p.route()->rx(),nullptr,true);
+    return opened_;
+}
+bool QualifiedSocket::open(const char* interface,const Actuator& a){
+    if(ever_opened_||!a.route()||
+        std::none_of(qualified_actuators().begin(),qualified_actuators().end(),[&](const Actuator& candidate){return &candidate==&a;}))
+        return false;
+    ever_opened_=true;actuator_=&a;
+    opened_=open_impl(&link_,interface,a.route()->tx(),a.route()->rx(),nullptr,true);
+    return opened_;
+}
+bool QualifiedSocket::current()const noexcept{return opened_&&current_impl(const_cast<j1979_isotp_link*>(&link_),true);}
+bool QualifiedSocket::close()noexcept{opened_=false;return j1979_isotp_close_checked(&link_);}
+Data QualifiedSocket::exchange(Bytes q,unsigned timeout,const std::function<bool()>& before_send){
+    if(!current()||q.empty()||timeout==0||timeout>2500||!before_send||!before_send())throw std::runtime_error("Physical scope unavailable");
+    const auto& route=parameter_?*parameter_->route():*actuator_->route();
+    bool allowed=false,identity=false,activating=false;
+    if(q.size()==3&&q[0]==0x22){
+        const auto did=static_cast<std::uint16_t>((unsigned(q[1])<<8)|q[2]);
+        allowed=route.allows_read(did)||(parameter_&&did==parameter_->read_did());
+    }else if(parameter_){
+        if(cd::gmlan::allowed_identity(q)){allowed=true;identity=true;}
+        else if(!write_attempted_&&std::equal(q.begin(),q.end(),write_.begin(),write_.end())){
+            allowed=true;write_attempted_=true;
+        }
+    }else if(actuator_){
+        const auto activate=actuator_->request();
+        if(!activate_attempted_&&std::equal(q.begin(),q.end(),activate.begin(),activate.end())){
+            allowed=true;activate_attempted_=true;activating=true;
+        }else if(activation_may_have_transmitted_&&!cancel_attempted_&&q.size()==2&&q[0]==0xae&&q[1]==0){
+            allowed=true;cancel_attempted_=true;
+        }else if(activation_may_have_transmitted_&&cancel_attempted_&&!normal_attempted_&&q.size()==1&&q[0]==0x20){
+            allowed=true;normal_attempted_=true;
+        }
+    }
+    if(!allowed)throw std::runtime_error("Out-of-scope OEM request");
+    std::array<std::uint8_t,J1979_CAN_MAX_PAYLOAD> buffer{};
+    std::size_t n=buffer.size();
+    const int rc=identity?j1979_isotp_exchange_gmlan_identity(&link_,q.data(),q.size(),buffer.data(),&n,timeout):
+        exchange_scoped(&link_,q.data(),q.size(),buffer.data(),&n,timeout,nullptr,0,0,false,false,false,true,&before_send,activating?&activation_may_have_transmitted_:nullptr);
+    if(rc||!n||!current())throw std::runtime_error("Unconfirmed physical exchange");
+    return Data(buffer.begin(),buffer.begin()+n);
+}
 }

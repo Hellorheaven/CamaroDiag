@@ -280,37 +280,34 @@ class UdsClientTest {
         assertFalse(policy.requireSecurityAccess)
     }
 
-    @Test fun ecuWithoutSeedKeyOrExtendedSessionCanAcknowledgeAuthorizedDidWrite() = runBlocking {
+    @Test fun genericIsoTpTransportRejectsWritesEvenWithVerifiedDidGrant() = runBlocking {
         val transport = FakeTransport(listOf(response(0x6E, 0x12, 0x34)))
         val client = UdsClient(
             transport, 0x7E0, 0x7E8,
             policy = verifiedPolicy(writeDids = setOf(0x1234),
                 sessions = setOf(0x01), requireSecurity = false)
         )
-        client.writeDataByIdentifier(0x1234, byteArrayOf(0x55))
+        assertTrue(runCatching {
+            client.writeDataByIdentifier(0x1234, byteArrayOf(0x55))
+        }.isFailure)
         assertFalse(client.isSecurityUnlocked())
-        assertEquals(1, transport.sent.size)
-        assertArrayEquals(byteArrayOf(0x04, 0x2E, 0x12, 0x34, 0x55),
-            transport.sent[0].data.copyOf(5))
+        assertTrue("Generic ISO-TP must reject before any CAN frame is sent", transport.sent.isEmpty())
     }
 
-    @Test fun sessionControlAndTesterPresentValidatePositiveResponses() = runBlocking {
+    @Test fun genericIsoTpTransportRejectsSessionChangeAndUnsolicitedTesterPresent() = runBlocking {
         val transport = FakeTransport(listOf(
             response(0x50, 0x02, 0x00, 0x32, 0x01, 0xF4),
             response(0x7E, 0x00)
         ))
         val client = UdsClient(transport, 0x7E0, 0x7E8, policy = verifiedPolicy())
-
-        val timing = client.diagnosticSessionControl(0x02)
-        client.testerPresent()
-
-        assertArrayEquals(byteArrayOf(0x00, 0x32, 0x01, 0xF4.toByte()), timing)
-        assertEquals(0x02, client.activeDiagnosticSession())
-        assertEquals(0x10, transport.sent[0].data[1].toInt() and 0xFF)
-        assertEquals(0x3E, transport.sent[1].data[1].toInt() and 0xFF)
+        assertTrue(runCatching { client.diagnosticSessionControl(0x02) }.isFailure)
+        assertTrue(runCatching { client.testerPresent() }.isFailure)
+        assertEquals(0x01, client.activeDiagnosticSession())
+        assertFalse(client.isSecurityUnlocked())
+        assertTrue("No state-changing or unsuppressed keepalive PDU may reach generic ISO-TP", transport.sent.isEmpty())
     }
 
-    @Test fun invalidSessionAcknowledgementCannotEnterProgrammingState() = runBlocking {
+    @Test fun invalidSessionAcknowledgementsCannotEnterGenericIsoTpBecauseTheRouteIsReadOnly() = runBlocking {
         for (ack in listOf(
                 response(0x50),
                 response(0x50, 0x02, 0x00),
@@ -324,10 +321,7 @@ class UdsClientTest {
             assertTrue(runCatching { client.diagnosticSessionControl(0x02) }.isFailure)
             assertEquals(0x01, client.activeDiagnosticSession())
             assertFalse(client.isSecurityUnlocked())
-            assertTrue(runCatching {
-                client.writeDataByIdentifier(0x1234, byteArrayOf(0x01))
-            }.isFailure)
-            assertEquals(1, transport.sent.size)
+            assertTrue("The generic transport must reject before consuming a response", transport.sent.isEmpty())
         }
     }
 
@@ -371,24 +365,21 @@ class UdsClientTest {
         assertTrue(transport.sent.isEmpty())
     }
 
-    @Test fun writeDidRequiresSessionSecurityAndAllowlistedDid() = runBlocking {
+    @Test fun verifiedDidGrantDoesNotOverrideTheGenericIsoTpReadOnlyBoundary() = runBlocking {
         val transport = FakeTransport(listOf(
             response(0x50, 0x02),
             response(0x67, 0x01, 0x12, 0x34),
             response(0x67, 0x02),
             response(0x6E, 0x12, 0x34)
         ))
-        val client = UdsClient(transport, 0x7E0, 0x7E8, policy = verifiedPolicy(writeDids = setOf(0x1234)))
-
-        assertTrue(runCatching { client.writeDataByIdentifier(0x1234, byteArrayOf(0x01)) }.isFailure)
-        client.diagnosticSessionControl(0x02)
-        assertArrayEquals(byteArrayOf(0x12, 0x34), client.requestSecuritySeed(0x01))
-        client.submitSecurityKey(0x02, byteArrayOf(0xCA.toByte(), 0xFE.toByte()))
-        client.writeDataByIdentifier(0x1234, byteArrayOf(0x55))
-
-        assertTrue(client.isSecurityUnlocked())
-        assertEquals(4, transport.sent.size)
-        assertArrayEquals(byteArrayOf(0x04, 0x2E, 0x12, 0x34, 0x55), transport.sent.last().data.copyOf(5))
+        val client = UdsClient(
+            transport, 0x7E0, 0x7E8,
+            policy = verifiedPolicy(writeDids = setOf(0x1234),
+                sessions = setOf(0x01), requireSecurity = false)
+        )
+        assertTrue(runCatching { client.writeDataByIdentifier(0x5678, byteArrayOf(0x01)) }.isFailure)
+        assertTrue(runCatching { client.writeDataByIdentifier(0x1234, byteArrayOf(0x55)) }.isFailure)
+        assertTrue("A verified DID policy is not a qualified operator transport", transport.sent.isEmpty())
     }
 
     @Test fun refusesDtcClearUnlessExplicitlyAllowed() = runBlocking {

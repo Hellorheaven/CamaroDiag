@@ -60,7 +60,8 @@ internal object ObdNumberedDtcRecords {
     private val nextHeader = Regex("\\s+(?=(?:7E[8-F]|18DAF1[0-9A-F]{2})(?:\\s|[0-9A-F]{4,}))")
 
     private fun physicalLines(response: String): List<String> = response.uppercase(Locale.ROOT)
-        .lineSequence().flatMap { it.split(nextHeader).asSequence() }
+        .lineSequence().map(ObdNumberedIdentityFrames::normalizePhysicalHeader)
+        .flatMap { it.split(nextHeader).asSequence() }
         .map { it.trim().removeSuffix(">").trim() }
         .filter { it.isNotEmpty() && it != "SEARCHING..." && it !in setOf("03", "07", "0A") }
         .toList()

@@ -120,6 +120,10 @@ internal object FirebaseProbePolicy {
                     fail(probe,"Page de comptes invalide ou rôles non équivalents.",
                         "Invalid account page or unequal role flags.")
                 else {
+                    val firestoreRead = data?.get("firestoreReadVerified")
+                    if (data?.containsKey("firestoreReadVerified") == true && firestoreRead != true)
+                        return fail(probe,"Contrôle explicite de lecture Firestore en échec.",
+                            "Explicit Firestore read check failed.")
                     val unavailable = accounts.count { map(it["license"])?.get("source") == "unavailable" }
                     if (unavailable > 0) fail(probe,
                         "Liste accessible : ${rows.size} compte(s), $unavailable licence(s) indisponible(s).",
@@ -132,8 +136,10 @@ internal object FirebaseProbePolicy {
                                 setOf("none","mismatch","administrative","purchase","promotion")
                         }
                         val fr = if (ordinary > 0) "$ordinary consultation(s) de licence ordinaire confirmée(s)."
+                            else if (firestoreRead == true) "Lecture Firestore explicite confirmée, sans écriture ; licence ordinaire non testée."
                             else "Aucune licence ordinaire sur cette page : lecture Firestore non démontrée."
                         val en = if (ordinary > 0) "$ordinary ordinary license lookup(s) confirmed."
+                            else if (firestoreRead == true) "Explicit Firestore read confirmed, no write; ordinary license not tested."
                             else "No ordinary license on this page: Firestore read not demonstrated."
                         pass(probe,"Première page : ${rows.size} compte(s), rôles cohérents. $fr",
                             "First page: ${rows.size} account(s), consistent roles. $en")
@@ -176,7 +182,7 @@ internal object FirebaseProbePolicy {
         }
         val self = if (FirebaseProbe.GET_ACCOUNT in selected)
             probe(FirebaseProbe.GET_ACCOUNT,mapOf("email" to identity.email)) else null
-        if (FirebaseProbe.LIST_ACCOUNTS in selected) probe(FirebaseProbe.LIST_ACCOUNTS)
+        if (FirebaseProbe.LIST_ACCOUNTS in selected) probe(FirebaseProbe.LIST_ACCOUNTS,mapOf("verifyFirestore" to true))
         if (FirebaseProbe.LICENSE in selected) {
             if (self == null || self.status == FirebaseProbeStatus.PASS) {
                 // Even an individual license test must confirm the real server role

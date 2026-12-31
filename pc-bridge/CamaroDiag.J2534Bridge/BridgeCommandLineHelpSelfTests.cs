@@ -32,7 +32,7 @@ internal static class BridgeCommandLineHelpSelfTests
         Require(french.Contains("Utilisation", StringComparison.Ordinal), "French resource");
         foreach (var option in new[] {
             "--self-test", "--probe-drivers", "--list-ports", "--discover-connector",
-            "--inspect-write-journal", "--inspect-e39-image", "--port 35001"
+            "--inspect-write-journal", "--inspect-e39-image", "--inspect-flexfuel-cross-os", "--port 35001"
         })
         {
             Require(english.Contains(option, StringComparison.Ordinal), "English " + option);

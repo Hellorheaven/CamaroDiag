@@ -9,7 +9,7 @@ import org.junit.Test
 class Lfx2012FuelHistoryCsvTest {
     private val pids = Lfx2012FuelReadOnly.PIDS
     private val identity = Lfx2012FuelSessionHistory.SessionIdentity(
-        "1G1FA1RXXR0123456", "session-1", Lfx2012FuelReadOnly.Source.J2534
+        "1G1FA1RXXR0123456", "session-1", Lfx2012FuelReadOnly.Source.J2534, "7E8"
     )
 
     private fun sample(
@@ -27,7 +27,8 @@ class Lfx2012FuelHistoryCsvTest {
             }
         }
         return Lfx2012FuelSessionHistory.Sample(
-            identity, Lfx2012FuelReadOnly.inspect(survey, bytes, time)
+            identity, Lfx2012FuelReadOnly.inspect(survey, bytes, time).copy(
+                verifiedVin = identity.vin, verifiedResponder = identity.responder)
         )
     }
 
@@ -42,6 +43,25 @@ class Lfx2012FuelHistoryCsvTest {
         assertTrue(lines[1].contains(",52,REPORTED,0.00000000,0"))
         assertTrue(lines[6].endsWith(",52,NO_VALID_RESPONSE,,"))
         assertFalse(lines[6].contains(",0.00000000,"))
+    }
+
+    @Test fun detailedEndpointRowsUseTheirOwnObservationTimestamp() {
+        val output = StringWriter()
+        Lfx2012FuelHistoryCsv.exportDetailed(
+            listOf(sample(100, 0), sample(200, 128)), output,
+            pinnedReferenceAtUtcMillis = 100L,
+            evidenceSamples = listOf(sample(100, 0), sample(200, 128))
+        )
+        val endpointRows = output.toString().trimEnd().lines()
+            .drop(1)
+            .map { it.split(',') }
+            .filter { it.size >= 18 && it[15] == "ENDPOINT_COMPARISON" }
+        val before = endpointRows.single { it[16] == "pid_52.before_availability" }
+        val after = endpointRows.single { it[16] == "pid_52.after_availability" }
+        assertEquals("100", before[4])
+        assertEquals("200", after[4])
+        val delta = endpointRows.single { it[16] == "pid_52.delta" }
+        assertEquals("200", delta[4])
     }
 
     @Test fun csvEscapesSessionIdentifierAndNeutralizesSpreadsheetFormulas() {
@@ -80,6 +100,19 @@ class Lfx2012FuelHistoryCsvTest {
         }.isFailure)
     }
 
+
+    @Test fun csvRejectsOversizedHistoryBeforeReadingAnySampleOrWritingHeader() {
+        val oversized = object : AbstractList<Lfx2012FuelSessionHistory.Sample>() {
+            override val size = Lfx2012FuelSessionHistory.MAX_SNAPSHOTS + 1
+            override fun get(index: Int): Lfx2012FuelSessionHistory.Sample =
+                error("Oversized history must not be accessed")
+        }
+        val output = StringWriter()
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            Lfx2012FuelHistoryCsv.export(oversized, output)
+        }
+        assertEquals("", output.toString())
+    }
 
     @Test fun csvExportsValidatedSnapshotWhenCallerClearsOrMutatesHistoryDuringWrite() {
         val mutableReadings = sample(100, 0).snapshot.readings.toMutableList()

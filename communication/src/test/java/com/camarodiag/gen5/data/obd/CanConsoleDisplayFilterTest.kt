@@ -159,6 +159,26 @@ class CanConsoleDisplayFilterTest {
                 listOf(ParsedCanConsoleRecord("SYSTEM", "NO DATA"))))
     }
 
+    @Test fun bothDropdownSourcesStopAtTheIdLimitWithoutFabricatingAddresses() {
+        val history = (0 until 5_000).map { n ->
+            ParsedCanConsoleRecord("RX",
+                "CAN ID=" + (0x10000000 + n).toString(16).uppercase() +
+                    " DLC=0 DATA=(empty)")
+        }
+        val historicalOptions = CanConsoleDisplayFilter.observedIds(history, emptyList())
+        assertEquals(4_096, historicalOptions.size)
+        assertTrue(historicalOptions.contains(ObservedCanId(0x10000000L, true)))
+        assertFalse(historicalOptions.contains(ObservedCanId(0x10001200L, true)))
+
+        val frames = (0 until 5_000).map { n ->
+            CanTraceFrame(n + 1, null, 0x10000000 + n,
+                CanTraceDirection.RX, emptyList(), true)
+        }
+        val frameOptions = CanConsoleDisplayFilter.observedFrameIds(emptyList(), frames)
+        assertEquals(4_096, frameOptions.size)
+        assertEquals(historicalOptions, frameOptions)
+    }
+
     @Test fun observedIdCatalogueIsBoundedAgainstUntrustedCanTraffic() {
         val full = (0 until 4096).map { ObservedCanId(it.toLong(), true) }.toSet()
         val ignored = CanConsoleDisplayFilter.accumulateObserved(

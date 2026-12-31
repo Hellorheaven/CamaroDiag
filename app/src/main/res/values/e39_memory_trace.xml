@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gm_trace_e39_memory_23">23 · E39 calibration window (reference)</string>
+    <string name="gm_trace_e39_memory_63">63 · E39 calibration window reply (reference)</string>
+    <string name="gm_trace_e39_memory_value">E39 / 12648907 · editor parameter %1$d · reference address 0x%2$s · raw unsigned value %3$s</string>
+    <string name="gm_trace_e39_memory_warning">Captured address and length match the reference envelope. Vehicle OS, memory mapping and physical unit are not confirmed. No write permission.</string>
+</resources>

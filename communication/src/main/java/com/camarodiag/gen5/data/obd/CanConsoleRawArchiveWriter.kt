@@ -27,6 +27,9 @@ class CanConsoleRawArchiveWriter(private val writer: Writer) : Closeable {
         } catch (error: IOException) {
             failed = true
             throw CanCaptureArchiveWriteException(error)
+        } catch (error: RuntimeException) {
+            failed = true
+            throw CanCaptureArchiveWriteException(error)
         }
     }
 
@@ -38,13 +41,16 @@ class CanConsoleRawArchiveWriter(private val writer: Writer) : Closeable {
         } catch (error: IOException) {
             failed = true
             throw CanCaptureArchiveWriteException(error)
+        } catch (error: RuntimeException) {
+            failed = true
+            throw CanCaptureArchiveWriteException(error)
         }
     }
 
     override fun close() {
         if (closed) return
         closed = true
-        var storageError: IOException? = null
+        var storageError: Throwable? = null
         // A previous failed flush already made the archive incomplete.
         // Never try flushing that failed writer again during close; still
         // release its resource, preserving the original failure state.
@@ -53,11 +59,16 @@ class CanConsoleRawArchiveWriter(private val writer: Writer) : Closeable {
                 writer.flush()
             } catch (error: IOException) {
                 storageError = error
+            } catch (error: RuntimeException) {
+                storageError = error
             }
         }
         try {
             writer.close()
         } catch (error: IOException) {
+            if (storageError == null) storageError = error
+            else storageError.addSuppressed(error)
+        } catch (error: RuntimeException) {
             if (storageError == null) storageError = error
             else storageError.addSuppressed(error)
         }

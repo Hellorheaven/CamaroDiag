@@ -6,14 +6,14 @@ Aucun raccordement véhicule/ECU/puce. Pas de PCB ni ERC validés. Le schéma é
 ESP32-S3-DevKitC-1 v1.1 (N8R8) -> TXU0304PWR TSSOP14 -> NUCLEO-G474RE MB1367.
 | Signal | ESP32 | U1 A/B | STM32 |
 |---|---|---|---|
-| SCK | J2.18 GPIO12 | 2/13 | PA5 D13 CN5.6 |
-| MOSI | J2.17 GPIO11 | 3/12 | PA7 D11 CN5.4 |
-| CS | J2.16 GPIO10 | 4/11 | PB6 D10 CN5.3 |
-| MISO | J2.19 GPIO13 | 5/10 | PA6 D12 CN5.5 |
-| OE | J2.4 GPIO4 | 8 | 10k vers GND |
-| VCCA | J2.1 3V3 | 1 | séparé de VCCB |
+| SCK | J1.18 GPIO12 | 2/13 | PA5 D13 CN5.6 |
+| MOSI | J1.17 GPIO11 | 3/12 | PA7 D11 CN5.4 |
+| CS | J1.16 GPIO10 | 4/11 | PB6 D10 CN5.3 |
+| MISO | J1.19 GPIO13 | 5/10 | PA6 D12 CN5.5 |
+| OE | J1.4 GPIO4 | 8 | 10k vers GND |
+| VCCA | J1.1 3V3 | 1 | séparé de VCCB |
 | VCCB | — | 14 | 3V3 Nucleo |
-| GND | J2.22 | 7 | GND commun |
+| GND | J1.22 | 7 | GND commun |
 | NC | — | 6,9 | NC |
 CS côté STM tiré à 3V3 par 10k. 100nF + 1uF pour chaque rail à proximité U1. Chaque carte alimentée séparément selon son manuel, ne pas relier leurs rails. TXU0304 présente haute impédance quand un rail manque ; pas d'isolation galvanique. GPIO4 OE non utilisé par firmware actuel. SPI esclave NSS logiciel PB6 à valider.
 ## CAN simulateur
@@ -29,3 +29,8 @@ SWCAN NCV7356, alimentation automobile protégée / mesures V/I / superviseur, f
 - https://www.ti.com/product/TXU0304
 - https://www.ti.com/product/TCAN1042V-Q1
 - https://www.onsemi.com/download/data-sheet/pdf/ncv7356-d.pdf
+
+
+### Précision du brochage TXU0304PW
+
+Le TXU0304PW n'est pas câblé comme quatre canaux A→B. Les trois premiers canaux sont A1(pin 2)→B1Y(pin 13), A2(pin 3)→B2Y(pin 12), A3(pin 4)→B3Y(pin 11). Le quatrième est B4(pin 10)→A4Y(pin 5). Le câblage SPI doit donc utiliser A3/B3Y pour CS et B4/A4Y pour MISO. Les noms génériques A4/B4 du tableau initial ne décrivaient pas les broches réelles du composant ; le registre Rev A1 porte maintenant les noms fabricant.

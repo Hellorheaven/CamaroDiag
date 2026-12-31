@@ -33,6 +33,10 @@ class StmJ1979Runtime {
     if(!spi_.completed(slave_,clockBits,clean)){
       session_.fault();return false;
     }
+    // A terminal response is now fully clocked and READY has been lowered.
+    // Close the one-shot STM32 session through its ordinary physical stop
+    // path instead of polling an intentionally closed mailbox as a fault.
+    if(slave_.phase()==readlink::SpiSlave::Phase::Closed)return session_.stop();
     return session_.poll();
   }
   bool stop(){return session_.stop();}

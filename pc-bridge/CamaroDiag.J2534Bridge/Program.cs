@@ -36,6 +36,26 @@ internal static class Program
         // A mixed --help + destructive option is rejected without I/O.
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
+        // Offline GM envelope preview must never fall through to hardware dispatch.
+        if (args.Contains(GmlanEnvelopePreview.Command, StringComparer.OrdinalIgnoreCase))
+            return GmlanEnvelopePreview.Run(args);
+        // Offline GDS2 preview must never fall through to hardware dispatch.
+        if (args.Contains(NativeVatNumericReview.Command, StringComparer.OrdinalIgnoreCase))
+            return NativeVatNumericReview.Run(args);
+        if (args.Contains(NativeFlexFuelAnchors.Command, StringComparer.OrdinalIgnoreCase))
+            return NativeFlexFuelAnchors.Run(args);
+        if (args.Contains(GdsCalibrationHistoryPreview.Command, StringComparer.OrdinalIgnoreCase))
+            return GdsCalibrationHistoryPreview.Run(args);
+        // Native Knowledge commands must never reach hardware dispatch.
+        if (args.Contains("--knowledge-head", StringComparer.OrdinalIgnoreCase) ||
+            args.Contains("--knowledge-inspect", StringComparer.OrdinalIgnoreCase) ||
+            args.Contains("--knowledge-sync", StringComparer.OrdinalIgnoreCase) ||
+            args.Contains("--knowledge-status", StringComparer.OrdinalIgnoreCase) ||
+            args.Contains("--knowledge-query", StringComparer.OrdinalIgnoreCase))
+            return await KnowledgeNativeNetwork.RunAsync(args);
+        if (args.Contains("--knowledge-compare", StringComparer.OrdinalIgnoreCase) ||
+            args.Contains("--knowledge-key-status", StringComparer.OrdinalIgnoreCase))
+            return KnowledgeNativeComparison.Run(args);
         if(args.Contains("--audit-j1979-scr-history",StringComparer.OrdinalIgnoreCase)){
             try{
                 if(args.Length!=4||args[0]!="--audit-j1979-scr-history"||
@@ -267,6 +287,9 @@ internal static class Program
 
         // Read-only local hardware test. Requires an explicit J2534 adapter,
         // CAN addressing and transport profile. No TCP bridge or updater.
+        if (args.Contains(NativeFlexFuelVatProbe.Command, StringComparer.OrdinalIgnoreCase))
+            return NativeFlexFuelVatProbe.Run(args);
+
         if (args.Contains(NativeGmlanBenchProbe.Command, StringComparer.OrdinalIgnoreCase))
             return NativeGmlanBenchProbe.Run(args);
 
@@ -283,6 +306,8 @@ internal static class Program
 
         // Explicit offline calibration checksum repair. No J2534 adapter,
         // network listener or external programming software is involved.
+        if (args.Contains(NativeE39FlexFuelImage.Command, StringComparer.OrdinalIgnoreCase))
+            return NativeE39FlexFuelImage.Run(args);
         if (args.Contains(NativeE39CalibrationRepairCli.Command,
                 StringComparer.OrdinalIgnoreCase))
             return NativeE39CalibrationRepairCli.Run(args);

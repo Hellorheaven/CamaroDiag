@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="can_monitor_silent_bus_notice">Passive CAN monitor running, but no validated ECU frame has arrived yet. A quiet bus or an unsupported adapter may look the same. You can press Stop; standard OBD diagnostics remain independent.</string>
+</resources>

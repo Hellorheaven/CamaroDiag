@@ -79,6 +79,8 @@ internal sealed partial class J2534Device : IDisposable
     private bool _deviceOpened;
     private bool _channelConnected;
     private bool _opened;
+    private byte[]? _automaticDiscoveryReply;
+    internal byte[]? AutomaticDiscoveryReply => _automaticDiscoveryReply?.ToArray();
 
     public J2534Device(J2534Adapter adapter, J2534MemoryReadScope? memoryReadScope = null)
     {
@@ -151,7 +153,92 @@ internal sealed partial class J2534Device : IDisposable
         }
     }
 
-    public void Open(int requestCanId, int responseCanId, bool can29Bit, int protocolNumber)
+    internal sealed class DiscoveryProfileRejectedException(uint status) :
+        IOException($"J2534 driver rejected this discovery profile (0x{status:X8}).")
+    { }
+
+    // J2534-1 04.04 PassThruConnect: invalid protocol, flags or baud rate.
+    // Generic failure, device disconnect and resource conflicts reported through
+    // other codes do not authorize another automatic probe.
+    internal static bool IsDiscoveryProfileRejection(uint status) =>
+        status is 0x03 or 0x06 or 0x19;
+
+    /// <summary>
+    /// Probe only the two HS-CAN ISO15765 profiles matching the operator's
+    /// explicit CAN-ID width. A profile is selected only after a fresh,
+    /// correlated Mode 01 PID 00 positive response from the requested ECU ID.
+    /// SW-CAN remains manual because it requires a dedicated pin configuration.
+    /// </summary>
+    internal int OpenAutomatic(int requestCanId, int responseCanId, bool can29Bit,
+        Action ensureCurrent)
+    {
+        if (_memoryReadScope is not null)
+            throw new InvalidOperationException(
+                "Automatic J2534 discovery cannot be used with a profile-bound ECU memory scope.");
+
+        _automaticDiscoveryReply = null;
+        var candidates = AutomaticProfileCandidates(can29Bit);
+        var confirmedProfiles = new List<int>();
+
+        // Check every width-compatible HS-CAN candidate. Selecting the first
+        // responder would hide an ambiguous physical setup.
+        foreach (var candidate in candidates)
+        {
+            ensureCurrent();
+            try
+            {
+                Open(requestCanId, responseCanId, can29Bit, candidate, automaticDiscovery: true);
+                if (ConfirmStandardObdProfile(1800, ensureCurrent) is not null)
+                    confirmedProfiles.Add(candidate);
+                CloseChecked();
+            }
+            catch (DiscoveryProfileRejectedException)
+            {
+                // Only the documented PassThruConnect profile-rejection statuses
+                // permit trying the next candidate.
+                continue;
+            }
+            catch
+            {
+                if (_library != IntPtr.Zero || _deviceOpened || _channelConnected || _opened)
+                    CloseChecked();
+                throw;
+            }
+        }
+
+        if (confirmedProfiles.Count != 1)
+            throw new InvalidOperationException(confirmedProfiles.Count == 0
+                ? "No compatible HS-CAN J2534 profile returned a complete positive Mode 01 PID 00 response."
+                : "More than one HS-CAN J2534 profile returned a positive ECU response; automatic selection is ambiguous. Use the manual profile selection.");
+
+        // Reopen and reconfirm the unique candidate after all other candidate
+        // channels have been closed. The retained evidence belongs to this final
+        // channel, not to an earlier probe or a previous connection generation.
+        ensureCurrent();
+        var selected = confirmedProfiles[0];
+        try
+        {
+            Open(requestCanId, responseCanId, can29Bit, selected, automaticDiscovery: true);
+            var reply = ConfirmStandardObdProfile(1800, ensureCurrent);
+            if (reply is null)
+                throw new InvalidOperationException(
+                    "The uniquely responding J2534 profile did not answer the final confirmation request.");
+            _automaticDiscoveryReply = reply;
+            return selected;
+        }
+        catch
+        {
+            if (_library != IntPtr.Zero || _deviceOpened || _channelConnected || _opened)
+                CloseChecked();
+            throw;
+        }
+    }
+
+    internal static int[] AutomaticProfileCandidates(bool can29Bit) =>
+        can29Bit ? new[] { 34, 36 } : new[] { 33, 35 };
+
+    public void Open(int requestCanId, int responseCanId, bool can29Bit, int protocolNumber,
+        bool automaticDiscovery = false)
     {
         if (_opened) Close();
         _memoryReadVinVerified = false;
@@ -191,7 +278,10 @@ internal sealed partial class J2534Device : IDisposable
             Check(_open(IntPtr.Zero, out _deviceId), "PassThruOpen");
             _deviceOpened = true;
             var flags = can29Bit ? Can29BitId : 0u;
-            Check(_connect(_deviceId, _protocolId, flags, (uint)baudRate, out _channelId),
+            var connectStatus = _connect(_deviceId, _protocolId, flags, (uint)baudRate, out _channelId);
+            if (automaticDiscovery && IsDiscoveryProfileRejection(connectStatus))
+                throw new DiscoveryProfileRejectedException(connectStatus);
+            Check(connectStatus,
                 isSwCan ? "PassThruConnect(SW_ISO15765_PS)" : "PassThruConnect(ISO15765)");
             _channelConnected = true;
             if (isSwCan) SelectGmSingleWirePin();
@@ -237,7 +327,8 @@ internal sealed partial class J2534Device : IDisposable
         }
         catch
         {
-            Close();
+            // A failed discovery open must not hide failed native cleanup.
+            if (automaticDiscovery) CloseChecked(); else Close();
             throw;
         }
     }
@@ -329,27 +420,32 @@ internal sealed partial class J2534Device : IDisposable
 
     // The future isolated bench caller uses a separate reply dialect.
     // The public network exchange above always remains read-only.
-    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false)
+    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false, bool qualifiedReply = false, Func<bool>? qualifiedBeforeSend = null, Action? qualifiedOnSend = null, bool e39CalibrationObservation = false, bool e39BootPartObservation = false, Action? ensureCurrent = null)
     {
+        ensureCurrent?.Invoke();
         EnsureOpen();
         var deadline = Stopwatch.GetTimestamp() + (long)(Math.Clamp(timeoutMs, 100, 10000) / 1000.0 * Stopwatch.Frequency);
-        if (observation || NeedsFreshReceiveQueue(nativeBenchReply, _memoryReadScope is not null))
+        if (qualifiedReply || observation || NeedsFreshReceiveQueue(nativeBenchReply, _memoryReadScope is not null))
             ClearNativeReceiveQueue();
         var tx = CreatePayloadMessage(_requestCanId, payload);
         var messages = new[] { tx };
         uint count = 1;
-        var writeTimeout = observation
+        if (qualifiedReply && (qualifiedBeforeSend is null || !qualifiedBeforeSend()))
+            throw new UnauthorizedAccessException("Qualified physical context changed before send.");
+        var writeTimeout = observation || qualifiedReply
             ? (int)Math.Clamp((deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency, 0, timeoutMs)
             : Math.Clamp(timeoutMs, 100, 10000);
-        if (writeTimeout <= 0) throw new TimeoutException("Mileage observation budget exhausted before send.");
+        if (writeTimeout <= 0) throw new TimeoutException("Physical observation budget exhausted before send.");
+        if (qualifiedReply) qualifiedOnSend?.Invoke();
         Check(_write!(_channelId, messages, ref count, (uint)writeTimeout), "PassThruWriteMsgs");
         if (count != 1) throw new IOException("J2534 driver did not queue the UDS request.");
 
-        if (!observation)
+        if (!observation && !qualifiedReply)
             deadline = Stopwatch.GetTimestamp() + (long)(Math.Clamp(timeoutMs, 100, 10000) / 1000.0 * Stopwatch.Frequency);
         var pendingResponses = 0;
         while (Stopwatch.GetTimestamp() < deadline)
         {
+            ensureCurrent?.Invoke();
             var received = new[] { NewMessage() };
             uint receivedCount = 1;
             var remainingMs = (int)Math.Clamp((deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency, 1, 250);
@@ -362,8 +458,10 @@ internal sealed partial class J2534Device : IDisposable
             var message = received[0];
             var response = DecodeReceivedPayload(message.ProtocolId, message.RxStatus,
                 message.DataSize, message.ExtraDataIndex, message.Data,
-                _protocolId, _responseCanId, payload, nativeBenchReply, observation);
+                _protocolId, _responseCanId, payload, nativeBenchReply, observation, qualifiedReply,e39CalibrationObservation,e39BootPartObservation);
             if (response is null) continue;
+            if (qualifiedReply && Stopwatch.GetTimestamp() >= deadline)
+                throw ClassifyExchangeDeadline(_responseCanId,timeoutMs,pendingResponses);
             if (observation) return response;
             if (response.Length >= 3 && response[0] == 0x7F && response[1] == payload[0] && response[2] == 0x78)
             {
@@ -387,7 +485,7 @@ internal sealed partial class J2534Device : IDisposable
     // This validates the standard J2534-1 receive framing, not ECU flash support.
     internal static byte[]? DecodeReceivedPayload(uint protocol, uint rxStatus,
         uint dataSize, uint extraDataIndex, byte[] data,
-        uint expectedProtocol, int responseId, byte[] request, bool nativeBenchReply = false, bool observation = false)
+        uint expectedProtocol, int responseId, byte[] request, bool nativeBenchReply = false, bool observation = false, bool qualifiedReply = false, bool e39CalibrationObservation = false, bool e39BootPartObservation = false)
     {
         if (request.Length == 0 || protocol != expectedProtocol ||
             (rxStatus & (NonPayloadRxStatus | Iso15765ExtendedAddress)) != 0 ||
@@ -399,8 +497,12 @@ internal sealed partial class J2534Device : IDisposable
         if (extraDataIndex != 0 && extraDataIndex != dataSize)
             return null;
         var response = data.AsSpan(4, checked((int)dataSize) - 4);
+        if (qualifiedReply)
+            return QualifiedReplyMatches(request,response) ? response.ToArray() : null;
         if (observation)
-            return !nativeBenchReply && IsMileageObservationRequest(request) ? response.ToArray() : null;
+            return !nativeBenchReply && (IsMileageObservationRequest(request) ||
+                (e39CalibrationObservation && NativeE39CalibrationRead.Allows(request)) ||
+                (e39BootPartObservation && NativeE39BootPartRead.Allows(request))) ? response.ToArray() : null;
         if (response[0] == 0x7F)
             return response.Length == 3 && response[1] == request[0] ? response.ToArray() : null;
         if (nativeBenchReply) return NativeE39BenchReply.Matches(request, response)
@@ -430,6 +532,23 @@ internal sealed partial class J2534Device : IDisposable
         return response.ToArray();
     }
 
+    // Dedicated scoped transaction response matcher. Do not compare the
+    // requested data bytes to a write ACK: these are NOT echoed by 3B/2E/AE.
+    // Malformed or unrelated replies can never count as a confirmed operation.
+    internal static bool QualifiedReplyMatches(ReadOnlySpan<byte> q,ReadOnlySpan<byte> r)
+    {
+        if(q.IsEmpty||r.IsEmpty)return false;
+        if(r[0]==0x7F)return r.Length==3&&r[1]==q[0]&&r[2]!=0;
+        return q[0] switch {
+            0x22=>q.Length==3&&r.Length is >=4 and <=67&&r[0]==0x62&&r[1]==q[1]&&r[2]==q[2],
+            0x3B=>q.Length is >=3 and <=66&&r.Length==2&&r[0]==0x7B&&r[1]==q[1],
+            0x2E=>q.Length is >=4 and <=67&&r.Length==3&&r[0]==0x6E&&r[1]==q[1]&&r[2]==q[2],
+            0xAE=>q.Length is >=2 and <=7&&r.Length==2&&r[0]==0xEE&&r[1]==q[1],
+            0x20=>q.Length==1&&r.Length==1&&r[0]==0x60,
+            _=>false
+        };
+    }
+
     /// <summary>
     /// Physical, read-only GM CAN identity: GMLAN service 1A rather than
     /// standard UDS 22. This does not open any programming privilege.
@@ -437,24 +556,71 @@ internal sealed partial class J2534Device : IDisposable
     public NativeGmlanIdentification.Identity ReadGmlanIdentification()
     {
         EnsureOpen();
-        byte[] Read(byte did, bool required)
-        {
-            try
-            {
-                return Exchange(NativeGmlanIdentification.BuildRequest(did), 1500);
-            }
-            catch (TimeoutException) when (!required)
-            {
-                // Optional OSID candidate was silent; try the next
-                // documented GMLAN software-module identifier.
-                return [0x7F, 0x1A, 0x31];
-            }
-        }
-        return NativeGmlanIdentification.Compose(
-            Read(NativeGmlanIdentification.VinDid, required: true),
-            Read(NativeGmlanIdentification.OsModuleDid, required: false),
-            Read(NativeGmlanIdentification.OsFallbackDid, required: false),
+        return NativeGmlanIdentification.Read(
+            did => Exchange(NativeGmlanIdentification.BuildRequest(did), 1500),
             physicalRead: true);
+    }
+
+    internal NativeGmlanIdentification.Identity ReadFreshGmlanIdentityForFlexFuel()
+        =>ReadFreshGmlanIdentityForFlexFuel(CancellationToken.None);
+
+    internal NativeGmlanIdentification.Identity ReadFreshGmlanIdentityForFlexFuel(CancellationToken cancel)
+    {
+        EnsureOpen();
+        if (_requestCanId != 0x7E0 || _responseCanId != 0x7E8 || _protocolNumber != 33)
+            throw new UnauthorizedAccessException("Incorrect ECM route.");
+        return NativeGmlanIdentification.Read(did => {
+            cancel.ThrowIfCancellationRequested();
+            ClearNativeReceiveQueue();
+            cancel.ThrowIfCancellationRequested();
+            return Exchange(NativeGmlanIdentification.BuildRequest(did), 1500);
+        }, physicalRead: true);
+    }
+
+    internal bool IsE39CalibrationReadRoute =>
+        IsE39ReferenceReadRoute(_requestCanId,_responseCanId,_protocolNumber,_can29Bit);
+
+    internal static bool IsE39ReferenceReadRoute(int requestCanId,int responseCanId,
+        int protocolNumber,bool can29Bit) =>
+        !can29Bit && requestCanId==0x7E0 && responseCanId==0x7E8 && protocolNumber==33;
+
+    // Server-side identity check as well as Android's independent before/after
+    // passes. No session/security transition, generic memory reader or retry.
+    internal byte[] ObserveE39CalibrationRead(byte[] request,string expectedVin,int timeoutMs,
+        CancellationToken cancel=default) =>
+        ObserveE39ReferenceRead(request,expectedVin,timeoutMs,cancel,bootPart:false);
+
+    internal byte[] ObserveE39BootPartRead(string expectedVin,int timeoutMs,CancellationToken cancel=default) =>
+        ObserveE39ReferenceRead(NativeE39BootPartRead.Request(),expectedVin,timeoutMs,cancel,bootPart:true);
+
+    private byte[] ObserveE39ReferenceRead(byte[] request,string expectedVin,int timeoutMs,
+        CancellationToken cancel,bool bootPart)
+    {
+        EnsureOpen();
+        if (!IsE39CalibrationReadRoute ||
+            !(bootPart?NativeE39BootPartRead.Allows(request):NativeE39CalibrationRead.Allows(request)) ||
+            !System.Text.RegularExpressions.Regex.IsMatch(expectedVin,@"\A[A-HJ-NPR-Z0-9]{17}\z",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+            throw new UnauthorizedAccessException("Invalid E39 reference read scope.");
+        if(timeoutMs is <100 or >10000) throw new ArgumentOutOfRangeException(nameof(timeoutMs));
+        var deadline=Stopwatch.GetTimestamp()+(long)(timeoutMs/1000.0*Stopwatch.Frequency);
+        var identity=ReadFreshGmlanIdentityForFlexFuel(cancel);
+        if(!identity.PhysicalRead || identity.Vin!=expectedVin ||
+            identity.OperatingSystemId!=NativeFlexFuelVatProbe.ReferenceOs)
+            throw new UnauthorizedAccessException("E39 reference read identity mismatch.");
+        cancel.ThrowIfCancellationRequested();
+        var remaining=(int)Math.Clamp((deadline-Stopwatch.GetTimestamp())*1000.0/Stopwatch.Frequency,0,timeoutMs);
+        if(remaining<100) throw new TimeoutException("E39 reference read budget exhausted.");
+        return ExchangeCore(request,remaining,nativeBenchReply:false,observation:true,
+            e39CalibrationObservation:!bootPart,e39BootPartObservation:bootPart);
+    }
+
+    internal byte[] ObserveFlexFuelVatCandidate(byte[] request)
+    {
+        EnsureOpen();
+        if (_requestCanId != 0x7E0 || _responseCanId != 0x7E8 || !NativeFlexFuelVatProbe.Allows(request))
+            throw new UnauthorizedAccessException("Invalid FlexFuel candidate read scope.");
+        return ObserveMileageRead(request, 5000);
     }
 
     public object ReadCalibrationIdentification()
@@ -516,6 +682,29 @@ internal sealed partial class J2534Device : IDisposable
         }
         return records;
     }
+
+    /// <summary>Confirm an explicitly addressed standard OBD CAN profile using
+    /// a fresh, correlated read-only Mode 01 PID 00 response. An open driver
+    /// channel, timeout or negative response alone is not physical evidence.
+    /// </summary>
+    internal byte[]? ConfirmStandardObdProfile(int timeoutMs, Action? ensureCurrent = null)
+    {
+        ensureCurrent?.Invoke();
+        EnsureOpen();
+        if (!IsStandardObdReadEnabled || _memoryReadScope is not null)
+            throw new InvalidOperationException("Automatic detection requires a standard physical OBD address pair.");
+        ClearNativeReceiveQueue();
+        try
+        {
+            var reply = ExchangeCore(
+                [0x01, 0x00], timeoutMs, nativeBenchReply: false, ensureCurrent: ensureCurrent);
+            return IsStandardObdProfileReply(reply) ? reply : null;
+        }
+        catch (TimeoutException) { return null; }
+    }
+
+    internal static bool IsStandardObdProfileReply(ReadOnlySpan<byte> reply) =>
+        reply.Length == 6 && reply[0] == 0x41 && reply[1] == 0x00;
 
     /// <summary>Explicit emissions DTC reset only; no UDS clear or flash.</summary>
     internal void ClearStandardObdDtcs(bool locallyEnabled)
@@ -602,11 +791,15 @@ internal sealed partial class J2534Device : IDisposable
             });
     }
 
+    internal static bool IsAllowedSendOnlyPayload(byte[] payload) =>
+        payload is { Length: 2 } && payload[0] == 0x3E && payload[1] == 0x80;
+
     public void SendOnly(byte[] payload)
     {
+        if (!IsAllowedSendOnlyPayload(payload))
+            throw new UnauthorizedAccessException(
+                "J2534 send-only is reserved for suppressed TesterPresent (3E 80).");
         EnsureOpen();
-        if (payload.Length is < 1 or > 4091) throw new ArgumentOutOfRangeException(nameof(payload));
-        ValidateReadOnlyService(payload, allowNoResponse: true);
         SendCore(payload);
     }
 
@@ -749,6 +942,7 @@ internal sealed partial class J2534Device : IDisposable
         _channelConnected = false;
         _opened = false;
         _memoryReadVinVerified = false;
+        _automaticDiscoveryReply = null;
         if (_library != IntPtr.Zero)
         {
             try { NativeLibrary.Free(_library); }

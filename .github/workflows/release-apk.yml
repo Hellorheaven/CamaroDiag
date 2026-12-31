@@ -2,6 +2,12 @@ name: Release CamaroDiag
 
 on:
   workflow_dispatch:
+    inputs:
+      expected_version:
+        description: "Exact version to publish"
+        required: true
+        type: string
+        default: "2.1.2"
 
 permissions:
   contents: read
@@ -82,11 +88,15 @@ jobs:
       - name: Determine next release version
         id: version
         shell: bash
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
           VERSION_PREFIX="$(sed -n 's/^VERSION_PREFIX=//p' version.properties | head -n 1 | tr -d '\r')"
           VERSION_CODE_BASE="$(sed -n 's/^VERSION_CODE_BASE=//p' version.properties | head -n 1 | tr -d '\r')"
+          VERSION_PATCH="$(sed -n 's/^VERSION_PATCH=//p' version.properties | head -n 1 | tr -d '\r')"
 
           if [[ ! "$VERSION_PREFIX" =~ ^[0-9]+\.[0-9]+$ ]]; then
             echo "VERSION_PREFIX must use MAJOR.MINOR format (for example 1.6)." >&2
@@ -96,23 +106,63 @@ jobs:
             echo "VERSION_CODE_BASE must be a positive integer." >&2
             exit 1
           fi
+          if [[ ! "$VERSION_PATCH" =~ ^(0|[1-9][0-9]*)$ ]]; then
+            echo "VERSION_PATCH must be a non-negative integer in version.properties." >&2
+            exit 1
+          fi
 
           PREFIX_PATTERN="${VERSION_PREFIX//./\\.}"
-          LAST_PATCH="$(git tag --list "v${VERSION_PREFIX}.*" | sed -nE "s/^v${PREFIX_PATTERN}\.([0-9]+)$/\1/p" | sort -n | tail -n 1)"
+          if [[ "$EXPECTED_VERSION" != "${VERSION_PREFIX}".* ]]; then
+            echo "Requested version must match VERSION_PREFIX.patch." >&2
+            exit 1
+          fi
+          REQUESTED_PATCH="${EXPECTED_VERSION#"${VERSION_PREFIX}".}"
+          if [[ ! "$REQUESTED_PATCH" =~ ^(0|[1-9][0-9]*)$ ]]; then
+            echo "Requested patch number is invalid." >&2
+            exit 1
+          fi
+          TAG_NAME="v${EXPECTED_VERSION}"
 
-          if [[ -z "$LAST_PATCH" ]]; then
-            NEXT_PATCH=0
+          if git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
+            # Resume only the exact source revision; a published release is immutable.
+            TAG_SHA="$(git rev-list -n 1 "$TAG_NAME")"
+            if [[ "$TAG_SHA" != "$GITHUB_SHA" ]]; then
+              echo "Existing release tag points to another source revision." >&2
+              exit 1
+            fi
+            if RELEASE_JSON="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG_NAME" 2>&1)"; then
+              if [[ "$(jq -r '.draft' <<< "$RELEASE_JSON")" != "true" ]]; then
+                echo "Refusing to resume an already published release." >&2
+                exit 1
+              fi
+            else
+              if [[ "$RELEASE_JSON" != *"HTTP 404"* ]]; then
+                echo "Unable to verify the existing release state: $RELEASE_JSON" >&2
+                exit 1
+              fi
+            fi
+            NEXT_PATCH="$REQUESTED_PATCH"
           else
-            NEXT_PATCH=$((LAST_PATCH + 1))
+            LAST_PATCH="$(git tag --list "v${VERSION_PREFIX}.*" | sed -nE "s/^v${PREFIX_PATTERN}\\.([0-9]+)$/\\1/p" | sort -n | tail -n 1)"
+            if [[ -z "$LAST_PATCH" ]]; then
+              NEXT_PATCH=0
+            else
+              NEXT_PATCH=$((LAST_PATCH + 1))
+            fi
+            if [[ "$NEXT_PATCH" != "$REQUESTED_PATCH" ]]; then
+              echo "Computed version ${VERSION_PREFIX}.${NEXT_PATCH} differs from requested $EXPECTED_VERSION." >&2
+              exit 1
+            fi
+          fi
+
+          if [[ "$NEXT_PATCH" != "$VERSION_PATCH" ]]; then
+            echo "Computed release patch $NEXT_PATCH differs from VERSION_PATCH=$VERSION_PATCH in version.properties." >&2
+            exit 1
           fi
 
           VERSION_CODE=$((VERSION_CODE_BASE + NEXT_PATCH))
           VERSION_NAME="${VERSION_PREFIX}.${NEXT_PATCH}"
           TAG_NAME="v${VERSION_NAME}"
-          if git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
-            echo "Tag already exists; refusing to overwrite." >&2
-            exit 1
-          fi
 
           echo "prefix=${VERSION_PREFIX}" >> "$GITHUB_OUTPUT"
           echo "patch=${NEXT_PATCH}" >> "$GITHUB_OUTPUT"
@@ -136,6 +186,8 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           RELEASE_PATCH: ${{ steps.version.outputs.patch }}
+          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
+          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
         run: |
           set -euo pipefail
           gradle wrapper --gradle-version 8.11.1
@@ -204,6 +256,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Generate native Linux Knowledge key envelope (build only)
+        env:
+          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
+          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
+        run: node knowledge/network/generate-native-content-key.cjs linux "$RUNNER_TEMP/cd-native-key/knowledge_build_key.generated.hpp"
       - name: Enable ARM userspace emulation
         if: matrix.architecture == 'armhf'
         uses: docker/setup-qemu-action@v3
@@ -216,7 +276,7 @@ jobs:
           ARG BASE_IMAGE
           FROM ${BASE_IMAGE}
           RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-              build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev qt6-base-dev \
+              build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev libzstd-dev qt6-base-dev \
               dpkg-dev binutils ca-certificates ccache && rm -rf /var/lib/apt/lists/*
           EOF
       - name: Restore Linux compiler cache
@@ -251,16 +311,23 @@ jobs:
             -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=512M \
             -v "$RUNNER_TEMP/cd-ccache:/ccache" \
             -v "$GITHUB_WORKSPACE:/source:ro" \
+            -v "$RUNNER_TEMP/cd-native-key:/native-key:ro" \
             -v "$RUNNER_TEMP/cd-linux-release:/artifacts" camarodiag-ci-deps:local sh -ec '
               test "$(dpkg --print-architecture)" = "$TARGET_ARCH"
               mkdir -p /tmp/work
               cp -a /source/connectors /tmp/work/
+              cp /source/version.properties /tmp/work/version.properties
               cd /tmp/work/connectors/host/linux-native
+              mkdir -p build
+              cp /native-key/knowledge_build_key.generated.hpp build/
               jobs=$(nproc)
               if [ "$jobs" -gt 4 ]; then jobs=4; fi
               ccache --zero-stats
               make -j"$jobs" CC="ccache gcc" CXX="ccache g++" all gui
+              test "$(./camarodiag-native --version)" = "CamaroDiag $CAMARODIAG_PACKAGE_VERSION"
+              test "$(QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --version)" = "CamaroDiag $CAMARODIAG_PACKAGE_VERSION"
               ./camarodiag-native --help
+              ./camarodiag-native --knowledge-key-status
               QT_QPA_PLATFORM=offscreen ./camarodiag-j1979-desktop --self-test-ui
               make CC="ccache gcc" CXX="ccache g++" deb-gui
               ccache --show-stats
@@ -269,6 +336,10 @@ jobs:
                 test "$(dpkg-deb -f "$package" Version)" = "$CAMARODIAG_PACKAGE_VERSION"
                 dpkg-deb -I "$package"
                 dpkg-deb -c "$package"
+                case "$(dpkg-deb -f "$package" Depends)" in
+                  *libzstd1*) ;;
+                  *) echo "Missing native Knowledge dependency libzstd1" >&2; exit 1 ;;
+                esac
                 case "$(dpkg-deb -f "$package" Depends)" in
                   *python*|*pyserial*) echo "Unexpected Python runtime dependency"; exit 1 ;;
                 esac
@@ -279,6 +350,8 @@ jobs:
               test -x /tmp/installed/usr/bin/camarodiag-native
               test -x /tmp/installed/usr/bin/camarodiag-j1979-desktop
               test -f /tmp/installed/usr/share/applications/camarodiag-j1979.desktop
+              test ! -e /tmp/installed/usr/bin/camarodiag-knowledge
+              test ! -d /tmp/installed/usr/share/camarodiag/knowledge
               /tmp/installed/usr/bin/camarodiag-native --help
               QT_QPA_PLATFORM=offscreen /tmp/installed/usr/bin/camarodiag-j1979-desktop --self-test-ui
               test "$(find out -maxdepth 1 -name "*.deb" | wc -l)" -eq 1
@@ -338,9 +411,15 @@ jobs:
               echo "::error::Release identity is absent from the compiled connector image ($variant)"
               exit 1
             }
+            grep -aFq -- "PONG CamaroDiagConnectors $VERSION" "$image" || {
+              echo "::error::Connector discovery identity does not match product release $VERSION ($variant)"
+              exit 1
+            }
           done
       - name: Prepare checksum-verifiable bench images
         shell: bash
+        env:
+          VERSION: ${{ needs.release.outputs.version_name }}
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -348,14 +427,16 @@ jobs:
             source="connectors/firmware/esp32s3/.pio/build/$variant"
             test -s "$source/firmware.bin"
             test -s "$source/firmware.elf"
-            cp "$source/firmware.bin" "dist/CamaroDiagConnectors-$variant-0.1.0-firmware.bin"
+            cp "$source/firmware.bin" "dist/CamaroDiagConnectors-$variant-$VERSION-firmware.bin"
           done
           (cd dist && for bin in *.bin; do sha256sum "$bin" > "$bin.sha256"; done && sha256sum ./*.bin > SHA256SUMS.txt)
           cp connectors/docs/user/flasher-prototype-esp32s3.md dist/FLASHING-INSTRUCTIONS.md
-          printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=0.1.0\nBOARD=esp32-s3-devkitc-1\nVALIDATION=HOST_TESTS_AND_PLATFORMIO_BUILD_ONLY\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" > dist/BUILD-INFO.txt
+          printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=%s\nBOARD=esp32-s3-devkitc-1\nVALIDATION=HOST_TESTS_AND_PLATFORMIO_BUILD_ONLY\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" "$VERSION" > dist/BUILD-INFO.txt
           (cd dist && sha256sum -c SHA256SUMS.txt)
       - name: Assemble complete unsigned first-install bench bundles
         shell: bash
+        env:
+          VERSION: ${{ needs.release.outputs.version_name }}
         run: |
           set -euo pipefail
           mkdir -p bootstrap
@@ -371,7 +452,7 @@ jobs:
             cp "$source/firmware.bin" "$target/firmware.bin"
             for bin in "$target"/*.bin; do test -s "$bin"; done
             printf '%s\n' '0x00000000 bootloader.bin' '0x00008000 partitions.bin' '0x0000e000 boot_app0.bin' '0x00010000 firmware.bin' > "$target/FLASH-LAYOUT.txt"
-            printf 'SOURCE_SHA=%s\nTARGET=esp32-s3-devkitc-1\nVARIANT=%s\nFIRST_INSTALL_OWNER_REQUIRED=true\nINTEGRITY=SHA256_AND_ROM_MD5\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" "$variant" > "$target/BUILD-INFO.txt"
+            printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=%s\nTARGET=esp32-s3-devkitc-1\nVARIANT=%s\nFIRST_INSTALL_OWNER_REQUIRED=true\nINTEGRITY=SHA256_AND_ROM_MD5\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" "$VERSION" "$variant" > "$target/BUILD-INFO.txt"
             (cd "$target" && for bin in *.bin; do sha256sum "$bin" > "$bin.sha256"; done && sha256sum bootloader.bin partitions.bin boot_app0.bin firmware.bin FLASH-LAYOUT.txt BUILD-INFO.txt > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt && for hash in *.bin.sha256; do sha256sum -c "$hash"; done)
           done
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tools/validate_esp32_bootstrap.cpp -lcrypto -o /tmp/cd-validate-bootstrap
@@ -384,7 +465,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p public
-          cp dist/CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin public/CamaroDiag-Connecteur-firmware.bin
+          cp dist/CamaroDiagConnectors-esp32s3-binary-discovery-$VERSION-firmware.bin public/CamaroDiag-Connecteur-firmware.bin
           (cd public && sha256sum CamaroDiag-Connecteur-firmware.bin > CamaroDiag-Connecteur-firmware.bin.sha256 && sha256sum -c CamaroDiag-Connecteur-firmware.bin.sha256)
           printf '%s\n' "$VERSION" > bootstrap/esp32s3-binary-discovery/RELEASE-VERSION.txt
           (cd bootstrap/esp32s3-binary-discovery && zip -q "../../public/CamaroDiag-Connecteur-premiere-installation.zip" bootloader.bin partitions.bin boot_app0.bin firmware.bin *.bin.sha256 RELEASE-VERSION.txt)
@@ -414,6 +495,17 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Generate native Windows Knowledge key envelope (build only)
+        env:
+          KNOWLEDGE_ENCRYPTION_KEY: ${{ secrets.KNOWLEDGE_ENCRYPTION_KEY }}
+          KNOWLEDGE_CONTENT_KEY_ID: ${{ secrets.KNOWLEDGE_CONTENT_KEY_ID }}
+        shell: pwsh
+        run: |
+          node knowledge/network/generate-native-content-key.cjs windows (Join-Path $env:RUNNER_TEMP "KnowledgeBuildKey.g.cs")
+          if ($LASTEXITCODE -ne 0) { throw "Native Knowledge envelope generation failed" }
       - name: Ensure Inno Setup is available
         shell: pwsh
         run: |
@@ -451,9 +543,15 @@ jobs:
             $output = Join-Path $PWD "publish\$($variant.Name)"
             New-Item -ItemType Directory -Force -Path $output | Out-Null
 
-            dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Release --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=$env:VERSION_NAME" "-p:AssemblyVersion=$($env:VERSION_NAME).0" "-p:FileVersion=$($env:VERSION_NAME).0"
+            dotnet publish .\pc-bridge\CamaroDiag.J2534Bridge\CamaroDiag.J2534Bridge.csproj --configuration Release --runtime $variant.Runtime --self-contained true --output $output -warnaserror "-p:Version=$env:VERSION_NAME" "-p:AssemblyVersion=$($env:VERSION_NAME).0" "-p:FileVersion=$($env:VERSION_NAME).0" "-p:KnowledgeBuildKeyFile=$(Join-Path $env:RUNNER_TEMP 'KnowledgeBuildKey.g.cs')"
             if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($variant.Name)" }
+            if (Test-Path (Join-Path $output "knowledge")) { throw "Unexpected external Knowledge runtime in installer" }
+            foreach ($library in @("BouncyCastle.Cryptography.dll", "ZstdSharp.dll", "Knowledge-LICENSES.txt")) {
+              if (-not (Test-Path (Join-Path $output $library))) { throw "Missing bundled Knowledge dependency or notice: $library" }
+            }
             $publishedExe = Join-Path $output 'CamaroDiag.J2534Bridge.exe'
+            $fileVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($publishedExe).FileVersion
+            if ($fileVersion -ne "$($env:VERSION_NAME).0") { throw "Windows bridge version $fileVersion differs from product version $env:VERSION_NAME" }
             & $publishedExe --self-test
             if ($LASTEXITCODE -ne 0) { throw "Published $($variant.Arch) bridge self-tests failed" }
 
@@ -582,90 +680,3 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
         run: gh release edit "$env:RELEASE_TAG" --draft=false --repo "$env:GITHUB_REPOSITORY"
-
-  cleanup-debug-artifacts:
-    name: Remove obsolete Debug artifacts after verified complete publication
-    needs: [release, bridge-installers]
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - uses: actions/github-script@v8
-        env:
-          RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
-        with:
-          script: |
-            const {owner, repo} = context.repo;
-            const {data: release} = await github.rest.repos.getReleaseByTag({owner, repo, tag: process.env.RELEASE_TAG});
-            const {data: ref} = await github.rest.git.getRef({owner, repo, ref: 'tags/' + process.env.RELEASE_TAG});
-            if (release.draft || release.prerelease || ref.object.sha !== context.sha || release.assets.length !== 9)
-              throw Error('Complete publication not verified; preserve all Debug artifacts');
-            const {data: run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id: context.runId});
-            const cutoff = Date.parse(run.created_at);
-            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {owner, repo, per_page: 100});
-            const obsolete = artifacts.filter(a =>
-              (Date.parse(a.created_at) < cutoff &&
-                (/(^|[-_])debug([-_]|$)/i.test(a.name) ||
-                 /^CamaroDiagConnectors-(?:first-install-unsigned-|.*-bench$)/i.test(a.name) ||
-                 /^(android-release|connector-release|linux-release-(amd64|arm64|armhf))$/.test(a.name))) ||
-              (a.workflow_run?.id === context.runId && /^(android-release|connector-release|linux-release-(amd64|arm64|armhf))$/.test(a.name)));
-            for (const artifact of obsolete) {
-              try { await github.rest.actions.deleteArtifact({owner, repo, artifact_id: artifact.id}); }
-              catch (e) { if (e.status !== 404) throw e; }
-              core.info('Deleted obsolete or staged artifact: ' + artifact.name);
-            }
-            core.notice('Removed ' + obsolete.length + ' artifacts; newer runs and public Release assets preserved.');
-
-  cleanup-merged-pr-branch:
-    name: Delete merged branch only after successful main Release
-    needs: [windows-preflight, release, bridge-installers, cleanup-debug-artifacts]
-    if: ${{ github.ref == 'refs/heads/main' && needs.bridge-installers.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: read
-    steps:
-      - name: Delete reviewed source branch only if this release contains its merge
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const {owner, repo} = context.repo;
-            const commitSha = context.sha;
-            const result = await github.rest.repos.listPullRequestsAssociatedWithCommit({
-              owner, repo, commit_sha: commitSha, per_page: 100
-            });
-            const merged = result.data.filter(pr =>
-              pr.merged_at && pr.base.ref === 'main' &&
-              pr.head.repo?.full_name === owner + '/' + repo &&
-              pr.head.ref !== 'main' &&
-              pr.merge_commit_sha === commitSha
-            );
-            if (merged.length !== 1) {
-              core.notice('No unique merged PR for this Release SHA; branch preserved.');
-              return;
-            }
-            const pr = merged[0], branch = pr.head.ref;
-            const open = await github.paginate(github.rest.pulls.list, {
-              owner, repo, state: 'open', head: owner + ':' + branch, per_page: 100
-            });
-            if (open.length) {
-              core.notice('Branch is still in use by an open PR; preserved.');
-              return;
-            }
-            let current;
-            try {
-              current = await github.rest.git.getRef({owner, repo, ref: 'heads/' + branch});
-            } catch (error) {
-              if (error.status === 404) {
-                core.info('Merged branch already removed.');
-                return;
-              }
-              throw error;
-            }
-            if (current.data.object.sha !== pr.head.sha) {
-              core.notice('Branch advanced since merge; preserved for safety.');
-              return;
-            }
-            await github.rest.git.deleteRef({owner, repo, ref: 'heads/' + branch});
-            core.info('Successful Release for merge ' + commitSha + ': removed merged branch ' + branch);

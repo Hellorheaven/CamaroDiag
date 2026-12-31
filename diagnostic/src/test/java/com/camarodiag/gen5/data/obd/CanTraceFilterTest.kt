@@ -100,4 +100,29 @@ class CanTraceFilterTest {
     fun rejectsInvertedTimestampRange() {
         CanTraceFilter(fromTimestampSeconds = 2.0, toTimestampSeconds = 1.0)
     }
+    @Test
+    fun separatesIdentifierWidthsAndCaptureChannels() {
+        val standard = rxFrame.copy(extendedId = false, busChannel = "HS")
+        val extended = rxFrame.copy(extendedId = true, busChannel = "SW")
+        val unknown = rxFrame.copy(extendedId = null, busChannel = null)
+        assertTrue(CanTraceFilter(canId = 0x7E8, extendedId = false, busChannel = "HS").matches(standard))
+        assertFalse(CanTraceFilter(canId = 0x7E8, extendedId = false).matches(extended))
+        assertFalse(CanTraceFilter(canId = 0x7E8, extendedId = true).matches(unknown))
+        assertFalse(CanTraceFilter(busChannel = "HS").matches(unknown))
+        assertTrue(CanTraceFilter(canId = 0x7E8).matches(unknown))
+        assertEquals(false, CanTraceFilter.identifierIsExtended("0x7E8"))
+        assertEquals(true, CanTraceFilter.identifierIsExtended("000007E8"))
+        assertEquals(true, CanTraceFilter.identifierIsExtended("18DAF110"))
+        assertNull(CanTraceFilter.identifierIsExtended("7E"))
+        assertNull(CanTraceFilter.identifierIsExtended("invalid"))
+    }
+
+    @Test
+    fun searchesPaddedExtendedIdsWithoutMatchingAcrossMetadata() {
+        val frame = rxFrame.copy(extendedId = true)
+        assertTrue(CanTraceFilter(searchText = "000007E8").matches(frame))
+        assertTrue(CanTraceFilter(searchText = "000007E8 03 41").matches(frame))
+        assertFalse(CanTraceFilter(searchText = "F8 RX").matches(frame))
+    }
+
 }

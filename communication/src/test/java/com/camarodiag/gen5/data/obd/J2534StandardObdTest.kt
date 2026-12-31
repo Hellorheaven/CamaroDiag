@@ -21,6 +21,29 @@ class J2534StandardObdTest {
         }
     }
 
+    @Test fun odometerEvidenceKeepsTerminalRefusalSeparateFromMalformedOrPendingReply() {
+        for (pid in listOf(0xA6, 0xD3)) {
+            J2534StandardObd.validateOdometerPidEvidence(pid, bytes(0x41, pid, 1, 2, 3, 4))
+            for (nrc in listOf(0x11, 0x12, 0x22, 0x31)) {
+                val refused = bytes(0x7F, 1, nrc)
+                J2534StandardObd.validateOdometerPidEvidence(pid, refused)
+                assertThrows(IllegalArgumentException::class.java) {
+                    J2534StandardObd.pidData(pid, refused)
+                }
+            }
+            for (bad in listOf(bytes(0x7F, 1, 0x78), bytes(0x7F, 1, 0),
+                bytes(0x7F, 9, 0x12), bytes(0x7F, 1, 0x22, 0),
+                bytes(0x41, pid, 1, 2, 3), bytes(0x41, 0x0C, 1, 2))) {
+                assertThrows(IllegalArgumentException::class.java) {
+                    J2534StandardObd.validateOdometerPidEvidence(pid, bad)
+                }
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            J2534StandardObd.validateOdometerPidEvidence(0x31, bytes(0x41, 0x31, 0, 1))
+        }
+    }
+
     @Test fun identityMustBelongToNegotiatedPhysicalResponder() {
         val vin = "1G1FA1RXXR0123456"
         fun identity(response: String = "7E8", expected: String = "7E8",
@@ -75,6 +98,36 @@ class J2534StandardObdTest {
         }
         assertEquals(listOf(0, 0x20), requests)
         assertEquals(setOf(1, 0x21), supported)
+    }
+
+    @Test fun odometerInventoryKeepsAdvertisedA6WhenLaterContinuationIsRefused()=kotlinx.coroutines.runBlocking{
+        val requests=mutableListOf<Int>()
+        val report=J2534StandardObd.discoverOdometerSupport({}){base->
+            requests+=base
+            if(base==0xC0)bytes(0x7F,1,0x31)
+            else bytes(0x41,base,if(base==0xA0)0x04 else 0,0,0,1)
+        }
+        assertEquals((0..0xC0 step 32).toList(),requests)
+        assertEquals(setOf(0xA6),report.supported)
+        assertEquals(0xC0,report.firstUnresolvedPid)
+        assertFalse(report.inventoryComplete)
+        val complete=J2534StandardObd.discoverOdometerSupport({}){base->bytes(0x41,base,0,0,0,0)}
+        assertTrue(complete.inventoryComplete)
+        assertTrue(complete.supported.isEmpty())
+    }
+
+    @Test fun odometerInventoryNeverSwallowsTransportLossOrChangedScope()=kotlinx.coroutines.runBlocking{
+        try{
+            J2534StandardObd.discoverOdometerSupport({}){throw java.io.IOException("lost")}
+            fail("Transport error accepted")
+        }catch(e:java.io.IOException){assertEquals("lost",e.message)}
+        var current=true
+        try{
+            J2534StandardObd.discoverOdometerSupport({check(current)}){base->
+                current=false;bytes(0x41,base,0,0,0,0)
+            }
+            fail("Stale response accepted")
+        }catch(_:IllegalStateException){}
     }
 
     @Test fun canDtcCountIsNotPartOfFirstCode() {
@@ -436,4 +489,58 @@ class J2534StandardObdTest {
         }
     }
 
+
+    @Test fun fuelSurveyPreservesValidatedLowerPagesAfterARefusedContinuation() = kotlinx.coroutines.runBlocking {
+        val vin = "2G1FA1XX0C0000001"
+        for (refusedBase in listOf(0x20, 0x60)) {
+            val requests = mutableListOf<Int>()
+            val support = J2534StandardObd.discoverOdometerSupport({}) { base ->
+                requests += base
+                when (base) {
+                    refusedBase -> bytes(0x7F, 1, 0x31)
+                    0 -> bytes(0x41, base, 0x04, 0, 0, 1) // PID 06
+                    0x40 -> bytes(0x41, base, 0, 0, 0x40, 1) // PID 52
+                    else -> bytes(0x41, base, 0, 0, 0, 1)
+                }
+            }
+            assertEquals((0..refusedBase step 32).toList(), requests)
+            val replies = Lfx2012FuelReadOnly.PIDS.associateWith { pid ->
+                if (pid in support.supported) "41%02X80".format(pid) else null
+            }
+            val survey = Lfx2012FuelReadOnly.Survey(
+                Lfx2012FuelReadOnly.Source.J2534, support.supported, replies,
+                firstUnresolvedPid = support.firstUnresolvedPid?.plus(1),
+                verifiedVin = vin, verifiedResponder = "7E8",
+                verifiedBytes = replies.filterValues { it != null }.mapValues { 128 }
+            )
+            val snapshot = Lfx2012FuelReadOnly.inspectVerified(survey, vin, 1L)
+            assertEquals(Lfx2012FuelReadOnly.Availability.REPORTED, snapshot.reading(6).availability)
+            assertEquals(Lfx2012FuelReadOnly.Availability.UNSUPPORTED, snapshot.reading(7).availability)
+            if (refusedBase == 0x20) {
+                assertEquals(Lfx2012FuelReadOnly.Availability.NO_VALID_RESPONSE, snapshot.reading(0x52).availability)
+                assertNull(snapshot.ethanolPercent)
+            } else {
+                assertEquals(Lfx2012FuelReadOnly.Availability.REPORTED, snapshot.reading(0x52).availability)
+                assertEquals(128 * 100.0 / 255.0, snapshot.ethanolPercent!!, 1e-9)
+            }
+        }
+    }
+
+    @Test fun boundedFuelSupportNeverRequestsAnUnrelatedContinuation() = kotlinx.coroutines.runBlocking {
+        for (continuation in listOf(false,true)) {
+            val requests=mutableListOf<Int>()
+            val support=J2534StandardObd.discoverPartialSupport(0x40,{}) { base ->
+                requests += base
+                when(base){
+                    0 -> bytes(0x41,base,0x04,0,0,1)
+                    0x20 -> bytes(0x41,base,0,0,0,1)
+                    0x40 -> bytes(0x41,base,0,0,0xC0,if(continuation)1 else 0)
+                    else -> error("Unnecessary page: $base")
+                }
+            }
+            assertEquals(listOf(0,0x20,0x40),requests)
+            assertEquals(setOf(6,0x51,0x52),support.supported)
+            assertEquals(if(continuation)0x60 else null,support.firstUnresolvedPid)
+        }
+    }
 }

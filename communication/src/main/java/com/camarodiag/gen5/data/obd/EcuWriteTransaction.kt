@@ -46,7 +46,7 @@ object EcuWriteTransaction {
         UNKNOWN_TARGET, DIAGNOSTIC_ONLY_TRANSPORT, INCOMPATIBLE_TRANSPORT_REGION,
         INCOMPATIBLE_ACCESS_METHOD, SEPARATE_EEPROM_WORKFLOW_REQUIRED, UNVERIFIED_MEMORY_MAP,
         UNVERIFIED_OEM_CHECKSUM, UNVERIFIED_HARDWARE_BACKUP, NO_VALIDATED_RECOVERY,
-        INVALID_IMAGE_OR_LAYOUT, NO_VALIDATED_DRIVER
+        INVALID_IMAGE_OR_LAYOUT, NO_VALIDATED_DRIVER, OPERATOR_CONSENT_REQUIRED
     }
 
     data class Preparation(
@@ -161,7 +161,9 @@ object EcuWriteTransaction {
     suspend fun execute(
         request: Request,
         journalFile: java.io.File,
-        powerMonitor: PowerMonitor
+        powerMonitor: PowerMonitor,
+        approval: EcuWriteConsentFlow.Approval,
+        isOperatorContextCurrent: () -> Boolean
     ): Outcome {
         val snapshot = request.frozen()
         val preparation = prepare(snapshot)
@@ -186,7 +188,15 @@ object EcuWriteTransaction {
         } catch (_: Exception) {
             return Outcome(Status.STOPPED_REQUIRES_ASSESSMENT)
         }
-        return EcuWriteExecutionEngine(driver, journal, powerMonitor, physicalBackup).run(snapshot)
+        if (!approval.claimForOperation()) {
+            return Outcome(Status.BLOCKED, setOf(Blocker.OPERATOR_CONSENT_REQUIRED))
+        }
+        val beforeDestructiveCommand: suspend () -> Unit = {
+            EcuWriteConsentFlow.requireCurrentForTransmit(approval, isOperatorContextCurrent)
+        }
+        return EcuWriteExecutionEngine(
+            driver, journal, powerMonitor, physicalBackup, beforeDestructiveCommand
+        ).run(snapshot)
     }
 
     /**
@@ -221,7 +231,8 @@ internal class EcuWriteExecutionEngine(
     private val powerMonitor: EcuWriteTransaction.PowerMonitor,
     // Internal tests use in-memory capture; public physical execute() always
     // injects a durable, file-backed store that fsyncs live ECU bytes.
-    private val physicalBlockBackup: EcuPhysicalBlockBackup = InMemoryEcuPhysicalBlockBackup()
+    private val physicalBlockBackup: EcuPhysicalBlockBackup = InMemoryEcuPhysicalBlockBackup(),
+    private val beforeDestructiveCommand: suspend () -> Unit = {}
 ) {
     /**
      * Every hardware/storage suspension point is a cancellation boundary.
@@ -248,9 +259,15 @@ internal class EcuWriteExecutionEngine(
     private suspend fun recordEvidence(record: EcuWriteTransaction.Record) =
         boundary { journal.append(record) }
     private suspend fun eraseSector(region: EcuProgrammingDriverContract.RegionRequest) =
-        boundary { driver.erase(region) }
+        boundary {
+            beforeDestructiveCommand()
+            driver.erase(region)
+        }
     private suspend fun writeUnit(region: EcuProgrammingDriverContract.RegionRequest, bytes: ByteArray) =
-        boundary { driver.write(region, bytes) }
+        boundary {
+            beforeDestructiveCommand()
+            driver.write(region, bytes)
+        }
 
     private companion object {
         // Identity semantics: even a driver overriding equals/hashCode owns

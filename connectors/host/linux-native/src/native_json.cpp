@@ -47,7 +47,8 @@ class Parser{
     std::string_view s_;
     std::size_t p_{},nodes_{};
     bool decimals_{};
-    static constexpr std::size_t max_nodes=1000000,max_string=1024*1024;
+    static constexpr std::size_t max_nodes=1000000;
+    std::size_t max_string_;
     void space(){
         while(p_<s_.size()&&(s_[p_]==' '||s_[p_]=='\t'||s_[p_]=='\r'||s_[p_]=='\n'))++p_;
     }
@@ -95,7 +96,7 @@ class Parser{
             else{
                 --p_;const auto begin=p_;(void)codepoint(s_,p_);out.append(s_.substr(begin,p_-begin));
             }
-            require(out.size()<=max_string,"JSON string limit");
+            require(out.size()<=max_string_,"JSON string limit");
         }
         throw std::invalid_argument("Unterminated JSON string");
     }
@@ -161,7 +162,7 @@ class Parser{
         throw std::invalid_argument("Unsupported JSON token");
     }
 public:
-    explicit Parser(std::string_view s,bool decimals=false):s_(s),decimals_(decimals){}
+    explicit Parser(std::string_view s,bool decimals=false,std::size_t max_string=1024*1024):s_(s),decimals_(decimals),max_string_(max_string){}
     Value parse(){auto result=parse_value(0);space();require(p_==s_.size(),"Trailing JSON data");return result;}
 };
 }
@@ -211,6 +212,11 @@ void fields(const Value& v,std::initializer_list<std::string_view> required,std:
         require(std::find(required.begin(),required.end(),key)!=required.end()||
             std::find(optional.begin(),optional.end(),key)!=optional.end(),"Unknown JSON field");
     }
+}
+Value parse_knowledge_cache(std::string_view text){
+    constexpr std::size_t limit=24u*1024u*1024u;
+    require(!text.empty()&&text.size()<=limit,"Knowledge cache size limit");
+    return Parser(text,false,4*((16u*1024u*1024u+2)/3)).parse();
 }
 std::string quote(std::string_view text){
     constexpr char hex[]="0123456789abcdef";std::string result="\"";

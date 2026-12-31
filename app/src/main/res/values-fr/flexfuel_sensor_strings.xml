@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flexfuel_sensor_title">Capteur éthanol et matériel</string>
+    <string name="flexfuel_sensor_vehicle">Camaro %1$d · %2$s</string>
+    <string name="flexfuel_sensor_no_reference">Aucune référence suffisamment documentée pour ce profil. Ne pas acheter sur la seule base de l’année.</string>
+    <string name="flexfuel_sensor_kit_scope">Kit spécifique au véhicule (compatibilité annoncée par le fournisseur)</string>
+    <string name="flexfuel_sensor_view_kit">Voir le kit et vérifier la compatibilité</string>
+    <string name="flexfuel_sensor_candidate_part">Capteur seul candidat : GM %1$s / %2$s</string>
+    <string name="flexfuel_sensor_cross_reference_limit">Continental répertorie SE1004S / GM 13577429 pour d’autres applications, pas pour la Camaro LFX 2012–2015. DSX confirme un capteur GM d’origine sans publier sa référence : ce numéro n’est donc pas une compatibilité de kit vérifiée.</string>
+    <string name="flexfuel_sensor_manufacturer_catalogue">Catalogue du fabricant</string>
+    <string name="flexfuel_sensor_part_unconfirmed">Référence du capteur seul à confirmer auprès du fournisseur.</string>
+    <string name="flexfuel_sensor_link_failed">Impossible d’ouvrir le lien. Vérifiez votre navigateur.</string>
+    <string name="flexfuel_sensor_safety_notice">Avant achat : vérifier le calculateur, son entrée capteur, le faisceau et les raccords. La présence d’un kit ne valide pas l’activation dans CamaroDiag. Ne pas utiliser d’E85 sans calibration et circuit carburant validés.</string>
+    <string name="flexfuel_context_row">%1$s : %2$s</string>
+</resources>

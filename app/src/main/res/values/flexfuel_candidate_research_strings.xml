@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flexfuel_candidate_research_title">Prior FlexFuel research — 2012 LFX E39</string>
+    <string name="flexfuel_candidate_research_summary">Reference OS %1$d: %2$d candidate fields across %3$d file-byte positions.</string>
+    <string name="flexfuel_candidate_os_matches">The observed ECU OS matches the reference OS, but this alone does not confirm the candidate fields or their effects.</string>
+    <string name="flexfuel_candidate_os_differs">The observed ECU OS differs from the reference OS. These candidate file positions must not be extrapolated to that OS.</string>
+    <string name="flexfuel_candidate_os_unverified">The actual ECU OS has not been physically confirmed; candidate positions remain reference-only.</string>
+    <string name="flexfuel_candidate_evidence_warning">GDS2 diagnostic labels, tuning-tool parameter names, and the 15 candidate BIN bytes are separate evidence. A proven before/after calibration change, checksums, backup and recovery are still missing.</string>
+    <string name="flexfuel_candidate_show_positions">Show researched file positions</string>
+    <string name="flexfuel_candidate_hide_positions">Hide researched file positions</string>
+    <string name="flexfuel_candidate_offsets_not_acts">Offsets refer to private BIN file positions only, not ECU addresses, verified calibration meanings, diagnostic commands or permission to flash.</string>
+    <string name="flexfuel_candidate_field_activation">Candidate FlexFuel activation</string>
+    <string name="flexfuel_candidate_field_sensor">Candidate sensor type</string>
+    <string name="flexfuel_candidate_field_diagnostic">Candidate sensor diagnostic</string>
+    <string name="flexfuel_candidate_field_frequency">Candidate default frequency</string>
+    <string name="flexfuel_candidate_field_composition_threshold">Candidate composition threshold</string>
+    <string name="flexfuel_candidate_field_delay_volume">Candidate delay volume</string>
+    <string name="flexfuel_candidate_field_transition_volume">Candidate transition volume</string>
+    <string name="flexfuel_candidate_field_unknown">Candidate field</string>
+    <string name="flexfuel_candidate_gmlan_route">Other researched route: GMLAN 0x%1$02X (1-byte OEM DID), DISTINCT from UDS 0x2E. No E39/OS 12648907 FlexFuel DID verified in the ECU CTS; no command enabled.</string>
+    <string name="flexfuel_candidate_write_method">Third-party writing method: E39/E39A calibration area over CAN/OBD (BitBox, MD Flasher), without full firmware. Individual DID write remains unproven.</string>
+    <string name="flexfuel_candidate_regions_prefix">Two candidate file regions (not ECU erase sectors): %1$s</string>
+    <string name="flexfuel_candidate_write_unqualified">OS 12648907 OEM protocol, checksums and recovery remain unqualified; ECU writing disabled.</string>
+    <string name="flexfuel_candidate_boot_program">Boot program %1$s: identified in all %2$d BINs, separate from the engine OS. Services 34/36 are present in this program. Captured acknowledgement analysis is available; the specific programming utility is not identified.</string>
+    <string name="flexfuel_candidate_tuning_tools_prefix">Other tuning-tool references (B0178/B0184 are not OBD services): %1$s</string>
+    <string name="flexfuel_candidate_gds2_labels_prefix">GDS2 diagnostic labels (separate from calibration fields): %1$s</string>
+    <string name="flexfuel_candidate_hpt_experiments_header">Individual HP Tuners + BIN comparisons (10 BINs re-read Dec 17, 120 matching SUM/CVN checks):</string>
+    <string name="flexfuel_candidate_field_range"> (+%1$d byte(s))</string>
+    <string name="flexfuel_candidate_hpt_pair">ECM %1$d — %2$s: %3$s%4$s | %5$s → %6$s</string>
+    <string name="flexfuel_candidate_reference_load_sites">Candidate load sites in the reference BIN · %1$d</string>
+    <string name="flexfuel_candidate_experimental_mapping_warning">These BIN matches are experimental. ECM editor IDs are not DIDs; no qualified FlexFuel OBD write.</string>
+    <string name="flexfuel_candidate_reference_bin_reads_note">Reference BIN 12648907 · The 24 identified load sites fall outside the direct paths examined for 964 service 22 read entries, 71 service 1A read entries and 28 write entries. Indirect calls remain unresolved.</string>
+    <string name="flexfuel_candidate_ram_checksum_block_note">3B 3B: the program updates five variables in a checksum-protected RAM block. This OS contains a save and restore path for the block, but its activation by the command is unproven. Reads 1A 3B / 22 0052 use a different location. None of the seven calibration settings is identified by this evidence.</string>
+    <string name="flexfuel_candidate_gm_memory_read_note">GM memory read 23: the seven candidate positions are outside the studied OS address exclusions. Offline 23/63 trace comparison with exact echo is available; no OEM DID or physical read has been qualified.</string>
+</resources>

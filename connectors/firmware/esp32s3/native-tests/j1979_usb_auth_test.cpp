@@ -70,7 +70,8 @@ struct Channel final:J1979UsbService::Channel {
   explicit Channel(Fixture& f):fixture(f){}
   Fixture& fixture;std::vector<uint8_t> output;
   unsigned reads=0,closes=0,writes=0;
-  bool truncate=false,disconnectAfterChallenge=false,failEvidence=false;
+  bool truncate=false,disconnectAfterChallenge=false,failEvidence=false,bufferedInput=false;
+  unsigned bufferChecks=0;
   bool present()override{return fixture.sec.present&&closes==0;}
   uint32_t monotonicMs()override{return fixture.sec.now;}
   bool readExact(uint8_t* out,size_t n,uint32_t)override{
@@ -89,6 +90,7 @@ struct Channel final:J1979UsbService::Channel {
     if(disconnectAfterChallenge&&writes==1)fixture.sec.present=false;
     return true;
   }
+  bool checkNoBufferedInput()override{++bufferChecks;return !bufferedInput&&present();}
   void close()override{++closes;}
   J1979UsbCampaign::Report serve(){
     return J1979UsbService::serve(*this,fixture.sec,fixture.arbiter,fixture.owner,
@@ -114,7 +116,10 @@ int main(){
   Fixture serviced;Channel channel(serviced);
   assert(channel.serve().outcome==O::Partial&&channel.reads==2&&channel.closes==1);
   assert(channel.output.size()>Auth::ChallengeSize&&serviced.owner.starts==1&&serviced.owner.stops==1);
-  assert(!serviced.sec.granted);
+  assert(!serviced.sec.granted&&channel.bufferChecks==1);
+  Fixture trailing;Channel trailingChannel(trailing);trailingChannel.bufferedInput=true;
+  assert(trailingChannel.serve().outcome==O::Outcome::Denied&&trailing.owner.starts==0);
+  assert(trailingChannel.writes==1&&trailingChannel.closes==1&&trailingChannel.bufferChecks==1);
   Fixture shortProof;Channel shortChannel(shortProof);shortChannel.truncate=true;
   assert(shortChannel.serve().outcome==O::Denied&&shortProof.owner.starts==0&&shortChannel.closes==1);
   Fixture gone;Channel goneChannel(gone);goneChannel.disconnectAfterChallenge=true;

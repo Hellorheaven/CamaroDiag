@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fuel_history_export_reading">Un relevé carburant est en cours. Réessayez après sa fin.</string>
+    <string name="fuel_history_export_empty">Aucun historique carburant disponible pour cet export.</string>
+    <string name="fuel_history_export_unverified">L’export exige des relevés avec VIN et répondant physiques vérifiés.</string>
+    <string name="fuel_history_export_changed">L’historique carburant a changé. Relancez l’export.</string>
+</resources>

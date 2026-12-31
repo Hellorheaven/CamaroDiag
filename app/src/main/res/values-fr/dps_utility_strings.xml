@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_format_gm_dps_utility">Archive GM DPS — utilitaire de maintenance</string>
+    <string name="cal_summary_dps_utility">Archive GM DPS fournie pour analyse (MEC/SBAT/DTM) : utilitaire de maintenance ou de programmation, distinct d’une cartographie ou d’une image complète de firmware ECU.</string>
+    <string name="cal_warning_dps_utility">Source identifiée comme GM DPS par le fournisseur du fichier ; provenance OEM et applicabilité au calculateur non vérifiées indépendamment. Conservée localement sans exécution : aucune procédure MEC/SBAT, commande UDS ni modification d’antidémarrage.</string>
+    <string name="cal_gm_dps_archive_framing">Structure du fichier GM DPS : en-tête de %1$d octets, %2$d instructions numérotées de %3$d octets, %4$d octets finaux non interprétés. La fonction de ces instructions n’est pas validée.</string>
+    <string name="cal_gm_dps_archive_name_difference">Les libellés de module des membres BIN et TBL diffèrent. Aucune correspondance automatique avec un calculateur n’est appliquée.</string>
+    <string name="cal_gm_dps_template_rows">Modèle DTM GM DPS : %1$d élément(s) déclarés, %2$d utilitaire(s) décrit(s), %3$d description(s) de calibration. Ce modèle ne contient pas de firmware validé.</string>
+    <string name="cal_gm_dps_template_bundle">Bibliothèque SPAT GM DPS : %1$d modèles DTM, de %2$d à %3$d éléments, avec %4$d descriptions de calibration. Archives modèles uniquement : aucun firmware ni droit de programmation vérifié.</string>
+    <string name="cal_format_gm_dps_xsd">GM DPS — schéma XML/XSD de configuration ECU</string>
+    <string name="cal_summary_gm_dps_xsd">Schéma XML/XSD de configuration GM DPS, version %1$s. Fichier descriptif, sans valeurs de calibration ou services ECU validés.</string>
+    <string name="cal_warning_gm_dps_xsd">La structure du schéma peut décrire des lectures ou écritures de configuration, mais aucun DID, accès autorisé ni compatibilité avec cette Camaro n’est établi.</string>
+    <string name="cal_gm_dps_schema_did">Famille 01.02 : description de DID et %1$d portées d’écriture déclarées. Ces portées ne donnent aucun droit d’écriture.</string>
+    <string name="cal_gm_dps_schema_psa">Famille 09.00 avec métadonnées Ecore Psa : %1$d valeurs de source de paramètres. Un schéma mixte PSA/GM n’est pas une preuve d’applicabilité Camaro.</string>
+    <string name="cal_gm_dps_exact_source_match">Empreinte SHA-256 identique à l’exemplaire privé fourni. Cela ne constitue pas une authentification constructeur ni une autorisation ECU.</string>
+    <string name="cal_gm_dps_known_layout_different_source">Structure reconnue, mais octets différents de l’exemplaire privé fourni. Cette variante n’est pas assimilée à la source initiale.</string>
+    <string name="cal_gm_dps_grammar_did">La grammaire 01.02 déclare des sections Read/Write DID, des adresses diagnostiques et une sélection RPO/modèle. Aucun DID concret ni droit d’écriture ECU n’est établi.</string>
+    <string name="cal_gm_dps_grammar_messages">La grammaire 09.00 déclare des messages de configuration, des mécanismes de sécurité et des définitions de checksum. Ce ne sont ni des commandes déjà qualifiées ni des informations de compatibilité Camaro.</string>
+    <string name="gm_dps_document_notice">XML de configuration candidat : littéraux numériques seulement, sans décodage des adresses ni autorisation de commande. Les numéros de parents identifient les conteneurs XML, pas les calculateurs.</string>
+    <string name="gm_dps_document_counts">%1$d éléments XML · %2$d littéraux numériques observés</string>
+    <string name="gm_dps_document_truncated">Inventaire numérique tronqué (1024 observations).</string>
+    <string name="gm_dps_candidate_title">Comparaison des candidats de lecture VAT</string>
+    <string name="gm_dps_candidate_notice">Rapprochement de littéraux avec les deux candidats de lecture existants uniquement. Les longueurs sont des éléments du même parent XML, pas des tailles de données validées. Aucun paramètre, calculateur ou service de lecture/écriture confirmé.</string>
+    <string name="gm_dps_candidate_count">%1$d correspondance(s) littérale(s) possible(s)</string>
+    <string name="gm_dps_candidate_explicit_hex">hexadécimal explicite</string>
+    <string name="gm_dps_candidate_bare_hex">notation hexadécimale sans préfixe</string>
+    <string name="gm_dps_candidate_possible_decimal">interprétation décimale possible</string>
+    <string name="gm_dps_candidate_possible_hex">interprétation hexadécimale possible</string>
+    <string name="gm_dps_candidate_lengths">Littéraux de longueur dans le même parent XML : %1$s</string>
+    <string name="gm_dps_candidate_truncated">Inventaire incomplet : limite de source ou de comparaison atteinte.</string>
+    <string name="gm_dps_candidate_sections">Sections documentaires (non exécutées) : %1$s</string>
+    <string name="gm_dps_candidate_section_addresses">Littéraux d’adresse de la même section interne (route non qualifiée) : %1$s</string>
+</resources>

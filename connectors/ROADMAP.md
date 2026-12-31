@@ -38,3 +38,22 @@
 - [ ] Inventaire BCM/TPMS, EBCM, SDM, IPC, FPCM, HVAC et ECM/TCM selon VIN/RPO
 - [ ] Préconditions constructeur, permissions, sécurités, compatibilité démontrée
 - [ ] Rapports avant/après et maintien des modes lecture seule quand nécessaire
+
+
+## Architecture multimarque et versions — référence 29/12/2026
+
+La matrice constructeur, la séparation des couches, l'architecture matérielle et le plan firmware/version sont maintenant décrits dans [Matrice multimarque et architecture cible](docs/MULTIBRAND_PROTOCOL_MATRIX_AND_CONNECTOR_ARCHITECTURE.md).
+
+Décisions de conception :
+- une seule VCI autonome, tous les transceivers/protections/alimentations nécessaires intégrés à la carte ;
+- firmware opérationnel principal multi-protocoles, avec modules et profils OEM sélectionnés à l'exécution ; pas de reflash pour changer de marque ou de protocole ;
+- canaux simultanés lorsque les ressources physiques et les combinaisons de la norme/API le permettent ;
+- J2534 est une API hôte, pas un protocole véhicule et pas une preuve de support GMLAN ;
+- aucune compatibilité constructeur déclarée sans matrice véhicule/année/ECU, source, matériel et qualification correspondants.
+
+Répartition de livraison :
+- **2.1.2** : finaliser le périmètre applicatif actif PR #139 (FlexFuel LFX, identité profilée #143, autodétection J2534 #144). La VCI matérielle et le firmware diagnostic complet ne sont pas des prérequis artificiels à cette version ; conserver les limites du prototype.
+- **2.1.3** : chantier GMLAN selon l'ordre déjà consigné dans #122, avec profils et dépendances physiques explicites.
+- **Versions suivantes** : conception et qualification de la VCI autonome, API hôtes, protocoles historiques, profils OEM et couverture moto selon #80–#93.
+
+Aucun schéma de fabrication, PCB, BOM de production ou firmware diagnostic opérationnel n'est revendiqué par la présente spécification. Les références ESP32-S3/STM32G4 et transceivers de Rev A restent candidates jusqu'à revue des datasheets, allocation des canaux et validation électrique.

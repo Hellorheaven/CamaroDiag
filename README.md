@@ -14,7 +14,7 @@ CamaroDiag est une application Android de diagnostic pour Chevrolet Camaro Gen 5
 - Audit kilométrique fondé sur les sources réellement identifiées.
 - Atelier ECU hors véhicule : import et inspection BIN/ORI/MOD, Intel HEX, Motorola S-record et ZIP, empreinte SHA-256, comparaison binaire et édition de tables à partir de définitions TSV vérifiées.
 - Pont Windows J2534 facultatif pour certains adaptateurs Pass-Thru, notamment VXDIAG VCX SE et VCX Nano avec pilote compatible.
-- Découverte USB/OTG directe du prototype CamaroDiagConnectors 0.1.0, sans pont PC (identification et capacités uniquement ; aucune communication ECU disponible sur ce prototype).
+- Découverte USB/OTG directe du prototype CamaroDiagConnectors 2.1.2, sans pont PC (identification et capacités uniquement ; aucune communication ECU disponible sur ce prototype).
 - Les commandes carrosserie non validées et les fonctions de programmation restent verrouillées.
 
 ## Compte utilisateur et connexion
@@ -41,7 +41,7 @@ CamaroDiag est une application Android de diagnostic pour Chevrolet Camaro Gen 5
 | ELM327 Bluetooth SPP | Bluetooth classique | Oui, selon qualité | Non | Non garanti | OBD standard ; clones non garantis |
 | ELM/STN USB série | USB OTG | Oui, selon interface | Non, sauf profil validé | Non garanti | USB Host/OTG requis |
 | ELM/STN Wi-Fi | TCP/IP | Oui, selon interface | Non, sauf profil validé | Non garanti | IP et port adaptateur requis |
-| CamaroDiagConnectors 0.1.0 | USB-C / OTG | Non | Non | Non | Découverte uniquement, sans ordinateur ; à tester sur carte isolée |
+| CamaroDiagConnectors 2.1.2 | USB-C / OTG | Non | Non | Non | Découverte uniquement, sans ordinateur ; à tester sur carte isolée |
 | VXDIAG VCX SE | PC Windows + J2534 | Non via le pont UDS | Oui, lecture UDS via pont | SW-ISO15765 si le pilote J2534-2 l'expose | Pilote Windows exact requis ; pas de pilote Android natif |
 | VXDIAG VCX Nano | PC Windows + J2534 | Non via le pont UDS | Oui, lecture UDS via pont selon variante | Dépend révision, câblage et pilote | SW-CAN non présumé ; compatibilité à confirmer |
 
@@ -51,7 +51,7 @@ La connexion d'un adaptateur ne garantit pas l'accès à tous les réseaux GM. L
 
 Le logiciel CamaroDiagConnectors est désormais développé dans ce dépôt sous [`connectors/`](connectors/README.md), avec les CI et issues communes. Le matériel, les schémas, PCB, brochages et documents électriques sont également centralisés dans [`connectors/hardware/`](connectors/hardware/README.md) et [`connectors/docs/`](connectors/docs/). Le code et la documentation sont intégralement suivis ici. Il communiquera directement avec Android, sans ordinateur ni pont Windows obligatoire. Les interfaces J2534 tierces existantes continuent à utiliser leur propre chemin de connexion.
 
-Pour la version prototype 0.1.0, la seule fonction disponible est la découverte USB de la carte isolée, **sans raccordement au véhicule ni à une mémoire** :
+Pour la version prototype 2.1.2, la seule fonction disponible est la découverte USB de la carte isolée, **sans raccordement au véhicule ni à une mémoire** :
 
 1. Relier le prototype USB au téléphone compatible USB Host/OTG.
 2. Ouvrir Adaptateurs et actualiser les périphériques USB.

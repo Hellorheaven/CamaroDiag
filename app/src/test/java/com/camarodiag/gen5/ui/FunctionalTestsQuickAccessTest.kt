@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -60,5 +61,18 @@ class FunctionalTestsQuickAccessTest {
         assertTrue(source.contains("onRunClear(it, epoch, profile)"))
         assertTrue(source.contains("onRunEvap(it, epoch, profile)"))
         assertTrue(source.contains("legacyPending"))
+    }
+    @Test fun firstWriteBenchExecutesFromItsOwnEntryAndNeverRunsWithRunAll() {
+        val dedicated = source.indexOf("onClick = { firstWriteBenchChecks = onRunFirstWriteBench() }")
+        val runAll = source.indexOf("Button(onClick = onRunAll")
+        assertTrue("Dedicated first-write action must execute a scenario", dedicated >= 0)
+        assertTrue("Dedicated entry must be rendered before the general campaign", dedicated < runAll)
+        assertTrue(source.contains("functional_first_write_bench_button"))
+        assertTrue(source.contains("functional_first_write_bench_result_title"))
+        assertTrue(source.contains("firstWriteBenchChecks.forEach"))
+        val dedicatedCard = source.substring(source.indexOf("This control is deliberately isolated from Run All"), runAll)
+        assertFalse("Dedicated entry must not be disabled by the campaign state", dedicatedCard.contains("enabled = !state.running"))
+        assertEquals("The dedicated entry must not add another Run All callback", 1,
+            Regex("Button\\(onClick = onRunAll").findAll(source).count())
     }
 }

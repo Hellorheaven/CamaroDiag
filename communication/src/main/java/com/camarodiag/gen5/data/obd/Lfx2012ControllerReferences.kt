@@ -144,7 +144,7 @@ object Lfx2012ControllerReferences {
 
     // Identification responses may contain several CAL IDs/CVNs joined into one
     // display string. Validate each item, not the concatenation of placeholders.
-    private fun hasMeaningfulComponent(response: String): Boolean =
+    internal fun hasMeaningfulComponent(response: String): Boolean =
         response.split('\r', '\n', '|', ';').any(::isMeaningfulIdentifier)
 
     /**
@@ -152,15 +152,18 @@ object Lfx2012ControllerReferences {
      * identification as complete. A complete fingerprint is still informational;
      * it never establishes a safe firmware, memory layout or flash procedure.
      */
-    private fun isMeaningfulIdentifier(raw: String?): Boolean {
-        val value = raw?.trim()?.uppercase().orEmpty()
-        if (value.isEmpty() || value in setOf("N/A", "NONE", "NULL", "-", "?")) return false
+    /** Shared identifier validation for the communication and application layers. */
+    fun isMeaningfulIdentifier(raw: String?): Boolean {
+        val value = raw?.trim()?.uppercase(java.util.Locale.ROOT).orEmpty()
+        if (value.isEmpty() || value in setOf("N/A", "NONE", "NULL", "-", "?", "OK")) return false
+        if (value.any(Char::isISOControl) || value.none { it in 'A'..'Z' || it in '0'..'9' }) return false
         // ELM and diagnostic placeholders must never count as observed ECU evidence.
         // Reject placeholder tokens even when the response prefixes them with "ECU:".
         val placeholder = Regex(
             "(?i)(?:^|[^A-Z0-9])(?:UNKNOWN|UNAVAILABLE|DEMO|SIMULATED|SAMPLE|" +
-                "INVALID|NOT AVAILABLE|NOT SUPPORTED|NO DATA|NO RESPONSE|PENDING|" +
-                "TBD|TEST|ERROR|STOPPED)(?:$|[^A-Z0-9])"
+                "INVALID|MOCK|FAKE|PLACEHOLDER|NOT AVAILABLE|NOT SUPPORTED|NO DATA|NO RESPONSE|PENDING|" +
+                "TBD|TEST|ERROR|STOPPED|SIMULATION|SEARCHING|UNABLE TO CONNECT|BUS BUSY|" +
+                "BUS INIT|BUFFER FULL|LV RESET|ACT ALERT|OK)(?:$|[^A-Z0-9])"
         )
         if (placeholder.containsMatchIn(value)) return false
         // Some adapters format zero/FF responses with hex prefixes and separators.
@@ -172,10 +175,68 @@ object Lfx2012ControllerReferences {
 
     /** Candidate E39/E39A family label, not proof of a specific physical ECU or firmware. */
     fun hasCandidateE39FamilyLabel(ecuName: String?): Boolean =
-        ecuName?.let { name ->
-            hasMeaningfulComponent(name) &&
-                Regex("(?i)(?:^|[^A-Z0-9])E39A?(?:$|[^A-Z0-9])").containsMatchIn(name)
-        } ?: false
+        candidateFamilyLabels(ecuName).isNotEmpty()
+
+    /** All explicit family tokens in a single reported ECU name. Do not select
+     * the first token of an ambiguous label or treat a catalog part as a name. */
+    fun candidateFamilyLabels(ecuName: String?): Set<String> {
+        val name = ecuName ?: return emptySet()
+        if (name.any { it !in ' '..'~' } || !isMeaningfulIdentifier(name)) return emptySet()
+        return Regex("(?i)(?<![A-Z0-9])E39A?(?![A-Z0-9])").findAll(name)
+            .map { it.value.uppercase(java.util.Locale.ROOT) }.toSet()
+    }
+
+    const val excluded2013ServicePart = "12653998"
+    const val exclusionBulletin = "https://static.nhtsa.gov/odi/tsbs/2013/MC-10246985-9999.pdf"
+
+    enum class FamilyFinding {
+        NO_EVIDENCE, E39_CANDIDATE, E39A_CANDIDATE, AMBIGUOUS, CONFLICTING, EXCLUDED_SERVICE_PART
+    }
+
+    /**
+     * Keep label, reported name and OS publication independent. An OS candidate
+     * is not a hardware identifier. Never pass a CAL ID as a service number.
+     * The service-number input represents a separately transcribed physical label.
+     */
+    data class FamilyAssessment(
+        val finding: FamilyFinding,
+        val reportedFamilies: Set<String>,
+        val catalogFamilies: Set<String>,
+        val documentedOsFamilies: Set<String>,
+        val catalogServiceGroups: Set<String>
+    ) {
+        val hardwareConfirmed: Boolean get() = false
+        val calibrationCompatible: Boolean get() = false
+        val authorizesProgramming: Boolean get() = false
+    }
+
+    fun assessFamily(ecuName: String?, physicalServiceNumber: String? = null,
+        operatingSystemId: Long? = null): FamilyAssessment {
+        val reported = candidateFamilyLabels(ecuName)
+        val service = physicalServiceNumber?.trim()
+        val excluded = service == excluded2013ServicePart
+        val groups = servicePartGroups.filter { service == it.servicePart || service in it.replaces }
+        val catalog = when {
+            excluded -> setOf("E39A")
+            groups.isNotEmpty() -> setOf(controllerFamily)
+            else -> emptySet()
+        }
+        val os = operatingSystemId?.let {
+            Lfx2012OperatingSystemReferences.lookup(it).candidates.toSet()
+        }.orEmpty()
+        val sources = listOf(reported, catalog, os).filter { it.isNotEmpty() }
+        val all = sources.flatten().toSet()
+        val finding = when {
+            excluded -> FamilyFinding.EXCLUDED_SERVICE_PART
+            sources.any { first -> sources.any { second -> first.intersect(second).isEmpty() } } ->
+                FamilyFinding.CONFLICTING
+            all.size > 1 -> FamilyFinding.AMBIGUOUS
+            all.singleOrNull() == "E39" -> FamilyFinding.E39_CANDIDATE
+            all.singleOrNull() == "E39A" -> FamilyFinding.E39A_CANDIDATE
+            else -> FamilyFinding.NO_EVIDENCE
+        }
+        return FamilyAssessment(finding, reported, catalog, os, groups.map { it.servicePart }.toSet())
+    }
 
     /**
      * Distinguishes an unknown, single or mixed responder set observed during Mode 09.

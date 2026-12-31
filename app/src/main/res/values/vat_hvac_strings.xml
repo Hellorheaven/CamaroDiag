@@ -1,0 +1,39 @@
+<resources>
+    <string name="vat_hvac_summary">HVAC module: documentary definition search</string>
+    <string name="vat_hvac_blower">Blower switch</string>
+    <string name="vat_hvac_ac">A/C switch</string>
+    <string name="vat_hvac_inlet">Air inlet / recirculation</string>
+    <string name="vat_hvac_mode">Air distribution</string>
+    <string name="vat_hvac_temperature">Temperature door</string>
+    <string name="vat_hvac_rear_defog">Rear defogger</string>
+    <string name="vat_hvac_indicator">Indicators only</string>
+    <string name="vat_hvac_learn">Learning / configuration</string>
+    <string name="vat_hvac_observation">Observed data / switch status</string>
+    <string name="vat_hvac_row">%1$s: %2$d rows, %3$d keys, %4$d definitions; %5$d data, %6$d control, %7$d other parents; %8$d control parents with exact definition links.</string>
+    <string name="vat_hvac_warning">A control-menu association does not establish a CPID, ECU route or vehicle applicability. Indicators are not physical actuator readback.</string>
+    <string name="vat_numeric_toggle">Candidate numeric fields (%1$d)</string>
+    <string name="vat_numeric_status">Unresolved definitions: %1$d</string>
+    <string name="vat_numeric_truncated">Extraction bounded: result incomplete.</string>
+    <string name="vat_numeric_row">%1$s — fields: %2$s; conversion arrays: %3$s; %4$s</string>
+    <string name="vat_numeric_source">Local VAT SHA-256: %1$s (%2$d bytes)</string>
+    <string name="vat_numeric_menu_path">Documentary menu path: root %1$d; state %2$d; target %3$d; array %4$d; label row %5$d</string>
+    <string name="vat_numeric_menu_path_limit">Showing 8 of %1$d retained menu paths.</string>
+    <string name="vat_numeric_navigation_reference">Direct navigation reference: root %1$d; state %2$d; target %3$d (VAT offsets only)</string>
+    <string name="vat_numeric_navigation_limit">Showing 8 of %1$d retained direct navigation references.</string>
+    <string name="vat_numeric_context">Documentary module: %1$s (offset %2$s); exact label: %3$s</string>
+    <string name="vat_numeric_key">Documentary definition key (not a DID): %1$s</string>
+    <string name="vat_numeric_positions">VAT offsets (decimal): definition %1$d; key %2$d; label %3$d; numeric array %4$d; object %5$d; conversion arrays %6$s</string>
+    <string name="vat_numeric_parent_positions">Documentary control parent offsets (decimal): %1$s</string>
+    <string name="vat_numeric_control">control parent</string>
+    <string name="vat_numeric_other">no identified control parent</string>
+    <string name="vat_numeric_display_limit">Display limited to the first 100 rows.</string>
+    <string name="vat_numeric_warning">Seven source fields in original order, not interpreted as DIDs, CPIDs or commands. Local analysis only.</string>
+    <string name="vat_numeric_conversion_detail">Conversion %1$d • object %2$d • index:tag=value: %3$s</string>
+    <string name="vat_numeric_parent_detail">Control parent %1$d • index:tag=value: %2$s</string>
+    <string name="vat_numeric_parent_display_limit">Showing 8 of %1$d retained control parents.</string>
+    <string name="vat_numeric_module_reference">Module reference: root %1$d, state %2$d, target %3$d</string>
+    <string name="vat_numeric_shared_states">Same documentary state (local indices, not evaluated): families %1$s; conditions %2$s</string>
+    <string name="vat_source_index">Local source index %1$d</string>
+    <string name="vat_family_source">Family source %1$d: %2$s; root %3$d, state %4$d, target %5$d; module node %6$d, choice array %7$d, choice %8$d</string>
+    <string name="vat_family_source_limit">Family paths are limited or incomplete; no vehicle selection is established.</string>
+</resources>

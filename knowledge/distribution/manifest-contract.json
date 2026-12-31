@@ -1,0 +1,8 @@
+{
+  "schema": "camarodiag-knowledge-legacy-distribution-retirement-v1",
+  "status": "retired_do_not_publish",
+  "repository": "Hellorheaven/CamaroDiag-Knowledge",
+  "active_contract": "https://github.com/Hellorheaven/CamaroDiag-Knowledge/blob/main/format/manifest-contract.json",
+  "allow_plaintext_release": false,
+  "note": "The old plaintext asset contract is retired. Use encrypted packages only; key service and production signing are not active."
+}

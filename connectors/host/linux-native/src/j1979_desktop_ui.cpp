@@ -1,6 +1,10 @@
 #include "j1979_mode08_definition.hpp"
+#include "gds_calibration_history_preview.hpp"
+#include "gmlan_envelope_preview.hpp"
 #include "firmware_usb_serial.hpp"
 #include "j1979_desktop_commands.hpp"
+#include "j1979_socketcan_bitrate.hpp"
+#include <QSignalBlocker>
 #include "j1979_desktop_process.hpp"
 #include "j1979_monitor_availability.hpp"
 #include "j1979_monitor_scaling.h"
@@ -43,6 +47,7 @@
 #include <map>
 #include <stdexcept>
 #include <unistd.h>
+#include <cstdio>
 namespace {
 using cd::desktop::Field;
 using cd::desktop::FieldKind;
@@ -51,6 +56,110 @@ using cd::desktop::Values;
 QString q(std::string_view s){return QString::fromUtf8(s.data(),static_cast<qsizetype>(s.size()));}
 std::string u(const QString& s){const auto b=s.toUtf8();return {b.constData(),static_cast<std::size_t>(b.size())};}
 constexpr qsizetype preview_limit=4*1024*1024;
+
+QWidget* gds_history_panel(){
+    auto* panel=new QWidget;
+    panel->setObjectName("gdsHistoryPanel");
+    auto* grid=new QVBoxLayout(panel);
+    const bool fr=QLocale().language()==QLocale::French;
+    auto tr=[fr](const char* f,const char* e){return QString::fromUtf8(fr?f:e);};
+    auto* notice=new QLabel(tr("Aperçu hors ligne : corps historique de 92 octets ou message GMLAN TX/RX déjà réassemblé (sans en-tête CAN ni ISO-TP). Aucune requête ECU.",
+        "Offline preview: 92-byte history body or previously assembled TX/RX GMLAN message (without CAN or ISO-TP framing). No ECU request."));
+    notice->setWordWrap(true);grid->addWidget(notice);
+    auto* mode=new QComboBox;
+    mode->setObjectName("gdsHistoryInputMode");
+    mode->addItem(tr("Corps historique (92 octets)","History body (92 bytes)"),"history");
+    mode->addItem("GMLAN TX","tx");mode->addItem("GMLAN RX","rx");
+    mode->addItem(tr("Comparer TX / RX","Compare TX / RX"),"pair");
+    grid->addWidget(mode);
+    auto* input=new QPlainTextEdit;
+    input->setObjectName("gdsHistoryInput");
+    input->setPlaceholderText(tr("Données hexadécimales","Hexadecimal data"));
+    input->setMaximumHeight(120);grid->addWidget(input);
+    auto* secondInput=new QPlainTextEdit;
+    secondInput->setObjectName("gdsHistorySecondInput");
+    secondInput->setPlaceholderText(tr("Second historique facultatif (92 octets hexadécimaux)",
+        "Optional second history (92 hex bytes)"));
+    secondInput->setMaximumHeight(85);grid->addWidget(secondInput);
+    auto* form=new QFormLayout;
+    auto* layout=new QComboBox;
+    layout->setObjectName("gdsHistoryLayout");
+    layout->addItem(tr("Compteur par emplacement","Per-slot counter"),"per-slot");
+    layout->addItem(tr("Compteur global","Global event count"),"global");
+    layout->setCurrentIndex(-1);
+    auto* order=new QComboBox;
+    order->setObjectName("gdsHistoryOrder");
+    order->addItem("Big-endian","be");order->addItem("Little-endian","le");
+    order->setCurrentIndex(-1);
+    form->addRow(tr("Format candidat","Candidate layout"),layout);
+    form->addRow(tr("Ordre des octets","Byte order"),order);grid->addLayout(form);
+    auto* button=new QPushButton(tr("Analyser hors ligne","Preview offline"));
+    button->setObjectName("gdsHistoryPreview");
+    button->setEnabled(false);grid->addWidget(button);
+    auto* status=new QLabel;status->setWordWrap(true);grid->addWidget(status);
+    auto* result=new QPlainTextEdit;result->setObjectName("gdsHistoryResult");result->setReadOnly(true);
+    result->setLineWrapMode(QPlainTextEdit::NoWrap);grid->addWidget(result,1);
+    const auto reset=[=]{
+        result->clear();status->clear();
+        const auto text=input->toPlainText();
+        const bool history=mode->currentIndex()==0;
+        const qsizetype limit=history?1024:16384;
+        const bool pair=mode->currentIndex()==3;
+        layout->setEnabled(history);order->setEnabled(history);secondInput->setEnabled(history||pair);
+        secondInput->setPlaceholderText(pair?tr("Réponse RX assemblée","Assembled RX response"):tr("Second historique facultatif (92 octets hexadécimaux)","Optional second history (92 hex bytes)"));
+        const auto second=secondInput->toPlainText();
+        button->setText(pair||(history&&!second.isEmpty())?tr("Comparer hors ligne","Compare offline"):tr("Analyser hors ligne","Preview offline"));
+        button->setEnabled(mode->currentIndex()>=0&&!text.isEmpty()&&text.size()<=limit&&
+            (!history||(layout->currentIndex()>=0&&order->currentIndex()>=0&&second.size()<=1024))&&
+            (!pair||(!second.isEmpty()&&second.size()<=16384)));
+        if(text.size()>limit||(history&&second.size()>1024))status->setText(tr("Entrée trop longue.","Input too long."));
+    };
+    QObject::connect(input,&QPlainTextEdit::textChanged,panel,reset);
+    QObject::connect(secondInput,&QPlainTextEdit::textChanged,panel,reset);
+    QObject::connect(mode,&QComboBox::currentIndexChanged,panel,reset);
+    QObject::connect(layout,&QComboBox::currentIndexChanged,panel,reset);
+    QObject::connect(order,&QComboBox::currentIndexChanged,panel,reset);
+    QObject::connect(button,&QPushButton::clicked,panel,[=]{
+        result->clear();
+        const auto text=input->toPlainText();
+        if(mode->currentIndex()<0)return;
+        if(mode->currentIndex()==3){
+            const auto response=secondInput->toPlainText();
+            if(text.size()>16384||response.size()>16384)return;
+            const auto comparison=cd::gmlan_envelope::compare(u(text),u(response));
+            if(!comparison){status->setText(tr("Messages hexadécimaux invalides.","Invalid hexadecimal messages."));return;}
+            status->setText(tr("Comparaison de forme seulement : aucun bus, route ou échange ECU vérifié.",
+                "Shape comparison only: no verified bus, route or ECU exchange."));
+            result->setPlainText(QString::fromUtf8(QJsonDocument::fromJson(QByteArray::fromStdString(cd::gmlan_envelope::comparison_json(*comparison))).toJson(QJsonDocument::Indented)));
+            return;
+        }
+        if(mode->currentIndex()!=0){
+            if(text.size()>16384)return;
+            const auto envelope=cd::gmlan_envelope::decode(u(mode->currentData().toString()),u(text));
+            if(!envelope){status->setText(tr("Message hexadécimal invalide.","Invalid hexadecimal message."));return;}
+            status->setText(tr("Classification candidate uniquement — aucune association requête/réponse ni validation véhicule.",
+                "Candidate classification only — no request/reply pairing or vehicle verification."));
+            result->setPlainText(QString::fromUtf8(QJsonDocument::fromJson(QByteArray::fromStdString(cd::gmlan_envelope::json(*envelope))).toJson(QJsonDocument::Indented)));
+            return;
+        }
+        if(text.size()>1024||layout->currentIndex()<0||order->currentIndex()<0)return;
+        const auto preview=cd::gds_history::decode(u(text),u(layout->currentData().toString()),u(order->currentData().toString()));
+        if(!preview){status->setText(tr("Entrée invalide : exactement 92 octets hexadécimaux.","Invalid input: exactly 92 hexadecimal bytes."));return;}
+        const auto second=secondInput->toPlainText();
+        if(second.isEmpty()){
+            status->setText(tr("Interprétation candidate — non validée sur véhicule.","Candidate interpretation — not vehicle verified."));
+            result->setPlainText(QString::fromUtf8(QJsonDocument::fromJson(QByteArray::fromStdString(cd::gds_history::json(*preview))).toJson(QJsonDocument::Indented)));
+        }else{
+            const auto other=cd::gds_history::decode(u(second),u(layout->currentData().toString()),u(order->currentData().toString()));
+            const auto comparison=other?cd::gds_history::compare(*preview,*other):std::nullopt;
+            if(!comparison){status->setText(tr("Second buffer invalide : exactement 92 octets.","Invalid second buffer: exactly 92 bytes."));return;}
+            status->setText(tr("Comparaison de deux historiques candidats, sans chronologie ECU vérifiée.",
+                "Comparing two candidate histories; ECU chronology unverified."));
+            result->setPlainText(QString::fromUtf8(QJsonDocument::fromJson(QByteArray::fromStdString(cd::gds_history::comparison_json(*comparison))).toJson(QJsonDocument::Indented)));
+        }
+    });
+    return panel;
+}
 // Stop child processes while the derived widget and its state still exist.
 // QObject destroys children after derived members have been destroyed; a
 // QProcess destructor can otherwise emit finished/error into dangling state.
@@ -62,6 +171,188 @@ void stop_child(QProcess* child,QObject* receiver)noexcept{
         child->waitForFinished(3000);
     }
 }
+// Local binary analysis uses the same native CLI as headless Linux.
+// Keep file reading off the UI thread; never pass paths through a shell.
+// Offline VAT process: a fixed argument vector, never a shell or vehicle
+// connection. Keep the bounded report private in this view.
+class VatNumericPanel final:public QWidget {
+    static constexpr qsizetype max_output=16*1024*1024;
+    QProcess* process_{};
+    QLineEdit* path_{};
+    QPushButton *choose_{},*inspect_{},*cancel_{};
+    QPlainTextEdit* output_{};
+    QLabel* status_{};
+    QByteArray bytes_;
+    QString executable_;
+    bool running_{},cancelled_{},overflow_{};
+    QString t(const char* fr,const char* en)const{
+        return QString::fromUtf8(QLocale().language()==QLocale::French?fr:en);
+    }
+    void controls(){
+        choose_->setEnabled(!running_);
+        inspect_->setEnabled(!running_&&!path_->text().isEmpty());
+        cancel_->setEnabled(running_&&!cancelled_);
+    }
+    void consume(){
+        const auto chunk=process_->readAllStandardOutput();
+        if(overflow_||chunk.size()>max_output-bytes_.size()){
+            overflow_=true;bytes_.clear();process_->kill();return;
+        }
+        bytes_.append(chunk);
+    }
+    void finish(int code,QProcess::ExitStatus exit){
+        if(!running_)return;
+        consume();running_=false;controls();
+        if(cancelled_||overflow_||code!=0||exit!=QProcess::NormalExit){
+            status_->setText(t("Analyse annulée, incomplète ou fichier non reconnu.","Inspection cancelled, incomplete or unrecognized file."));
+            bytes_.clear();return;
+        }
+        QJsonParseError error{};
+        const auto document=QJsonDocument::fromJson(bytes_,&error);
+        const auto obj=document.object();
+        if(error.error!=QJsonParseError::NoError||
+            obj.value("schema").toString()!="camarodiag-vat-local-numeric-v1"||
+            !obj.value("permitsTransmission").isBool()||obj.value("permitsTransmission").toBool()||
+            !obj.value("vehicleApplicabilityVerified").isBool()||obj.value("vehicleApplicabilityVerified").toBool()||
+            !obj.value("rows").isArray()||obj.value("rows").toArray().size()>2048){
+            status_->setText(t("Rapport local invalide.","Invalid local report."));bytes_.clear();return;
+        }
+        const auto pretty=document.toJson(QJsonDocument::Indented);
+        if(pretty.size()>max_output){
+            status_->setText(t("Rapport trop volumineux pour cet aperçu.","Report exceeds preview limit."));
+            bytes_.clear();return;
+        }
+        output_->setPlainText(QString::fromUtf8(pretty));
+        status_->setText(obj.value("truncated").toBool()
+            ?t("Extraction locale partielle : limite atteinte. Aucune qualification véhicule.","Partial local extraction: limit reached. No vehicle qualification.")
+            :t("Extraction documentaire terminée. Aucun identifiant d’écriture qualifié.","Documentary extraction complete. No qualified write identifier."));
+        bytes_.clear();
+    }
+public:
+    ~VatNumericPanel()override{stop_child(process_,this);}
+    explicit VatNumericPanel(QString executable):executable_(std::move(executable)){
+        setObjectName("vatNumericPanel");
+        auto* layout=new QVBoxLayout(this);
+        auto* notice=new QLabel(t("Ouvrez une archive GM ZIP ou vatbin.bin. Les objets ECM/HVAC et leurs champs numériques sont des candidats documentaires uniquement.",
+            "Open a GM ZIP or vatbin.bin. ECM/HVAC objects and numeric fields are documentary candidates only."));
+        notice->setWordWrap(true);layout->addWidget(notice);
+        path_=new QLineEdit;path_->setReadOnly(true);path_->setObjectName("vatNumericPath");
+        choose_=new QPushButton(t("Ouvrir une archive…","Open archive…"));
+        auto* source=new QHBoxLayout;source->addWidget(path_,1);source->addWidget(choose_);layout->addLayout(source);
+        inspect_=new QPushButton(t("Analyser VAT hors ligne","Inspect VAT offline"));inspect_->setObjectName("vatNumericInspect");
+        cancel_=new QPushButton(t("Annuler","Cancel"));cancel_->setObjectName("vatNumericCancel");
+        auto* buttons=new QHBoxLayout;buttons->addWidget(inspect_);buttons->addWidget(cancel_);layout->addLayout(buttons);
+        status_=new QLabel;status_->setWordWrap(true);layout->addWidget(status_);
+        output_=new QPlainTextEdit;output_->setReadOnly(true);output_->setLineWrapMode(QPlainTextEdit::NoWrap);
+        output_->setObjectName("vatNumericOutput");layout->addWidget(output_,1);
+        process_=new QProcess(this);process_->setProcessChannelMode(QProcess::SeparateChannels);controls();
+        connect(choose_,&QPushButton::clicked,this,[this]{
+            if(running_)return;
+            const auto path=QFileDialog::getOpenFileName(this,t("Choisir une archive GM","Select GM archive"),{},
+                t("GM VAT (*.zip *.bin);;Tous les fichiers (*)","GM VAT (*.zip *.bin);;All files (*)"));
+            if(path.isEmpty())return;
+            path_->setText(path);output_->clear();status_->clear();controls();
+        });
+        connect(inspect_,&QPushButton::clicked,this,[this]{
+            if(running_||path_->text().isEmpty())return;
+            running_=true;cancelled_=overflow_=false;bytes_.clear();output_->clear();controls();
+            status_->setText(t("Analyse locale…","Local inspection…"));
+            process_->start(executable_,{"--inspect-vat-numeric",path_->text()});
+        });
+        connect(cancel_,&QPushButton::clicked,this,[this]{
+            if(!running_) return;
+            cancelled_=true;
+            controls();
+            process_->kill();
+        });
+        connect(process_,&QProcess::readyReadStandardOutput,this,[this]{consume();});
+        connect(process_,&QProcess::readyReadStandardError,this,[this]{(void)process_->readAllStandardError();});
+        connect(process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,
+            [this](int code,QProcess::ExitStatus exit){finish(code,exit);});
+        connect(process_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError error){
+            if(error==QProcess::FailedToStart){running_=false;bytes_.clear();controls();status_->setText(t("Moteur local indisponible.","Local engine unavailable."));}
+        });
+    }
+};
+class FlexFuelCrossOsPanel final:public QWidget {
+    QProcess* process_{};
+    QLineEdit *first_{},*second_{};
+    QPushButton *chooseFirst_{},*chooseSecond_{},*compare_{},*cancel_{};
+    QPlainTextEdit* result_{};
+    QLabel* status_{};
+    QByteArray output_;
+    QString executable_;
+    bool running_{};
+    QString tr2(const char* fr,const char* en)const{
+        return QString::fromUtf8(QLocale().language()==QLocale::French?fr:en);
+    }
+    void controls(){
+        chooseFirst_->setEnabled(!running_);chooseSecond_->setEnabled(!running_);
+        compare_->setEnabled(!running_&&!first_->text().isEmpty()&&!second_->text().isEmpty()&&first_->text()!=second_->text());
+        cancel_->setEnabled(running_);
+    }
+    void consume(){
+        const auto bytes=process_->readAllStandardOutput();
+        if(bytes.size()>65536-output_.size()){output_.resize(65537);process_->kill();return;}
+        output_.append(bytes);
+    }
+    void finish(int code,QProcess::ExitStatus exit){
+        if(!running_)return;
+        consume();running_=false;controls();
+        const auto doc=QJsonDocument::fromJson(output_);
+        const auto obj=doc.object();
+        if(code!=0||exit!=QProcess::NormalExit||output_.size()>65536||
+           obj.value("schema").toString()!="camarodiag-flexfuel-cross-os-anchors-v1"||
+           !obj.value("executionAuthorized").isBool()||obj.value("executionAuthorized").toBool()||
+           !obj.value("semanticIdentityVerified").isBool()||obj.value("semanticIdentityVerified").toBool()){
+            status_->setText(tr2("Comparaison interrompue, fichiers illisibles ou paire non reconnue.",
+                "Comparison interrupted, unreadable files or unrecognized pair."));return;
+        }
+        status_->setText(tr2("Comparaison structurelle terminée. Aucune activation ni définition OBD prouvée.",
+            "Structural comparison complete. No activation or OBD definition established."));
+        result_->setPlainText(QString::fromUtf8(doc.toJson(QJsonDocument::Indented)));
+    }
+public:
+    ~FlexFuelCrossOsPanel()override{stop_child(process_,this);}
+    explicit FlexFuelCrossOsPanel(QString executable):executable_(std::move(executable)){
+        setObjectName("flexFuelCrossOsPanel");
+        auto* layout=new QVBoxLayout(this);
+        auto* notice=new QLabel(tr2("Comparez un BIN 2012 (OS 12648907) et un BIN compatible de 2013 à 2015. Analyse locale uniquement, sans écriture ECU.",
+            "Compare a 2012 BIN (OS 12648907) with a recognized 2013–2015 BIN. Local analysis only, no ECU write."));
+        notice->setWordWrap(true);layout->addWidget(notice);
+        first_=new QLineEdit;second_=new QLineEdit;
+        first_->setReadOnly(true);second_->setReadOnly(true);
+        chooseFirst_=new QPushButton(tr2("Premier BIN…","First BIN…"));
+        chooseSecond_=new QPushButton(tr2("Second BIN…","Second BIN…"));
+        auto* row1=new QHBoxLayout;row1->addWidget(first_,1);row1->addWidget(chooseFirst_);layout->addLayout(row1);
+        auto* row2=new QHBoxLayout;row2->addWidget(second_,1);row2->addWidget(chooseSecond_);layout->addLayout(row2);
+        compare_=new QPushButton(tr2("Comparer les champs FlexFuel","Compare FlexFuel fields"));compare_->setObjectName("flexFuelCrossOsCompare");
+        cancel_=new QPushButton(tr2("Annuler","Cancel"));cancel_->setObjectName("flexFuelCrossOsCancel");
+        auto* buttons=new QHBoxLayout;buttons->addWidget(compare_);buttons->addWidget(cancel_);layout->addLayout(buttons);
+        status_=new QLabel;status_->setWordWrap(true);layout->addWidget(status_);
+        result_=new QPlainTextEdit;result_->setReadOnly(true);layout->addWidget(result_,1);
+        process_=new QProcess(this);controls();
+        const auto pick=[this](QLineEdit* field){
+            if(running_)return;
+            const auto path=QFileDialog::getOpenFileName(this,tr2("Choisir un fichier BIN","Select a BIN file"),{},tr2("Images binaires (*.bin);;Tous les fichiers (*)","Binary images (*.bin);;All files (*)"));
+            if(path.isEmpty())return;
+            field->setText(path);result_->clear();status_->clear();controls();
+        };
+        connect(chooseFirst_,&QPushButton::clicked,this,[this,pick]{pick(first_);});
+        connect(chooseSecond_,&QPushButton::clicked,this,[this,pick]{pick(second_);});
+        connect(compare_,&QPushButton::clicked,this,[this]{
+            if(running_||!compare_->isEnabled())return;
+            output_.clear();result_->clear();running_=true;controls();
+            status_->setText(tr2("Comparaison locale…","Local comparison…"));
+            process_->start(executable_,{"--inspect-flexfuel-cross-os",first_->text(),second_->text()});
+        });
+        connect(cancel_,&QPushButton::clicked,this,[this]{if(running_)process_->kill();});
+        connect(process_,&QProcess::readyReadStandardOutput,this,[this]{consume();});
+        connect(process_,&QProcess::readyReadStandardError,this,[this]{process_->readAllStandardError();});
+        connect(process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){finish(code,exit);});
+        connect(process_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)finish(2,QProcess::CrashExit);});
+    }
+};
 class ReportView final:public QWidget{
     QTreeWidget* tree_{};
     QPlainTextEdit* raw_{};
@@ -515,7 +806,8 @@ class Window final:public QMainWindow{
     cd::desktop::Process process_;
     QString output_;
     QString executable_;
-    bool physical_{},closing_{};
+    bool physical_{},closing_{},cancel_requested_{};
+    QString blocked_auto_interface_,launched_auto_interface_;
     cd::desktop::Consent consent_{cd::desktop::Consent::none};
     const Operation& selected()const{return cd::desktop::operations().at(static_cast<std::size_t>(operation_->currentIndex()));}
     Values values()const{
@@ -523,12 +815,54 @@ class Window final:public QMainWindow{
         for(const auto& [key,widget]:widgets_){
             if(auto* check=qobject_cast<QCheckBox*>(widget))out.emplace(key,check->isChecked()?"true":"false");
             else if(auto* edit=qobject_cast<QLineEdit*>(widget))out.emplace(key,u(edit->text().trimmed()));
+            else if(auto* combo=qobject_cast<QComboBox*>(widget))out.emplace(key,u(combo->currentData().toString()));
         }
         return out;
     }
+    QString tr2(const char* fr,const char* en)const{
+        return QString::fromUtf8(QLocale().language()==QLocale::French?fr:en);
+    }
+    QComboBox* auto_selector()const{
+        const auto i=widgets_.find("baud");
+        return i==widgets_.end()?nullptr:qobject_cast<QComboBox*>(i->second);
+    }
+    QString selected_interface()const{
+        const auto i=widgets_.find("interface");
+        if(i==widgets_.end())return {};
+        const auto* edit=qobject_cast<QLineEdit*>(i->second);
+        return edit?edit->text().trimmed():QString{};
+    }
+    QString automatic_label()const{
+        return tr2("Automatique (débit configuré par Linux)","Automatic (Linux configured bitrate)");
+    }
+    void refresh_auto_selector(){
+        auto* combo=auto_selector();
+        if(!combo)return;
+        const auto name=selected_interface();
+        // Editing unrelated fields must not release the failure lock.
+        // A nonempty different interface represents a fresh link context.
+        if(!name.isEmpty()&&!blocked_auto_interface_.isEmpty()&&name!=blocked_auto_interface_)
+            blocked_auto_interface_.clear();
+        const QSignalBlocker guard(combo);
+        const auto index=combo->findData(QStringLiteral("auto"));
+        if(!blocked_auto_interface_.isEmpty()&&(name.isEmpty()||name==blocked_auto_interface_)){
+            if(index>=0){
+                const bool was_auto=combo->currentIndex()==index;
+                combo->removeItem(index);
+                if(was_auto)combo->setCurrentIndex(-1);
+            }
+        }else if(index<0){
+            combo->insertItem(0,automatic_label(),QStringLiteral("auto"));
+            combo->setCurrentIndex(0);
+        }
+    }
     void show_preview(){
         if(process_.running())return;
+        refresh_auto_selector();
         try{
+            if(auto* combo=auto_selector();combo&&combo->currentIndex()<0)
+                throw std::invalid_argument(u(tr2("Auto indisponible : choisissez explicitement 250 ou 500 kbit/s.",
+                    "Auto unavailable: explicitly choose 250 or 500 kbit/s.")));
             auto inv=cd::desktop::prepare(selected(),values());
             preview_->setPlainText(q(cd::desktop::preview(inv)));start_->setEnabled(!firmware_busy_);
             status_->setText(firmware_busy_?"Maintenance du connecteur en cours.":inv.physical?"Paramètres valides. Autorisation interactive requise.":"Paramètres valides. Analyse hors ligne.");
@@ -545,6 +879,19 @@ class Window final:public QMainWindow{
                 auto* check=new QCheckBox(q(f.label));
                 widgets_.emplace(f.key,check);fields_->addRow("",check);
                 connect(check,&QCheckBox::toggled,this,[this]{show_preview();});continue;
+            }
+            // Only the SocketCAN operations whose CLI accepts auto expose this selector.
+            // Never apply CAN bus rates to the separate serial-adapter baud field.
+            if(f.key=="baud"&&f.kind==FieldKind::text&&f.placeholder=="auto"){
+                auto* combo=new QComboBox;
+                combo->addItem(automatic_label(),QStringLiteral("auto"));
+                combo->addItem("250 kbit/s",QStringLiteral("250000"));
+                combo->addItem("500 kbit/s",QStringLiteral("500000"));
+                combo->setToolTip(tr2("Lecture du débit configuré par le noyau ; aucune reconfiguration du bus. En cas d’échec, choisissez un débit compatible.",
+                    "Reads the kernel-configured bitrate without reconfiguring the bus. If unavailable, choose a compatible bitrate."));
+                widgets_.emplace(f.key,combo);fields_->addRow(q(f.label),combo);
+                connect(combo,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int){show_preview();});
+                continue;
             }
             auto* edit=new QLineEdit;edit->setMaxLength(4096);edit->setPlaceholderText(q(f.placeholder));
             widgets_.emplace(f.key,edit);
@@ -593,6 +940,8 @@ class Window final:public QMainWindow{
     void launch(){
         if(firmware_busy_||process_.running())return;
         try{
+            if(auto* combo=auto_selector();combo&&combo->currentIndex()<0)return;
+            const auto operation_id=selected().id;
             const auto current=values();const auto inv=cd::desktop::prepare(selected(),current);
             output_=q(current.at("output"));physical_=inv.physical;
             consent_=cd::desktop::consent_for(selected());
@@ -618,7 +967,11 @@ class Window final:public QMainWindow{
             console_->clear();append_console(q(cd::desktop::preview(inv))+"\n");
             // Modal consent dialogs can run a nested event loop. Recheck the
             // shared local operation gate just before starting a child.
-            if(firmware_busy_||process_.running())return;
+            if(firmware_busy_||process_.running()||selected().id!=operation_id||values()!=current)return;
+            launched_auto_interface_.clear();
+            if(auto* combo=auto_selector();combo&&combo->currentData().toString()=="auto")
+                launched_auto_interface_=selected_interface();
+            cancel_requested_=false;
             process_.start(u(executable_),inv);
             set_running(true);tabs_->setCurrentIndex(0);timer_->start(40);
             status_->setText(physical_?"En attente du moteur et de son consentement.":"Analyse hors ligne en cours.");
@@ -635,6 +988,17 @@ class Window final:public QMainWindow{
             timer_->stop();set_running(false);
             status_->setText(code==0?"Commande terminée avec code 0 — examiner le rapport.":
                 QString("Commande interrompue ou incomplète (code %1). Aucun réessai automatique.").arg(code));
+            if(code==cd::j1979::socketcan::automatic_bitrate_unavailable_exit&&
+                !cancel_requested_&&!launched_auto_interface_.isEmpty()&&
+                selected_interface()==launched_auto_interface_){
+                blocked_auto_interface_=launched_auto_interface_;
+                show_preview();
+                status_->setText(tr2("Autodétection indisponible. Sélectionnez un débit manuel compatible ; aucune requête envoyée.",
+                    "Auto-detection unavailable. Select a compatible manual bitrate; no request sent."));
+            }else if(auto* combo=auto_selector();combo&&combo->currentIndex()<0){
+                start_->setEnabled(false);
+            }
+            launched_auto_interface_.clear();
             append_console(QString("\n[Code de sortie : %1]\n").arg(code));
             if(QFileInfo(output_).isFile()){report_->load(output_);tabs_->setCurrentIndex(1);}
             if(closing_)close();
@@ -651,13 +1015,109 @@ protected:
         if(!process_.running()){event->accept();return;}
         if(QMessageBox::question(this,"Campagne active","Demander l’arrêt local puis fermer après la sortie du moteur ?",
             QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes){
-            closing_=true;process_.cancel();confirm_->setEnabled(false);cancel_->setEnabled(false);
+            closing_=true;cancel_requested_=true;process_.cancel();confirm_->setEnabled(false);cancel_->setEnabled(false);
         }
         event->ignore();
     }
 public:
     ~Window()override{if(about_)about_->on_firmware_busy({});}
-    bool self_test_ui(){return about_&&about_->self_test_firmware_gate();}
+    bool self_test_ui(){
+        if(!about_||!about_->self_test_firmware_gate())return false;
+        auto* flex=findChild<QWidget*>("flexFuelCrossOsPanel");
+        if(!flex)return false;
+        auto* flexCompare=flex->findChild<QPushButton*>("flexFuelCrossOsCompare");
+        auto* flexCancel=flex->findChild<QPushButton*>("flexFuelCrossOsCancel");
+        if(!flexCompare||!flexCancel||flexCompare->isEnabled()||flexCancel->isEnabled())return false;
+        auto* vat=findChild<QWidget*>("vatNumericPanel");
+        if(!vat)return false;
+        auto* vatInspect=vat->findChild<QPushButton*>("vatNumericInspect");
+        auto* vatCancel=vat->findChild<QPushButton*>("vatNumericCancel");
+        if(!vatInspect||!vatCancel||vatInspect->isEnabled()||vatCancel->isEnabled())return false;
+        auto* history=findChild<QWidget*>("gdsHistoryPanel");
+        if(!history)return false;
+        auto* input=history->findChild<QPlainTextEdit*>("gdsHistoryInput");
+        auto* secondInput=history->findChild<QPlainTextEdit*>("gdsHistorySecondInput");
+        auto* layout=history->findChild<QComboBox*>("gdsHistoryLayout");
+        auto* order=history->findChild<QComboBox*>("gdsHistoryOrder");
+        auto* preview=history->findChild<QPushButton*>("gdsHistoryPreview");
+        auto* output=history->findChild<QPlainTextEdit*>("gdsHistoryResult");
+        if(!input||!secondInput||!layout||!order||!preview||!output||preview->isEnabled())return false;
+        input->setPlainText(QStringLiteral("035501020304FEDCBA9807")+QString(160,QChar('0'))+QStringLiteral("09"));
+        if(preview->isEnabled())return false;
+        layout->setCurrentIndex(0);order->setCurrentIndex(0);
+        if(!preview->isEnabled())return false;
+        preview->click();
+        const auto report=QJsonDocument::fromJson(output->toPlainText().toUtf8()).object();
+        if(report.value("layout_verified").toBool(true)||report.value("slots").toArray().size()!=10||
+            report.value("slots").toArray().first().toObject().value("cvn_hex").toString()!="FEDCBA98")return false;
+        secondInput->setPlainText(input->toPlainText());
+        if(!preview->isEnabled()||!output->toPlainText().isEmpty())return false;
+        preview->click();
+        const auto comparison=QJsonDocument::fromJson(output->toPlainText().toUtf8()).object();
+        if(comparison.value("schema").toString()!="camarodiag-gds-calibration-history-comparison-v1"||
+            !comparison.value("identical_raw_layout").toBool()||comparison.value("permits_programming").toBool(true))return false;
+        secondInput->setPlainText(QString(1025,QChar('0')));
+        if(preview->isEnabled())return false;
+        secondInput->clear();
+        order->setCurrentIndex(1);
+        if(!output->toPlainText().isEmpty())return false;
+        input->setPlainText(QString(1025,QChar('0')));
+        if(preview->isEnabled())return false;
+        input->clear();layout->setCurrentIndex(-1);order->setCurrentIndex(-1);
+        auto* mode=history->findChild<QComboBox*>("gdsHistoryInputMode");
+        if(!mode)return false;
+        mode->setCurrentIndex(2);
+        input->setPlainText(QStringLiteral("5A29")+QString(184,QChar('F')));
+        if(!preview->isEnabled()||layout->isEnabled()||order->isEnabled()||secondInput->isEnabled())return false;
+        preview->click();
+        const auto envelope=QJsonDocument::fromJson(output->toPlainText().toUtf8()).object();
+        if(envelope.value("kind").toString()!="HISTORY_BUFFER_CANDIDATE"||
+            envelope.value("candidate_history_body_hex").toString()!=QString(184,QChar('F'))||
+            envelope.value("permits_transmission").toBool(true)||envelope.value("paired").toBool(true))return false;
+        mode->setCurrentIndex(1);
+        if(!output->toPlainText().isEmpty())return false;
+        input->setPlainText(QStringLiteral("AE01"));preview->click();
+        if(QJsonDocument::fromJson(output->toPlainText().toUtf8()).object().value("kind").toString()!="CONTROL_AE_REQUEST")return false;
+        mode->setCurrentIndex(2);preview->click();
+        if(QJsonDocument::fromJson(output->toPlainText().toUtf8()).object().value("kind").toString()!="UNCLASSIFIED")return false;
+        mode->setCurrentIndex(3);input->setPlainText(QStringLiteral("3BA101"));
+        secondInput->clear();
+        if(preview->isEnabled()||!secondInput->isEnabled())return false;
+        secondInput->setPlainText(QStringLiteral("7BA1"));
+        if(!preview->isEnabled())return false;
+        preview->click();
+        const auto shape=QJsonDocument::fromJson(output->toPlainText().toUtf8()).object();
+        if(shape.value("status").toString()!="POSITIVE_SHAPE"||shape.value("paired").toBool(true)||
+            shape.value("permits_transmission").toBool(true))return false;
+        secondInput->setPlainText(QStringLiteral("7BA101"));preview->click();
+        if(QJsonDocument::fromJson(output->toPlainText().toUtf8()).object().value("status").toString()!="MISMATCH")return false;
+        mode->setCurrentIndex(2);secondInput->clear();
+        input->setPlainText(QStringLiteral("X1"));preview->click();
+        if(!output->toPlainText().isEmpty())return false;
+        input->setPlainText(QString(16385,QChar('0')));
+        if(preview->isEnabled())return false;
+        mode->setCurrentIndex(0);input->clear();
+        if(!layout->isEnabled()||!order->isEnabled()||preview->isEnabled())return false;
+        const auto& ops=cd::desktop::operations();
+        const auto found=std::find_if(ops.begin(),ops.end(),[](const auto& op){return op.id=="can-mode06-read";});
+        if(found==ops.end())return false;
+        operation_->setCurrentIndex(static_cast<int>(found-ops.begin()));
+        auto* combo=auto_selector();
+        auto* link=qobject_cast<QLineEdit*>(widgets_.at("interface"));
+        if(!combo||!link||combo->currentData().toString()!="auto")return false;
+        link->setText("can0");
+        blocked_auto_interface_="can0";
+        show_preview();
+        if(combo->count()!=2||combo->findData(QStringLiteral("auto"))!=-1||
+            combo->currentIndex()!=-1||start_->isEnabled())return false;
+        combo->setCurrentIndex(0);
+        if(combo->currentData().toString()!="250000")return false;
+        qobject_cast<QLineEdit*>(widgets_.at("tx"))->setText("7E0");
+        if(combo->findData(QStringLiteral("auto"))!=-1)return false;
+        link->setText("can1");
+        if(combo->count()!=3||combo->currentData().toString()!="auto")return false;
+        return true;
+    }
     Window(){
         setWindowTitle("CamaroDiag — SAE J1979 Linux");resize(1180,820);
         executable_=QDir(QCoreApplication::applicationDirPath()).filePath("camarodiag-native");
@@ -686,6 +1146,9 @@ public:
         tabs_=new QTabWidget;console_=new QPlainTextEdit;console_->setReadOnly(true);
         console_->setMaximumBlockCount(3000);report_=new ReportView;
         tabs_->addTab(console_,"Exécution locale");tabs_->addTab(report_,"Rapport");
+        tabs_->addTab(gds_history_panel(),QLocale().language()==QLocale::French?"Historique ECU / GMLAN":"ECU history / GMLAN");
+        tabs_->addTab(new FlexFuelCrossOsPanel(executable_),QLocale().language()==QLocale::French?"FlexFuel inter-OS":"Cross-OS FlexFuel");
+        tabs_->addTab(new VatNumericPanel(executable_),QStringLiteral("VAT / FlexFuel"));
         about_=new ReleaseAbout(executable_);
         about_->on_firmware_busy([this](bool busy){firmware_busy_=busy;show_preview();});
         tabs_->addTab(about_,QLocale().language()==QLocale::French?"À propos":"About");
@@ -703,7 +1166,7 @@ public:
             confirm_->setEnabled(false);
         });
         connect(cancel_,&QPushButton::clicked,this,[this]{
-            process_.cancel();confirm_->setEnabled(false);cancel_->setEnabled(false);status_->setText("Arrêt demandé au moteur ; attendre la fin de la commande.");
+            cancel_requested_=true;process_.cancel();confirm_->setEnabled(false);cancel_->setEnabled(false);status_->setText("Arrêt demandé au moteur ; attendre la fin de la commande.");
         });
         connect(open_,&QPushButton::clicked,this,[this]{
             const auto path=QFileDialog::getOpenFileName(this,"Ouvrir un rapport local",{}, "Rapports (*.json *.csv);;Tous les fichiers (*)");
@@ -714,8 +1177,13 @@ public:
 };
 }
 int main(int argc,char** argv){
+    if(argc==2&&(QString::fromLocal8Bit(argv[1])=="--version"||QString::fromLocal8Bit(argv[1])=="-V")){
+        printf("CamaroDiag %s\n",CAMARODIAG_VERSION);
+        return 0;
+    }
     QApplication app(argc,argv);
     app.setApplicationName("CamaroDiag J1979");app.setOrganizationName("CamaroDiag");
+    app.setApplicationVersion(QStringLiteral(CAMARODIAG_VERSION));
     app.setStyle("Fusion");
     app.setStyleSheet(QStringLiteral(R"CAMARO(
         QWidget { background-color: #0B0E14; color: #F1F5F9; }

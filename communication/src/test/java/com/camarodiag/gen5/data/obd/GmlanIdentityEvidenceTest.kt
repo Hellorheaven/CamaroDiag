@@ -40,6 +40,23 @@ class GmlanIdentityEvidenceTest {
         }
     }
 
+    @Test fun routeMetadataRetainsOnlyAWellFormedPhysicalSessionContext() {
+        val route = GmlanIdentityRouteMetadata(
+            "BLUETOOTH", "STN", "STN2120", 8L, 33, 0x7E0, 0x7E8, false
+        )
+        assertEquals(8L, route.transportSessionEpoch)
+        assertEquals("STN2120", route.adapterHardwareId)
+        assertThrows(IllegalArgumentException::class.java) {
+            GmlanIdentityRouteMetadata("SIMULATED", "STN", null, 8L, 33, 0x7E0, 0x7E8, false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GmlanIdentityRouteMetadata("BLUETOOTH", "STN", null, -1L, 33, 0x7E0, 0x7E8, false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GmlanIdentityRouteMetadata("BLUETOOTH", "STN", null, 8L, 33, 0x7E0, 0x18DAF110, false)
+        }
+    }
+
     @Test fun bindsPhysicalResponseToSelectedAddress() {
         for (id in listOf("7E9", "XYZ", "7e8", "000007E8", "800")) {
             assertThrows(IllegalArgumentException::class.java) {

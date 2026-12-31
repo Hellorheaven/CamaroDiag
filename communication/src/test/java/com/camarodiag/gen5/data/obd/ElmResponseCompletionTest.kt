@@ -61,16 +61,16 @@ class ElmResponseCompletionTest {
     fun monitorBareQuestionMarkWithoutPromptIsRecognizedAcrossIdleFragments() {
         val direct = ElmMonitorEarlyRefusal("ATMA")
         org.junit.Assert.assertFalse(direct.append("AT"))
-        org.junit.Assert.assertFalse(direct.append("MA\\r"))
+        org.junit.Assert.assertFalse(direct.append("MA\r"))
         org.junit.Assert.assertTrue(direct.append("?"))
         val native = ElmMonitorEarlyRefusal("STM")
-        org.junit.Assert.assertTrue(native.append("STM\\r\\n?"))
+        org.junit.Assert.assertTrue(native.append("STM\r\n?"))
     }
 
     @Test
     fun monitorEarlyRefusalDoesNotReclassifyValidCanOrOrdinaryNoise() {
         val can = ElmMonitorEarlyRefusal("ATMA")
-        org.junit.Assert.assertFalse(can.append("7E8 03 41 0C 1A\\r\\n"))
+        org.junit.Assert.assertFalse(can.append("7E8 03 41 0C 1A\r\n"))
         org.junit.Assert.assertFalse(can.append("?"))
         for (text in listOf("SEARCHING...", "CAN ERROR", "STOPPED", "OK", "7E8 03 41 0C 1A")) {
             org.junit.Assert.assertFalse(text, ElmMonitorEarlyRefusal("ATMA").append(text))

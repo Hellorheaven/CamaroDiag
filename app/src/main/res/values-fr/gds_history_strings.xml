@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gds_history_title">Historique des calibrations — aperçu hors ligne</string>
+    <string name="gds_history_warning">Interprétation expérimentale d’un buffer de données déjà capturé de 92 octets. Choisir explicitement le format et l’ordre des octets. Aucune requête ECU, décision d’authenticité ou autorisation de flash. Les dix emplacements sont affichés, même vides ou invalides. Ne pas coller une trame CAN complète.</string>
+    <string name="gds_history_payload">Buffer de données (hexadécimal)</string>
+    <string name="gds_history_layout">Format candidat</string>
+    <string name="gds_history_per_slot">Compteur par emplacement</string>
+    <string name="gds_history_global_count">Compteur global d’événements</string>
+    <string name="gds_history_order">Ordre des octets</string>
+    <string name="gds_history_decode">Afficher l’aperçu local</string>
+    <string name="gds_history_invalid">92 octets hexadécimaux exactement ; espaces et retours à la ligne autorisés.</string>
+    <string name="gds_history_header">En-tête brut : %1$s</string>
+    <string name="gds_history_events">Nombre candidat d’événements : %1$d</string>
+    <string name="gds_history_slot">Emplacement %1$d — CAL %2$s — CVN %3$s</string>
+    <string name="gds_history_raw">Brut : %1$s — dernier octet %2$d</string>
+    <string name="gds_history_counter">Compteur candidat : %1$d</string>
+    <string name="gds_history_repeated_title">Références CAL brutes répétées (sans preuve de validité de l’historique ou de la calibration installée)</string>
+    <string name="gds_history_repeated_row">CAL %1$s — emplacements %2$s — CVN bruts %3$s</string>
+    <string name="gds_history_repeated_different">CVN bruts différents : ne pas fusionner ces entrées ni en déduire une révision du firmware.</string>
+    <string name="gds_history_compare_warning">Second corps de 92 octets capturé (facultatif) : comparaison des dix positions avec le même format et le même ordre des octets choisis manuellement. Un emplacement modifié ne prouve ni reprogrammation, ni chronologie du logiciel, ni calibration installée. Aucun envoi ECU, téléversement ou alignement automatique.</string>
+    <string name="gds_history_compare_payload">Second buffer d’historique (hexadécimal)</string>
+    <string name="gds_history_compare_button">Comparer les deux buffers locaux</string>
+    <string name="gds_history_compare_changed">modifié</string>
+    <string name="gds_history_compare_unchanged">identique</string>
+    <string name="gds_history_compare_result">En-tête : %1$s. Positions modifiées — CAL : %2$s ; CVN : %3$s ; dernier octet : %4$s. — signifie aucune modification observée.</string>
+    <string name="gds_history_compare_reordered">Les dix enregistrements bruts concordent indépendamment de leur position, mais des emplacements ont changé. Cela ne prouve ni reprogrammation ni chronologie.</string>
+    <string name="gds_history_fingerprint">SHA-256 du buffer local : %1$s (empreinte, pas authentification ECU)</string>
+    <string name="gds_history_compare_fingerprints">SHA-256 des buffers locaux comparés — premier : %1$s ; second : %2$s (identités de contenu uniquement)</string>
+    <string name="gds_ai_warning">L’IA locale facultative classe seulement des vérifications documentaires. Elle ne confirme ni reprogrammation, ni compatibilité des calibrations, ni identité ECU. Aucun buffer ou CAL/CVN transmis au modèle.</string>
+    <string name="gds_ai_check">Vérifier la disponibilité du modèle local</string>
+    <string name="gds_ai_available">Modèle local disponible ; analyse uniquement sur demande.</string>
+    <string name="gds_ai_not_checked">Disponibilité du modèle local non vérifiée.</string>
+    <string name="gds_ai_unavailable">Modèle local indisponible ou analyse échouée ; comparaison hors ligne toujours disponible.</string>
+    <string name="gds_ai_review">Prioriser localement les vérifications documentaires</string>
+    <string name="gds_ai_documentation">Vérifier la documentation et son applicabilité.</string>
+    <string name="gds_ai_missing">Vérifier les mesures manquantes et l’identité ECU séparément.</string>
+    <string name="gds_ai_conditions">Comparer les conditions d’acquisition avant toute conclusion.</string>
+    <string name="gds_history_shared_title">Références CAL présentes dans les deux buffers candidats (ordre ignoré, sans identité de firmware)</string>
+    <string name="gds_history_shared_row">CAL %1$s — emplacements premier buffer %2$s ; second buffer %3$s</string>
+    <string name="gds_history_shared_cvn_changed">Ensembles de CVN bruts différents : conserver les deux. Ni conversion OEM du CVN ni chronologie des firmwares vérifiées.</string>
+</resources>

@@ -17,8 +17,18 @@ internal object ObdNumberedIdentityFrames {
     private const val MAX_PDU_BYTES = 4095
     private val canHeader = Regex("^(7E[8-F]|18DAF1[0-9A-F]{2})(?=\\s|[0-9A-F]{4,})")
 
+    // Some header-enabled adapters render an extended identifier as four
+    // separate bytes. Normalize only the beginning of a physical line:
+    // never search for an identifier inside an application payload.
+    private val separatedExtendedHeader = Regex("^(18)\\s+(DA)\\s+(F1)\\s+([0-9A-F]{2})(?=\\s|$)")
+    internal fun normalizePhysicalHeader(line: String): String {
+        val normalized = line.trim().uppercase(Locale.ROOT)
+        val match = separatedExtendedHeader.find(normalized) ?: return normalized
+        return match.groupValues.drop(1).joinToString("") + normalized.substring(match.range.last + 1)
+    }
+
     internal fun physicalLines(response: String): List<String> =
-        response.uppercase(Locale.ROOT).lineSequence().flatMap { line ->
+        response.uppercase(Locale.ROOT).lineSequence().map(::normalizePhysicalHeader).flatMap { line ->
             line.split(Regex("\\s+(?=(?:7E[8-F]|18DAF1[0-9A-F]{2})(?:\\s|[0-9A-F]{4,}))")).asSequence()
         }.map { it.trim().removeSuffix(">").trim() }.filter { it.isNotEmpty() }.toList()
 
@@ -121,6 +131,39 @@ internal object ObdNumberedIdentityFrames {
             }
         }
         return completed.takeIf { seen && pending.isEmpty() && it.isNotEmpty() }
+    }
+
+    /** Admit a retry only for one syntactically valid, incomplete positive
+     * ISO-TP prefix, not a sequence gap, foreign ECU, negative response,
+     * complete conflicting record or malformed CAN frame. No data are decoded
+     * from this prefix and no bytes may be carried into the next exchange. */
+    fun incompletePositiveSource(response: String, service: Int, type: Int): String? {
+        var source: String? = null
+        var declared = 0
+        var captured = 0
+        var sequence = 1
+        for (line in physicalLines(response)) {
+            if (line == "SEARCHING...") continue
+            val match = canHeader.find(line) ?: return null
+            val frame = physicalFrame(line.drop(match.value.length).trim().split(Regex("\\s+")))
+                ?: return null
+            // An unfinished prefix can contain only full non-final frames.
+            if (frame.size != 8) return null
+            val address = match.groupValues[1]
+            if (source == null) {
+                if (frame[0] ushr 4 != 1 || frame[2] != service || frame[3] != type) return null
+                declared = ((frame[0] and 15) shl 8) or frame[1]
+                if (declared !in 8..MAX_PDU_BYTES) return null
+                source = address
+                captured = 6
+            } else {
+                if (address != source || frame[0] != (0x20 or sequence)) return null
+                captured += 7
+                sequence = (sequence + 1) and 15
+            }
+            if (captured >= declared) return null
+        }
+        return source
     }
 
     /** A separated one-nibble token is explicitly a DLC, not a PCI.

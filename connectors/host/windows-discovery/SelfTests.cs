@@ -27,7 +27,7 @@ internal static class SelfTests
             if(count!=12||buffer[offset+3]!=Commands+1||buffer[offset+4]!=Commands)
                 throw new IOException("Invalid request");
             string[] payloads=[
-              "PONG CamaroDiagConnectors 0.1.0",
+              "PONG CamaroDiagConnectors 2.1.2",
               "CAPS hs_can=disabled sw_can=disabled eeprom_read=disabled eeprom_write=disabled ecu_flash=disabled j2534=disabled",
               "STATUS mode=prototype write=disabled"];
             reply=BinaryDiscovery.Encode((byte)(Commands+1),(ushort)(wrongSequence?Commands+1:Commands),
@@ -97,7 +97,7 @@ internal static class SelfTests
     }
     private static void AsciiAndCliMigrationTests()
     {
-        const string pong="PONG CamaroDiagConnectors 0.1.0\n";
+        const string pong="PONG CamaroDiagConnectors 2.1.2\n";
         const string caps="CAPS hs_can=disabled sw_can=disabled eeprom_read=disabled eeprom_write=disabled ecu_flash=disabled j2534=disabled\r\n";
         const string status="STATUS mode=prototype write=disabled\n";
         using(var serial=new AsciiFixture(pong,caps,status))
@@ -112,10 +112,10 @@ internal static class SelfTests
         {
             "PONG CamaroDiagConnectors 0.2.0\n",
             "PONG CamaroDiagConnectors\nSTATUS mode=prototype write=disabled\n",
-            "PONG CamaroDiagConnectors\u00000.1.0\n",
-            "PONG CamaroDiagConnectors 0.1.0",
-            "PONG CamaroDiagConnectors\t0.1.0\n",
-            "PONG CamaroDiagConnectors 0.1.0\rEXTRA\n"
+            "PONG CamaroDiagConnectors\u00002.1.2\n",
+            "PONG CamaroDiagConnectors 2.1.2",
+            "PONG CamaroDiagConnectors\t2.1.2\n",
+            "PONG CamaroDiagConnectors 2.1.2\rEXTRA\n"
         })
         {
             using var serial=new AsciiFixture(bad);

@@ -37,7 +37,7 @@ flowchart TD
 ## Liaisons internes candidates (noms de signaux, GPIO physiques à valider)
 | Origine | Destination | Signaux | Contraintes |
 |---|---|---|---|
-| USB-C périphérique | ESP32-S3 | D- GPIO19, D+ GPIO20 | VBUS détection/gestion sans retour d'alimentation ; CC Rd selon USB-C, ESD et routage selon Espressif |
+| USB-C périphérique | ESP32-S3 | D− GPIO19, D+ GPIO20 | VBUS détection/gestion sans retour d'alimentation ; CC Rd selon USB-C, ESD et routage selon Espressif |
 | ESP32-S3 maître | STM32G4 esclave | SCLK, MOSI, MISO, CS, IRQ, heartbeat, GND logique | 3.3 V ; séquences, intégrité, timeouts, session et commandes validées ; aucune clé dans logs |
 | STM32 FDCAN1 | TCAN1042V-Q1 | TXD/RXD/STB | VCC 5 V, VIO 3.3 V ; protections bus, autorisation TX matérielle |
 | STM32 FDCAN2 | NCV7356 candidat | TXD/RXD/MODE0/MODE1 | vérifier VBAT, pull-up RXD, LOAD et modes selon datasheet ; SWCAN distinct |

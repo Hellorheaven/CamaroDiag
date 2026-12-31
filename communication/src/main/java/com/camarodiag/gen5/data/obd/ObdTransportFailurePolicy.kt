@@ -13,7 +13,7 @@ import java.util.IdentityHashMap
  * be wrapped by transport implementations, therefore inspect the full cause chain.
  */
 /** A failure of the app's local CAN archive, not an ECU or adapter link loss. */
-class CanCaptureArchiveWriteException(cause: IOException) :
+class CanCaptureArchiveWriteException(cause: Throwable) :
     IllegalStateException(cause)
 
 object ObdTransportFailurePolicy {

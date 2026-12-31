@@ -9,9 +9,9 @@ namespace cd {
 // the caller's responsibility. Discovery firmware never constructs this.
 class TwaiJ1979ReadLink final : public J1979CanReadLink {
  public:
-  using Admission=bool(*)();
-  explicit TwaiJ1979ReadLink(Admission qualifiedExclusiveSession)
-    :admission_(qualifiedExclusiveSession){}
+  using Admission=bool(*)(void* context);
+  explicit TwaiJ1979ReadLink(Admission qualifiedExclusiveSession,void* context)
+    :admission_(qualifiedExclusiveSession),context_(context){}
   bool active()override;
   uint32_t monotonicMs()override;
   bool discardReceive()override;
@@ -20,7 +20,7 @@ class TwaiJ1979ReadLink final : public J1979CanReadLink {
  private:
   bool snapshot(twai_status_info_t& status);
   bool noLoss(const twai_status_info_t& status)const;
-  Admission admission_;
+  Admission admission_;void* context_;
   bool baseline_=false, faulted_=false;
   bool fail(){faulted_=true;return false;}
   uint32_t missed_=0,overrun_=0,failed_=0,busErrors_=0;

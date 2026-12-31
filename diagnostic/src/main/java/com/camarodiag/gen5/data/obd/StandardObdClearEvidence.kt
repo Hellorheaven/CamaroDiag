@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.data.obd
 
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 
 /** Mode 04 positive ACK is one byte (44). A functional ACK is not
  * proof that every ECU cleared its records, and never replaces a reread. */
@@ -44,4 +45,17 @@ object StandardObdClearEvidence {
         }
         return seen
     }
+}
+
+/** The clear was positively acknowledged, but its subsequent read could not
+ * be completed. Callers must avoid presenting this as a failed clear. */
+class ObdClearReadbackException(cause: Exception) :
+    Exception("DTC clear acknowledged; subsequent readback failed.", cause)
+
+suspend fun <T> readAfterAcknowledgedDtcClear(read: suspend () -> T): T = try {
+    read()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Exception) {
+    throw ObdClearReadbackException(error)
 }

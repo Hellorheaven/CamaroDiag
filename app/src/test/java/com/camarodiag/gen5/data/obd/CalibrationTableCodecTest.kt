@@ -69,6 +69,59 @@ class CalibrationTableCodecTest {
     }
 
     @Test
+    fun rejectsCvnThatExistsButBelongsToAnotherCalibrationId() {
+        val binary = byteArrayOf(0x10, 0x20, 0x30, 0x40)
+        val sha256 = java.security.MessageDigest.getInstance("SHA-256").digest(binary)
+            .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+        val metadata = CalibrationDefinitionMetadata(
+            vin = "1G1FA1RXXR0123456",
+            calibrationId = "CAL-EXPECTED",
+            cvn = "A1B2C3D4",
+            operatingSystemId = "OS-123",
+            hardwarePartNumber = "HW-123",
+            sourceSha256 = sha256
+        )
+
+        val issues = CalibrationTableCodec.validateMetadataForImage(
+            metadata,
+            "1G1FA1RXXR0123456",
+            "1G1FA1RXXR0123456",
+            binary,
+            listOf("CAL-OTHER"),
+            listOf("A1B2C3D4")
+        )
+
+        assertTrue(issues.any { it.contains("ne correspond à aucun CAL ID") })
+        assertTrue(issues.any { it.contains("n'est associé à aucun CAL ID") })
+    }
+
+    @Test
+    fun acceptsMatchingCalibrationIdAndCvnPairAfterUnrelatedRecords() {
+        val binary = byteArrayOf(0x10, 0x20, 0x30, 0x40)
+        val sha256 = java.security.MessageDigest.getInstance("SHA-256").digest(binary)
+            .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+        val metadata = CalibrationDefinitionMetadata(
+            vin = "1G1FA1RXXR0123456",
+            calibrationId = "CAL-EXPECTED",
+            cvn = "A1B2C3D4",
+            operatingSystemId = "OS-123",
+            hardwarePartNumber = "HW-123",
+            sourceSha256 = sha256
+        )
+
+        val issues = CalibrationTableCodec.validateMetadataForImage(
+            metadata,
+            "1G1FA1RXXR0123456",
+            "1G1FA1RXXR0123456",
+            binary,
+            listOf("CAL-OTHER", "CAL-EXPECTED"),
+            listOf("11111111", "A1B2C3D4")
+        )
+
+        assertTrue(issues.isEmpty())
+    }
+
+    @Test
     fun parsesUserSuppliedTsvDefinition() {
         val definitions = CalibrationTableCodec.parseDefinitions(CalibrationTableCodec.template)
         val table = definitions.definitions.single()
@@ -80,6 +133,38 @@ class CalibrationTableCodecTest {
         assertEquals(CalibrationEndian.LITTLE, table.endian)
         assertEquals(null, table.xAxis)
         assertEquals(null, table.yAxis)
+    }
+
+    @Test
+    fun preservesEscapedQuotesInsideQuotedCalibrationNames() {
+        val csv = listOf(
+            "id,name,offset,rows,columns,type,endian,scale,bias,unit",
+            "fuel,\"Fuel \"\"premium\"\"\",0x4,1,1,U8,LE,1,0,mg"
+        ).joinToString("\n")
+        val parsed = CalibrationTableCodec.parseDefinitions(csv)
+        assertEquals("Fuel \"premium\"", parsed.definitions.single().name)
+    }
+
+    @Test
+    fun rejectsMalformedCsvQuotingInsteadOfSilentlyChangingFields() {
+        val header = "id;name;offset;rows;columns;type;endian;scale;bias;unit"
+        val malformed = listOf(
+            "fuel;Fuel\"quoted;0;1;1;U8;LE;1;0;x",
+            "fuel;\"Fuel\"trailing;0;1;1;U8;LE;1;0;x",
+            "fuel;\"Fuel;0;1;1;U8;LE;1;0;x"
+        )
+        for (row in malformed) {
+            assertFalse(runCatching {
+                CalibrationTableCodec.parseDefinitions(header + "\n" + row)
+            }.isSuccess)
+        }
+    }
+
+    @Test
+    fun parsesTsvDefinitionsWithClassicCarriageReturnLineEndings() {
+        val classic = CalibrationTableCodec.template.replace("\n", "\r")
+        val parsed = CalibrationTableCodec.parseDefinitions(classic)
+        assertEquals("example_fuel", parsed.definitions.single().id)
     }
 
     @Test
@@ -114,6 +199,61 @@ class CalibrationTableCodecTest {
         assertEquals(listOf(30.0), decoded.yAxisValues)
         assertEquals(10.0, decoded.values[0][0], 0.0001)
         assertEquals(20.0, decoded.values[0][1], 0.0001)
+    }
+
+    @Test
+    fun refusesToEditTableWhenItsBytesOverlapAnAxisDefinition() {
+        val definition = CalibrationMapDefinition(
+            id = "overlap", name = "Overlapping map and axis", fileOffset = 2,
+            rows = 1, columns = 2, valueType = CalibrationValueType.U8,
+            endian = CalibrationEndian.LITTLE, scale = 1.0, bias = 0.0, unit = "",
+            xAxis = CalibrationAxisDefinition(
+                fileOffset = 3, count = 2, valueType = CalibrationValueType.U8,
+                endian = CalibrationEndian.LITTLE, scale = 1.0, bias = 0.0, unit = ""
+            )
+        )
+        val original = byteArrayOf(0x10, 0x11, 0x12, 0x13, 0x14)
+
+        val result = runCatching {
+            CalibrationTableCodec.applyEdits(original, definition, listOf(listOf(20.0, 21.0)))
+        }
+
+        assertFalse(result.isSuccess)
+        assertTrue(original.contentEquals(byteArrayOf(0x10, 0x11, 0x12, 0x13, 0x14)))
+    }
+
+    @Test
+    fun refusesToEditTableWhenItOverlapsAnotherCatalogTableOrAxis() {
+        val target = CalibrationMapDefinition(
+            id = "target", name = "Target", fileOffset = 2, rows = 1, columns = 2,
+            valueType = CalibrationValueType.U8, endian = CalibrationEndian.LITTLE,
+            scale = 1.0, bias = 0.0, unit = ""
+        )
+        val otherTable = target.copy(id = "other", name = "Other", fileOffset = 3)
+        val original = byteArrayOf(1, 2, 3, 4, 5, 6)
+
+        val tableOverlap = runCatching {
+            CalibrationTableCodec.applyEdits(
+                original, target, listOf(listOf(20.0, 21.0)), listOf(target, otherTable)
+            )
+        }
+        assertFalse(tableOverlap.isSuccess)
+        assertTrue(original.contentEquals(byteArrayOf(1, 2, 3, 4, 5, 6)))
+
+        val otherAxis = otherTable.copy(
+            fileOffset = 5,
+            xAxis = CalibrationAxisDefinition(
+                fileOffset = 3, count = 2, valueType = CalibrationValueType.U8,
+                endian = CalibrationEndian.LITTLE, scale = 1.0, bias = 0.0, unit = ""
+            )
+        )
+        val axisOverlap = runCatching {
+            CalibrationTableCodec.applyEdits(
+                original, target, listOf(listOf(20.0, 21.0)), listOf(target, otherAxis)
+            )
+        }
+        assertFalse(axisOverlap.isSuccess)
+        assertTrue(original.contentEquals(byteArrayOf(1, 2, 3, 4, 5, 6)))
     }
 
     @Test
@@ -214,6 +354,28 @@ class CalibrationTableCodecTest {
         )
         val table = CalibrationTableCodec.decode(byteArrayOf(0xFF.toByte(), 0x9C.toByte()), definition)
         assertEquals(-10.0, table.values[0][0], 0.0001)
+    }
+
+    @Test
+    fun rejectsDuplicateRecognizedCalibrationMetadataKeys() {
+        val template = CalibrationTableCodec.template
+        val vinLine = template.lineSequence().first { it.startsWith("#VIN=") }
+        val duplicated = template.replace(vinLine, "$vinLine\n$vinLine")
+        assertFalse(runCatching { CalibrationTableCodec.parseDefinitions(duplicated) }.isSuccess)
+    }
+
+    @Test
+    fun rejectsDefinitionFilesAboveSizeAndTableCountLimits() {
+        val header = "id;name;offset;rows;columns;type;endian;scale;bias;unit"
+        val rows = (0..500).joinToString("\n") { index ->
+            "t$index;Table $index;$index;1;1;U8;LE;1;0;x"
+        }
+        assertFalse(runCatching {
+            CalibrationTableCodec.parseDefinitions(header + "\n" + rows)
+        }.isSuccess)
+        assertFalse(runCatching {
+            CalibrationTableCodec.parseDefinitions("x".repeat(1_048_577))
+        }.isSuccess)
     }
 
     @Test

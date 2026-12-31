@@ -60,7 +60,7 @@ class CanConsoleEventJournalWriter(private val destination: Writer) : Closeable 
     override fun close() {
         if (closed) return
         closed = true
-        var error: IOException? = null
+        var error: Throwable? = null
         // A previous disk/write failure already made this journal
         // permanently incomplete. Never retry a failed flush during
         // teardown: release the handle without manufacturing a successful
@@ -70,11 +70,15 @@ class CanConsoleEventJournalWriter(private val destination: Writer) : Closeable 
                 destination.flush()
             } catch (e: IOException) {
                 error = e
+            } catch (e: RuntimeException) {
+                error = e
             }
         }
         try {
             destination.close()
         } catch (e: IOException) {
+            if (error == null) error = e else error.addSuppressed(e)
+        } catch (e: RuntimeException) {
             if (error == null) error = e else error.addSuppressed(e)
         }
         if (error != null) {
@@ -87,6 +91,9 @@ class CanConsoleEventJournalWriter(private val destination: Writer) : Closeable 
         try {
             action()
         } catch (e: IOException) {
+            failed = true
+            throw CanCaptureArchiveWriteException(e)
+        } catch (e: RuntimeException) {
             failed = true
             throw CanCaptureArchiveWriteException(e)
         }

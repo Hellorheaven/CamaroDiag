@@ -1,0 +1,23 @@
+flowchart TB
+  J["J1962 DLC<br/>pins 1-16"] --> PROT["Per-pin protection<br/>ESD / transient / current limit<br/>dimension per line class"]
+  PROT --> SENSE["High-impedance sensing<br/>voltage / short / presence"]
+  SENSE --> MATRIX["DLC matrix<br/>one-hot / break-before-make<br/>normally-open fail-safe"]
+  MATRIX --> CANA["CAN-FD A/B/C<br/>dedicated ISO 11898-2 PHYs"]
+  MATRIX --> SW["SWCAN<br/>dedicated SAE J2411 PHY"]
+  MATRIX --> FT["Mid-Speed CAN<br/>dedicated ISO 11898-3 PHY"]
+  MATRIX --> KL["K-Line / L-Line<br/>dedicated line drivers"]
+  MATRIX --> JVPW["J1850 VPW/PWM<br/>dedicated PHYs"]
+  MATRIX --> DOIP["DoIP 100BASE-TX<br/>two-pair PHY + magnetics"]
+  ACT["Pin 8 activation<br/>controlled driver"] --> MATRIX
+  SAFE["Independent safety supervisor<br/>one-hot check / route feedback<br/>TX inhibit / VPROG cutoff"] -.-> MATRIX
+  SAFE -.-> CANA
+  SAFE -.-> SW
+  SAFE -.-> FT
+  SAFE -.-> KL
+  SAFE -.-> JVPW
+  SAFE -.-> DOIP
+  PWR["VBAT pin 16<br/>protected power input"] --> RAILS["Regulated internal rails"]
+  RAILS --> SAFE
+  NET["Network processor<br/>USB-C / Ethernet / WLAN"] <-->|"high-speed isolated/managed link"| RT["Real-time protocol processor"]
+  DOIP --> NET
+  RT --> MATRIX

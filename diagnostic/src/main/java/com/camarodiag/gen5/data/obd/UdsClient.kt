@@ -2,6 +2,14 @@ package com.camarodiag.gen5.data.obd
 
 import java.util.Locale
 
+/**
+ * The bridge returned a complete, explicitly non-terminal observation-timeout
+ * envelope. The JSON-lines stream is synchronized and the J2534 session remains
+ * open; callers may retain earlier observations and stop this acquisition.
+ */
+class DiagnosticObservationTimeoutException(message: String) :
+    java.util.concurrent.TimeoutException(message)
+
 /** Exact request shapes; no session change, broadcast, clearing or writes. */
 fun isMileageContextRead(payload:ByteArray):Boolean {
     if(payload.size<2)return false
@@ -15,6 +23,12 @@ fun isMileageContextRead(payload:ByteArray):Boolean {
         else -> false
     }
 }
+
+/** Exact, read-only GM legacy identity requests; no history, memory or control DID. */
+fun isGmlanIdentityRead(payload: ByteArray): Boolean =
+    payload.size == 2 &&
+        (payload[0].toInt() and 0xFF) == 0x1A &&
+        (payload[1].toInt() and 0xFF) in setOf(0x90, 0xC1, 0xC9)
 
 /**
  * Explicit UDS permissions. The default policy is read-only.
@@ -40,7 +54,9 @@ data class UdsAccessPolicy internal constructor(
     val writableMemoryRegions: List<UdsMemoryRegion>,
     val maxTransferBytes: Int,
     val requireSecurityAccess: Boolean,
-    val evidenceReference: String
+    val evidenceReference: String,
+    // Legacy GM 0x3B uses an independent one-byte identifier and exact length.
+    val gmlanWriteLengths: Map<Int, Int> = emptyMap()
 ) {
     companion object {
         // All published policy collections must be immutable, even when the
@@ -113,7 +129,8 @@ data class UdsAccessPolicy internal constructor(
             writableMemoryRegions: List<UdsMemoryRegion>,
             maxTransferBytes: Int,
             requireSecurityAccess: Boolean,
-            evidenceReference: String
+            evidenceReference: String,
+            gmlanWriteLengths: Map<Int, Int> = emptyMap()
         ): UdsAccessPolicy {
             require(vehicleVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
                 vehicleVin.equals(expectedVin, true) &&
@@ -137,6 +154,7 @@ data class UdsAccessPolicy internal constructor(
             // must not be able to widen later, even via their nested map sets.
             val safeReadDids = frozenSet(readDids)
             val safeWriteDids = frozenSet(writeDids)
+            val safeGmlanWriteLengths = java.util.Collections.unmodifiableMap(LinkedHashMap(gmlanWriteLengths))
             val safeSessions = frozenSet(allowedSessions)
             val safeRoutineControls = frozenMapOfSets(routineControlPermissions)
             val safeIoControls = frozenMapOfSets(ioControlPermissions)
@@ -149,6 +167,7 @@ data class UdsAccessPolicy internal constructor(
             val safeWritableRegions = frozenList(writableMemoryRegions)
             require(safeReadDids.all { it in 0..0xFFFF } &&
                 safeWriteDids.all { it in 0..0xFFFF })
+            require(safeGmlanWriteLengths.all { (did, size) -> did in 0..0xFF && size in 1..64 })
             require(safeSessions.isNotEmpty() && safeSessions.all { it in 1..0x7F })
             require(safeRoutineControls.all { (id, types) -> id in 0..0xFFFF && types.isNotEmpty() && types.all { it in 1..3 } })
             require(safeIoControls.all { (id, types) -> id in 0..0xFFFF && types.isNotEmpty() && types.all { it in 0..0xFF } })
@@ -158,7 +177,7 @@ data class UdsAccessPolicy internal constructor(
             require(safeDtcGroups.all { it in 0..0xFFFFFF })
             require(safeEcuResets.all { it in 1..0x7F })
             require(maxTransferBytes >= 0)
-            val mutatingCapabilitiesGranted = safeWriteDids.isNotEmpty() ||
+            val mutatingCapabilitiesGranted = safeWriteDids.isNotEmpty() || safeGmlanWriteLengths.isNotEmpty() ||
                 safeWritableRegions.isNotEmpty() || safeRoutineControls.isNotEmpty() ||
                 safeIoControls.isNotEmpty() || safeCommunicationControls.isNotEmpty() ||
                 safeDtcSettings.isNotEmpty() || safeDtcGroups.isNotEmpty() ||
@@ -174,7 +193,7 @@ data class UdsAccessPolicy internal constructor(
                 safeReadDids, safeWriteDids, safeSessions, safeRoutineControls, safeIoControls,
                 safeSecurityLevels, safeCommunicationControls, safeDtcSettings,
                 safeDtcGroups, safeEcuResets, safeReadableRegions, safeWritableRegions,
-                maxTransferBytes, requireSecurityAccess, evidenceReference
+                maxTransferBytes, requireSecurityAccess, evidenceReference, safeGmlanWriteLengths
             )
         }
     }
@@ -226,6 +245,11 @@ class UdsClient private constructor(
         require(timeoutMs in 1..30_000L) { "UDS timeout must be between 1 and 30000 ms." }
     }
 
+    internal val physicalRequestCanId: Int? get() = channel.physicalRequestCanId
+    internal val maxRequestTimeoutMs: Long get() = timeoutMs
+    internal val physicalResponseCanId: Int? get() = channel.physicalResponseCanId
+    internal val physicalCanIdExtended: Boolean? get() = channel.physicalCanIdExtended
+
     private var activeSession = 0x01
     private val requestedSecuritySeeds = mutableSetOf<Int>()
     private var securityUnlocked = false
@@ -242,11 +266,13 @@ class UdsClient private constructor(
         // ISO 14229 positive session response: SID + echoed subfunction,
         // optionally followed by the complete four-byte P2/P2* timing tuple.
         // A partial timing tuple cannot authorize later security/write calls.
-        require(response.size == 2 || response.size == 6) {
-            "ECU returned a truncated or overlong diagnostic session acknowledgement."
+        if (response.size != 2 && response.size != 6) {
+            throw UdsResponseCorrelationException(
+                "ECU returned a truncated or overlong diagnostic session acknowledgement."
+            )
         }
-        require((response[1].toInt() and 0xFF) == session) {
-            "ECU did not echo the requested diagnostic session."
+        if ((response[1].toInt() and 0xFF) != session) {
+            throw UdsResponseCorrelationException("ECU did not echo the requested diagnostic session.")
         }
         activeSession = session
         securityUnlocked = false
@@ -260,7 +286,9 @@ class UdsClient private constructor(
             channel.sendOnly(byteArrayOf(0x3E, subFunction.toByte()), timeoutMs)
         } else {
             val response = request(0x3E, byteArrayOf(subFunction.toByte()))
-            require(response.size >= 2 && (response[1].toInt() and 0x7F) == 0)
+            if (response.size < 2 || (response[1].toInt() and 0x7F) != 0) {
+                throw UdsResponseCorrelationException("ECU did not echo TesterPresent.")
+            }
         }
     }
 
@@ -280,6 +308,13 @@ class UdsClient private constructor(
         return boundedMileageReply(response)
     }
 
+    internal val supportsE39BootPartRead get() = channel.supportsE39BootPartRead
+    internal suspend fun observeE39BootPartRead(expectedVin:String,attemptTimeoutMs:Long):ByteArray {
+        require(activeSession==0x01 && supportsE39BootPartRead && attemptTimeoutMs in 1..timeoutMs)
+        require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+        return boundedMileageReply(channel.observeE39BootPartRead(expectedVin,attemptTimeoutMs))
+    }
+
     /** Strictly response-bearing identity and diagnostic-history reads. */
     suspend fun observeMileageContext(payload:ByteArray,attemptTimeoutMs:Long):ByteArray {
         val request=payload.copyOf()
@@ -295,11 +330,44 @@ class UdsClient private constructor(
     private fun boundedMileageReply(response:ByteArray):ByteArray =
         response.copyOf(minOf(response.size,4096))
 
-    suspend fun readDataByIdentifier(did: Int): ByteArray {
+    /**
+     * GM legacy diagnostic ReadDataByIdentifier (0x1A/0x5A) on the caller's
+     * already selected physical transport. Only the three independently
+     * documented read-only identity identifiers are admitted here.
+     * Unsupported services are not a matching positive ECU observation.
+     */
+    suspend fun readGmlanIdentityIdentifier(did: Int): ByteArray? {
+        require(did in setOf(0x90, 0xC1, 0xC9)) {
+            "Only documented GM VIN and operating-system identity DIDs are allowed."
+        }
+        val response = try {
+            request(0x1A, byteArrayOf(did.toByte()))
+        } catch (error: UdsNegativeResponseException) {
+            if (error.requestedService == 0x1A &&
+                error.negativeResponseCode in setOf(0x11, 0x12, 0x31)) return null
+            throw error
+        }
+        val expectedBodyLength = if (did == 0x90) 17 else 4
+        if (response.size != expectedBodyLength + 2 ||
+            (response[1].toInt() and 0xFF) != did) {
+            throw UdsResponseCorrelationException(
+                "GM ECU returned an incorrect identity identifier or field length."
+            )
+        }
+        return response.copyOfRange(2, response.size)
+    }
+
+    suspend fun readDataByIdentifier(did: Int): ByteArray = readDataByIdentifier(did, timeoutMs)
+
+    /** Read one allowlisted DID with the caller's bounded session deadline. */
+    internal suspend fun readDataByIdentifier(did: Int, attemptTimeoutMs: Long): ByteArray {
         require(did in 0..0xFFFF)
+        require(attemptTimeoutMs in 1..timeoutMs) { "DID read timeout exceeds the UDS client budget." }
         require(policy.readDids.isEmpty() || did in policy.readDids) { "DID is not in the read allowlist." }
-        val response = request(0x22, byteArrayOf((did shr 8).toByte(), did.toByte()))
-        require(response.size >= 3 && readU16(response, 1) == did) { "ECU returned a different DID." }
+        val response = request(0x22, byteArrayOf((did shr 8).toByte(), did.toByte()), attemptTimeoutMs)
+        if (response.size < 3 || readU16(response, 1) != did) {
+            throw UdsResponseCorrelationException("ECU returned a different or incomplete DID.")
+        }
         return response.copyOfRange(3, response.size)
     }
 
@@ -309,14 +377,45 @@ class UdsClient private constructor(
         requireProgrammingSession()
         requireSecurityIfConfigured()
         val response = request(0x2E, byteArrayOf((did shr 8).toByte(), did.toByte()) + data)
-        require(response.size >= 3 && readU16(response, 1) == did) { "ECU did not confirm the written DID." }
+        if (response.size != 3 || readU16(response, 1) != did) {
+            throw UdsResponseCorrelationException("ECU did not confirm the exact written DID.")
+        }
     }
 
-    suspend fun readDtcInformation(subFunction: Int, parameters: ByteArray = byteArrayOf()): ByteArray {
+    /**
+     * GM GMW3110 legacy WriteDataByIdentifier: distinct from UDS 0x2E.
+     * The exact one-byte identifier and payload width must be allowlisted
+     * independently by an identity-bound ECU CTS profile. The generic
+     * UDS write DID set cannot authorize this service.
+     */
+    suspend fun writeGmlanDataByIdentifier(did: Int, data: ByteArray) {
+        require(did in 0..0xFF && policy.gmlanWriteLengths[did] == data.size && data.isNotEmpty()) {
+            "GM parameter identifier or payload width is not allowed by the verified ECU profile."
+        }
+        requireProgrammingSession()
+        requireSecurityIfConfigured()
+        val payload = byteArrayOf(did.toByte()) + data
+        try {
+            val response = request(0x3B, payload)
+            if (response.size != 2 || (response[1].toInt() and 0xFF) != did) {
+                throw UdsResponseCorrelationException("ECU did not confirm the requested GM parameter identifier.")
+            }
+        } finally {
+            payload.fill(0)
+        }
+    }
+
+    suspend fun readDtcInformation(subFunction: Int, parameters: ByteArray = byteArrayOf()): ByteArray =
+        readDtcInformation(subFunction, parameters, timeoutMs)
+
+    internal suspend fun readDtcInformation(
+        subFunction: Int, parameters: ByteArray, attemptTimeoutMs: Long
+    ): ByteArray {
         require(subFunction in 0..0x7F)
-        val response = request(0x19, byteArrayOf(subFunction.toByte()) + parameters)
-        require(response.size >= 2 && (response[1].toInt() and 0x7F) == subFunction) {
-            "ECU did not echo the requested DTC subfunction."
+        require(attemptTimeoutMs in 1..timeoutMs) { "DTC read timeout exceeds the UDS client budget." }
+        val response = request(0x19, byteArrayOf(subFunction.toByte()) + parameters, attemptTimeoutMs)
+        if (response.size < 2 || (response[1].toInt() and 0x7F) != subFunction) {
+            throw UdsResponseCorrelationException("ECU did not echo the requested DTC subfunction.")
         }
         return response.copyOfRange(2, response.size)
     }
@@ -358,7 +457,9 @@ class UdsClient private constructor(
         requireProgrammingSession()
         requireSecurityIfConfigured()
         val response = request(0x11, byteArrayOf(resetType.toByte()))
-        require(response.size >= 2 && (response[1].toInt() and 0x7F) == resetType) { "ECU did not echo reset type." }
+        if (response.size < 2 || (response[1].toInt() and 0x7F) != resetType) {
+            throw UdsResponseCorrelationException("ECU did not echo reset type.")
+        }
         activeSession = 0x01
         securityUnlocked = false
         downloadActive = false
@@ -372,7 +473,9 @@ class UdsClient private constructor(
             "SecurityAccess is not available in the configured ECU session."
         }
         val response = request(0x27, byteArrayOf(level.toByte()))
-        require(response.size >= 2 && (response[1].toInt() and 0x7F) == level)
+        if (response.size < 2 || (response[1].toInt() and 0x7F) != level) {
+            throw UdsResponseCorrelationException("ECU did not echo the requested SecurityAccess seed level.")
+        }
         requestedSecuritySeeds += level
         return response.copyOfRange(2, response.size)
     }
@@ -383,7 +486,9 @@ class UdsClient private constructor(
         require(level - 1 in requestedSecuritySeeds) { "A matching security seed has not been requested." }
         require(key.isNotEmpty() && key.size <= 0x0FFF - 2)
         val response = request(0x27, byteArrayOf(level.toByte()) + key)
-        require(response.size >= 2 && (response[1].toInt() and 0x7F) == level)
+        if (response.size < 2 || (response[1].toInt() and 0x7F) != level) {
+            throw UdsResponseCorrelationException("ECU did not echo the requested SecurityAccess key level.")
+        }
         securityUnlocked = true
         requestedSecuritySeeds.remove(level - 1)
     }
@@ -399,7 +504,10 @@ class UdsClient private constructor(
             controlType.toByte(), (routineId shr 8).toByte(), routineId.toByte()
         ) + parameters
         val response = request(0x31, requestData)
-        require(response.size >= 4 && (response[1].toInt() and 0x7F) == controlType && readU16(response, 2) == routineId)
+        if (response.size < 4 || (response[1].toInt() and 0x7F) != controlType ||
+            readU16(response, 2) != routineId) {
+            throw UdsResponseCorrelationException("ECU did not echo the requested routine control and identifier.")
+        }
         return response.copyOfRange(4, response.size)
     }
 
@@ -414,7 +522,9 @@ class UdsClient private constructor(
         val format = sizeLength shl 4 or addressLength
         val requestData = byteArrayOf(format.toByte()) + encodeUnsigned(address, addressLength) + encodeUnsigned(size.toLong(), sizeLength)
         val response = request(0x23, requestData)
-        require(response.size == size + 1) { "ECU memory read is incomplete or longer than requested." }
+        if (response.size != size + 1) {
+            throw UdsResponseCorrelationException("ECU memory read is incomplete or longer than requested.")
+        }
         return response.copyOfRange(1, response.size)
     }
 
@@ -433,9 +543,9 @@ class UdsClient private constructor(
         // ISO 14229 WriteMemoryByAddress (0x3D) requires the ECU to echo
         // ALFID, the exact memory address, and the exact memory size.
         // An uncorrelated 0x7D alone cannot prove this request was accepted.
-        require(response.size == addressAndLength.size + 1 &&
-            response.copyOfRange(1, response.size).contentEquals(addressAndLength)) {
-            "ECU did not acknowledge the requested memory address and size."
+        if (response.size != addressAndLength.size + 1 ||
+            !response.copyOfRange(1, response.size).contentEquals(addressAndLength)) {
+            throw UdsResponseCorrelationException("ECU did not acknowledge the requested memory address and size.")
         }
     }
 
@@ -453,13 +563,13 @@ class UdsClient private constructor(
             byteArrayOf(dataFormatIdentifier.toByte(), format.toByte()) +
                 encodeUnsigned(address, addressLength) + encodeUnsigned(size, sizeLength)
         )
-        require(response.size >= 3) { "Incomplete RequestDownload response." }
+        if (response.size < 3) throw UdsResponseCorrelationException("Incomplete RequestDownload response.")
         val lengthFormat = response[1].toInt() and 0xFF
         // ISO 14229 lengthFormatIdentifier: upper nibble declares block-length bytes.
         val lengthBytes = lengthFormat ushr 4
-        require(lengthFormat and 0x0F == 0) { "Reserved LFI bits must be zero." }
-        require(lengthBytes in 1..4 && response.size == 2 + lengthBytes) {
-            "ECU transfer block length response is truncated or contains unexpected bytes."
+        if (lengthFormat and 0x0F != 0) throw UdsResponseCorrelationException("Reserved LFI bits in transfer response.")
+        if (lengthBytes !in 1..4 || response.size != 2 + lengthBytes) {
+            throw UdsResponseCorrelationException("ECU transfer block length response is truncated or contains unexpected bytes.")
         }
         val maxBlockLength = readUnsigned(response, 2, lengthBytes)
         require(maxBlockLength in 3L..4095L) { "ECU block length exceeds supported UDS framing." }
@@ -477,8 +587,8 @@ class UdsClient private constructor(
         require(transferredBytes.toLong() + block.size <= expectedTransferBytes) { "Transfer exceeds the requested ECU range length." }
         require(transferredBytes.toLong() + block.size <= policy.maxTransferBytes.toLong())
         val response = request(0x36, byteArrayOf(transferSequence.toByte()) + block)
-        require(response.size >= 2 && (response[1].toInt() and 0xFF) == transferSequence) {
-            "ECU did not acknowledge the transfer block sequence."
+        if (response.size < 2 || (response[1].toInt() and 0xFF) != transferSequence) {
+            throw UdsResponseCorrelationException("ECU did not acknowledge the transfer block sequence.")
         }
         transferredBytes += block.size
         transferSequence = (transferSequence + 1) and 0xFF
@@ -495,12 +605,12 @@ class UdsClient private constructor(
         val format = sizeLength shl 4 or addressLength
         val response = request(0x35, byteArrayOf(dataFormatIdentifier.toByte(), format.toByte()) +
             encodeUnsigned(address, addressLength) + encodeUnsigned(size, sizeLength))
-        require(response.size >= 3) { "Incomplete RequestUpload response." }
+        if (response.size < 3) throw UdsResponseCorrelationException("Incomplete RequestUpload response.")
         val lengthFormat = response[1].toInt() and 0xFF
         val lengthBytes = lengthFormat ushr 4
-        require(lengthFormat and 0x0F == 0) { "Reserved LFI bits must be zero." }
-        require(lengthBytes in 1..4 && response.size == 2 + lengthBytes) {
-            "ECU transfer block length response is truncated or contains unexpected bytes."
+        if (lengthFormat and 0x0F != 0) throw UdsResponseCorrelationException("Reserved LFI bits in transfer response.")
+        if (lengthBytes !in 1..4 || response.size != 2 + lengthBytes) {
+            throw UdsResponseCorrelationException("ECU transfer block length response is truncated or contains unexpected bytes.")
         }
         val maxBlockLength = readUnsigned(response, 2, lengthBytes)
         require(maxBlockLength in 3L..4095L) { "ECU block length exceeds supported UDS framing." }
@@ -516,8 +626,8 @@ class UdsClient private constructor(
         require(uploadActive) { "No RequestUpload is active." }
         require(transferredBytes.toLong() < expectedTransferBytes) { "The requested upload range is already complete." }
         val response = request(0x36, byteArrayOf(transferSequence.toByte()))
-        require(response.size >= 2 && (response[1].toInt() and 0xFF) == transferSequence) {
-            "ECU did not acknowledge the upload block sequence."
+        if (response.size < 2 || (response[1].toInt() and 0xFF) != transferSequence) {
+            throw UdsResponseCorrelationException("ECU did not acknowledge the upload block sequence.")
         }
         val data = response.copyOfRange(2, response.size)
         require(data.isNotEmpty() && data.size <= downloadMaxBlockLength - 2)
@@ -534,8 +644,10 @@ class UdsClient private constructor(
         requireProgrammingSession()
         requireSecurityIfConfigured()
         val response = request(0x2F, byteArrayOf((did shr 8).toByte(), did.toByte(), controlParameter.toByte()) + data)
-        require(response.size >= 4 && readU16(response, 1) == did &&
-            (response[3].toInt() and 0xFF) == controlParameter) { "ECU did not confirm I/O control." }
+        if (response.size < 4 || readU16(response, 1) != did ||
+            (response[3].toInt() and 0xFF) != controlParameter) {
+            throw UdsResponseCorrelationException("ECU did not confirm I/O control.")
+        }
         return response.copyOfRange(4, response.size)
     }
 
@@ -546,8 +658,10 @@ class UdsClient private constructor(
         requireProgrammingSession()
         requireSecurityIfConfigured()
         val response = request(0x28, byteArrayOf(controlType.toByte(), communicationType.toByte()))
-        require(response.size >= 3 && (response[1].toInt() and 0x7F) == controlType &&
-            (response[2].toInt() and 0xFF) == communicationType)
+        if (response.size < 3 || (response[1].toInt() and 0x7F) != controlType ||
+            (response[2].toInt() and 0xFF) != communicationType) {
+            throw UdsResponseCorrelationException("ECU did not echo the requested communication-control settings.")
+        }
     }
 
     suspend fun controlDtcSetting(settingType: Int, record: ByteArray = byteArrayOf()) {
@@ -555,7 +669,9 @@ class UdsClient private constructor(
         requireProgrammingSession()
         requireSecurityIfConfigured()
         val response = request(0x85, byteArrayOf(settingType.toByte()) + record)
-        require(response.size >= 2 && (response[1].toInt() and 0x7F) == settingType)
+        if (response.size < 2 || (response[1].toInt() and 0x7F) != settingType) {
+            throw UdsResponseCorrelationException("ECU did not echo the requested DTC setting type.")
+        }
     }
 
     suspend fun requestTransferExit(parameters: ByteArray = byteArrayOf()) {
@@ -574,16 +690,23 @@ class UdsClient private constructor(
     fun isSecurityUnlocked(): Boolean = securityUnlocked
     fun activeDiagnosticSession(): Int = activeSession
 
-    private suspend fun request(service: Int, data: ByteArray): ByteArray {
-        val response = channel.exchange(byteArrayOf(service.toByte()) + data, timeoutMs)
-        require(response.isNotEmpty()) { "ECU returned an empty UDS response." }
+    private suspend fun request(service: Int, data: ByteArray, attemptTimeoutMs: Long = timeoutMs): ByteArray {
+        require(attemptTimeoutMs in 1..timeoutMs) { "UDS request timeout exceeds the client budget." }
+        val response = channel.exchange(byteArrayOf(service.toByte()) + data, attemptTimeoutMs)
+        if (response.isEmpty()) throw UdsResponseCorrelationException("ECU returned an empty UDS response.")
         val responseService = response[0].toInt() and 0xFF
         if (responseService == 0x7F) {
-            require(response.size >= 3) { "Incomplete UDS negative response." }
-            throw UdsNegativeResponseException(response[1].toInt() and 0xFF, response[2].toInt() and 0xFF)
+            if (response.size != 3 || (response[1].toInt() and 0xFF) != service ||
+                (response[2].toInt() and 0xFF) == 0) {
+                throw UdsResponseCorrelationException("Malformed or unrelated diagnostic negative response.")
+            }
+            // A correlated terminal NRC is an ECU refusal, not a link failure.
+            throw UdsNegativeResponseException(service, response[2].toInt() and 0xFF)
         }
-        require(responseService == (service + 0x40)) {
-            "Unexpected UDS response service 0x" + responseService.toString(16).uppercase(Locale.ROOT)
+        if (responseService != service + 0x40) {
+            throw UdsResponseCorrelationException(
+                "Unexpected UDS response service 0x" + responseService.toString(16).uppercase(Locale.ROOT)
+            )
         }
         return response
     }

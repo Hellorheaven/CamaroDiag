@@ -104,31 +104,42 @@ object EcuRestoreImage {
                 "ECU image region exceeds the supported archive segment budget"
             }
             val result = ByteArray(geometry.length.toInt())
-            var position = geometry.startAddress
-            relevant.forEach { capture ->
-                require(capture.startAddress == position &&
-                    capture.expectedBytes == capture.firstRead.size.toLong() &&
-                    capture.independentRead != null &&
-                    capture.firstRead !== capture.independentRead &&
-                    capture.firstRead.contentEquals(capture.independentRead)) {
-                    "Gap, overlap, partial capture or inconsistent ECU reads"
+            try {
+                var position = geometry.startAddress
+                relevant.forEach { capture ->
+                    require(capture.startAddress == position &&
+                        capture.expectedBytes == capture.firstRead.size.toLong() &&
+                        capture.independentRead != null &&
+                        capture.firstRead !== capture.independentRead &&
+                        capture.firstRead.contentEquals(capture.independentRead)) {
+                        "Gap, overlap, partial capture or inconsistent ECU reads"
+                    }
+                    require(capture.startAddress <= Long.MAX_VALUE - capture.expectedBytes &&
+                        capture.startAddress + capture.expectedBytes <=
+                        geometry.startAddress + geometry.length) {
+                        "Capture outside the physical memory region"
+                    }
+                    capture.firstRead.copyInto(result, (position - geometry.startAddress).toInt())
+                    position += capture.expectedBytes
                 }
-                require(capture.startAddress <= Long.MAX_VALUE - capture.expectedBytes &&
-                    capture.startAddress + capture.expectedBytes <=
-                    geometry.startAddress + geometry.length) {
-                    "Capture outside the physical memory region"
+                require(position == geometry.startAddress + geometry.length) {
+                    "Requested ECU memory region is not fully captured"
                 }
-                capture.firstRead.copyInto(result, (position - geometry.startAddress).toInt())
-                position += capture.expectedBytes
+                RegionImage(geometry, result)
+            } finally {
+                // RegionImage owns its own defensive copy; never retain this
+                // temporary reconstruction buffer after success or failure.
+                result.fill(0)
             }
-            require(position == geometry.startAddress + geometry.length) {
-                "Requested ECU memory region is not fully captured"
-            }
-            RegionImage(geometry, result)
         }
     }
 
-    private fun digest(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    private fun digest(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return try {
+            digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        } finally {
+            digest.fill(0)
+        }
+    }
 }

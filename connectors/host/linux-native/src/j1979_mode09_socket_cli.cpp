@@ -115,7 +115,10 @@ bool parse(int argc,char** argv,Options& o){
         else if(option=="--trace-output"&&o.trace.empty()){o.trace=value;}
         else if(option=="--tx"&&!has_tx&&number(value,v,16)){o.tx=v;has_tx=true;}
         else if(option=="--rx"&&!has_rx&&number(value,v,16)){o.rx=v;has_rx=true;}
-        else if(option=="--baud"&&!has_baud&&number(value,v,10)){o.baud=v;has_baud=true;}
+        else if(option=="--baud"&&!has_baud&&(value=="auto"||number(value,v,10))){
+            if(value!="auto"&&v!=250000&&v!=500000)return false;
+            o.baud=v;has_baud=true;
+        }
         else if(option=="--timeout-ms"&&!has_budget&&number(value,v,10)){
             o.budget=v;has_budget=true;
         }else if(option=="--j1979-mode"&&pid&&!has_mode&&number(value,v,10)&&(v==1||v==2)){
@@ -135,9 +138,9 @@ bool parse(int argc,char** argv,Options& o){
          o.port.starts_with("/dev/")&&o.port.size()<=4096&&
          o.serial_baud>=1200&&o.serial_baud<=1000000&&
          cd::elmcan::Scope{o.profile,o.tx,o.rx}.valid()):
-        (has_if&&has_baud&&!has_port&&!has_profile&&!has_serial_baud&&
+        (has_if&&!has_port&&!has_profile&&!has_serial_baud&&
          j1979_isotp_valid_interface(o.interface.c_str())&&
-         (o.baud==250000||o.baud==500000));
+         (o.baud==0||o.baud==250000||o.baud==500000));
     return o.approved&&has_tx&&has_rx&&has_budget&&transport&&
         has_output&&(pid==has_mode)&&(has_frame==(o.pidMode==2))&&(o.elm==!o.trace.empty())&&(o.readData==has_info)&&(o.readMonitor==has_mid)&&
         j1979_can_physical_pair(o.tx,o.rx)&&
@@ -252,7 +255,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                 "PID support: --j1979-pids (SocketCAN) OR --j1979-elm-pids (serial ELM) "
                 "--j1979-mode 1|2 [--freeze-frame 0..255 (required for Mode 2)] with the corresponding transport options below.\n"
                 "Usage: --j1979-mode09-socketcan OR --j1979-mode09-read OR --j1979-mode09-campaign OR --j1979-mode06-read OR --j1979-mode06-discover OR --j1979-mode06-campaign "
-                "--interface can0 --tx 7E0 --rx 7E8 --baud 500000 "
+                 "--interface can0 --tx 7E0 --rx 7E8 [--baud auto|250000|500000] "
                 "--timeout-ms 10000 --output-json NEW.json "
                 "[--info-type 02|04|06|08|0A|0B|0D|0F|10|11|12 | --mid 21] --confirm-physical-channel\n"
                 "ELM: --j1979-mode06-elm-read OR --j1979-mode06-elm-discover OR --j1979-mode06-elm-campaign OR --j1979-mode09-elm-discover OR --j1979-mode09-elm-read OR --j1979-mode09-elm-campaign "
@@ -272,6 +275,21 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
         if(o.elm){
             cd::evidenceio::ReservedOutput trace(o.trace.c_str());
             return read_elm(o,output,trace);
+        }
+        // Auto reads the configured physical link; it never changes the
+        // kernel bit timing or probes by transmitting at a guessed speed.
+        if(o.baud==0){
+            const bool at250=cd::j1979::socketcan::matches_configured_bitrate(o.interface,250000);
+            const bool at500=cd::j1979::socketcan::matches_configured_bitrate(o.interface,500000);
+            if(cancelled)return 2;
+            if(at250==at500){
+                std::cerr<<"Auto bitrate unavailable: select a verified physical interface and manual baud; no request sent\n";
+                return cd::j1979::socketcan::automatic_bitrate_unavailable_exit;
+            }
+            o.baud=at250?250000:500000;
+            std::cerr<<"Auto: SocketCAN configured bitrate "<<o.baud<<" bit/s; "
+                <<"identifier format "<<((o.tx>0x7FF||o.rx>0x7FF)?29:11)
+                <<" bits (selected ECU addresses). Vehicle response not yet verified.\n";
         }
         // The caller-declared --baud is not evidence of SocketCAN bit timing.
         // Fail closed for a different, absent, virtual, or DOWN interface,

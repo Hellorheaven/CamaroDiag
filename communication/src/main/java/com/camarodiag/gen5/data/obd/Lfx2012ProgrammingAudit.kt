@@ -41,6 +41,27 @@ object Lfx2012ProgrammingAudit {
         val physicalValidationComplete: Boolean = false
     )
 
+    /** A dated, VIN-bracketed Mode 09 capture is the only source of identity
+     * checks in the FlexFuel pre-programming screen. No generic aggregate,
+     * simulation or unverified CAN address can fill these checklist items. */
+    fun reviewPrimaryIdentity(capture:Lfx2012IdentityComparison.Capture?,expectedVin:String):Report {
+        val accepted=capture?.takeIf {
+            it.vin==expectedVin && Lfx2012FuelReadOnly.isTargetProfile(2012,"LFX",expectedVin) &&
+                it.capturedAtUtcMillis>0 && it.responder in setOf("7E8","18DAF110") &&
+                it.calibrationIds.isNotEmpty() && it.calibrationIds.size==it.cvns.size &&
+                it.calibrationIds.all(Lfx2012ControllerReferences::isMeaningfulIdentifier) &&
+                it.cvns.all{cvn->cvn.matches(Regex("[0-9A-F]{8}"))&&cvn !in setOf("00000000","FFFFFFFF")}
+        }
+        return review(Snapshot(
+            vin=accepted?.vin,ecuName=accepted?.ecuName,
+            calibrationIds=accepted?.calibrationIds.orEmpty(),
+            verificationNumbers=accepted?.cvns.orEmpty(),
+            dtcs=null,voltage=null,communicationConfirmed=accepted!=null,
+            functionalCheckPassed=null,oemRelearnReviewed=false,
+            capturedAtUtcMillis=accepted?.capturedAtUtcMillis?:0L
+        ),null)
+    }
+
     fun review(before: Snapshot?, after: Snapshot?): Report {
         val original = before?.let(::checks).orEmpty()
         val current = after?.let(::checks).orEmpty()

@@ -8,6 +8,29 @@ import org.junit.Test
 class CanTraceAnalyzerTest {
 
     @Test
+    fun nativePassiveSocketCanCsvPreservesUnknownDirectionAndBus() {
+        val trace = listOf(
+            "timestamp,bus,can_id,direction,dlc,data",
+            "0.000000,can0,7E0,UNKNOWN,4,03 22 12 34",
+            "0.025000,can0,7E8,UNKNOWN,5,04 62 12 34 01",
+            "0.030000,can0,00000641,UNKNOWN,3,02 EE 63",
+            "# outcome=TIME_LIMIT",
+            "# bitrate=33333",
+            "# direction_unknown=true",
+            "# transceiver_verified=false",
+            "# complete_bus_capture_claimed=false"
+        ).joinToString("\n")
+        val report = CanTraceAnalyzer.analyze(trace, "swcan.csv")
+        assertTrue(report.errors.isEmpty())
+        assertEquals(3, report.frames.size)
+        assertEquals(listOf(false,false,true), report.frames.map { it.extendedId })
+        assertTrue(report.frames.all { it.direction == CanTraceDirection.UNKNOWN && it.busChannel == "can0" })
+        assertTrue(report.exchanges.isEmpty())
+        assertTrue(GmlanTraceReview.inspect(report).isEmpty())
+        assertEquals(3,GmlanTraceReview.rawEndpointInventory(report).size)
+    }
+
+    @Test
     fun correlatesUdsRequestAndPositiveResponseByDirectionServiceAndDid() {
         val trace = listOf(
             "0.000000 1 7E0 Tx d 8 03 22 F1 90 00 00 00 00",

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mileage_gds2_definition_not_live">GM Global 2026 GDS2 source: 38 generic odometer definition objects are shared by the BCM and ECM labels; the IPC label refers to 34 of them. These are shared catalog definitions, not three ECU measurements or a validated mileage DID. A live value is shown only after a corroborated physical reply.</string>
+    <string name="pilotage_gds2_definition_not_action">GM Global GDS2 function labels and DPS utility archives document possible diagnostic paths. They do not prove that any control is available on this vehicle; only the separate qualified actions and verified physical replies may be operated.</string>
+</resources>

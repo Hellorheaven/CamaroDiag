@@ -109,7 +109,14 @@ class SpiSlave {
       return port_.admitted()||fail();
     }
     for(uint8_t byte:rx_)if(byte)return fail();
-    if(endpoint_.closed())return fail();
+    // Endpoint closure is a terminal protocol response (for example a
+    // bounded sequence ending or a reported transport fault), not a malformed
+    // SPI slot. Deliver that response completely, lower READY, then let the
+    // board owner perform its normal verified hardware shutdown.
+    if(endpoint_.closed()){
+      phase_=Phase::Closed;
+      return port_.finishResponse()||fail();
+    }
     return armRequest();
   }
   void abort(){fail();}

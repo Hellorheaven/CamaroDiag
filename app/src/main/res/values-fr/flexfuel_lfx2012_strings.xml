@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flexfuel_lfx2012_reference_title">Référence carburant avant intervention</string>
+    <string name="flexfuel_lfx2012_reference_description">Référence locale temporaire, conservée même si elle sort de l’historique glissant. La comparaison possède son propre export CSV.</string>
+    <string name="flexfuel_lfx2012_reference_pin_current">Retenir le relevé actuel</string>
+    <string name="flexfuel_lfx2012_reference_replace">Remplacer la référence</string>
+    <string name="flexfuel_lfx2012_reference_replace_title">Remplacer la référence carburant ?</string>
+    <string name="flexfuel_lfx2012_reference_replace_body">La comparaison utilisera le dernier relevé vérifié.</string>
+    <string name="flexfuel_lfx2012_reference_replace_confirm">Remplacer</string>
+    <string name="flexfuel_lfx2012_reference_cancel">Annuler</string>
+    <string name="flexfuel_lfx2012_reference_clear">Supprimer la référence</string>
+    <string name="flexfuel_lfx2012_reference_compare_hint">Effectuez un nouveau relevé pour comparer.</string>
+    <string name="flexfuel_lfx2012_reference_export_comparison">Exporter la comparaison avant/après</string>
+    <string name="flexfuel_lfx2012_can_rx">CAN RX : %1$s</string>
+    <string name="flexfuel_lfx2012_part_lookup_label">Serv# / GM P/N / BCC</string>
+    <string name="flexfuel_lfx2012_part_lookup_result">Serv# %1$s · GM P/N %2$s · BCC %3$s</string>
+    <string name="flexfuel_lfx2012_aggregate_identity_warning">Identifiants OBD agrégés : relevé du calculateur primaire non confirmé.</string>
+    <string name="flexfuel_lfx2012_identity_capture_source">CAN RX : %1$s · %2$s</string>
+    <string name="flexfuel_lfx2012_identity_calid">CALID : %1$s</string>
+    <string name="flexfuel_lfx2012_identity_cvn">CVN : %1$s</string>
+    <string name="flexfuel_lfx2012_endpoint_fuel_type">PID 51 : %1$s → %2$s</string>
+    <string name="flexfuel_lfx2012_fueltype_code_suffix"> (0x%1$02X)</string>
+    <string name="flexfuel_identity_vat_no_report_export_notice">Aucun rapport d’observations n’a été produit pour la dernière tentative. Ce CSV conserve uniquement le contexte de l’échec de cette tentative ; il ne contient aucune réponse du calculateur. Tout rapport antérieur reste un relevé historique distinct.</string>
+    <string name="flexfuel_archive_embedded_engine_candidate">Motorisation du VIN interne candidate : %1$s (%2$d occurrences concordantes).</string>
+    <string name="flexfuel_archive_embedded_engine_conflict">Motorisation différente du véhicule sélectionné. Les références du catalogue concernent le profil sélectionné, pas nécessairement ce fichier.</string>
+    <string name="flexfuel_archive_embedded_engine_notice">Indice de personnalisation uniquement : ne prouve pas la compatibilité du firmware.</string>
+</resources>

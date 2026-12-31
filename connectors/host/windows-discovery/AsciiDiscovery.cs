@@ -16,7 +16,7 @@ internal sealed class AsciiDiscovery(Stream stream, Func<long>? clockMs = null)
     private static readonly string[] Names = ["PING", "CAPS", "STATUS"];
     private static readonly string[] Expected =
     [
-        "PONG CamaroDiagConnectors 0.1.0",
+        "PONG CamaroDiagConnectors 2.1.2",
         "CAPS hs_can=disabled sw_can=disabled eeprom_read=disabled eeprom_write=disabled ecu_flash=disabled j2534=disabled",
         "STATUS mode=prototype write=disabled"
     ];

@@ -167,8 +167,14 @@ object EcuBenchExpertPlan {
     fun verifiedReadback(sourceBytes: ByteArray, readbackBytes: ByteArray): Boolean =
         sourceBytes !== readbackBytes && sourceBytes.isNotEmpty() && sourceBytes.contentEquals(readbackBytes)
 
-    fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return try {
+            digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        } finally {
+            digest.fill(0)
+        }
+    }
 
     private fun isSha256(value: String?): Boolean =
         value?.matches(Regex("[0-9a-fA-F]{64}")) == true

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gm_trace_e39_boot_34">34 · Demande de téléchargement GM candidate</string>
+    <string name="gm_trace_e39_boot_74">74 · Acquittement GM sur un octet</string>
+    <string name="gm_trace_e39_boot_36">36 · Transfert GM candidat</string>
+    <string name="gm_trace_e39_boot_76">76 · Acquittement de transfert GM sur un octet</string>
+    <string name="gm_trace_e39_boot_warning">Enveloppe compatible avec le programme de démarrage de référence. Identité, destination physique et écriture persistante non vérifiées ; aucune programmation autorisée.</string>
+    <string name="gm_trace_e39_boot_length">Corps de transfert : %1$d octets (longueur observée)</string>
+    <string name="gm_trace_e39_boot_overlap">Recoupement numérique avec les paramètres éditeur du BIN : %1$s. Couverture complète : %2$s. Adresse ECU non vérifiée.</string>
+    <string name="gm_trace_e39_boot_payload_hidden">Données de transfert masquées · %1$d octets</string>
+    <string name="gm_trace_e39_boot_part">1A C0 · Référence du logiciel de démarrage : %1$s</string>
+    <string name="gm_trace_e39_boot_part_match">Référence concordante uniquement ; mode actif et empreinte du firmware non vérifiés.</string>
+    <string name="gm_trace_e39_boot_part_other">Référence de démarrage différente ; disposition du programme de référence non établie.</string>
+</resources>

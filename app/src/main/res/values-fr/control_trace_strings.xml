@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="control_trace_title">Examiner une capture de pilotage</string>
+    <string name="control_trace_import">Importer une trace CAN locale</string>
+    <string name="control_trace_results">Échanges de pilotage UDS (%1$d)</string>
+    <string name="control_trace_warning">Observation hors ligne, pas un décodeur de sessions GDS2. Une réponse avec écho ne prouve ni l’actionnement ni la compatibilité véhicule. Aucune commande ECU envoyée. Aperçu de 30 échanges et 32 octets par message affiché.</string>
+    <string name="control_trace_empty">Aucune requête de pilotage ou de routine UDS corrélée dans cette capture.</string>
+    <string name="control_trace_echo">Écho observé</string>
+    <string name="control_trace_negative">Réponse négative</string>
+    <string name="control_trace_pending">Réponse en attente</string>
+    <string name="control_trace_unanswered">Aucune réponse correspondante</string>
+    <string name="control_trace_unqualified">Échange non qualifié</string>
+    <string name="control_trace_stop_observed">Retour ou arrêt demandé dans la capture ; restitution physique non établie.</string>
+    <string name="control_trace_responses">%1$d réponses ; dernière affichée</string>
+    <string name="control_trace_more">%1$d autres échanges dans le rapport</string>
+</resources>

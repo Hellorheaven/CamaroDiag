@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="control_trace_title">Review captured control traffic</string>
+    <string name="control_trace_import">Import local CAN trace</string>
+    <string name="control_trace_results">UDS control exchanges (%1$d)</string>
+    <string name="control_trace_warning">Offline observation only, not a GDS2 session decoder. An echoed reply is not proof of actuation or vehicle applicability. No ECU command is sent. Up to 30 exchanges and 32 bytes per displayed payload.</string>
+    <string name="control_trace_empty">No correlated UDS I/O control or routine request in this capture.</string>
+    <string name="control_trace_echo">Echo observed</string>
+    <string name="control_trace_negative">Negative reply</string>
+    <string name="control_trace_pending">Response pending</string>
+    <string name="control_trace_unanswered">No matching reply</string>
+    <string name="control_trace_unqualified">Unqualified exchange</string>
+    <string name="control_trace_stop_observed">Return or stop requested in capture; physical restoration not established.</string>
+    <string name="control_trace_responses">%1$d replies; last displayed</string>
+    <string name="control_trace_more">%1$d additional exchanges in report</string>
+</resources>

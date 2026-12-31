@@ -181,7 +181,11 @@ data class MileageSourceReading(
     val caveatEn: String,
     val caveatFr: String,
     val profileEvidenceReference: String? = null
-)
+) {
+    /** Unverified/raw observations remain exportable but are not usable mileage. */
+    val usableKmValue: Double?
+        get() = kmValue?.takeIf { confidence != ConfidenceLevel.UNAVAILABLE && it.isFinite() && it >= 0.0 }
+}
 
 data class MileageAuditReport(
     val timestamp: Long,

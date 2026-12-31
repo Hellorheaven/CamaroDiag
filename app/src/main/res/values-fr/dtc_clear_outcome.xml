@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dtc_clear_outcome_active">Des codes confirmés ou en attente sont toujours signalés. Relancez la lecture et diagnostiquez les défauts restants.</string>
+    <string name="dtc_clear_outcome_incomplete">La relecture est incomplète. L’absence de codes ne peut pas être établie.</string>
+    <string name="dtc_clear_outcome_permanent">Seuls des codes permanents sont signalés. Le calculateur les efface lorsque les conditions de surveillance sont remplies.</string>
+    <string name="dtc_clear_outcome_empty">Aucun code standard n’a été signalé lors de la relecture complète.</string>
+</resources>

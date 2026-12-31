@@ -79,6 +79,7 @@ data class UdsTraceMessage(
             0x23 -> "ReadMemoryByAddress"
             0x27 -> "SecurityAccess"
             0x28 -> "CommunicationControl"
+            0x2C -> "DynamicallyDefineDataIdentifier"
             0x2E -> "WriteDataByIdentifier"
             0x2F -> "InputOutputControlByIdentifier"
             0x31 -> "RoutineControl"
@@ -311,8 +312,17 @@ object CanTraceAnalyzer {
                             // Read, write and I/O-control DID responses must echo the DID.
                             // A negative response has no DID, so it is safe only when the
                             // surrounding candidate set contains exactly one request.
-                            service == 0x22 || service == 0x2E || service == 0x2F ->
+                            service == 0x2F -> request.did != null && request.payload.size >= 4 &&
+                                (isNegativeResponse || (message.did == request.did &&
+                                    // Standard control parameters are echoed in the status record.
+                                    // Unknown OEM layouts retain DID-only raw correlation.
+                                    (request.payload[3] !in 0..3 ||
+                                        message.payload.getOrNull(3) == request.payload[3])))
+                            service == 0x22 || service == 0x2E ->
                                 request.did != null && (isNegativeResponse || message.did == request.did)
+                            service == 0x31 -> request.routineIdentifier != null &&
+                                (isNegativeResponse || (message.subFunction == request.subFunction &&
+                                    message.routineIdentifier == request.routineIdentifier))
                             // OBD modes with a PID/test identifier must be paired by that
                             // identifier when several requests of the same mode are in flight.
                             service == 0x02 ->

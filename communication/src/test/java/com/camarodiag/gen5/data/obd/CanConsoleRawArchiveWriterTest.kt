@@ -167,4 +167,75 @@ class CanConsoleRawArchiveWriterTest {
         assertTrue(sink.toString().length > 131_072)
     }
 
+
+    @Test fun runtimeWriteFailureAlsoPermanentlyMarksArchiveIncomplete() {
+        val sink = object : Writer() {
+            override fun write(cbuf: CharArray, off: Int, len: Int) {
+                throw SecurityException("storage access revoked")
+            }
+            override fun flush() = Unit
+            override fun close() = Unit
+        }
+        val archive = CanConsoleRawArchiveWriter(sink)
+        val error = assertThrows(CanCaptureArchiveWriteException::class.java) {
+            archive.append("7E8 01 41")
+        }
+        assertTrue(error.cause is SecurityException)
+        assertTrue(archive.hasFailed)
+        archive.close()
+        assertEquals(false, archive.isComplete)
+        assertEquals(false, ObdTransportFailurePolicy.isConnectionLoss(error))
+    }
+
+
+    @Test fun runtimeFlushFailurePermanentlyInvalidatesArchiveAndStillClosesSink() {
+        var flushCalls = 0
+        var closeCalls = 0
+        val sink = object : Writer() {
+            override fun write(cbuf: CharArray, off: Int, len: Int) = Unit
+            override fun flush() {
+                flushCalls++
+                throw SecurityException("storage flush permission revoked")
+            }
+            override fun close() { closeCalls++ }
+        }
+        val archive = CanConsoleRawArchiveWriter(sink)
+        archive.append("7E8 01 41")
+        val error = assertThrows(CanCaptureArchiveWriteException::class.java) {
+            archive.flush()
+        }
+        assertTrue(error.cause is SecurityException)
+        assertTrue(archive.hasFailed)
+        assertThrows(IllegalStateException::class.java) {
+            archive.append("7E8 01 42")
+        }
+        archive.close()
+        assertEquals(1, flushCalls)
+        assertEquals(1, closeCalls)
+        assertEquals(false, archive.isComplete)
+        assertFalse(ObdTransportFailurePolicy.isConnectionLoss(error))
+    }
+
+    @Test fun runtimeCloseFailureCannotReportACompleteArchive() {
+        var closeCalls = 0
+        val sink = object : Writer() {
+            override fun write(cbuf: CharArray, off: Int, len: Int) = Unit
+            override fun flush() = Unit
+            override fun close() {
+                closeCalls++
+                throw SecurityException("storage close denied")
+            }
+        }
+        val archive = CanConsoleRawArchiveWriter(sink)
+        archive.append("7E8 01 41")
+        val error = assertThrows(CanCaptureArchiveWriteException::class.java) {
+            archive.close()
+        }
+        assertTrue(error.cause is SecurityException)
+        assertEquals(1, closeCalls)
+        assertTrue(archive.hasFailed)
+        assertEquals(false, archive.isComplete)
+        assertFalse(ObdTransportFailurePolicy.isConnectionLoss(error))
+    }
+
 }

@@ -60,7 +60,7 @@ internal class ElmMonitorEarlyRefusal(private val command: String) {
     private val observed = StringBuilder()
     fun append(chunk: String): Boolean {
         if (observed.length < 512) observed.append(chunk.take(512 - observed.length))
-        val lines = observed.toString().split('\\r', '\\n', '>')
+        val lines = observed.toString().split('\r', '\n', '>')
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.equals(command, ignoreCase = true) }
         return lines == listOf("?")

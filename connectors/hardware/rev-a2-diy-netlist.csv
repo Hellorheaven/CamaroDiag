@@ -1,0 +1,23 @@
+Net,Source,Destination,Notes
+3V3,ESP32-S3 DevKitC-1 3V3,74HC125 pin 14 VCC,Logic supply only
+3V3,ESP32-S3 DevKitC-1 3V3,SN65HVD230 module VCC,3.3 V module supply
+3V3,ESP32-S3 DevKitC-1 3V3,10 kΩ R1 then 74HC125 pin 1 /1OE,Pull-up keeps TX disabled at reset
+3V3,ESP32-S3 DevKitC-1 3V3,10 kΩ R2 then SN65HVD230 TXD,Recessive-high level while 74HC125 output is high impedance
+3V3,ESP32-S3 DevKitC-1 3V3,74HC125 pins 4 2OE / 10 3OE / 13 4OE,Tie all unused active-low enables high
+GND,ESP32-S3 DevKitC-1 GND,74HC125 pin 7 GND,Common logic reference
+GND,ESP32-S3 DevKitC-1 GND,SN65HVD230 module GND,Common logic reference
+GND,ESP32-S3 DevKitC-1 GND,74HC125 pins 5 9 12 unused A inputs,Tie unused CMOS inputs low
+GND,ESP32-S3 DevKitC-1 GND,J1962 pin 5 signal ground,Only after final ground-domain review
+GPIO4,ESP32-S3 GPIO4,74HC125 pin 2 1A,TWAI_TX
+GPIO5,SN65HVD230 RXD,ESP32-S3 GPIO5,TWAI_RX
+GPIO6,ESP32-S3 GPIO6,74HC125 pin 1 1OE,TX_GATE_N; high disables; low enables
+CAN_TX,74HC125 pin 3 1Y,SN65HVD230 TXD,Only enabled during admitted diagnostic session
+CANH,SN65HVD230 CANH,J1962 pin 6,HS-CAN high
+CANL,SN65HVD230 CANL,J1962 pin 14,HS-CAN low
+NC,74HC125 pin 6 2Y,Not connected,Unused output
+NC,74HC125 pin 8 3Y,Not connected,Unused output
+NC,74HC125 pin 11 4Y,Not connected,Unused output
+C1 100nF,74HC125 pin 14 VCC,74HC125 pin 7 GND,Place close to IC supply pins
+NC,J1962 pin 4 chassis ground,No connection in initial MVP,Keep separate from signal ground pending review
+NC,J1962 pin 16 VBAT,No connection,Do not power the prototype from vehicle
+NC,J1962 pins 1 2 3 7 8 9 10 11 12 13 15,No connection,Other vehicle buses out of MVP

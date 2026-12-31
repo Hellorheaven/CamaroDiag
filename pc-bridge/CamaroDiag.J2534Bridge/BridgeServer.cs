@@ -179,13 +179,31 @@ internal sealed class BridgeServer
                         var requestId = ParseHexId(root, "requestCanId");
                         var responseId = ParseHexId(root, "responseCanId");
                         var can29 = root.TryGetProperty("can29Bit", out var canElement) && canElement.GetBoolean();
-                        var protocolNumber = root.TryGetProperty("protocolNumber", out var protocolElement)
+                        var requestedProtocolNumber = root.TryGetProperty("protocolNumber", out var protocolElement)
                             ? protocolElement.GetInt32() : 33;
+                        var automaticDiscovery = requestedProtocolNumber == 0;
+                        int protocolNumber;
+                        if (automaticDiscovery)
+                            protocolNumber = device.OpenAutomatic(requestId, responseId, can29,
+                                () => EnsureClientConnected(client));
+                        else
+                        {
+                            protocolNumber = requestedProtocolNumber;
+                            device.Open(requestId, responseId, can29, protocolNumber);
+                        }
                         var baudRate = J2534Device.ProfileBaudRate(protocolNumber);
-                        device.Open(requestId, responseId, can29, protocolNumber);
+                        var discoveryReply = automaticDiscovery
+                            ? device.AutomaticDiscoveryReply
+                                ?? throw new InvalidOperationException("Automatic J2534 discovery did not retain its ECU reply.")
+                            : null;
                         await writer.WriteLineAsync(JsonSerializer.Serialize(new
                         {
                             ok = true,
+                            automaticDiscovery,
+                            ecuResponseConfirmed = discoveryReply is not null,
+                            discoveryRequestPayloadHex = automaticDiscovery ? "0100" : null,
+                            discoveryResponsePayloadHex = discoveryReply is null ? null : Convert.ToHexString(discoveryReply),
+                            discoveryResponseCanId = discoveryReply is null ? null : device.ResponseCanIdLabel,
                             adapter = device.AdapterName,
                             driver = Path.GetFileName(device.DriverPath),
                             protocol = protocolNumber is 63 or 64 ? "SW-ISO15765" : "ISO15765",
@@ -197,6 +215,8 @@ internal sealed class BridgeServer
                             readOnly = true, // Legacy exchange remains diagnostic only.
                             rawUdsConsoleAvailable = true, // Paired, explicit operator raw route.
                             mileageObservationAvailable = true, // Exact read-only request shapes.
+                            e39CalibrationReadAvailable = device.IsE39CalibrationReadRoute,
+                            e39BootPartReadAvailable = device.IsE39CalibrationReadRoute,
                             scopedPhysicalMemoryRead = device.IsMemoryReadEnabled,
                             // The actual Windows read allowlist is the sole authority for
                             // region identity, session and memory boundaries. Android
@@ -279,6 +299,49 @@ internal sealed class BridgeServer
                         var timeout = root.TryGetProperty("timeoutMs", out var timeoutElement) ? timeoutElement.GetInt32() : 3000;
                         var response = await Task.Run(() => device.Exchange(payload, timeout), cancellationToken);
                         await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, payloadHex = Convert.ToHexString(response) }));
+                        break;
+                    }
+                    case "observeE39BootPartRead":
+                    {
+                        var expectedVin=root.GetProperty("expectedVin").GetString()!;
+                        var timeout=root.GetProperty("timeoutMs").GetInt32();
+                        try
+                        {
+                            var response=await Task.Run(()=>device.ObserveE39BootPartRead(expectedVin,timeout,cancellationToken),cancellationToken);
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new {ok=true,payloadHex=Convert.ToHexString(response)}));
+                            if(NativeE39BootPartRead.Classify(response).status is not ("POSITIVE" or "NEGATIVE"))return;
+                        }
+                        catch(TimeoutException)
+                        {
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new {
+                                ok=false,error="E39 boot part read deadline exceeded.",
+                                sessionTerminated=true,observationTimeout=true
+                            }));
+                            return;
+                        }
+                        break;
+                    }
+                    case "observeE39CalibrationRead":
+                    {
+                        var payload = ParseHexPayload(root);
+                        var expectedVin = root.GetProperty("expectedVin").GetString()!;
+                        var timeout = root.GetProperty("timeoutMs").GetInt32();
+                        try
+                        {
+                            var response=await Task.Run(()=>device.ObserveE39CalibrationRead(payload,expectedVin,
+                                timeout,cancellationToken),cancellationToken);
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new {ok=true,payloadHex=Convert.ToHexString(response)}));
+                            var field=NativeE39CalibrationRead.Fields.Single(f=>payload.AsSpan().SequenceEqual(NativeE39CalibrationRead.Request(f)));
+                            if(NativeE39CalibrationRead.Classify(field,response).status is not ("POSITIVE" or "NEGATIVE")) return;
+                        }
+                        catch(TimeoutException)
+                        {
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new {
+                                ok=false,error="E39 calibration read deadline exceeded.",
+                                sessionTerminated=true,observationTimeout=true
+                            }));
+                            return;
+                        }
                         break;
                     }
                     case "observeMileageRead":
@@ -405,6 +468,15 @@ internal sealed class BridgeServer
         }
     }
 
+    private static void EnsureClientConnected(TcpClient client)
+    {
+        var socket = client.Client;
+        if (!client.Connected ||
+            (socket.Poll(0, SelectMode.SelectRead) && socket.Available == 0))
+            throw new OperationCanceledException(
+                "The Android client cancelled J2534 profile discovery.");
+    }
+
     internal static bool IsPrivateNetworkAddress(IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
@@ -491,6 +563,8 @@ internal sealed class BridgeServer
                 "warningAcknowledged", "writeConfirmed"],
             "exchange" or "sendOnly" => ["token", "op", "payloadHex"],
             "observeMileageRead" => ["token", "op", "payloadHex", "timeoutMs"],
+            "observeE39CalibrationRead" => ["token","op","payloadHex","timeoutMs","expectedVin"],
+            "observeE39BootPartRead" => ["token","op","timeoutMs","expectedVin"],
             "exchangeRaw" or "sendRaw" => ["token", "op", "payloadHex",
                 "warningAcknowledged", "writeConfirmed"],
             _ => []
@@ -514,7 +588,7 @@ internal sealed class BridgeServer
                 return false;
             switch (field.Name)
             {
-                case "token" or "op" or "requestCanId" or "responseCanId" or "payloadHex":
+                case "token" or "op" or "requestCanId" or "responseCanId" or "payloadHex" or "expectedVin":
                     if (field.Value.ValueKind != JsonValueKind.String) return false;
                     break;
                 case "can29Bit" or "confirmed" or "warningAcknowledged" or "writeConfirmed":

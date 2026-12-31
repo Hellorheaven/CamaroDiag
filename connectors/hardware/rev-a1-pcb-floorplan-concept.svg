@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1120" viewBox="0 0 1600 1120">
+<defs><style>
+.bg{fill:#f8fafc}.board{fill:#e2e8f0;stroke:#334155;stroke-width:4;rx:28}
+.zone{fill:#fff;stroke:#334155;stroke-width:2;rx:12}.pwr{fill:#fff7ed;stroke:#c2410c;stroke-width:2;rx:12}
+.safe{fill:#fef2f2;stroke:#b91c1c;stroke-width:2;stroke-dasharray:8 5;rx:12}
+.bus{fill:#ecfdf5;stroke:#047857;stroke-width:2;rx:12}.rf{fill:#eff6ff;stroke:#2563eb;stroke-width:2;stroke-dasharray:7 5;rx:10}
+.h{font:700 22px Arial;fill:#0f172a}.t{font:16px Arial;fill:#1e293b}.s{font:13px Arial;fill:#475569}.tiny{font:12px Arial;fill:#475569}
+.route{fill:none;stroke:#0f766e;stroke-width:5}.logic{fill:none;stroke:#2563eb;stroke-width:3}.powerline{fill:none;stroke:#d97706;stroke-width:5}.safetyline{fill:none;stroke:#dc2626;stroke-width:3;stroke-dasharray:8 6}
+</style></defs>
+<rect class="bg" width="1600" height="1120"/>
+<text x="55" y="52" class="h">CamaroDiagConnector Rev A1 — conceptual PCB floorplan</text>
+<text x="55" y="82" class="s">Top view · relative zones only · not to scale · no footprints/dimensions · not a fabrication layout</text>
+<rect x="55" y="125" width="1490" height="850" class="board"/>
+<!-- connectors -->
+<rect x="25" y="260" width="100" height="220" class="zone"/>
+<text x="34" y="295" class="h">J_OBD</text><text x="34" y="325" class="s">DLC edge</text>
+<text x="34" y="365" class="tiny">1 SWCAN</text><text x="34" y="390" class="tiny">6/14 HS</text><text x="34" y="415" class="tiny">16 VBAT</text>
+<rect x="1475" y="265" width="105" height="165" class="zone"/>
+<text x="1488" y="300" class="h">J_USB</text><text x="1488" y="330" class="s">USB-C</text><text x="1488" y="365" class="tiny">D+/D−</text><text x="1488" y="390" class="tiny">CC / ESD</text>
+<rect x="1460" y="700" width="120" height="130" class="zone"/>
+<text x="1475" y="740" class="h">J_DBG</text><text x="1475" y="772" class="s">SWD/UART</text>
+<!-- zones -->
+<rect x="155" y="180" width="290" height="280" class="bus"/>
+<text x="180" y="220" class="h">DLC protection</text>
+<rect x="185" y="255" width="225" height="75" class="zone"/>
+<text x="205" y="285" class="t">HS-CAN ESD</text><text x="205" y="310" class="s">near J_OBD 6/14</text>
+<rect x="185" y="350" width="225" height="75" class="zone"/>
+<text x="205" y="380" class="t">SWCAN protection</text><text x="205" y="405" class="s">near J_OBD 1</text>
+<rect x="500" y="190" width="245" height="150" class="zone"/>
+<text x="525" y="230" class="h">U_HS1</text><text x="525" y="265" class="t">TCAN1042V-Q1</text><text x="525" y="295" class="s">short CANH/CANL path</text><text x="525" y="320" class="s">no onboard 120 Ω</text>
+<rect x="500" y="375" width="245" height="150" class="zone"/>
+<text x="525" y="415" class="h">U_SW1</text><text x="525" y="450" class="t">NCV7356D1R2G</text><text x="525" y="480" class="s">LOAD / filter network</text><text x="525" y="505" class="s">VBAT_SWCAN_PROT</text>
+<rect x="800" y="210" width="260" height="230" class="zone"/>
+<text x="825" y="250" class="h">STM32G474</text><text x="825" y="285" class="t">real-time / FDCAN / SPI</text><text x="825" y="325" class="s">PA11/12 FDCAN1</text><text x="825" y="355" class="s">PA5/6/7 SPI1</text><text x="825" y="385" class="s">PB6 NSS monitor</text><text x="825" y="415" class="s">READY / HB pins TBD</text>
+<rect x="1120" y="210" width="250" height="230" class="zone"/>
+<text x="1145" y="250" class="h">ESP32-S3</text><text x="1145" y="285" class="t">USB / host control</text><text x="1145" y="325" class="s">GPIO19 = USB D−</text><text x="1145" y="355" class="s">GPIO20 = USB D+</text><text x="1145" y="385" class="s">SPI master</text><text x="1145" y="415" class="s">RF keepout per module</text>
+<rect x="1120" y="480" width="250" height="120" class="rf"/>
+<text x="1145" y="520" class="h">Antenna keepout</text><text x="1145" y="550" class="s">module-specific; no copper</text><text x="1145" y="575" class="s">confirm exact WROOM variant</text>
+<rect x="780" y="520" width="590" height="155" class="safe"/>
+<text x="810" y="565" class="h">Independent supervisor / TX interlock</text><text x="810" y="605" class="t">watchdog · power-good · fault latch · TXD clamp · STB · SWCAN inhibit</text><text x="810" y="645" class="s">component and gates not selected; placement close to transceivers and power domain</text>
+<rect x="155" y="600" width="500" height="275" class="pwr"/>
+<text x="185" y="645" class="h">VBAT input / power conversion</text>
+<rect x="190" y="685" width="200" height="80" class="zone"/><text x="210" y="720" class="t">Fuse / reverse</text><text x="210" y="745" class="s">protection TBD</text>
+<rect x="420" y="685" width="200" height="80" class="zone"/><text x="440" y="720" class="t">Surge / filter</text><text x="440" y="745" class="s">TVS / eFuse TBD</text>
+<rect x="190" y="785" width="430" height="65" class="zone"/><text x="210" y="825" class="t">Automotive buck → +5V_SYS → +3V3_SYS / +5V_CAN</text>
+<rect x="800" y="735" width="570" height="140" class="zone"/>
+<text x="830" y="780" class="h">USB-C / logic &amp; debug support</text><text x="830" y="820" class="t">VBUS sense only · CC1/CC2 Rd · ESD · SWD/UART</text><text x="830" y="850" class="s">USB VBUS isolated from VBAT and target power</text>
+<!-- routes -->
+<path class="route" d="M125 310 H155"/><path class="route" d="M445 290 H500"/><path class="route" d="M445 390 H500"/>
+<path class="route" d="M745 265 H780 V265 H800"/><path class="route" d="M745 450 H770 V400 H800"/>
+<path class="logic" d="M1060 300 H1120"/><path class="logic" d="M1060 355 H1120"/>
+<path class="safetyline" d="M780 595 H750 V480 H745"/><path class="safetyline" d="M780 560 H760 V300 H745"/>
+<path class="powerline" d="M125 430 H145 V720 H190"/><path class="powerline" d="M655 820 H720 V900 H1090 V875"/>
+<path class="logic" d="M1370 300 H1475"/>
+<!-- notes -->
+<text x="75" y="1020" class="s">Placement intent: protection at DLC edge; bus transceivers adjacent to their protection; MCU zone central; switching power away from USB/RF and sensitive logic.</text>
+<text x="75" y="1048" class="s">Keep HS-CAN pair short/symmetric; keep SWCAN physically separate; preserve continuous reference plane under USB/CAN where stack-up permits.</text>
+<text x="75" y="1076" class="s">4-layer stack-up is only a starting proposal. Impedance, copper, clearances, thermal and RF layout require exact MPNs and PCB-fabricator review.</text>
+</svg>

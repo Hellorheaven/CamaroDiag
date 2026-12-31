@@ -37,7 +37,7 @@ std::vector<Field> socket_monitor_fields(std::string_view selection,bool elm=fal
     std::vector<Field> fields;
     if(elm)fields={port(),f("baud","Vitesse série (bit/s)","--serial-baud",K::decimal,"38400",true,1200,1000000),profile(),tx(),rx()};
     else fields={interface(),tx(),rx(),
-        f("baud","Débit CAN (250000 ou 500000 bit/s)","--baud",K::decimal,"500000",true,250000,500000)};
+        f("baud","Débit CAN (auto, 250000 ou 500000 bit/s)","--baud",K::text,"auto",false)};
     fields.push_back(f("timeout","Délai global de lecture (ms)","--timeout-ms",K::decimal,"10000",true,100,30000));
     if(selection=="pid"){
         fields.push_back(f("mode","Mode SAE J1979 (1 ou 2)","--j1979-mode",K::decimal,"1",true,1,2));
@@ -214,7 +214,10 @@ const std::vector<Operation>& operations(){
         op("can-physical-scan","CAN — Scan physique et projections","Un ECU, lecture seule. Export natif et projections historiques facultatives issues de la même acquisition.","scan-can",
             {interface(),tx(),rx(),discover_vin(),optional_vin(),budget(),output(),
              f("historical-output","Nouvelles projections historiques JSON","--historical-output",K::output_file,"",false)},physical),
+        op("inspect-can-link","CAN — État du contrôleur et débit","Inspecte la configuration noyau sans émission CAN ; 33333 bit/s ne certifie pas le transceiver SW-CAN.","--inspect-socketcan-link",{interface()}),
+        op("capture-can-passive","CAN / SW-CAN — Capture passive CSV","Écoute seule matérielle déjà configurée ; aucun envoi ni changement de mode. Direction des trames inconnue ; CSV local importable dans Android.","--capture-socketcan-passive",{interface(),f("baud","Débit CAN (bit/s)","--baud",K::decimal,"33333",true,33333,500000),f("duration","Durée maximale (ms)","--duration-ms",K::decimal,"10000",true,100,60000),output()}),
         op("gm-identity","GM / Chevrolet — Identification GMLAN","Lecture VIN et OSID sur une paire physique documentée, deux lectures indépendantes, sans programmation.","probe-gmlan-identity",{interface(),tx(),rx(),vin(),output()},physical),
+        op("gm-flexfuel-vat","GM / Chevrolet — Lire les candidats FlexFuel VAT","Lecture seule 20A3 et 4D04, ECM 7E0/7E8, OS 12648907. Identité avant/après, aucune qualification de sémantique ou écriture.","probe-gmlan-identity",{interface(),vin(),output()},physical),
         op("can-live","CAN — Mesures live","Acquisition brute bornée avec relecture d’identité ; projection numérique séparée.","--j1979-live",{interface(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),journal(true),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
         op("can-network","CAN — Plusieurs ECU","Découverte puis lecture ordonnée des ECU choisis, dans un budget global. VIN déclaré et journaux, ou découverte VIN brute avec journaux facultatifs.","--j1979-can-network",{interface(),extended(),f("targets","RX sélectionnés (hex)","--rx",K::can_ids,"7E8 7E9"),discover_vin(),optional_vin(),window(),budget(),network_directory(),output()},functional),
         op("can-mode08-inventory","CAN — Tests de contrôle disponibles","Inventaire Mode 08 en lecture seule, aucun actionnement.","--j1979-mode08-discover",socket_monitor_fields(""),physical),
@@ -378,7 +381,17 @@ const std::vector<Operation>& operations(){
         op("csv-legacy-raw-journal","Hors ligne — CSV brut depuis LJ","Reconstruit le CSV brut depuis le journal original scellé.","--export-j1979-legacy-live-journal-raw-csv",{positional(protocol()),positional(source()),positional(vin()),positional(offline_journal()),positional(output())}),
         op("verify-csv-legacy-raw-journal","Hors ligne — Vérifier CSV brut LJ","Compare le CSV au rejeu du journal scellé et lie les trois empreintes.","--verify-j1979-legacy-live-journal-raw-csv",{positional(protocol()),positional(source()),positional(vin()),positional(offline_journal()),positional(f("csv","CSV brut source","",K::input_file)),positional(output())}),
         op("verify-legacy-live-journal","Hors ligne — Vérifier projection LJ","Vérifie la projection numérique et les empreintes.","--verify-j1979-legacy-live-journal",{positional(protocol()),positional(source()),positional(vin()),positional(offline_journal()),positional(report()),positional(output())}),
-        op("recover-legacy-journal","Hors ligne — Récupérer LJ","Reconstruit la capture canonique d’une campagne terminée.","--recover-j1979-legacy-journal",{positional(protocol()),positional(source()),positional(vin()),positional(offline_journal()),positional(output())})
+        op("recover-legacy-journal","Hors ligne — Récupérer LJ","Reconstruit la capture canonique d’une campagne terminée.","--recover-j1979-legacy-journal",{positional(protocol()),positional(source()),positional(vin()),positional(offline_journal()),positional(output())}),
+        op("knowledge-compare","Knowledge / FlexFuel — Comparer deux images","Comparaison binaire locale, sans écriture ni envoi. Aucun décodage de table n’est supposé.","--knowledge-compare",
+            {positional(f("reference","Image de référence","",K::input_file)),positional(f("candidate","Image à comparer","",K::input_file))}),
+        op("knowledge-key-status","Knowledge — Vérifier la clé intégrée","Vérifie la présence de l’enveloppe native sans révéler la clé ni contacter Firebase.","--knowledge-key-status",{}),
+        op("knowledge-head","Knowledge — Vérifier la version GitHub","Lit et vérifie le manifeste signé, sans installer le corpus ni transmettre d’identifiant.","--knowledge-head",{}),
+        op("knowledge-inspect","Knowledge — Vérifier le corpus GitHub","Télécharge, vérifie et déchiffre le corpus en mémoire ; affiche les nombres de fiches et sources.","--knowledge-inspect",{}),
+        op("knowledge-sync","Knowledge — Actualiser le cache","Installe le corpus signé chiffré sans écraser une version plus récente.","--knowledge-sync",{}),
+        op("knowledge-status","Knowledge — État du cache local","Vérifie le cache hors connexion.","--knowledge-status",{}),
+        op("knowledge-query","Knowledge — Rechercher une référence","Recherche documentaire hors ligne, sans confirmer l’applicabilité au véhicule.","--knowledge-query",{positional(f("dtc","DTC / FLEXFUEL / PID:01:52","",K::text))}),
+        op("knowledge-query-vehicle","Knowledge — Rechercher pour un véhicule","Classe les références par marque, modèle, année et moteur déclarés.","--knowledge-query",
+            {positional(f("dtc","DTC / FLEXFUEL / PID:01:52","",K::text)),f("make","Marque","--vehicle",K::text),positional(f("model","Modèle","",K::text)),positional(f("model-year","Année modèle","",K::decimal,"",true,1886,2100)),positional(f("engine","Code moteur (facultatif)","",K::text,"",false))})
     };
     return ops;
 }
@@ -434,6 +447,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
         }
         if(value.empty()){
             require(!field.required,"Champ requis : "+field.label);
+            if(op.id=="knowledge-query-vehicle"&&field.key=="engine"){invocation.args.emplace_back("-");continue;}
             // These positional CLI arguments use "-" only as a generated
             // absence sentinel. Never allow it in a non-empty VIN field.
             if(op.id=="inspect-historical-can-plan"&&field.key=="vin"){
@@ -448,8 +462,16 @@ Invocation prepare(const Operation& supplied,const Values& values){
             continue;
         }
         require(clean(value),"Valeur invalide : "+field.label);
+        if(field.key=="dtc"){
+            auto q=value;for(auto& c:q)if(c>='a'&&c<='z')c=static_cast<char>(c-'a'+'A');
+            const std::set<std::string> fuel_topics{"FLEXFUEL","PID:01:03","PID:01:04","PID:01:05","PID:01:06","PID:01:07","PID:01:08","PID:01:09","PID:01:0C","PID:01:51","PID:01:52"};
+            require(fuel_topics.contains(q)||(q.size()==5&&std::string_view("PBCU").find(q[0])!=std::string_view::npos&&q[1]>='0'&&q[1]<='3'&&
+                std::all_of(q.begin()+2,q.end(),[](char c){return (c>='0'&&c<='9')||(c>='A'&&c<='F');})),"DTC ou sujet FlexFuel/PID invalide");
+        }
         if(field.kind==K::vin)require(value.size()==17&&j1979_can_valid_vin(value.c_str()),"VIN invalide");
         else if(field.kind==K::text){
+            if(field.key=="baud")require(value=="auto"||value=="250000"||value=="500000",
+                "Débit CAN auto, 250000 ou 500000 requis");
             if(field.key=="mid"){
                 const auto n=parse(value,16,1,255,"MID invalide");
                 require(value.size()==2&&n%32!=0,"MID de test sur deux chiffres requis, hors bitmap");
@@ -482,6 +504,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
                 field.kind==K::protocol?5:field.kind==K::profile?9:field.maximum,"Valeur numérique hors limites");
             if(field.key=="baud"&&(op.id=="can-mode08-inventory"||op.id=="can-pid-inventory"||op.id=="can-mode06-campaign"||op.id=="can-mode06-read"||op.id=="can-mode06-discover"||op.id=="can-mode09-discover"||op.id=="can-mode09-campaign"||op.id=="can-mode09-read"))
                 require(n==250000||n==500000,"Débit CAN 250000 ou 500000 requis");
+            if(field.key=="baud"&&op.id=="capture-can-passive")require(n==33333||n==250000||n==500000,"Débit 33333, 250000 ou 500000 requis");
             if(field.key=="cycles")cycle_count=n;
             if(field.key=="profile")elm_profile=n;
             if(field.key=="window")network_window=n;
@@ -683,6 +706,9 @@ Invocation prepare(const Operation& supplied,const Values& values){
             require((!ec&&!fs::exists(status))||ec==std::errc::no_such_file_or_directory,
                 "Journal ou marqueur de maintenance déjà présent");
         }
+    }
+    if(op.id=="gm-flexfuel-vat"){
+        invocation.args.insert(invocation.args.end(),{"--tx","7E0","--rx","7E8","--flexfuel-candidates"});
     }
     if(op.physical)invocation.args.push_back(op.confirmation);
     if(mutating(consent))invocation.args.push_back("--acknowledge-maintenance-warning");

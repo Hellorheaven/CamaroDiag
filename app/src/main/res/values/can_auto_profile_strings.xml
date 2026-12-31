@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="can_auto_profile">Automatic CAN detection</string>
+    <string name="can_auto_profile_failed">Automatic detection inconclusive. Check that the vehicle is awake, or select a compatible CAN connection manually.</string>
+    <string name="can_auto_profile_waiting">Checking CAN traffic…</string>
+    <string name="can_auto_profile_confirmed">CAN profile confirmed by received traffic.</string>
+    <string name="can_auto_profile_retry">Use automatic detection</string>
+</resources>

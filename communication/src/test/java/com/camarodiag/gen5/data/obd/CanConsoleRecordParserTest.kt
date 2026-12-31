@@ -442,6 +442,86 @@ class CanConsoleRecordParserTest {
             ).map { it.direction })
     }
 
+    @Test fun monitorRefusalIsImmediatelyTerminalWithoutPromptOrLineEnding() {
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("ATMA\r")
+        assertFalse(tracker.hasFailure())
+        tracker.append("?")
+        assertTrue(tracker.explicitlyRefused)
+        assertTrue(tracker.hasFailure())
+        assertTrue(tracker.hasFailureAtEnd())
+    }
+
+    @Test fun refusalWithWrongMonitorEchoFailsCaptureWithoutRevokingCapability() {
+        for ((command, other) in listOf("ATMA" to "STM", "STM" to "ATMA")) {
+            val matched = CanMonitorErrorTracker(command)
+            matched.append("$command\r")
+            matched.append("?")
+            assertTrue(matched.hasFailure())
+            assertTrue(matched.explicitlyRefused)
+
+            val residual = CanMonitorErrorTracker(command)
+            residual.append("$other\r")
+            residual.append("?")
+            assertTrue(residual.hasFailure())
+            assertFalse(residual.explicitlyRefused)
+        }
+    }
+
+    @Test fun monitorMixedQuestionMarkTerminatesWithoutRevokingAdapterCapability() {
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("7E8 3 41 0D 00\r")
+        tracker.append("?")
+        assertTrue(tracker.hasFailure())
+        assertFalse(tracker.explicitlyRefused)
+    }
+
+    @Test fun laterTrafficRevokesProvisionalRefusalButNotCaptureFailure() {
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("ATMA\r?")
+        assertTrue(tracker.explicitlyRefused)
+        tracker.append("\r7E8 03 41 0D 00\r")
+        assertTrue(tracker.hasFailureAtEnd())
+        assertFalse(tracker.explicitlyRefused)
+    }
+
+    @Test fun overflowingRefusalPrefixCannotProveUnsupportedCapability() {
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("?")
+        assertTrue(tracker.explicitlyRefused)
+        tracker.append("X".repeat(257))
+        assertTrue(tracker.hasFailureAtEnd())
+        assertFalse(tracker.explicitlyRefused)
+    }
+
+    @Test fun monitorTerminalErrorDoesNotNeedToWaitForCaptureEnd() {
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("7E8 03 41 0C 1A\r")
+        tracker.append("BUFFER ")
+        assertFalse(tracker.hasFailure())
+        tracker.append("FULL\r")
+        assertTrue(tracker.hasFailure())
+        assertFalse(tracker.explicitlyRefused)
+    }
+
+    @Test fun completeTerminalMonitorStatusesStopCaptureWithoutLineEnding() {
+        for (status in listOf("CAN ERROR", "BUS ERROR", "BUFFER FULL", "NO DATA",
+            "UNABLE TO CONNECT", "STOPPED", "ERROR")) {
+            val tracker = CanMonitorErrorTracker()
+            tracker.append("7E8 03 41 0C 1A\r")
+            tracker.append(status.dropLast(1))
+            assertFalse(status, tracker.hasFailure())
+            tracker.append(status.takeLast(1))
+            assertTrue(status, tracker.hasFailure())
+            assertFalse(status, tracker.explicitlyRefused)
+        }
+        val valid = CanMonitorErrorTracker()
+        valid.append("7E8 03 41")
+        assertFalse(valid.hasFailure())
+        valid.append(" 0C 1A")
+        assertFalse(valid.hasFailureAtEnd())
+    }
+
     @Test fun monitorFailsClosedWhenOversizedLineWasDiscarded() {
         val terminated = CanMonitorErrorTracker()
         terminated.append("7E8 03 41 0C 1A\r\n" + "X".repeat(4_097) + "\r\n")
@@ -450,5 +530,35 @@ class CanConsoleRecordParserTest {
         val unterminated = CanMonitorErrorTracker()
         unterminated.append("X".repeat(4_097))
         assertTrue(unterminated.hasFailureAtEnd())
+    }
+
+    @Test fun monitorErrorClassificationMatchesConsoleWithoutDecodingEveryFrame() {
+        val samples = listOf(
+            "7E8 03 41 0C 1A", "7E84010A0B0C", "18DAF110 03 7F 22 31",
+            "SEARCHING...", "ATMA", "OK", ">", "  ", "malformed record",
+            "CAN ERROR", "BUS ERROR", "BUFFER FULL", "NO DATA",
+            "UNABLE TO CONNECT", "STOPPED", "error >", "?"
+        )
+        for (sample in samples) {
+            val expected = CanConsoleRecordParser.parse(sample)
+                .any { it.direction == "SYSTEM" && !it.succeeded }
+            val tracker = CanMonitorErrorTracker()
+            for (fragment in sample.chunked(2)) tracker.append(fragment)
+            tracker.append("\r\n")
+            assertEquals(sample, expected, tracker.hasFailureAtEnd())
+        }
+    }
+
+    @Test fun sustainedValidTrafficDoesNotHideFinalUnterminatedError() {
+        val tracker = CanMonitorErrorTracker()
+        repeat(300) {
+            tracker.append("7E8 03 41 0C 1A\r\n7E9 03 41 0D 1B\r\n")
+        }
+        assertFalse(tracker.hasFailure())
+        tracker.append("CAN ER")
+        assertFalse(tracker.hasFailure())
+        tracker.append("ROR")
+        assertTrue(tracker.hasFailureAtEnd())
+        assertFalse(tracker.explicitlyRefused)
     }
 }

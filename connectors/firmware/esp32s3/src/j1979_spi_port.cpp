@@ -11,10 +11,24 @@ bool EspJ1979SpiPort::transfer(const uint8_t* tx,uint8_t* rx,uint32_t remainingM
     spi_.endTransaction();return false;
   }
   digitalWrite(cs_,LOW);
-  spi_.transferBytes(tx,rx,readlink::Size);
+  // Keep one CS assertion for the complete CI/2 slot, but split the
+  // synchronous transfer into short pieces so a revoked lease or expired
+  // budget is observed between pieces instead of only after all 32 bytes.
+  // A partial slot is terminal; the caller will latch the normal fault path.
+  for(size_t offset=0;offset<readlink::Size;){
+    if(!admitted()||uint32_t(monotonicMs()-start)>=remainingMs){
+      digitalWrite(cs_,HIGH);
+      spi_.endTransaction();
+      return false;
+    }
+    const size_t count=(readlink::Size-offset)<4?(readlink::Size-offset):4;
+    spi_.transferBytes(tx+offset,rx+offset,count);
+    offset+=count;
+  }
+  const bool complete=admitted()&&uint32_t(monotonicMs()-start)<remainingMs;
   digitalWrite(cs_,HIGH);
   spi_.endTransaction();
-  return admitted()&&uint32_t(monotonicMs()-start)<remainingMs;
+  return complete;
 }
 void EspJ1979SpiPort::fault(){
   if(failed_)return;

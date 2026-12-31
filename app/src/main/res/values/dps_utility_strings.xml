@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cal_format_gm_dps_utility">GM DPS archive — maintenance utility</string>
+    <string name="cal_summary_dps_utility">GM DPS archive supplied for analysis (MEC/SBAT/DTM): a maintenance/programming utility, not an ECU calibration map or complete firmware image.</string>
+    <string name="cal_warning_dps_utility">Source identified as GM DPS by the file provider; OEM provenance and controller applicability have not been independently authenticated. Kept locally without execution: no MEC/SBAT procedure, UDS command, or immobilizer modification.</string>
+    <string name="cal_gm_dps_archive_framing">GM DPS file framing: %1$d-byte header, %2$d numbered %3$d-byte instruction records, %4$d uninterpreted trailing bytes. Instruction behavior is not validated.</string>
+    <string name="cal_gm_dps_archive_name_difference">The BIN and TBL member module labels differ. No physical ECU mapping is inferred.</string>
+    <string name="cal_gm_dps_template_rows">GM DPS DTM template: %1$d declared item(s), %2$d utility description(s), %3$d calibration description(s). This template contains no verified ECU firmware.</string>
+    <string name="cal_gm_dps_template_bundle">GM DPS SPAT library: %1$d DTM templates with %2$d to %3$d items and %4$d calibration descriptions. Archive-layout templates only: no verified firmware or programming authorization.</string>
+    <string name="cal_format_gm_dps_xsd">GM DPS — ECU configuration XML/XSD schema</string>
+    <string name="cal_summary_gm_dps_xsd">GM DPS ECU configuration XML/XSD schema, version %1$s. Documentary structure, not verified ECU service or calibration data.</string>
+    <string name="cal_warning_gm_dps_xsd">The schema may describe configuration read/write structures, but proves no specific DID, authorized access or compatibility with this Camaro.</string>
+    <string name="cal_gm_dps_schema_did">01.02 family: DID definitions and %1$d documented write scopes. A scope declaration grants no programming permission.</string>
+    <string name="cal_gm_dps_schema_psa">09.00 family, Ecore Psa metadata: %1$d parameter-source choices. Mixed PSA/GM schema labels do not establish Camaro compatibility.</string>
+    <string name="cal_gm_dps_exact_source_match">SHA-256 matches the exact private sample supplied. This is not manufacturer authentication or authorization to access the ECU.</string>
+    <string name="cal_gm_dps_known_layout_different_source">The structure is recognized, but the bytes differ from the private sample supplied. This variant is not treated as identical to that source.</string>
+    <string name="cal_gm_dps_grammar_did">The 01.02 grammar declares DID Read/Write sections, diagnostic addresses, and RPO/model selection. No actual DID or permission to write an ECU is established.</string>
+    <string name="cal_gm_dps_grammar_messages">The 09.00 grammar declares configuration messages, security metadata, and checksum definitions. These are not verified ECU commands or Camaro compatibility data.</string>
+    <string name="gm_dps_document_notice">Candidate configuration XML: numeric literals only, not decoded addresses or authorized operations. Parent ordinals identify exact XML containers, not ECU modules.</string>
+    <string name="gm_dps_document_counts">%1$d XML elements · %2$d numeric literals observed</string>
+    <string name="gm_dps_document_truncated">Numeric inventory truncated (1024 observations).</string>
+    <string name="gm_dps_candidate_title">VAT read candidate comparison</string>
+    <string name="gm_dps_candidate_notice">Literal overlap with the two existing read candidates only. Lengths are observed XML siblings, not verified payload lengths. No parameter identity, ECU compatibility or read/write service is established.</string>
+    <string name="gm_dps_candidate_count">%1$d possible literal match(es)</string>
+    <string name="gm_dps_candidate_explicit_hex">explicit hexadecimal</string>
+    <string name="gm_dps_candidate_bare_hex">unprefixed hexadecimal spelling</string>
+    <string name="gm_dps_candidate_possible_decimal">possible decimal interpretation</string>
+    <string name="gm_dps_candidate_possible_hex">possible hexadecimal interpretation</string>
+    <string name="gm_dps_candidate_lengths">Length literals in the same XML parent: %1$s</string>
+    <string name="gm_dps_candidate_truncated">Incomplete inventory: source or comparison limit reached.</string>
+    <string name="gm_dps_candidate_sections">Documentary sections (not executed): %1$s</string>
+    <string name="gm_dps_candidate_section_addresses">Address literals in the same innermost section (not a qualified route): %1$s</string>
+</resources>

@@ -13,6 +13,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.FilterChip
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,6 +42,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import com.camarodiag.gen5.data.obd.EcuWriteConsentFlow
+import com.camarodiag.gen5.data.obd.FlexFuelWriteSandbox
 import com.camarodiag.gen5.data.obd.LegacyMutationTarget
 import com.camarodiag.gen5.domain.model.VehicleProfile
 
@@ -46,6 +50,7 @@ import com.camarodiag.gen5.domain.model.VehicleProfile
 fun FunctionalTestsScreen(
     state: FunctionalTestState,
     onRunAll: () -> Unit,
+    onRunFirstWriteBench: () -> List<FunctionalTestCheck>,
     onRunAccountChecks: () -> List<FunctionalTestCheck>,
     onStop: () -> Unit,
     onExport: () -> Unit,
@@ -90,6 +95,7 @@ fun FunctionalTestsScreen(
     onRunNativeUsb: (android.hardware.usb.UsbDevice, com.camarodiag.gen5.data.obd.CamaroDiagConnectorNativeCampaign.Target,
         android.net.Uri, Long, VehicleProfile) -> Unit
 ) {
+    val fr = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
     var accountChecks by remember { mutableStateOf<List<FunctionalTestCheck>>(emptyList()) }
     var selected by remember { mutableStateOf(FunctionalProtocol.J1979) }
     var expanded by remember { mutableStateOf(false) }
@@ -114,6 +120,9 @@ fun FunctionalTestsScreen(
     var readProfileConfirmed by remember { mutableStateOf(false) }
     var legacyPending by remember { mutableStateOf<Triple<Long, VehicleProfile, LegacyMutationTarget>?>(null) }
     var legacyStep by remember { mutableStateOf(EcuWriteConsentFlow.Step.WARNING) }
+    var firstWriteBenchChecks by remember { mutableStateOf<List<FunctionalTestCheck>>(emptyList()) }
+    var firstWriteBenchRunning by remember { mutableStateOf(false) }
+    var firstWriteBenchError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(vehicle, connectionGeneration, legacyAvailableProtocol, selected) {
         legacyPending = null
         showPhysicalDetails = false
@@ -197,7 +206,6 @@ fun FunctionalTestsScreen(
             })
     }
     val doIp = DoIpFunctionalTarget(host.trim(), tester, ecu, vin, tls, physical)
-    val fr = LocalConfiguration.current.locales[0].language == "fr"
     val passed = state.checks.count { it.outcome == FunctionalTestOutcome.PASSED }
     val failed = state.checks.count { it.outcome == FunctionalTestOutcome.FAILED }
     val untested = state.checks.count { it.outcome == FunctionalTestOutcome.NOT_TESTED }
@@ -225,6 +233,73 @@ fun FunctionalTestsScreen(
                         Text(message, modifier = Modifier.padding(12.dp),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                // This control is deliberately isolated from Run All and every vehicle campaign.
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.functional_first_write_bench_title),
+                            style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.functional_first_write_bench_hint),
+                            style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            enabled = !firstWriteBenchRunning,
+                            onClick = {
+                                if (!firstWriteBenchRunning) scope.launch {
+                                    firstWriteBenchChecks = emptyList()
+                                    firstWriteBenchRunning = true
+                                    firstWriteBenchError = null
+                                    try {
+                                        firstWriteBenchChecks = withContext(Dispatchers.IO) {
+                                            onRunFirstWriteBench()
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (failure: Exception) {
+                                        firstWriteBenchChecks = emptyList()
+                                        firstWriteBenchError = failure.message
+                                            ?: failure.javaClass.simpleName
+                                    } finally {
+                                        firstWriteBenchRunning = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (firstWriteBenchRunning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.height(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text(stringResource(R.string.functional_first_write_bench_button))
+                            }
+                        }
+                        firstWriteBenchError?.let { message ->
+                            Text(
+                                stringResource(R.string.functional_first_write_bench_error, message),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+                if (firstWriteBenchChecks.isNotEmpty()) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(stringResource(R.string.functional_first_write_bench_result_title),
+                                style = MaterialTheme.typography.titleMedium)
+                            firstWriteBenchChecks.forEach { check ->
+                                Text(
+                                    (if (check.outcome == FunctionalTestOutcome.PASSED) "✓ " else "✕ ") +
+                                        (if (fr) check.labelFr else check.labelEn),
+                                    color = if (check.outcome == FunctionalTestOutcome.PASSED)
+                                        MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                )
+                                Text(if (fr) check.detailFr else check.detailEn,
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
                 // Keep the safe, one-tap workflow above every expert control.
