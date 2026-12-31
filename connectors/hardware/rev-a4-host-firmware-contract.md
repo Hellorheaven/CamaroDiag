@@ -29,7 +29,7 @@ Les contacts +5V_HOST 3/4 restent NC ; le Pi reçoit son alimentation séparée 
 
 ### Faisceau 20 voies — règle de gel
 
-Le connecteur Micro-Fit 3.0 20 circuits reste candidat, pas encore gelé. La correspondance fonctionnelle à transporter est :
+Le couple de la famille Micro-Fit 3.0 est maintenant corroboré par le dessin officiel Molex SD-43025-002 : le réceptacle série 43025 s'accouple avec les headers série 43045 et utilise les contacts femelles série 43030 ou 46235. La nomenclature 20 circuits associe 43025-2010 au réceptacle 20 voies ; le header 43045-2013 est le candidat PCB 20 voies et 43030-0001 un terminal femelle 20–24 AWG. Le couple exact est donc cohérent au niveau des séries et du nombre de circuits, sous réserve de confirmer les variantes et la révision des dessins avant fabrication. La correspondance fonctionnelle à transporter est :
 
 | Contact logique CamaroDiag 2×10 | Signal | Traitement côté adaptateur Pi |
 |---:|---|---|
@@ -45,7 +45,7 @@ Le connecteur Micro-Fit 3.0 20 circuits reste candidat, pas encore gelé. La cor
 | 3, 4 | +5V_HOST | NC |
 | 15–18 | Réservés | NC |
 
-**Ne pas déduire le numéro de cavité Micro-Fit à partir du numéro du contact 2×10.** Avant le gel du faisceau, le dossier de fabrication doit contenir les deux vues d'accouplement officielles, la position du verrou, le repère de cavité 1, les numéros de cavités 1–20 et une table explicite contact 2×10 ↔ cavité Micro-Fit. La compatibilité des références 43045-2013, 43025-2010 et 43030-0001 doit être confirmée dans les dessins et tableaux Molex. Aucune numérotation de cavité n'est déclarée ici comme vérifiée.
+**Ne pas déduire le numéro de cavité Micro-Fit à partir du numéro du contact 2×10.** Le dessin Molex SD-43025-002 confirme l'existence d'un repère physique de circuit 1 (nervure ou symbole « 1 », selon l'outillage), montre les positions 1 et 2 dans la vue de logement 2 circuits et donne le tableau des références de réceptacle, dont 43025-2010 pour 20 circuits. Avant le gel du faisceau, il faut encore exploiter le dessin propre au 20 circuits et produire les deux vues d'accouplement orientées, la position du verrou, les numéros de cavités 1–20 et une table explicite contact 2×10 ↔ cavité Micro-Fit. Aucune table de correspondance entre les 20 contacts logiques et les 20 cavités n'est encore gelée.
 
 Le faisceau doit être livré entièrement serti en usine. Le fabricant doit contrôler la rétention des contacts et la continuité de chaque voie, ainsi que l'absence de court-circuit entre voies et vers les alimentations. Les cavités NC restent isolées et ne sont pas raccordées « par commodité ». La section de fil et la longueur restent à choisir après vérification du terminal, de la tenue mécanique, du débit série et de l'environnement CEM.
 
@@ -115,4 +115,4 @@ Les temporisations numériques, seuils d'erreur et stratégie de reprise doivent
 
 ## 8. Éléments explicitement non réalisés
 
-Aucun brochage de cavité Micro-Fit final, dessin d'empreinte, schéma KiCad, PCB, firmware de session, protocole binaire final, profil électrique automobile ou test matériel n'est créé ou qualifié par cette note. Le firmware USB PING/CAPS/STATUS reste un prototype de découverte uniquement. Aucune communication ECU, écriture, programmation ou commande physique n'est autorisée par ce document.
+Aucun brochage de cavité Micro-Fit ↔ contact logique 2×10 final, dessin d'empreinte, schéma KiCad, PCB, firmware de session, protocole binaire final, profil électrique automobile ou test matériel n'est créé ou qualifié par cette note. Le firmware USB PING/CAPS/STATUS reste un prototype de découverte uniquement. Aucune communication ECU, écriture, programmation ou commande physique n'est autorisée par ce document.
