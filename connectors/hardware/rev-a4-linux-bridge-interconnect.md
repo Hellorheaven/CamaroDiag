@@ -208,3 +208,6 @@ GPIO21 et GPIO47 ne figurent pas dans la liste des broches à glitch de démarra
 Les deux bus sont routés via la matrice GPIO, y compris SPI2 puisque son NSS n'utilise plus le CS0 IO_MUX natif GPIO10. Dans l'ESP-IDF v4.4.7 pour ESP32-S3, le pilote documente 40 MHz comme plafond général via matrice et 26 MHz pour le full-duplex via matrice. Il s'agit de limites documentaires du pilote, pas d'une fréquence garantie sur le PCB ; la fréquence réelle reste à définir après analyse des délais MISO et de l'intégrité des signaux.
 
 La correction remplace la répartition GPIO antérieure, sans ajouter de profil C++, de runtime ou de test. L'interlock matériel STM32 reste l'autorité de sécurité.
+
+
+Le helper STM32 `StmJ1979SpiPort::admitted()` impose déjà SPI esclave 2 lignes, 8 bits, MSB first, CPOL bas et première phase (mode SPI 0). Le futur maître ESP32 devra donc être configuré en mode 0 avec SCK au repos bas, sauf décision documentée de faire évoluer le contrat des deux côtés. Le helper n'est pas encore instancié dans le point d'entrée STM32G4 ; il ne valide pas le lien physique.
