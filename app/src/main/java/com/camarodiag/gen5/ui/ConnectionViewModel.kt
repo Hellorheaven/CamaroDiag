@@ -200,7 +200,15 @@ internal class ConnectionViewModel(private val host: MainViewModel) : ViewModel(
                             isJ2534BridgeConnecting = false,
                             isJ2534BridgeConnected = false,
                             isJ2534MemoryReadAvailable = false,
-                            j2534BridgeMessage = localizedContext.getString(R.string.msg_j2534_bridge_connect_failed)
+                            j2534BridgeMessage = when (error.message?.trim()) {
+                                "No compatible HS-CAN J2534 profile returned a complete positive Mode 01 PID 00 response." ->
+                                    localizedContext.getString(R.string.msg_j2534_auto_no_profile)
+                                "More than one HS-CAN J2534 profile returned a positive ECU response; automatic selection is ambiguous. Use the manual profile selection." ->
+                                    localizedContext.getString(R.string.msg_j2534_auto_ambiguous)
+                                "The uniquely responding J2534 profile did not answer the final confirmation request." ->
+                                    localizedContext.getString(R.string.msg_j2534_auto_confirmation_failed)
+                                else -> localizedContext.getString(R.string.msg_j2534_bridge_connect_failed)
+                            }
                         )
                     }
                 } finally {
