@@ -1,6 +1,6 @@
 # Rev A4 — spécification du connecteur hôte SBC interchangeable
 
-**Statut :** contrat fonctionnel candidat, destiné à être gelé avant capture KiCad. Le format 2×10 au pas de 2,54 mm est une proposition mécanique de départ, pas une référence de connecteur approuvée. Aucun adaptateur SBC ni PCB n'est déclaré fabriqué ou validé.
+**Statut :** contrat fonctionnel candidat destiné à la capture KiCad. Le connecteur hôte standard est sélectionné au niveau documentaire : Molex Micro-Fit 3.0, 20 circuits, pas 3,00 mm, header PCB 43045-2013 + boîtier câble 43025-2010 + contacts 43030-0002 finition B. Les dessins fabricants fixent les cotes et le repérage ; l'empreinte KiCad, l'intégration mécanique au boîtier et le PCB ne sont pas encore réalisés ni validés.
 
 ## 1. Objectif d'interchangeabilité
 
@@ -23,17 +23,18 @@ L'absence, le retrait, le redémarrage ou le plantage de la SBC ne doit pas inte
 ## 3. Connecteur mécanique candidat
 
 Proposition de départ à comparer aux références fabricants :
-- embase carte 2 rangées × 10 contacts, pas 2,54 mm ;
-- version traversante, détrompée / capotée et à verrouillage mécanique ;
+- embase carte Molex Micro-Fit 3.0 2 rangées × 10 contacts, pas 3,00 mm, référence 43045-2013 ;
+- boîtier câble femelle 43025-2010, polarisé et verrouillé sur l'accouplement ;
+- contacts femelles 43030-0002 finition B, 20–24 AWG, sertis en usine ;
 - connecteur homologue sur chaque adaptateur SBC, avec câble court ou montage sur carte porteuse selon l'encombrement ;
 - orientation et repère de broche 1 sérigraphiés sur la base et sur chaque adaptateur ;
 - aucune insertion à chaud : couper l'alimentation de l'hôte et arrêter la session avant retrait.
 
-Ce format est choisi comme **candidat économique et facile à assembler**, pas comme choix définitif. Avant gel, vérifier l'effort d'insertion, la rétention, le nombre de cycles, le courant admissible par contact, l'encombrement, la disponibilité de plusieurs fabricants et la possibilité d'assemblage sans soudure CMS par l'utilisateur. Si un connecteur verrouillable plus adapté est retenu, conserver le brochage logique ci-dessous et documenter le changement mécanique.
+Le format Micro-Fit est retenu pour la révision A4 sur la base des dessins fabricant : pas 3,00 mm, double rangée, polarisation, verrouillage et montage traversant côté PCB. Avant libération fabrication, vérifier l'encombrement réel dans le boîtier, l'effort d'insertion, la rétention, les cycles, le courant admissible selon les conditions Molex et l'accès au verrou. L'utilisateur ne réalise ni sertissage ni soudure ; le câble est préassemblé.
 
 ## 4. Brochage fonctionnel candidat — 20 contacts
 
-Vue côté embase de la carte principale, broche 1 repérée sur le PCB. La numérotation ci-dessous est fonctionnelle ; le dessin mécanique du fabricant devra confirmer l'orientation réelle avant création de l'empreinte.
+Vue logique du connecteur côté carte principale, broche 1 repérée par le symbole Molex et la sérigraphie. Le tableau est le brochage fonctionnel 1–20 ; les vues fabricant SD-43045-005 (header, côté composants) et SD-43025-002 (réceptacle, face d'accouplement) définissent le miroir mécanique des deux moitiés.
 
 | Broche | Signal | Direction depuis la SBC | Fonction / règle |
 |---:|---|---|---|
@@ -181,12 +182,12 @@ Cette matrice est documentaire et non exhaustive. Les signaux natifs ne sont pas
 
 ## 8.4 Schéma fonctionnel candidat — adaptateur Raspberry Pi 2/3 vers 2×10
 
-Cette section définit le premier schéma électrique de principe de l'adaptateur commun Pi 2/3. Elle ne fige ni le connecteur 2×10, ni les références de protection, ni les empreintes PCB.
+Cette section définit le schéma électrique de principe de l'adaptateur commun Pi 2/3 vers le connecteur standard Micro-Fit 3.0 20 voies. Les références du connecteur sont sélectionnées ; les protections, les passifs et les empreintes PCB restent à finaliser.
 
 ### Architecture de la carte
 
 - Carte adaptatrice passive, montée sur le header J8 40 broches du Raspberry Pi au moyen d'un connecteur femelle empilable 2×20 monté en usine.
-- Côté CamaroDiag, sortie vers le connecteur standard candidat 2×10. Le câble ou l'embase correspondante doit être préassemblé ; aucune soudure CMS/THT n'est demandée à l'utilisateur.
+- Côté CamaroDiag, sortie vers le boîtier câble femelle Molex 43025-2010 avec contacts 43030-0002. Le faisceau est serti et contrôlé en usine ; aucune soudure CMS/THT ni opération de sertissage n'est demandée à l'utilisateur.
 - Les quatre lignes UART sont croisées uniquement selon leur direction logique et restent en 3,3 V. Aucun transceiver ni convertisseur de niveau n'est requis pour cette liaison Pi 2/3 ↔ ESP32-S3.
 - Les protections et passifs CMS éventuels sont montés en usine. Le PCB peut recevoir des composants traversants uniquement si leur montage utilisateur est évité.
 
@@ -220,7 +221,7 @@ Cette séparation évite de contourner la protection d'entrée du Pi, de créer 
 
 ### Vue bloc
 
-`J8 Pi 40 broches → résistances série optionnelles → protection ESD côté connecteur → J_CAMARO 2×10`
+`J8 Pi 40 broches → résistances série optionnelles → protection ESD côté connecteur → J_CAMARO Micro-Fit 3.0 20 voies`
 
 Le chemin d'alimentation est indépendant :
 
@@ -231,13 +232,13 @@ Aucun chemin électrique n'est établi entre +5V_HOST et le 5 V du Raspberry Pi.
 ### Conditions de conception PCB et assemblage
 
 1. Vérifier l'encombrement réel du connecteur empilable 2×20 et la hauteur disponible au-dessus du Pi 2 Model B et Pi 3 Model B/B+ avant de choisir l'épaisseur et les dimensions de carte.
-2. Prévoir le détrompage mécanique côté 2×10 (connecteur polarisé ou câble détrompé) ; ne pas compter sur un simple header nu pour empêcher une inversion.
+2. Utiliser le détrompage intégré du couple Micro-Fit 43045-2013 / 43025-2010 et sérigraphier le repère du circuit 1 ; ne pas ajouter de câble adaptateur non polarisé.
 3. Placer les résistances série et la protection ESD sur le trajet des quatre signaux, sans dérivation longue ; confirmer l'implantation avec la référence exacte des composants.
 4. Dimensionner largeur/espacement des pistes, retours GND et connecteur sur les caractéristiques des composants retenus.
 5. Le connecteur 40 broches et le connecteur 2×10 doivent être montés en usine. L'utilisateur ne réalise que l'enfichage du Pi, le branchement du câble et la connexion de l'alimentation dédiée.
 6. La carte ne doit pas commander ni alimenter les transceivers automobiles, TXD, SAFE_PERMIT, MODULE_ENABLE, ECU_SUPPLY ou VPROG.
 
-**Statut :** netlist et stratégie d'alimentation séparée définies comme base de schéma. Les références de connecteurs, protections ESD, résistances série, straps d'identification, dimensions, empreintes et implantation restent à sélectionner sur fiches techniques. Aucun schéma KiCad ni PCB n'est encore créé ; aucune vérification électrique ou mécanique n'a été effectuée.
+**Statut :** netlist et stratégie d'alimentation séparée définies. Le connecteur standard Micro-Fit 3.0 et son brochage logique sont sélectionnés sur dessins fabricants. Les protections ESD, résistances série, straps d'identification, dimensions d'intégration au boîtier et implantation restent à finaliser. Aucun schéma KiCad ni PCB n'est encore créé ; aucune vérification électrique ou mécanique physique n'a été effectuée.
 
 ## 8.5 Présélection des connecteurs et de la protection
 
@@ -304,7 +305,7 @@ Cette liste ne contient pas l'alimentation 5 V séparée du Pi, son câble USB, 
 
 ## 9. Points à fermer avant gel et KiCad
 
-- choisir une référence de connecteur exacte et son homologue, avec dessins mécaniques et caractéristiques électriques ;
+- importer/contrôler l'empreinte exacte des références 43045-2013 et 43025-2010 depuis les dessins fabricants, puis vérifier leur intégration mécanique au boîtier ;
 - confirmer le courant admissible par contact et dimensionner +5V_HOST, la limitation et la protection anti-retour ;
 - définir le codage HOST_ID0/1 et les résistances de rappel ;
 - confirmer les états de reset et l'absence de back-powering pour chaque signal ;
@@ -313,4 +314,4 @@ Cette liste ne contient pas l'alimentation 5 V séparée du Pi, son câble USB, 
 - définir le Device Tree/profil logiciel et le nommage stable du port série ;
 - faire valider l'implantation et le détrompage par les dessins mécaniques du fabricant avant empreinte KiCad.
 
-**État :** couple Molex et terminal de même finition identifiés sur dessins fabricants. Le plan logique de cavités 1–20 est maintenant documenté dans le contrat hôte ; l'orientation physique du connecteur 2×10 côté base reste liée au choix de son modèle exact. Les courants, protections, adaptateurs SBC, protocole UART et schéma restent à finaliser. Aucun achat, schéma KiCad, build, test, CI ou essai physique n'a été réalisé par cette étape.
+**État :** couple Molex 43045-2013 / 43025-2010 / 43030-0002 sélectionné, finition or assortie, repérage des cavités et brochage 1–20 établis. Le format 2×10 est donc physiquement défini au niveau du connecteur. Restent l'empreinte KiCad, l'intégration au boîtier, les protections, le dimensionnement électrique, les profils SBC et le protocole hôte. Aucun achat, schéma KiCad, build, test, CI ou essai physique n'a été réalisé par cette étape.
