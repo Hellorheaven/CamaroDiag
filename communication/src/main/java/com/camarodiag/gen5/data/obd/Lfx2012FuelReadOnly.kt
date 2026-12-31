@@ -1,7 +1,7 @@
 package com.camarodiag.gen5.data.obd
 
 /**
- * Read-only SAE Mode 01 fuel observations for the LFX 2012 screen.
+ * Read-only SAE Mode 01 fuel observations for Camaro LFX 2012–2015 screens.
  * Neither an ECU-reported ethanol value nor a trim proves a fitted flex-fuel
  * sensor, a conversion, an enabled calibration or any programming capability.
  */

@@ -104,6 +104,15 @@ internal fun LfxFuelSurveyCard(
                     fontSize = 11.sp
                 )
             }
+            if (ethanolHistory != null && ethanolHistory.reportedCount > 0 &&
+                (ethanolHistory.currentSnapshotPercent == null || current == null)
+            ) {
+                Text(
+                    stringResource(R.string.flexfuel_lfx2012_ethanol_no_current_measurement),
+                    color = WarnRed,
+                    fontSize = 11.sp
+                )
+            }
             if (history != null && history.count > 0) {
                 OutlinedButton(
                     onClick = onExport,

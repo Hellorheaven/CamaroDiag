@@ -5618,3 +5618,5 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Les ressources FR/EN précisent le périmètre et les limites. Aucun DID, service GM, adresse mémoire ou statut d'activation FlexFuel n'est ajouté. Aucune écriture ni action ECU.
 - Fichiers modifiés : `communication/src/main/java/com/camarodiag/gen5/data/obd/Lfx2012FuelReadOnly.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CalibrationViewModel.kt`, `app/src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt`, nouveau `app/src/main/java/com/camarodiag/gen5/ui/FlexFuelFuelSurveyCard.kt`, ressources `values/strings.xml` et `values-fr/strings.xml`.
 - Revue statique des gardes et du chemin d'acquisition uniquement. Aucun test, build, compilation, CI, communication ECU ou essai physique exécuté.
+
+- Complément de revue statique : la carte 2013–2015 signale aussi explicitement lorsque la plage d'historique ne possède pas de mesure actuelle, afin de ne pas présenter un relevé ancien comme une valeur live. Le commentaire du lecteur partagé précise désormais le périmètre LFX 2012–2015.
