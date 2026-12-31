@@ -94,3 +94,16 @@
 - Aucune compilation, aucun test, aucune CI, aucun achat, aucune fabrication ni essai matériel exécuté.
 - Sources : Espressif ESP32-S3 datasheet v2.2 ; DevKitC-1 guide/schéma v1.1 ; ESP-IDF GPIO guide v4.4.3.
 - Suite : identifier la révision physique exacte de la DevKitC-1 retenue et produire le schéma de reset/pulls/ESD des deux NSS, READY/FAULT et UART avant de figer les constantes GPIO ; ne pas démarrer le transport tant que ce contrat électrique n'est pas défini.
+
+
+## Correction NSS — prise en compte des glitches de démarrage ESP32-S3
+
+- Nouvelle lecture du tableau 2-2 du datasheet ESP32-S3 v2.2 : GPIO1 et GPIO10, utilisés comme NSS dans le premier mapping, présentent un glitch bas typique d'environ 60 µs au démarrage. Comme NSS est actif bas, le mapping précédent est rejeté pour éviter une sélection parasite pendant reset.
+- Déplacement des deux NSS vers GPIO47 (STM32-A) et GPIO21 (STM32-B), exposés sur J3 et non listés dans les broches à glitch de démarrage.
+- Nouveau budget candidat : SPI2-A SCK/MOSI/MISO/NSS = GPIO7/8/9/47, READY/FAULT_N = GPIO10/11 ; SPI3-B SCK/MOSI/MISO/NSS = GPIO12/13/14/21, READY/FAULT_N = GPIO1/2.
+- Les glitches bas possibles sur GPIO1/2 et GPIO7–14 sont compatibles avec READY actif haut (reste non prêt) et FAULT_N actif bas (reste en défaut). Les deux NSS gardent des pulls externes vers l'état inactif ; les STM32 n'acceptent pas de transaction avant validation locale de READY et du framing.
+- Conséquence de performance : les deux bus sont routés via GPIO Matrix, y compris SPI2 car son NSS ne peut plus utiliser le CS0 IO_MUX GPIO10. ESP-IDF v4.4.7 documente 40 MHz comme limite générale matrice et 26 MHz en full-duplex matrice. Ce sont des plafonds du pilote, pas une fréquence garantie sur le PCB ; aucune vitesse d'exploitation n'est fixée.
+- Correction documentaire du mapping dans l'allocation des ressources, le contrat hôte et l'interconnexion Linux. Aucun code C++ modifié, aucun profil GPIO gelé, aucun runtime ajouté.
+- Aucun build, test, CI, achat, fabrication ou essai matériel exécuté.
+- Sources : datasheet Espressif ESP32-S3 v2.2, tableau 2-2 et fonctions IO_MUX ; guide DevKitC-1 v1.1 ; ESP-IDF v4.4.7 ESP32-S3 SPI Master Driver.
+- Suite : vérifier le comportement électrique de NSS sur GPIO21/47 au reset et définir les pulls externes, les états READY/FAULT et le mode SPI avant de créer le profil C++.
