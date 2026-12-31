@@ -197,3 +197,33 @@ La documentation Espressif de l'API SPI Master pour ESP32-S3 dans ESP-IDF v4.4 c
 Cette confirmation porte sur la disponibilité des contrôleurs et leur indépendance logique ; elle ne qualifie ni la fréquence, ni le DMA, ni la latence simultanée, ni l'intégrité électrique de la carte. Le routage GPIO via la matrice doit être confirmé dans le profil exact et les performances devront être mesurées plus tard, sans lancer de test à ce stade.
 
 Référence : Espressif, ESP-IDF v4.4 — ESP32-S3 SPI Master Driver, section « Overview of ESP32-S3's SPI peripherals » : https://docs.espressif.com/projects/esp-idf/en/release-v4.4/esp32s3/api-reference/peripherals/spi_master.html.
+
+
+## 10. Correction du pinout ESP32-S3 — NSS sans glitch de démarrage
+
+La lecture du tableau 2-2 du datasheet ESP32-S3 v2.2 révèle un point qui n'était pas pris en compte dans le premier budget : plusieurs GPIO envisagés pour NSS (notamment GPIO1 et GPIO10) présentent un glitch bas typique d'environ 60 µs au démarrage. Comme NSS est actif à l'état bas, les conserver comme sélection directe pourrait sélectionner brièvement un STM32 pendant le reset. Les résistances de rappel seules ne constituent pas une garantie suffisante contre une sortie momentanément pilotée.
+
+Le tableau de la section 9 est donc **remplacé** par le mapping candidat suivant. Les deux NSS sont déplacés vers GPIO21 et GPIO47, qui ne figurent pas dans la liste des broches à glitch de démarrage du tableau 2-2 :
+
+| Lien | Signal | GPIO ESP32-S3 | Direction côté ESP32 |
+|---|---|---:|---|
+| STM32G4-A / SPI2 | SCK | 7 | Sortie |
+| STM32G4-A / SPI2 | MOSI | 8 | Sortie |
+| STM32G4-A / SPI2 | MISO | 9 | Entrée |
+| STM32G4-A / SPI2 | NSS_N | 47 | Sortie |
+| STM32G4-A | READY | 10 | Entrée |
+| STM32G4-A | FAULT_N | 11 | Entrée |
+| STM32G4-B / SPI3 | SCK | 12 | Sortie |
+| STM32G4-B / SPI3 | MOSI | 13 | Sortie |
+| STM32G4-B / SPI3 | MISO | 14 | Entrée |
+| STM32G4-B / SPI3 | NSS_N | 21 | Sortie |
+| STM32G4-B | READY | 1 | Entrée |
+| STM32G4-B | FAULT_N | 2 | Entrée |
+
+Les GPIO1/2 et GPIO7–14 peuvent présenter un glitch bas au démarrage ; dans cette affectation, ces broches ne portent plus de NSS. Le glitch bas de READY (actif haut) conserve l'état non prêt ; le glitch bas de FAULT_N (actif bas) conserve l'état défaut. Les glitches SCK/MOSI/MISO ne peuvent pas former une transaction acceptée tant que les deux NSS restent matériellement inactifs. La polarité SPI et le niveau de repos SCK doivent néanmoins être décidés au contrat de bus, puis vérifiés au reset.
+
+Ce choix implique que **les deux bus SPI utilisent la matrice GPIO** : SPI2 n'utilise plus son CS0 natif GPIO10 puisque NSS_A est GPIO47 ; SPI3 est routé par matrice. La documentation ESP-IDF v4.4.7 indique que le routage SPI par matrice permet jusqu'à 40 MHz en général, mais que les transferts full-duplex par matrice sont limités à 26 MHz dans le pilote. 26 MHz est donc une limite documentée de l'API, pas une fréquence de conception garantie ; la fréquence réelle devra rester inférieure si les délais MISO, la charge et le PCB l'exigent. Aucun débit n'est qualifié.
+
+GPIO21 et GPIO47 sont exposés sur J3 du DevKitC-1. GPIO47 a une fonction alternative d'horloge différentielle, mais reste utilisable comme GPIO si cette fonction n'est pas activée. GPIO48 demeure libre pour les deux révisions de carte. Le choix reste candidat jusqu'à vérification du schéma de la carte réellement montée et du circuit de reset/pulls.
+
+Références : Espressif ESP32-S3 datasheet v2.2, tableau 2-2 (glitches de démarrage) et tableau 2-4 (IO_MUX) ; ESP-IDF v4.4.7 ESP32-S3 SPI Master Driver, rubriques GPIO Matrix/IO_MUX et limites de fréquence.
