@@ -65,3 +65,13 @@
 - Vérification complémentaire du schéma officiel Espressif SCH_ESP32-S3-DevKitC-1_V1.1_20221130.pdf : GPIO15/16/17/18 sont exposés sur J1 ; GPIO15/16 sont reliés directement au module sans charge fonctionnelle intermédiaire identifiée sur la révision v1.1 ; CP2102N sur U0TXD/U0RXD (GPIO43/44), USB natif sur GPIO19/20 et LED RGB v1.1 sur GPIO38.
 - Le candidat UART1 GPIO17/18 + RTS/CTS GPIO15/16 est donc cohérent au niveau documentaire pour la DevKitC-1 v1.1, sous réserve de ne pas monter de cristal 32,768 kHz sur GPIO15/16 et de confirmer la révision réelle. Cela ne valide pas encore la carte produit ni le pin-mux SPI vers les deux STM32G4.
 - Référence fabricant : https://dl.espressif.com/dl/schematics/SCH_ESP32-S3-DevKitC-1_V1.1_20221130.pdf
+
+## Budget GPIO ESP32-S3 pour deux liens STM32G4
+
+- Relecture de rev-a4-dual-stm32g4-resource-allocation.md : chaque STM32G4 utilise SPI1 sur PA4–PA7 avec NSS indépendant, plus READY et FAULT séparés. Le point d'entrée ESP32-S3 n'instancie actuellement aucun SPI inter-MCU ; aucun pin-mux ESP32 n'est donc déjà engagé pour ces liens.
+- Consultation du pinout officiel DevKitC-1 v1.1 : GPIO1/2, GPIO7–14, GPIO21 et GPIO47/48 sont exposés ; GPIO19/20 USB natif, GPIO43/44 UART0, GPIO35–37 mémoire Octal N16R8 ; GPIO0/3/45/46 strapping ; GPIO39–42 conservés comme réserve JTAG externe. La LED RGB diffère selon révision : GPIO38 sur v1.1, GPIO48 sur révision initiale.
+- Réservation documentaire candidate : STM32-A sur SPI2 avec SCK/MOSI/MISO/NSS GPIO7/8/9/10, READY/FAULT GPIO11/12 ; STM32-B sur SPI3 avec SCK/MOSI/MISO/NSS GPIO13/14/21/1, READY/FAULT GPIO2/47. Les deux liens sont entièrement distincts ; GPIO48 reste libre.
+- Le budget complète le candidat UART1 GPIO17/18/15/16 et le TWAI/gate GPIO4/5/6 du profil existant. Ce n'est pas encore un pinout gelé : vérifier fonctions alternatives FSPI, révision exacte de carte, états au reset, pulls, ESD, intégrité des signaux et support simultané des deux contrôleurs SPI en mode maître dans la version ESP-IDF retenue.
+- Mise à jour des contrats matériel/firmware et de l'interconnexion Linux. Aucun code C++ modifié, aucun runtime SPI/UART/CH/1 activé.
+- Aucun build, test, CI, achat, fabrication ou essai matériel exécuté.
+- Prochaine étape : confirmer le support simultané SPI2/SPI3 dans la version ESP-IDF réellement fournie par PlatformIO, puis établir les états électriques et les composants d'adaptation/protection avant de créer le profil GPIO firmware.
