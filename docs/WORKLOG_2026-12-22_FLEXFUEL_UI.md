@@ -5545,3 +5545,15 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Commit : `06aa54853d5b9b71e2b79761e9c2867f1c1493a2`.
 - Revue statique du bloc modifié et du parseur `CamaroUdsProtocol.parsePidObservations) ; aucun test, build, compilation, CI, connexion physique ou essai ECU exécuté.
 - L'issue #137 reste ouverte jusqu'à recette groupée. Prochaine action applicative : poursuivre le raccordement FlexFuel de l'identité profilée sans introduire de profil E39/E39A synthétique de production ; examiner ensuite le parcours Odomètre #138.
+
+
+## 2026-12-31 — présélection d'achat Rev A4 sans soudure pour bring-up de table
+
+- Relecture de l'architecture matérielle Rev A4 : la cible produit reste une base commune ESP32-S3 + STM32G4 avec un module M-OBD-CAN initial. Les études de brochage, d'interlock, d'alimentation et de PHY ne constituent pas une BOM fabricable.
+- Création de `connectors/hardware/rev-a4-prototype-purchase-list.md` et lien depuis `connectors/hardware/README.md`.
+- Liste limitée au bring-up hors véhicule : ESP32-S3-DevKitC-1 N16R8 avec headers montés en usine, module Waveshare SN65HVD230 avec broches et bornier montés, câble USB de données à choisir selon le connecteur réel de la carte, et cordons Dupont femelle-femelle préfabriqués. Les deux prix relevés sont 10,50 € et 4,75 € TTC ; total connu 15,25 €, hors câbles et port.
+- Confirmation fournisseur : NEVEN distingue les variantes avec et sans broches ; Go Tronic décrit le SN65HVD230 3,3 V avec broches mâles et bornier. Ce module est un PHY CAN classique seulement, non isolé et sans qualification automobile complète.
+- L'ancienne proposition 74HC125N/passifs/THT reste exclue de l'achat utilisateur. Aucun J1962, faisceau véhicule, module MCU/PHY additionnel ou composant de protection véhicule n'est recommandé avant fermeture du schéma et de l'interlock.
+- Commits : `cb15ba3694db7ad4357479b26716d67aa3a43bdf` (liste d'achat), `d8219b7c2bb14c2de5f5fe8b62c499f1fc86b43f` (index matériel).
+- Aucun achat, schéma KiCad, PCB, build, test, CI, raccordement véhicule ou essai physique effectué.
+- Correction éditoriale : la ligne précédente cite `CamaroUdsProtocol.parsePidObservations` ; la parenthèse de fermeture du code dans le journal doit se lire comme une simple référence de méthode, sans effet sur le code.
