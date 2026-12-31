@@ -5543,7 +5543,7 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - La portée reste limitée à la récupération du canal OBD après capture CAN ; aucune commande brute, écriture ou actionnement n'est ajouté. Le refus explicite de la commande de capture reste mémorisé pour la connexion courante : la correction ne réessaie pas automatiquement un moniteur refusé et ne transforme pas le refus en capacité disponible.
 - Fichier modifié : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`.
 - Commit : `06aa54853d5b9b71e2b79761e9c2867f1c1493a2`.
-- Revue statique du bloc modifié et du parseur `CamaroUdsProtocol.parsePidObservations`;  aucun test, build, compilation, CI, connexion physique ou essai ECU exécuté.
+- Revue statique du bloc modifié et du parseur `CamaroUdsProtocol.parsePidObservations`; aucun test, build, compilation, CI, connexion physique ou essai ECU exécuté.
 - L'issue #137 reste ouverte jusqu'à recette groupée. Prochaine action applicative : poursuivre le raccordement FlexFuel de l'identité profilée sans introduire de profil E39/E39A synthétique de production ; examiner ensuite le parcours Odomètre #138.
 
 
@@ -5556,7 +5556,6 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - L'ancienne proposition 74HC125N/passifs/THT reste exclue de l'achat utilisateur. Aucun J1962, faisceau véhicule, module MCU/PHY additionnel ou composant de protection véhicule n'est recommandé avant fermeture du schéma et de l'interlock.
 - Commits : `cb15ba3694db7ad4357479b26716d67aa3a43bdf` (liste d'achat), `d8219b7c2bb14c2de5f5fe8b62c499f1fc86b43f` (index matériel).
 - Aucun achat, schéma KiCad, PCB, build, test, CI, raccordement véhicule ou essai physique effectué.
-- Correction éditoriale : la ligne précédente cite `CamaroUdsProtocol.parsePidObservations` ; la parenthèse de fermeture du code dans le journal doit se lire comme une simple référence de méthode, sans effet sur le code.
 
 
 ## 2026-12-31 — exposition des observations Mode 09 dans le panneau FlexFuel
