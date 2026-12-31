@@ -156,3 +156,11 @@ Référence fabricant : [Espressif — ESP32-S3-DevKitC-1 v1.1](https://docs.esp
 Le schéma officiel Espressif SCH_ESP32-S3-DevKitC-1_V1.1_20221130.pdf a été consulté après la fiche de brochage. Il confirme que GPIO15 et GPIO16 du module sont reliés directement aux contacts J1 correspondants, sans composant fonctionnel intermédiaire identifié sur cette révision. GPIO17 et GPIO18 sont également exposés directement sur J1. Le schéma montre le pont CP2102N raccordé à U0TXD/U0RXD (GPIO43/44), l'USB natif sur GPIO19/20 et la LED RGB de cette révision sur GPIO38.
 
 Cela confirme la faisabilité documentaire du candidat GPIO15/16/17/18 sur **DevKitC-1 v1.1**, mais ne valide pas le routage de la future carte CamaroDiag ni la révision v1.0. Il reste à arbitrer ces broches avec le pin-mux SPI des deux STM32G4 et les signaux de supervision. La contrainte XTAL_32K_P/N sur GPIO15/16 demeure : ne pas ajouter de cristal 32,768 kHz sur ces lignes si elles servent au contrôle de flux UART.
+
+## 14. Budget GPIO ESP32-S3 — hôte et deux STM32G4
+
+La revue du pinout officiel DevKitC-1 v1.1 permet de proposer une réservation séparée des ressources : GPIO4/5/6 pour le prototype TWAI/gate déjà défini ; GPIO15/16/17/18 pour UART1 SBC ; GPIO7–14, GPIO21, GPIO1/2 et GPIO47 pour les deux liaisons SPI STM32 indépendantes et leurs retours READY/FAULT. GPIO48 reste libre. Le détail des douze lignes SPI/READY/FAULT est défini dans rev-a4-dual-stm32g4-resource-allocation.md.
+
+Le candidat utilise SPI2 pour STM32-A et SPI3 pour STM32-B, avec SCK/MOSI/MISO/NSS propres à chaque lien. Il n'y a pas de partage des lignes de données entre les STM32. Les GPIO39–42 restent libres pour JTAG externe ; les GPIO0/3/45/46 ne sont pas utilisés en raison du strapping. La variante DevKitC-1 doit être identifiée : la LED RGB est sur GPIO38 en v1.1 et GPIO48 sur la révision initiale.
+
+Ce budget est une **réservation documentaire**, pas une validation du routage ni du pilote. Le support simultané des deux SPI maîtres doit être confirmé dans la version de framework réellement utilisée, ainsi que les fonctions alternatives FSPI, les états reset, les pulls, l'ESD, le signal-integrity et la charge des nets. Aucun pinout produit n'est gelé et aucun code n'est activé.
