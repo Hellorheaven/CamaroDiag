@@ -5534,3 +5534,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Aucun schéma KiCad/PCB créé ; aucun achat, build, test, CI, fabrication ou essai physique exécuté.
 - Prochaine action : vérifier les couples d'accouplement Molex et les dessins mécaniques exacts, puis fermer l'orientation et le brochage du faisceau 20 voies avant de figer les empreintes.
 
+
+
+## 2026-12-31 — preuve ECU après restauration OBD du moniteur CAN
+
+- Reprise du parcours de refus de capture de l'issue #137 dans `BluetoothObdManager.captureCanMonitor`. Le nettoyage existant envoyait ESC si nécessaire, rétablissait la configuration ELM/STN, puis vérifiait `ATDPN` pour les profils CAN classiques. Cette vérification confirmait le protocole de l'adaptateur, mais pas le retour effectif d'une réponse véhicule.
+- Après les ACK de restauration et la vérification `ATDPN`, le gestionnaire envoie maintenant une seule requête standard en lecture seule `0100`. La restauration n'est considérée réussie que si le parseur retrouve une réponse Mode 01 PID 00 complète (quatre octets) attribuée à un répondant powertrain reconnu (`7E8` ou `18DAF1xx`). Une réponse absente, tronquée, anonyme ou non corrélée maintient l'échec de restauration et déclenche la déconnexion contrôlée déjà présente ; aucune nouvelle tentative n'est lancée.
+- La portée reste limitée à la récupération du canal OBD après capture CAN ; aucune commande brute, écriture ou actionnement n'est ajouté. Le refus explicite de la commande de capture reste mémorisé pour la connexion courante : la correction ne réessaie pas automatiquement un moniteur refusé et ne transforme pas le refus en capacité disponible.
+- Fichier modifié : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`.
+- Commit : `06aa54853d5b9b71e2b79761e9c2867f1c1493a2`.
+- Revue statique du bloc modifié et du parseur `CamaroUdsProtocol.parsePidObservations) ; aucun test, build, compilation, CI, connexion physique ou essai ECU exécuté.
+- L'issue #137 reste ouverte jusqu'à recette groupée. Prochaine action applicative : poursuivre le raccordement FlexFuel de l'identité profilée sans introduire de profil E39/E39A synthétique de production ; examiner ensuite le parcours Odomètre #138.
