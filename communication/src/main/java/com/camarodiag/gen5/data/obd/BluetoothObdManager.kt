@@ -2053,6 +2053,20 @@ class BluetoothObdManager(context: Context) {
                         restored = reply != null && CanMonitorProtocolPolicy.verifiedElmProtocol(originalProfile.protocol, reply)
                         onDiagnostic("< ATDPN: " + (reply ?: result.exceptionOrNull()?.message.orEmpty()).trim().take(256), restored)
                     }
+                    // ATSP/ATDPN prove adapter configuration, not that the vehicle's
+                    // powertrain ECU is reachable again. Confirm one complete, correlated
+                    // Mode 01 PID 00 response before releasing the restored OBD session.
+                    if (restored && originalProfile.protocol in 6..9) {
+                        onDiagnostic("> 0100 (verify restored ECU response)", true)
+                        val result = runCatching { boundCommand("0100", 1_500L) }
+                        val reply = result.getOrNull()
+                        val observations = reply?.let {
+                            CamaroUdsProtocol.parsePidObservations(it, "00", primaryPowertrainResponderOnly = true)
+                        }.orEmpty()
+                        restored = observations.any { it.responder != null && it.bytes.size == 4 }
+                        onDiagnostic("< 0100: " +
+                            (reply ?: result.exceptionOrNull()?.message.orEmpty()).trim().take(256), restored)
+                    }
                     if (!restored) {
                         // An old operation cannot tear down a replacement adapter.
                         val transportKind = synchronized(adapterLifecycleLock) {
