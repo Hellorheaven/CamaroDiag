@@ -190,3 +190,21 @@ Cette vérification confirme uniquement l'exposition et la disponibilité docume
 Le chemin de mise à jour isolé n'a pas de GPIO assigné : les environnements PlatformIO secure-update/integrity-update ne définissent pas `CD_UPDATE_ISOLATION_GPIO`. Le runtime reste donc non activé sans profil matériel explicite ; ne pas réutiliser arbitrairement une broche SPI/UART pour cette fonction.
 
 Sources fabricant/SDK : datasheet ESP32-S3 v2.2, guide et schéma DevKitC-1 v1.1, guide GPIO ESP-IDF v4.4.3.
+
+
+## 16. Correction NSS — éviter les glitches actifs-bas au démarrage
+
+La revue du tableau 2-2 du datasheet ESP32-S3 v2.2 révèle que plusieurs GPIO du premier mapping (dont GPIO1 et GPIO10) peuvent produire un glitch bas typique d'environ 60 µs au démarrage. Comme les sélections NSS sont actives à l'état bas, ces deux GPIO ne doivent plus être utilisés directement comme NSS.
+
+Le mapping candidat de la section 14 est remplacé par :
+
+| Lien | SCK | MOSI | MISO | NSS_N | READY | FAULT_N |
+|---|---:|---:|---:|---:|---:|---:|
+| SPI2 → STM32-A | GPIO7 | GPIO8 | GPIO9 | GPIO47 | GPIO10 | GPIO11 |
+| SPI3 → STM32-B | GPIO12 | GPIO13 | GPIO14 | GPIO21 | GPIO1 | GPIO2 |
+
+GPIO21 et GPIO47 ne figurent pas dans la liste des broches à glitch de démarrage du tableau 2-2 et sont exposés sur J3. Les glitches bas possibles sur GPIO1/2 et GPIO7–14 restent compatibles avec les états sûrs retenus : READY actif haut (glitch bas = non prêt) et FAULT_N actif bas (glitch bas = défaut). Les deux NSS doivent avoir un rappel externe à l'état inactif ; les STM32 ne doivent accepter aucune transaction avant que READY et le framing aient été validés localement.
+
+Les deux bus sont routés via la matrice GPIO, y compris SPI2 puisque son NSS n'utilise plus le CS0 IO_MUX natif GPIO10. Dans l'ESP-IDF v4.4.7 pour ESP32-S3, le pilote documente 40 MHz comme plafond général via matrice et 26 MHz pour le full-duplex via matrice. Il s'agit de limites documentaires du pilote, pas d'une fréquence garantie sur le PCB ; la fréquence réelle reste à définir après analyse des délais MISO et de l'intégrité des signaux.
+
+La correction remplace la répartition GPIO antérieure, sans ajouter de profil C++, de runtime ou de test. L'interlock matériel STM32 reste l'autorité de sécurité.
