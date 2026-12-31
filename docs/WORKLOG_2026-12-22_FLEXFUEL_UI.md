@@ -5521,3 +5521,16 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - FlexFuel : le producteur `ProfiledUdsReadSession.identityCapture` existe dans le module diagnostic, mais les seules constructions de `DocumentedUdsReadProfile` trouvées dans le dépôt sont synthétiques dans les tests ; aucune définition de profil OEM de production E39/E39A n'est disponible pour appeler ce producteur sur la cible. L'issue #143 ne peut pas être raccordée honnêtement au statut avec les DID synthétiques des tests.
 - Aucun test, build, compilation, CI, communication ECU, écriture, actionnement, achat, fabrication, Firebase ou essai physique exécuté.
 - Prochaine action : continuer les corrections applicatives indépendantes (notamment le parcours de récupération CAN et l'affichage des états kilométriques) ; pour FlexFuel, intégrer la capture dès qu'une définition OEM E39/E39A traçable existe, sans introduire de DID supposé.
+
+
+## 2026-12-31 — présélection des connecteurs de l'adaptateur Raspberry Pi 2/3
+
+- Relecture du worklog et de la spécification SBC avant poursuite du lot matériel.
+- Présélection côté CamaroDiag de la famille Molex Micro-Fit 3.0, 20 circuits / 2 rangées / pas 3,00 mm, avec embase PCB verticale traversante, boîtier câble verrouillé et contacts sertis en usine. Références candidates : 43045-2013, 43025-2010 et 43030-0001. Les dessins d'assemblage et la compatibilité explicite du couple restent à confirmer avant empreinte.
+- Côté Raspberry Pi, définition de la cible mécanique header empilable femelle 2×20 au pas 2,54 mm, version extra-haute si le dégagement USB/Ethernet l'exige. Le numéro de pièce fabricant reste ouvert ; les produits fournisseurs observés ne sont que des références dimensionnelles.
+- Présélection d'un réseau ESD quatre voies TI TPD4E05U06-Q1 (DFN2510, capacité typique 0,5 pF, données ESD fabricant) pour étude sur les quatre lignes UART. Ce composant ne protège pas contre les surtensions continues ou les erreurs de câblage ; son clamp doit être vérifié contre les limites GPIO.
+- Ajout d'une nomenclature préliminaire : header 2×20, connecteur PCB 20 voies, boîtier câble, contacts, protection ESD, quatre résistances série configurables, straps d'identification, PCB et faisceau préassemblé. Aucun coût total avancé, car assemblage, faisceau et références exactes restent à confirmer.
+- Mise à jour de `connectors/hardware/rev-a4-sbc-host-connector-spec.md`, section 8.5. Commit : `3068b446fb3f3415c100dd827ce4217262208a38`.
+- Aucun schéma KiCad/PCB créé ; aucun achat, build, test, CI, fabrication ou essai physique exécuté.
+- Prochaine action : vérifier les couples d'accouplement Molex et les dessins mécaniques exacts, puis fermer l'orientation et le brochage du faisceau 20 voies avant de figer les empreintes.
+
