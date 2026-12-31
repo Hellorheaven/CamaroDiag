@@ -129,7 +129,7 @@ Il s'agit donc d'une base logique existante, pas d'un broker matériel opératio
 
 ## 5. Contrat de messages
 
-Le lien SBC ↔ ESP32-S3 doit utiliser un protocole binaire versionné, distinct de la découverte USB CD/1 et du flux de preuves J1979 CJ/1. Les détails d'encodage (magic, version, longueur maximale, CRC, numéros de séquence et codes d'erreur) doivent être définis dans une spécification de trame avant l'implémentation.
+Le lien SBC ↔ ESP32-S3 doit utiliser le protocole binaire versionné CH/1, distinct de la découverte USB CD/1 et du flux de preuves J1979 CJ/1. La proposition de trame, les types de messages, les séquences, les règles de bail et les défauts sont documentés dans [host-link-ch1.md](../protocol/host-link-ch1.md). CH/1 reste une spécification non intégrée : l'authentification, les temporisations finales, les GPIO et le runtime UART doivent être revus avant implémentation.
 
 Familles de messages requises :
 - HELLO / HELLO_ACK : version du protocole et identités logicielles ;
