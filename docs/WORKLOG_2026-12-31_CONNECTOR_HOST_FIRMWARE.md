@@ -37,3 +37,14 @@
 - Les vues fabricant établissent l'orientation : face d'accouplement du réceptacle, rangée basse 1–10 et rangée haute 11–20 de gauche à droite ; vue côté composants du header PCB, miroir horizontal. Correspondance cavité ↔ contact logique 1:1.
 - Mise à jour des deux spécifications A4 pour lever la contradiction de pas mécanique et préciser la sélection du connecteur.
 - Le connecteur est sélectionné au niveau documentaire, pas encore intégré dans un boîtier ou une empreinte KiCad. Aucune fabrication, achat, build, test ou validation physique.
+
+## Protocole hôte CH/1 — spécification de trame et session
+
+- Création de `connectors/protocol/host-link-ch1.md`.
+- Définition d'une encapsulation binaire indépendante de CD/1 et CJ/1 : magic CH, version, type, flags réservés, Session ID volatil, séquence par direction, payload borné à 256 octets et CRC32 compatible avec l'implémentation existante.
+- Définition des familles HELLO/capacités, authentification (raccordement au mécanisme approuvé requis), admission de session, heartbeat/bail, REQUEST/RESPONSE, CANCEL, fermeture, confirmation SAFE_STOPPED et défaut/récupération.
+- Sémantique précisée : Session ID et CRC ne sont pas des secrets ; aucune reprise automatique ; résultat de requête inconnu après perte de transport ; aucun opcode générique de GPIO, alimentation, gate ou bus brut.
+- Aucun GPIO UART ESP32-S3 n'est assigné. Le profil de carte utilise déjà GPIO4/5/6 pour TWAI/TX gate et l'USB natif conserve ses broches dédiées ; l'affectation UART attend la vérification du schéma exact et des fonctions de boot/strapping.
+- Le protocole est une spécification proposée, non intégrée au runtime. Aucun code CH/1, runtime UART, authentification hôte, service SBC, compilation ou test n'a été ajouté/exécuté.
+- Commit : `f6c98872340c0c848d544b055ea71610e1d26f4a`.
+- Suite : vérifier le schéma fabricant exact de la carte ESP32-S3 N16R8 et les GPIO disponibles, puis établir une revue d'architecture de la liaison UART/RTS/CTS et des niveaux électriques avant toute implémentation CH/1.
