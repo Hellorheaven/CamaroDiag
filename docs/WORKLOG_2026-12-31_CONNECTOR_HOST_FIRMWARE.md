@@ -79,3 +79,18 @@
 - Vérification de la documentation Espressif ESP-IDF v4.4 pour ESP32-S3 : SPI2 et SPI3 sont deux contrôleurs généralistes avec bus indépendants utilisables en mode maître ; SPI0/SPI1 sont réservés à la mémoire interne. La configuration PlatformIO actuelle vise Arduino 2.0.17 / ESP-IDF 4.4.7 : le principe d'un contrôleur maître indépendant par STM32 est donc cohérent au niveau API/documentation.
 - Le point bloquant n'est plus la disponibilité de deux contrôleurs SPI, mais la vérification des GPIO via matrice, du mode/format exact, des limites de fréquence, du DMA et des performances simultanées. Aucun pilote n'est instancié, aucune compilation ni mesure n'est effectuée.
 - Référence : https://docs.espressif.com/projects/esp-idf/en/release-v4.4/esp32s3/api-reference/peripherals/spi_master.html.
+
+
+## Revue du pin-mux et des états de reset ESP32-S3
+
+- Relecture du worklog complet, du contrat hôte rev-A4, de l'allocation des deux STM32G4, de l'interconnexion Linux et du profil ESP32-S3 N16R8.
+- Vérification du `platformio.ini` réellement présent sous `connectors/firmware/esp32s3/` : plateforme `espressif32 @ 6.12.0`, Arduino, commentaires de verrouillage Arduino 2.0.17 / ESP-IDF 4.4.7. Correction de chemin : le fichier n'est pas à la racine du dépôt.
+- Vérification du point d'entrée `main.cpp` et du runtime de mise à jour : aucune valeur `CD_UPDATE_ISOLATION_GPIO` n'est définie dans les environnements secure-update/integrity-update. Ces chemins ne doivent pas être considérés comme opérationnels avec le profil générique ; aucun GPIO d'isolation ne peut être inventé ou pris sur le budget SPI/UART.
+- Revue du datasheet ESP32-S3 v2.2 et de la documentation GPIO ESP-IDF v4.4 : la matrice GPIO permet de router les entrées et sorties périphériques sur les GPIO disponibles. Les lignes SPI candidates restent donc possibles malgré leurs fonctions alternatives FSPI, mais le futur pilote devra configurer explicitement la matrice et ne pourra déduire aucune fréquence maximale ou performance.
+- Confirmation du plan de broches DevKitC-1 : GPIO7–14 exposés sur J1 ; GPIO1/2, GPIO21 et GPIO47 exposés sur J3 ; GPIO48 reste libre pour couvrir la révision initiale (LED RGB sur GPIO48) et v1.1 (LED RGB sur GPIO38). GPIO0/3/45/46 restent exclus (strapping), GPIO19/20 USB natif, GPIO43/44 UART0, GPIO35–37 mémoire Octal N16R8, GPIO39–42 réserve JTAG.
+- Confirmation que GPIO15/16 peuvent rester candidats RTS/CTS, sous condition d'absence de cristal externe 32,768 kHz sur XTAL_32K_P/N.
+- Ajout des conditions de reset à formaliser au schéma : NSS maintenus inactifs par résistances externes ; READY par défaut non prêt ; FAULT par défaut bloquant ; état de repos SCK fixé après choix CPOL/CPHA ; MISO inactif hors sélection ; pulls externes et interlock local, sans dépendance exclusive aux pulls internes.
+- Mise à jour documentaire de `rev-a4-host-firmware-contract.md` et `rev-a4-linux-bridge-interconnect.md`. Aucun profil C++ ou runtime UART/SPI/CH/1 modifié.
+- Aucune compilation, aucun test, aucune CI, aucun achat, aucune fabrication ni essai matériel exécuté.
+- Sources : Espressif ESP32-S3 datasheet v2.2 ; DevKitC-1 guide/schéma v1.1 ; ESP-IDF GPIO guide v4.4.3.
+- Suite : identifier la révision physique exacte de la DevKitC-1 retenue et produire le schéma de reset/pulls/ESD des deux NSS, READY/FAULT et UART avant de figer les constantes GPIO ; ne pas démarrer le transport tant que ce contrat électrique n'est pas défini.
