@@ -162,3 +162,30 @@ Le chapitre des timers généraux confirme que TIM2 peut utiliser ETR en mode ho
 Limite de fréquence à respecter : RM0440 indique que la fréquence ETR correctement capturable est au plus égale à un quart de TIMxCLK ; au-delà, il faut utiliser le prescaler ETR, ce qui ferait perdre la correspondance un-front/une-incrément si le prescaler n'est pas à 1:1. Le profil de carte devra donc imposer une fréquence SPI maximale strictement inférieure à cette limite, avec marge de synchronisation et de signal-integrity. La fréquence SPI ne peut pas être fixée avant le choix de l'horloge TIM2 et du routage.
 
 Pour identifier le sens des deux captures NSS, l'ISR de capture peut lire le niveau logique de l'entrée NSS monitor et distinguer l'événement bas/haut ; elle doit traiter les captures sans délai bloquant et détecter tout écrasement/perte de capture. La mesure reste rejetée en cas de glitch, de capture manquante ou de désaccord avec la longueur HAL.
+
+## 9. Réservation candidate des GPIO ESP32-S3 — deux SPI indépendants
+
+La fiche officielle du DevKitC-1 v1.1 confirme que J1/J3 exposent GPIO1, GPIO2, GPIO7–14, GPIO21 et GPIO47/48. Pour éviter les fonctions déjà réservées ou les broches de démarrage, la proposition de travail ci-dessous réserve douze GPIO pour les deux liens STM32. Elle ne modifie pas encore le profil C++.
+
+| Lien | Signal | GPIO ESP32-S3 | Direction côté ESP32 |
+|---|---|---:|---|
+| STM32G4-A / SPI2 | SCK | 7 | Sortie |
+| STM32G4-A / SPI2 | MOSI | 8 | Sortie |
+| STM32G4-A / SPI2 | MISO | 9 | Entrée |
+| STM32G4-A / SPI2 | NSS_N | 10 | Sortie |
+| STM32G4-A | READY | 11 | Entrée |
+| STM32G4-A | FAULT_N | 12 | Entrée |
+| STM32G4-B / SPI3 | SCK | 13 | Sortie |
+| STM32G4-B / SPI3 | MOSI | 14 | Sortie |
+| STM32G4-B / SPI3 | MISO | 21 | Entrée |
+| STM32G4-B / SPI3 | NSS_N | 1 | Sortie |
+| STM32G4-B | READY | 2 | Entrée |
+| STM32G4-B | FAULT_N | 47 | Entrée |
+
+Cette proposition conserve le candidat UART1 GPIO17/18/15/16 et les broches TWAI/TX_GATE_N GPIO4/5/6 déjà présentes dans le profil de bring-up. Elle laisse GPIO48 non affecté, notamment pour ne pas dépendre de la variante de LED RGB (GPIO38 sur v1.1, GPIO48 sur la révision initiale). GPIO19/20 restent à l'USB natif, GPIO43/44 au pont USB-série. GPIO35–37 sont exclus avec le module N16R8 à mémoire Octal ; GPIO0/3/45/46 sont exclus en raison des fonctions de strapping ; GPIO39–42 sont conservés libres pour un éventuel debug JTAG externe.
+
+**Contrat de sens :** SCK/MOSI/NSS sortent de l'ESP32 ; MISO revient du STM32. READY et FAULT_N sont des entrées de supervision distinctes. FAULT_N doit être conçu avec une polarité, un pull et un état de défaut définis au schéma ; il ne remplace jamais l'interlock matériel local du STM32. Chaque liaison conserve ses propres trois lignes SPI, NSS, READY et FAULT : aucun partage de SCK/MOSI/MISO entre les deux STM32 n'est présumé.
+
+**Statut : réservation de pinout candidate uniquement.** Avant gel, confirmer la révision et le module réellement montés, vérifier les états au reset et les charges sur la carte porteuse, les fonctions alternatives FSPI des GPIO11–14 et 47, les niveaux électriques, pulls, ESD, longueurs et intégrité des signaux. Confirmer dans l'ESP-IDF/Arduino retenu que SPI2 et SPI3 peuvent être utilisés simultanément comme maîtres SPI sur ces GPIO et que les pilotes choisis supportent le mode requis. La disponibilité des contrôleurs ne prouve pas encore une intégration logicielle ou un débit suffisant.
+
+Aucune ligne de gate TX, SAFE_PERMIT, alimentation ECU ou VPROG n'est attribuée à l'ESP32. Aucun firmware de transport n'est activé.
