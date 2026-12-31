@@ -164,3 +164,10 @@ La revue du pinout officiel DevKitC-1 v1.1 permet de proposer une réservation s
 Le candidat utilise SPI2 pour STM32-A et SPI3 pour STM32-B, avec SCK/MOSI/MISO/NSS propres à chaque lien. Il n'y a pas de partage des lignes de données entre les STM32. Les GPIO39–42 restent libres pour JTAG externe ; les GPIO0/3/45/46 ne sont pas utilisés en raison du strapping. La variante DevKitC-1 doit être identifiée : la LED RGB est sur GPIO38 en v1.1 et GPIO48 sur la révision initiale.
 
 Ce budget est une **réservation documentaire**, pas une validation du routage ni du pilote. Le support simultané des deux SPI maîtres doit être confirmé dans la version de framework réellement utilisée, ainsi que les fonctions alternatives FSPI, les états reset, les pulls, l'ESD, le signal-integrity et la charge des nets. Aucun pinout produit n'est gelé et aucun code n'est activé.
+
+### Contrôleurs SPI2/SPI3 — vérification documentaire ESP-IDF
+
+La documentation officielle ESP-IDF v4.4 pour ESP32-S3 confirme que SPI2 et SPI3 sont deux contrôleurs généralistes avec bus indépendants utilisables par l'application en mode maître. SPI0/SPI1 sont liés à la mémoire interne et ne sont pas concernés. La configuration PlatformIO du firmware vise Arduino 2.0.17 / ESP-IDF 4.4.7 ; la documentation de cette branche confirme donc la faisabilité architecturale de deux maîtres ESP32 indépendants vers les deux STM32G4.
+
+Cela lève le doute sur le nombre de contrôleurs disponibles, mais pas sur les performances en fonctionnement simultané, la fréquence SPI, le DMA, le routage GPIO exact ni l'intégrité du PCB. Aucun pilote n'est encore instancié.
+Référence : https://docs.espressif.com/projects/esp-idf/en/release-v4.4/esp32s3/api-reference/peripherals/spi_master.html.
