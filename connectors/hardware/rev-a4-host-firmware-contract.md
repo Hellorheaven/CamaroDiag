@@ -84,7 +84,7 @@ HAUT :  20  19  18  17  16  15  14  13  12  11
 BAS  :  10   9   8   7   6   5   4   3   2   1
 ```
 
-Cette correspondance fixe les cavités Molex par rapport aux numéros fonctionnels. Elle ne remplace pas le dessin de fabrication du faisceau ni la vue de broche 1 du connecteur 2×10 côté base, dont la référence mécanique n'est pas encore sélectionnée. Le faisceau doit être contrôlé contact par contact par le fabricant. Références de dessins : Molex SD-43025-002, SD-43045-005 et SD-43030-XXXX.
+Cette correspondance fixe les cavités Molex par rapport aux numéros fonctionnels. Le connecteur standard côté base est désormais sélectionné : header 43045-2013 ; le dessin SD-43045-005 donne la vue côté composants et le repère du circuit 1. Le plan de fabrication du faisceau doit encore reprendre ces deux vues et préciser les longueurs/sections de fils. Le faisceau doit être contrôlé contact par contact par le fabricant. Références de dessins : Molex SD-43025-002, SD-43045-005 et SD-43030-XXXX.
 
 Le faisceau doit être livré entièrement serti en usine. Le fabricant doit contrôler la rétention des contacts et la continuité de chaque voie, ainsi que l'absence de court-circuit entre voies et vers les alimentations. Les cavités NC restent isolées et ne sont pas raccordées « par commodité ». La section de fil et la longueur restent à choisir après vérification du terminal, de la tenue mécanique, du débit série et de l'environnement CEM.
 
@@ -167,4 +167,4 @@ Les temporisations numériques, seuils d'erreur et stratégie de reprise doivent
 
 ## 8. Éléments explicitement non réalisés
 
-Le brochage logique cavité Micro-Fit 1–20 ↔ contact fonctionnel 2×10 1–20 est défini sur la base des dessins fabricants ; la référence mécanique du 2×10 côté base et son orientation physique restent ouvertes. Aucun dessin d'empreinte KiCad, schéma, PCB, broker de session intégré au runtime, protocole binaire final, profil électrique automobile ou test matériel n'est créé ou qualifié par cette note. Le firmware USB PING/CAPS/STATUS reste un prototype de découverte uniquement. Aucune communication ECU, écriture, programmation ou commande physique n'est autorisée par ce document.
+Le brochage logique cavité Micro-Fit 1–20 ↔ contact fonctionnel 2×10 1–20 est défini sur la base des dessins fabricants ; le couple mécanique standard côté base est sélectionné au niveau documentaire (43045-2013 / 43025-2010), mais l'empreinte KiCad, le montage dans le boîtier et le plan de faisceau de production restent à réaliser. Aucun dessin d'empreinte KiCad, schéma, PCB, broker de session intégré au runtime, protocole binaire final, profil électrique automobile ou test matériel n'est créé ou qualifié par cette note. Le firmware USB PING/CAPS/STATUS reste un prototype de découverte uniquement. Aucune communication ECU, écriture, programmation ou commande physique n'est autorisée par ce document.
