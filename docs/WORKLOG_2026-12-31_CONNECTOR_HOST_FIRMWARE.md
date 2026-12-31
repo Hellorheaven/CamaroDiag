@@ -48,3 +48,5 @@
 - Le protocole est une spécification proposée, non intégrée au runtime. Aucun code CH/1, runtime UART, authentification hôte, service SBC, compilation ou test n'a été ajouté/exécuté.
 - Commit : `f6c98872340c0c848d544b055ea71610e1d26f4a`.
 - Suite : vérifier le schéma fabricant exact de la carte ESP32-S3 N16R8 et les GPIO disponibles, puis établir une revue d'architecture de la liaison UART/RTS/CTS et des niveaux électriques avant toute implémentation CH/1.
+
+- Mise en cohérence du contrat matériel/firmware rev-A4 avec la spécification CH/1 (lien relatif vers `connectors/protocol/host-link-ch1.md`) ; commit `662f4784cb4b03f49b8a85cdaffa0d08a401a4c5`.
