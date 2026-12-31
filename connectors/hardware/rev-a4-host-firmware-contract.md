@@ -210,3 +210,33 @@ Les deux bus SPI sont distincts, y compris SCK, MOSI et MISO. Les lignes READY e
 Cette réservation complète le candidat UART1 GPIO17/18/15/16 et le profil TWAI GPIO4/5/6. Elle laisse GPIO48 libre et évite GPIO19/20 (USB natif), GPIO43/44 (UART0), GPIO35–37 (mémoire Octal N16R8), GPIO0/3/45/46 (strapping) et GPIO39–42 (réserve debug JTAG). Les fonctions alternatives FSPI des GPIO11–14/47 et la variante de carte doivent encore être revues.
 
 **Non gelé :** il faut confirmer le support simultané des deux SPI maîtres sur SPI2/SPI3 dans la version ESP-IDF retenue, le pin-mux réel, les états au reset, les pulls, les protections et l'intégrité des signaux. Aucun GPIO SPI n'est ajouté au profil C++ et aucun transport inter-MCU n'est instancié.
+
+
+## 7. Revue du pin-mux ESP32-S3 — budget candidat
+
+La revue croisée du datasheet ESP32-S3 v2.2, du guide DevKitC-1 et des règles GPIO ESP-IDF confirme que les signaux de périphériques peuvent être routés par la matrice GPIO : les entrées périphériques peuvent venir d'un GPIO disponible et les sorties périphériques peuvent être dirigées vers un GPIO disponible. Le brochage proposé pour SPI2/SPI3 n'est donc pas bloqué par l'absence d'une broche « SPI2 » ou « SPI3 » dédiée. Il devra être configuré explicitement via la matrice GPIO dans le futur pilote ; aucune performance ni fréquence maximale n'est déduite de cette possibilité.
+
+Contrôle de disponibilité sur DevKitC-1 :
+- GPIO7–14 sont exposés sur J1 ; leurs fonctions alternatives FSPI ne constituent pas une réservation logicielle permanente. Le profil N16R8 doit toutefois continuer à exclure les broches utilisées par la mémoire Octal du module (GPIO35–37 selon le guide de la carte).
+- GPIO1/2 et GPIO21 sont exposés sur J3 ; GPIO47 est également exposé. GPIO47 possède une fonction alternative SPICLK_P différentielle, mais reste utilisable comme GPIO via le routage approprié.
+- GPIO0/3/45/46 sont écartés du budget à cause des contraintes de strapping. GPIO19/20 restent réservés à l'USB natif, GPIO43/44 au pont USB-UART et GPIO39–42 sont gardés comme réserve JTAG.
+- GPIO48 reste non affecté : il commande la LED RGB sur la révision initiale DevKitC-1, alors que la v1.1 utilise GPIO38. Le profil ne doit donc pas dépendre de GPIO48 tant que la révision de carte n'est pas identifiée.
+- GPIO15/16 restent candidats pour RTS/CTS UART1, mais leur fonction alternative XTAL_32K_P/N interdit d'y monter un cristal externe 32,768 kHz si ces lignes sont utilisées.
+
+Le mapping proposé (SPI2 : GPIO7/8/9/10, READY/FAULT : GPIO11/12 ; SPI3 : GPIO13/14/21/1, READY/FAULT : GPIO2/47) est donc **compatible au niveau des ressources GPIO et de la matrice**, sans être encore gelé. La revue ne valide ni la charge électrique, ni les états au reset, ni le câblage, ni les délais SPI, ni le DMA, ni la tenue CEM. Les fonctions alternatives FSPI des GPIO9–14 imposent de documenter explicitement le choix de routage IO_MUX/matrice dans le pilote, sans supposer que le pinout standard du contrôleur est déjà sélectionné.
+
+### États électriques à définir avant le profil firmware
+
+Le profil C++ ne doit être ajouté qu'après définition du schéma de reset :
+- NSS_A_N et NSS_B_N doivent être maintenus désélectionnés matériellement pendant le reset et la haute impédance de l'ESP32 ; prévoir des résistances externes de rappel au niveau inactif côté STM32.
+- READY doit rester dans son état « non prêt » au démarrage ; FAULT doit prendre par défaut l'état qui interdit toute admission. La polarité, le type de sortie (push-pull/open-drain), le rail de rappel et les seuils doivent être fixés ensemble au schéma.
+- SCK doit avoir un état de repos déterminé compatible avec le mode SPI finalement choisi ; aucune hypothèse CPOL/CPHA n'est figée dans cette revue.
+- MISO de chaque STM32 doit rester électriquement inactif hors sélection de son NSS ; vérifier le comportement réel du périphérique SPI esclave et l'absence de contention entre les deux liens.
+- Ne pas compter sur les pulls internes du SoC comme unique mécanisme de sécurité. Les résistances externes et l'interlock local STM32 restent déterminants.
+- La séquence d'initialisation devra configurer les sorties NSS à l'état inactif avant d'initialiser les bus, vérifier READY/FAULT, puis seulement permettre les transactions ; aucun démarrage de bus ne vaut autorisation d'émission automobile.
+
+### Vérification du chemin de mise à jour isolé
+
+Le fichier `connectors/firmware/esp32s3/platformio.ini` ne définit actuellement aucune valeur `CD_UPDATE_ISOLATION_GPIO` dans les environnements `esp32s3-secure-usb-update` et `esp32s3-integrity-usb-update`. Le `main.cpp` garde donc ces compositions inactives tant qu'un profil de carte explicite ne fournit pas cette broche. Aucun GPIO candidat du budget SPI/UART n'est implicitement réservé ou utilisé par ces environnements à ce stade. Ne pas attribuer arbitrairement une broche d'isolation : elle doit provenir du schéma d'un interverrouillage USB exclusif indépendant, avec polarité et état sûr documentés.
+
+**Conclusion :** la faisabilité logique du budget GPIO est confirmée, mais la révision de la carte, les états électriques de reset et le schéma de l'interlock restent des conditions de gel. Aucun profil C++ GPIO, runtime UART/CH/1 ou pilote SPI inter-MCU n'est ajouté par cette revue.
