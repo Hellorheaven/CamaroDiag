@@ -150,3 +150,9 @@ Le choix évite les ressources déjà réservées dans le profil logiciel (GPIO4
 **Statut : candidat documentaire seulement.** Avant gel, vérifier le schéma de la révision exacte du DevKitC-1, les charges de GPIO15/16, le pin-mux des deux liens SPI ESP32↔STM32G4, les signaux READY/FAULT, les états au reset, les résistances, la protection ESD et le comportement de la liaison hors tension. Le profil firmware actuel n'assigne encore aucun de ces quatre GPIO et aucun runtime UART n'est intégré.
 
 Référence fabricant : [Espressif — ESP32-S3-DevKitC-1 v1.1](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
+
+### Vérification du schéma fabricant v1.1
+
+Le schéma officiel Espressif SCH_ESP32-S3-DevKitC-1_V1.1_20221130.pdf a été consulté après la fiche de brochage. Il confirme que GPIO15 et GPIO16 du module sont reliés directement aux contacts J1 correspondants, sans composant fonctionnel intermédiaire identifié sur cette révision. GPIO17 et GPIO18 sont également exposés directement sur J1. Le schéma montre le pont CP2102N raccordé à U0TXD/U0RXD (GPIO43/44), l'USB natif sur GPIO19/20 et la LED RGB de cette révision sur GPIO38.
+
+Cela confirme la faisabilité documentaire du candidat GPIO15/16/17/18 sur **DevKitC-1 v1.1**, mais ne valide pas le routage de la future carte CamaroDiag ni la révision v1.0. Il reste à arbitrer ces broches avec le pin-mux SPI des deux STM32G4 et les signaux de supervision. La contrainte XTAL_32K_P/N sur GPIO15/16 demeure : ne pas ajouter de cristal 32,768 kHz sur ces lignes si elles servent au contrôle de flux UART.
