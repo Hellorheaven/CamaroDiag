@@ -168,3 +168,30 @@ Les temporisations numériques, seuils d'erreur et stratégie de reprise doivent
 ## 8. Éléments explicitement non réalisés
 
 Le brochage logique cavité Micro-Fit 1–20 ↔ contact fonctionnel 2×10 1–20 est défini sur la base des dessins fabricants ; le couple mécanique standard côté base est sélectionné au niveau documentaire (43045-2013 / 43025-2010), mais l'empreinte KiCad, le montage dans le boîtier et le plan de faisceau de production restent à réaliser. Aucun dessin d'empreinte KiCad, schéma, PCB, broker de session intégré au runtime, protocole binaire final, profil électrique automobile ou test matériel n'est créé ou qualifié par cette note. Le firmware USB PING/CAPS/STATUS reste un prototype de découverte uniquement. Aucune communication ECU, écriture, programmation ou commande physique n'est autorisée par ce document.
+
+## 9. Profil GPIO candidat — ESP32-S3-DevKitC-1-N16R8
+
+La documentation officielle Espressif du DevKitC-1 v1.1 identifie le module N16R8 comme un ESP32-S3-WROOM-1 avec 16 Mo de flash et 8 Mo de PSRAM, et publie les broches de ses connecteurs J1/J3. Elle confirme notamment GPIO17 avec la fonction U1TXD, GPIO18 avec U1RXD, GPIO15/16 exposés sur J1, GPIO19/20 réservés aux lignes USB natives, GPIO43/44 affectés à l'UART0 du pont USB-série et GPIO35–37 utilisés par la mémoire Octal du N16R8.
+
+**Affectation de travail proposée pour la liaison SBC UART1 — non gelée :**
+
+| Fonction du connecteur hôte | Sens vu de la base | GPIO ESP32-S3 | Fonction UART |
+|---|---|---:|---|
+| HOST_TX | SBC → ESP32-S3 | GPIO18 | UART1 RX |
+| HOST_RX | ESP32-S3 → SBC | GPIO17 | UART1 TX |
+| HOST_RTS | SBC → ESP32-S3 | GPIO16 | UART1 CTS (entrée de contrôle de flux) |
+| HOST_CTS | ESP32-S3 → SBC | GPIO15 | UART1 RTS (sortie de contrôle de flux) |
+
+Cette proposition conserve GPIO4/5/6 (TWAI TX/RX et TX_GATE_N du profil existant), GPIO19/20 (USB natif) et GPIO43/44 (pont USB-série/UART0). GPIO35/36/37 sont exclus pour le N16R8 avec mémoire Octal. GPIO15/16 sont utilisables comme E/S sur le DevKitC-1 documenté, mais leurs fonctions alternatives XTAL_32K_P/N imposent de ne pas y raccorder un oscillateur 32,768 kHz dans cette variante. Le contrôle RTS/CTS doit être routé via la matrice GPIO de l'UART1 ; les noms RTS/CTS du connecteur restent définis du point de vue SBC, d'où l'inversion fonctionnelle indiquée dans le tableau.
+
+**Conditions avant gel électrique et code :**
+- confirmer la révision exacte du DevKitC-1 (v1.0 ou v1.1) et le marquage du module N16R8 réellement acheté ;
+- vérifier sur le schéma fabricant de cette révision que GPIO15/16 ne sont pas chargés par un composant ou une option montée ;
+- vérifier le pin-mux complet avec les liaisons SPI séparées prévues vers les deux STM32G4, les signaux READY/FAULT, les fonctions de boot, le debug et les périphériques déjà utilisés ;
+- dimensionner résistances série/pull, ESD, état haute impédance au reset, niveaux 3,3 V et comportement en absence d'alimentation d'un côté ;
+- confirmer le mapping RTS/CTS dans le pilote UART choisi et le mapping des broches côté adaptateur Pi ;
+- conserver le transport inactif tant que le profil de carte, le protocole CH/1, l'authentification multi-transport et la fermeture sûre ne sont pas intégrés.
+
+Ce tableau est une **proposition de pinout de développement**, pas une validation du produit ni une affectation déjà présente dans le firmware. Aucun GPIO UART n'a été ajouté au profil C++ et aucun runtime CH/1 n'a été activé.
+
+Source fabricant : [Espressif — ESP32-S3-DevKitC-1 v1.1, Hardware Reference et Header Block](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
