@@ -29,3 +29,11 @@
 - Mise à jour de `rev-a4-sbc-host-connector-spec.md` et `rev-a4-host-firmware-contract.md`.
 - Aucune compilation, aucun test, aucune CI, aucun achat, aucune fabrication ni essai matériel réalisés.
 - Prochaine étape : figer le choix mécanique du connecteur 2×10 côté base et dessiner le faisceau avec les deux vues d'accouplement ; côté firmware, concevoir l'intégration du broker à partir de l'arbitre existant sans exposer de commandes de sortie matérielle et sans déclarer les transports non implémentés.
+
+## Décision de connectique A4 — clarification du format 2×10
+
+- Clarification de la nomenclature : le 2×10 est le format logique 20 contacts, et le connecteur physique standard côté base est désormais le Micro-Fit 3.0 20 voies au pas de 3,00 mm. La proposition antérieure 2×10 au pas 2,54 mm est remplacée ; le header empilable Pi 2×20 au pas 2,54 mm reste, lui, le connecteur GPIO propre au Raspberry Pi.
+- Couple documentaire sélectionné : header PCB 43045-2013 finition B, boîtier câble 43025-2010, contacts femelles 43030-0002 finition B. Les deux surfaces de contact sont en or sélectif 0,381 µm ; les terminaisons restent étamées. Le terminal 43030-0001 étamé n'est plus retenu.
+- Les vues fabricant établissent l'orientation : face d'accouplement du réceptacle, rangée basse 1–10 et rangée haute 11–20 de gauche à droite ; vue côté composants du header PCB, miroir horizontal. Correspondance cavité ↔ contact logique 1:1.
+- Mise à jour des deux spécifications A4 pour lever la contradiction de pas mécanique et préciser la sélection du connecteur.
+- Le connecteur est sélectionné au niveau documentaire, pas encore intégré dans un boîtier ou une empreinte KiCad. Aucune fabrication, achat, build, test ou validation physique.
