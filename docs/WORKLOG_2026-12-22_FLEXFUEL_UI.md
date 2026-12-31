@@ -5568,3 +5568,12 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Commits : `91bb0e892d63716b83f6a75e7fc31d181a9341ec` (panneau), `60cd37acf807360ea07570b3f96cba17c9cd2173` (EN), `09428be41ee81f8b7c4420b61fcfd62fe4a98e09` (FR).
 - Revue statique des sources et des libellés uniquement ; aucun test, build, compilation, CI ou lecture ECU exécuté.
 - L'issue #143 reste ouverte : aucun profil de production E39/E39A ni capture UDS profilée réellement fournie au parcours FlexFuel Android. Prochaine action : raccorder une capture profilée seulement lorsqu'une définition OEM documentée existe ; en attendant, poursuivre les corrections indépendantes de la 2.1.2.
+
+
+## 2026-12-31 — précision du câble et des cordons préassemblés
+
+- La documentation Rev A4 précise désormais le câble de programmation USB-A vers Micro-B data à brancher sur le port USB-to-UART de la DevKitC-1, selon le guide Espressif. Un câble charge-only est exclu.
+- Le jeu de cordons est maintenant identifié : 40 Dupont femelle-femelle, 20 cm, pas 2,54 mm, Otronic AA043, contacts préassemblés et nappe séparable. Prix fournisseur observé : 1,85 € TTC.
+- Le total connu des trois références matérielles (DevKitC-1 10,50 €, SN65HVD230 4,75 €, cordons 1,85 €) est 17,10 € TTC, hors câble USB et livraison.
+- Fichier modifié : `connectors/hardware/rev-a4-prototype-purchase-list.md`. Commit : `321ecaaa292e90afba8d9b04f995d78e2231c90b`.
+- Aucune commande passée. Usage toujours limité à la table, sans DLC, véhicule ou ECU.
