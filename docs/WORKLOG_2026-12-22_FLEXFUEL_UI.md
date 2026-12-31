@@ -5543,7 +5543,7 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - La portée reste limitée à la récupération du canal OBD après capture CAN ; aucune commande brute, écriture ou actionnement n'est ajouté. Le refus explicite de la commande de capture reste mémorisé pour la connexion courante : la correction ne réessaie pas automatiquement un moniteur refusé et ne transforme pas le refus en capacité disponible.
 - Fichier modifié : `communication/src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt`.
 - Commit : `06aa54853d5b9b71e2b79761e9c2867f1c1493a2`.
-- Revue statique du bloc modifié et du parseur `CamaroUdsProtocol.parsePidObservations) ; aucun test, build, compilation, CI, connexion physique ou essai ECU exécuté.
+- Revue statique du bloc modifié et du parseur `CamaroUdsProtocol.parsePidObservations`;  aucun test, build, compilation, CI, connexion physique ou essai ECU exécuté.
 - L'issue #137 reste ouverte jusqu'à recette groupée. Prochaine action applicative : poursuivre le raccordement FlexFuel de l'identité profilée sans introduire de profil E39/E39A synthétique de production ; examiner ensuite le parcours Odomètre #138.
 
 
@@ -5557,3 +5557,14 @@ Poursuite du lot matériel CamaroDiagConnector à la demande de l'utilisateur, a
 - Commits : `cb15ba3694db7ad4357479b26716d67aa3a43bdf` (liste d'achat), `d8219b7c2bb14c2de5f5fe8b62c499f1fc86b43f` (index matériel).
 - Aucun achat, schéma KiCad, PCB, build, test, CI, raccordement véhicule ou essai physique effectué.
 - Correction éditoriale : la ligne précédente cite `CamaroUdsProtocol.parsePidObservations` ; la parenthèse de fermeture du code dans le journal doit se lire comme une simple référence de méthode, sans effet sur le code.
+
+
+## 2026-12-31 — exposition des observations Mode 09 dans le panneau FlexFuel
+
+- Reprise du parcours de lecture d'identification déjà raccordé à `CalibrationViewModel` : `readCalibrationIdentification` publie les listes Mode 09 CALID et CVN dans `CalibrationWorkspaceState`, puis le panneau FlexFuel ne les affichait pas.
+- `FlexFuelObdParameterStatusPanel.kt` affiche désormais les valeurs CALID et CVN présentes dans la capture courante, en limitant chaque liste à six entrées. Les libellés précisent qu'il s'agit d'observations Mode 09 dont le répondant individuel n'est pas conservé par l'API.
+- Ces valeurs ne sont volontairement pas injectées dans `FlexFuelObdParameterPlan.Evidence` : l'identité du répondant CALID/CVN n'est pas établie, elles ne remplacent pas le numéro matériel ni une identité ECU profilée et ne qualifient pas l'E39/E39A. Les gardes VIN/session et l'absence de profil OEM restent inchangées.
+- Ressources EN/FR ajoutées dans `app/src/main/res/values/strings.xml` et `app/src/main/res/values-fr/strings.xml`.
+- Commits : `91bb0e892d63716b83f6a75e7fc31d181a9341ec` (panneau), `60cd37acf807360ea07570b3f96cba17c9cd2173` (EN), `09428be41ee81f8b7c4420b61fcfd62fe4a98e09` (FR).
+- Revue statique des sources et des libellés uniquement ; aucun test, build, compilation, CI ou lecture ECU exécuté.
+- L'issue #143 reste ouverte : aucun profil de production E39/E39A ni capture UDS profilée réellement fournie au parcours FlexFuel Android. Prochaine action : raccorder une capture profilée seulement lorsqu'une définition OEM documentée existe ; en attendant, poursuivre les corrections indépendantes de la 2.1.2.
