@@ -61,3 +61,7 @@
 - Source fabricant : https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html
 - Aucun build, test, CI, achat, fabrication ou essai matériel exécuté.
 - Suite : vérifier le schéma de la révision exacte du DevKitC-1 et la répartition des GPIO ESP32-S3 avec les deux liaisons SPI STM32G4 avant de geler le pinout ; ensuite seulement, définir les constantes de profil et commencer le transport UART/CH/1.
+
+- Vérification complémentaire du schéma officiel Espressif SCH_ESP32-S3-DevKitC-1_V1.1_20221130.pdf : GPIO15/16/17/18 sont exposés sur J1 ; GPIO15/16 sont reliés directement au module sans charge fonctionnelle intermédiaire identifiée sur la révision v1.1 ; CP2102N sur U0TXD/U0RXD (GPIO43/44), USB natif sur GPIO19/20 et LED RGB v1.1 sur GPIO38.
+- Le candidat UART1 GPIO17/18 + RTS/CTS GPIO15/16 est donc cohérent au niveau documentaire pour la DevKitC-1 v1.1, sous réserve de ne pas monter de cristal 32,768 kHz sur GPIO15/16 et de confirmer la révision réelle. Cela ne valide pas encore la carte produit ni le pin-mux SPI vers les deux STM32G4.
+- Référence fabricant : https://dl.espressif.com/dl/schematics/SCH_ESP32-S3-DevKitC-1_V1.1_20221130.pdf
