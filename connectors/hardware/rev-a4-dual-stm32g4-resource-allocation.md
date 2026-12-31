@@ -189,3 +189,11 @@ Cette proposition conserve le candidat UART1 GPIO17/18/15/16 et les broches TWAI
 **Statut : réservation de pinout candidate uniquement.** Avant gel, confirmer la révision et le module réellement montés, vérifier les états au reset et les charges sur la carte porteuse, les fonctions alternatives FSPI des GPIO11–14 et 47, les niveaux électriques, pulls, ESD, longueurs et intégrité des signaux. Confirmer dans l'ESP-IDF/Arduino retenu que SPI2 et SPI3 peuvent être utilisés simultanément comme maîtres SPI sur ces GPIO et que les pilotes choisis supportent le mode requis. La disponibilité des contrôleurs ne prouve pas encore une intégration logicielle ou un débit suffisant.
 
 Aucune ligne de gate TX, SAFE_PERMIT, alimentation ECU ou VPROG n'est attribuée à l'ESP32. Aucun firmware de transport n'est activé.
+
+### Vérification du contrôleur SPI ESP32-S3 dans ESP-IDF 4.4.7
+
+La documentation Espressif de l'API SPI Master pour ESP32-S3 dans ESP-IDF v4.4 confirme que SPI2 et SPI3 sont deux contrôleurs généralistes ouverts à l'application, avec des bus de signaux indépendants. SPI0/SPI1 restent réservés à l'accès mémoire interne et ne sont pas retenus. Le choix de deux maîtres ESP32 distincts, un par STM32G4 esclave, est donc cohérent avec l'architecture logicielle documentée et avec la version IDF 4.4.7 visée par la configuration PlatformIO actuelle.
+
+Cette confirmation porte sur la disponibilité des contrôleurs et leur indépendance logique ; elle ne qualifie ni la fréquence, ni le DMA, ni la latence simultanée, ni l'intégrité électrique de la carte. Le routage GPIO via la matrice doit être confirmé dans le profil exact et les performances devront être mesurées plus tard, sans lancer de test à ce stade.
+
+Référence : Espressif, ESP-IDF v4.4 — ESP32-S3 SPI Master Driver, section « Overview of ESP32-S3's SPI peripherals » : https://docs.espressif.com/projects/esp-idf/en/release-v4.4/esp32s3/api-reference/peripherals/spi_master.html.
