@@ -29,7 +29,7 @@ Les contacts +5V_HOST 3/4 restent NC ; le Pi reçoit son alimentation séparée 
 
 ### Faisceau 20 voies — règle de gel
 
-Le couple de la famille Micro-Fit 3.0 est maintenant corroboré par le dessin officiel Molex SD-43025-002 : le réceptacle série 43025 s'accouple avec les headers série 43045 et utilise les contacts femelles série 43030 ou 46235. La nomenclature 20 circuits associe 43025-2010 au réceptacle 20 voies ; le header 43045-2013 est le candidat PCB 20 voies et 43030-0001 un terminal femelle 20–24 AWG. Le couple exact est donc cohérent au niveau des séries et du nombre de circuits, sous réserve de confirmer les variantes et la révision des dessins avant fabrication. La correspondance fonctionnelle à transporter est :
+Les dessins fabricants SD-43025-002 et SD-43045-005 confirment le réceptacle 43025-2010 20 voies et le header vertical traversant 43045-2013 20 voies. Le dessin SD-43030-XXXX classe 43030-0002 comme contact femelle 20–24 AWG, finition B or sélectif. Cette finition correspond au header 43045-2013 finition B : 0,381 µm d'or sélectif sur la zone de contact et étain sur la terminaison. Le candidat initial 43030-0001 (contact étamé) est écarté pour cette combinaison. Les trois références sont cohérentes en nombre de circuits, séries et finition de contact.
 
 | Contact logique CamaroDiag 2×10 | Signal | Traitement côté adaptateur Pi |
 |---:|---|---|
@@ -45,7 +45,46 @@ Le couple de la famille Micro-Fit 3.0 est maintenant corroboré par le dessin of
 | 3, 4 | +5V_HOST | NC |
 | 15–18 | Réservés | NC |
 
-**Ne pas déduire le numéro de cavité Micro-Fit à partir du numéro du contact 2×10.** Le dessin Molex SD-43025-002 confirme l'existence d'un repère physique de circuit 1 (nervure ou symbole « 1 », selon l'outillage), montre les positions 1 et 2 dans la vue de logement 2 circuits et donne le tableau des références de réceptacle, dont 43025-2010 pour 20 circuits. Avant le gel du faisceau, il faut encore exploiter le dessin propre au 20 circuits et produire les deux vues d'accouplement orientées, la position du verrou, les numéros de cavités 1–20 et une table explicite contact 2×10 ↔ cavité Micro-Fit. Aucune table de correspondance entre les 20 contacts logiques et les 20 cavités n'est encore gelée.
+**Repérage de cavités Micro-Fit 20 voies (vue face d'accouplement du réceptacle câble 43025-2010, regard dans les alvéoles, avec le repère du circuit 1 en bas à gauche) :** rangée basse de gauche à droite = cavités 1 à 10 ; rangée haute de gauche à droite = cavités 11 à 20. Le dessin du header 43045-2013 en vue côté composants est le miroir horizontal : rangée basse de gauche à droite = 10 à 1 ; rangée haute de gauche à droite = 20 à 11. Le circuit 1 est identifié sur le corps par nervure ou symbole « 1 » selon l'outillage ; ne pas se fier uniquement au verrou. Pour ce faisceau, le plan logique utilise une correspondance directe cavité Micro-Fit N ↔ contact fonctionnel CamaroDiag N (1 à 20).
+
+
+### Plan de cavités 20 voies — correspondance logique directe
+
+| Cavité Micro-Fit | Contact logique 2×10 | Signal |
+|---:|---:|---|
+| 1 | 1 | GND |
+| 2 | 2 | GND |
+| 3 | 3 | +5V_HOST — NC |
+| 4 | 4 | +5V_HOST — NC |
+| 5 | 5 | HOST_TX |
+| 6 | 6 | HOST_RX |
+| 7 | 7 | HOST_RTS |
+| 8 | 8 | HOST_CTS |
+| 9 | 9 | HOST_PRESENT_N |
+| 10 | 10 | HOST_WAKE_N — NC côté adaptateur Pi |
+| 11 | 11 | GND |
+| 12 | 12 | GND |
+| 13 | 13 | HOST_ID0 |
+| 14 | 14 | HOST_ID1 |
+| 15–18 | 15–18 | NC |
+| 19 | 19 | GND |
+| 20 | 20 | GND |
+
+Vue face d'accouplement du boîtier câble femelle, regard dans les alvéoles, repère circuit 1 en bas à gauche :
+
+```
+HAUT :  11  12  13  14  15  16  17  18  19  20
+BAS  :   1   2   3   4   5   6   7   8   9  10
+```
+
+Vue côté composants du header mâle vertical monté sur PCB, vue du dessus :
+
+```
+HAUT :  20  19  18  17  16  15  14  13  12  11
+BAS  :  10   9   8   7   6   5   4   3   2   1
+```
+
+Cette correspondance fixe les cavités Molex par rapport aux numéros fonctionnels. Elle ne remplace pas le dessin de fabrication du faisceau ni la vue de broche 1 du connecteur 2×10 côté base, dont la référence mécanique n'est pas encore sélectionnée. Le faisceau doit être contrôlé contact par contact par le fabricant. Références de dessins : Molex SD-43025-002, SD-43045-005 et SD-43030-XXXX.
 
 Le faisceau doit être livré entièrement serti en usine. Le fabricant doit contrôler la rétention des contacts et la continuité de chaque voie, ainsi que l'absence de court-circuit entre voies et vers les alimentations. Les cavités NC restent isolées et ne sont pas raccordées « par commodité ». La section de fil et la longueur restent à choisir après vérification du terminal, de la tenue mécanique, du débit série et de l'environnement CEM.
 
@@ -74,6 +113,19 @@ Le firmware ESP32-S3 doit exposer un automate de session indépendant des états
 7. **FAULT_LOCKED** : erreur de transport, perte de heartbeat, incohérence d'identité ou arrêt non confirmé ; aucune nouvelle session tant que l'état sûr n'est pas rétabli et constaté.
 
 Le redémarrage, la déconnexion USB, la perte UART, l'expiration du heartbeat ou le changement d'hôte invalident le jeton de session. Ils ne doivent jamais réactiver une session précédente.
+
+
+## 4 bis. État du code de session hôte existant
+
+Le dépôt contient déjà `host_interface_policy.h` et `host_session_arbiter.h`, ainsi qu'un fichier de tests natifs dédié. Leur portée actuelle est limitée :
+- la politique filtre une admission de lecture selon qualification, demande utilisateur, authentification pour les interfaces natives, profil exact, stabilité électrique et allowlist de lecture ;
+- l'arbitre donne un propriétaire unique et un numéro de génération local, bloque les acquisitions concurrentes et peut verrouiller la récupération ;
+- le numéro de génération est un garde contre les callbacks obsolètes, pas un secret ni une authentification ;
+- l'arbitre ne possède pas encore de heartbeat, de bail temporel, de détection de déconnexion ou de protocole de transport ;
+- il n'effectue aucune E/S matérielle et ne communique pas avec les STM32 ;
+- le `main.cpp` ESP32-S3 actuel exécute la découverte USB ASCII ou CD/1 selon l'environnement PlatformIO ; il n'intègre pas encore cet arbitre dans un service hôte.
+
+Il s'agit donc d'une base logique existante, pas d'un broker matériel opérationnel. Ne pas annoncer USB natif, radio, UART SBC ou J2534 comme transports effectivement intégrés tant que chaque runtime et sa liaison avec le propriétaire matériel n'existent pas. Le firmware de découverte CD/1 reste public et sans accès cible.
 
 ## 5. Contrat de messages
 
@@ -115,4 +167,4 @@ Les temporisations numériques, seuils d'erreur et stratégie de reprise doivent
 
 ## 8. Éléments explicitement non réalisés
 
-Aucun brochage de cavité Micro-Fit ↔ contact logique 2×10 final, dessin d'empreinte, schéma KiCad, PCB, firmware de session, protocole binaire final, profil électrique automobile ou test matériel n'est créé ou qualifié par cette note. Le firmware USB PING/CAPS/STATUS reste un prototype de découverte uniquement. Aucune communication ECU, écriture, programmation ou commande physique n'est autorisée par ce document.
+Le brochage logique cavité Micro-Fit 1–20 ↔ contact fonctionnel 2×10 1–20 est défini sur la base des dessins fabricants ; la référence mécanique du 2×10 côté base et son orientation physique restent ouvertes. Aucun dessin d'empreinte KiCad, schéma, PCB, broker de session intégré au runtime, protocole binaire final, profil électrique automobile ou test matériel n'est créé ou qualifié par cette note. Le firmware USB PING/CAPS/STATUS reste un prototype de découverte uniquement. Aucune communication ECU, écriture, programmation ou commande physique n'est autorisée par ce document.
