@@ -232,3 +232,39 @@ Références : Espressif ESP32-S3 datasheet v2.2, tableau 2-2 (glitches de déma
 ### Cohérence avec le mode SPI du backend STM32 existant
 
 La lecture de `connectors/firmware/stm32g4/src/j1979_spi_port.cpp` confirme que le helper `StmJ1979SpiPort::admitted()` exige actuellement SPI esclave, deux lignes, 8 bits, MSB first, `SPI_POLARITY_LOW` et `SPI_PHASE_1EDGE` : c'est le mode SPI 0 (CPOL=0, CPHA=0 au sens usuel), horloge au repos bas. Cela rend cohérent le choix d'un état SCK bas pour le budget ESP32 et évite qu'un glitch bas de SCK soit une transition depuis un repos haut. Le helper n'est toutefois pas instancié dans le `main.cpp` STM32G4, qui reste en bring-up haute impédance ; cette lecture confirme le contrat du helper, pas une liaison active.
+
+## 11. États électriques au reset — contrat proposé
+
+Cette section définit le comportement sûr attendu, pas encore les valeurs finales ni le schéma de l'interface. Les GPIO21 et GPIO47 sont exposés sur J3 du DevKitC-1 v1.1. Le tableau « Pin Settings — At Reset » du datasheet ESP32-S3 v2.2 ne leur attribue ni pull-up ni pull-down interne ; ils doivent donc être considérés comme haute impédance pendant le reset. La présence d'un GPIO sur le header ne garantit pas son niveau logique pendant cette phase.
+
+### NSS_A_N / NSS_B_N — sélection inactive par défaut
+
+- Les deux NSS restent actifs à l'état bas et doivent être maintenus à l'état haut indépendamment du firmware ESP32.
+- Prévoir un pull-up externe côté entrée NSS de chaque STM32, référencé au domaine 3,3 V du STM32 correspondant. La valeur sera calculée avec les fuites, capacités, temps de montée, bruit et courant admissible ; aucune valeur n'est gelée ici.
+- Prévoir une isolation de sortie entre chaque GPIO ESP32 et l'entrée NSS STM32, avec spécification explicite de comportement « partial power-down / Ioff » ou équivalent, afin qu'un ESP32 non alimenté ne soit pas alimenté par le domaine STM32 et qu'un STM32 hors tension ne charge pas la sortie hôte. L'activation de cette isolation doit être inhibée matériellement pendant reset et brownout.
+- Les résistances de rappel doivent maintenir NSS haut même lorsque l'ESP32 est absent, en reset, en bootloader ou non alimenté. Le logiciel configure les sorties à l'état haut avant d'activer le périphérique SPI ; aucune impulsion de sélection n'est acceptable.
+- La sélection n'est acceptée par le STM32 qu'après son propre démarrage, validation de l'interlock local, configuration SPI et armement explicite de READY. Une impulsion NSS isolée avant cet état est rejetée.
+
+### READY — non prêt par défaut
+
+READY est actif haut. Une résistance externe de rappel bas côté entrée ESP32 impose « non prêt » lorsque le STM32 est en reset, hors tension ou déconnecté. Le STM32 ne le fait passer à haut qu'après initialisation complète du canal et armement de son tampon de réponse. Le signal ne donne aucune autorité de transmission automobile.
+
+### FAULT_N — défaut par défaut
+
+FAULT_N est actif bas. Une résistance externe de rappel bas impose l'état défaut pendant reset, brownout, absence d'alimentation ou déconnexion. Après autocontrôle et validation de l'interlock local, le STM32 peut piloter activement la ligne à l'état haut ; toute anomalie la ramène à bas. La sortie STM32 doit donc être définie comme push-pull avec niveau haut explicitement autorisé seulement après initialisation, et non comme open-drain avec pull-up qui ferait apparaître « pas de défaut » pendant reset.
+
+### SCK, MOSI et MISO
+
+- SCK est au repos bas (mode SPI 0) et reçoit un pull-down externe côté STM32 afin de garder un niveau défini lorsque le maître est inactif ou isolé.
+- MOSI peut recevoir un pull-down faible côté STM32 pour éviter une entrée flottante ; il n'est jamais interprété sans NSS actif et trame complète.
+- MISO reste en haute impédance tant que le STM32 n'est pas sélectionné et configuré comme esclave. Le circuit d'isolation/buffer doit tolérer cette haute impédance et les séquences d'alimentation indépendantes.
+
+### Conditions de gel du schéma
+
+1. Choisir les composants d'isolation/buffer et vérifier leur table de vérité, Ioff, seuils, courant d'entrée, délais et comportement à VCC=0.
+2. Définir les domaines d'alimentation 3,3 V et leur séquencement ; ne pas relier implicitement les rails par les protections ESD des GPIO.
+3. Calculer les valeurs de rappel avec les tolérances, capacités du faisceau/PCB et marges VIH/VIL ; contrôler les états pendant montée, chute, reset et brownout.
+4. Définir les résistances série, protections ESD et règles de routage selon longueur et environnement CEM.
+5. Vérifier que le circuit matériel d'isolation reste désactivé tant que l'ESP32 n'a pas terminé son initialisation et que les deux STM32 n'ont pas déclaré un état sûr.
+
+Aucune valeur de résistance, référence de buffer, fréquence SPI ou qualification électrique n'est fixée dans cette proposition. Le pull-up NSS et les pulls de supervision sont des états passifs de sécurité ; ils ne remplacent ni le verrouillage local des STM32 ni les interverrouillages physiques.
