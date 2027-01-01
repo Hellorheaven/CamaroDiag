@@ -115,3 +115,14 @@
 - Le mode 0 confirme un SCK au repos bas, cohérent avec les glitches bas transitoires documentés sur GPIO7–14 ; les NSS restent déplacés vers GPIO21/47, hors de la liste des glitches de démarrage.
 - Le helper SPI n'est toujours pas instancié dans `stm32g4/src/main.cpp`, qui reste en bring-up inerte et broches en entrée. Cette lecture ne prouve aucune liaison SPI fonctionnelle.
 - Aucun changement de code, build, test ou CI.
+
+## Contrat électrique de reset des deux liens SPI ESP32-S3 ↔ STM32G4
+
+- Relecture du worklog, de l'allocation GPIO, du contrat hôte, du profil C++ ESP32-S3 N16R8, du platformio.ini et du main.cpp ESP32-S3 sur chore/unified-ci.
+- Confirmation que PlatformIO est épinglé à espressif32 @ 6.12.0, framework Arduino, et que les environnements génériques d'update ne définissent pas CD_UPDATE_ISOLATION_GPIO. Aucune broche d'isolation n'est inventée ou réutilisée.
+- Consultation du tableau « Pin Settings — At Reset » du datasheet ESP32-S3 v2.2 : GPIO21 et GPIO47 n'ont pas de pull interne spécifié au reset. Ils doivent être traités comme haute impédance ; le niveau NSS inactif ne peut pas dépendre du firmware. Le guide matériel Espressif recommande de définir les états des GPIO après reset et de traiter les entrées flottantes.
+- Définition documentaire des états passifs attendus : NSS actif bas rappelé haut côté STM32 ; READY actif haut rappelé bas ; FAULT_N actif bas rappelé bas et levé activement par le STM32 seulement après autocontrôle ; SCK mode 0 rappelé bas ; MISO haute impédance hors sélection.
+- Ajout d'une exigence d'isolation/buffer Ioff ou équivalent entre domaines ESP32 et STM32 pour prévenir le back-power lors d'alimentations indépendantes. L'activation doit être inhibée matériellement pendant reset/brownout. Composant, logique d'activation, valeurs de résistances et dimensionnement restent ouverts au schéma.
+- Fichiers modifiés : connectors/hardware/rev-a4-dual-stm32g4-resource-allocation.md, connectors/hardware/rev-a4-host-firmware-contract.md, connectors/hardware/rev-a4-linux-bridge-interconnect.md et ce journal.
+- Aucun code C++, aucun schéma KiCad/PCB, aucun achat, aucune fabrication, aucun build, test, CI ou essai matériel. Aucun accès aux sorties ECU.
+- Prochaine étape : sélectionner une topologie de buffer/isolation compatible 3,3 V et alimentation partielle, puis calculer les pulls et la logique d'enable à partir des seuils VIH/VIL, fuites, capacités et séquencement d'alimentation. Ne pas figer le profil GPIO C++ avant cette revue.
