@@ -265,3 +265,25 @@ Cette correction évite le risque de sélection parasite associé aux glitches d
 
 
 Le backend STM32 déjà écrit confirme également le mode de bus attendu par son helper : `SPI_MODE_SLAVE`, deux lignes, 8 bits, MSB first, CPOL bas et première transition d'échantillonnage (mode SPI 0). Le SCK au repos bas est donc cohérent avec le code existant et avec les glitches bas transitoires documentés. Cette configuration n'est pas encore instanciée par le point d'entrée STM32G4 ; elle ne constitue pas une preuve de fonctionnement physique.
+
+## 7. Contrat de reset du lien ESP32-S3 ↔ STM32G4
+
+Les GPIO de sélection NSS (ESP32 GPIO47 et GPIO21) sont haute impédance au reset selon le tableau « Pin Settings — At Reset » du datasheet ESP32-S3 v2.2 ; aucun pull interne n'est spécifié pour ces deux broches. Le firmware ne peut donc pas garantir seul l'état inactif pendant le démarrage.
+
+Le schéma doit assurer les états suivants sans dépendre du logiciel :
+
+| Signal | Polarité | État passif exigé | Autorité de changement |
+|---|---|---|---|
+| NSS_A_N / NSS_B_N | Actif bas | Haut, STM32 désélectionné | ESP32 via isolation matérielle activée après initialisation |
+| READY_A / READY_B | Actif haut | Bas, STM32 non prêt | STM32 après configuration et armement |
+| FAULT_A_N / FAULT_B_N | Actif bas | Bas, défaut présent | STM32 pousse haut seulement après autocontrôle valide |
+| SCK_A / SCK_B | Repos bas, SPI mode 0 | Bas | Maître SPI après admission |
+| MOSI_A / MOSI_B | Données | Bas recommandé | Maître SPI pendant transaction |
+| MISO_A / MISO_B | Retour | Haute impédance hors sélection | STM32 esclave sélectionné |
+
+Chaque NSS reçoit un rappel haut du côté STM32. Une isolation/buffer tolérant l'alimentation partielle (Ioff ou équivalent) sépare les domaines ESP32 et STM32 pour éviter le back-power lorsque l'un des côtés est hors tension. Le buffer est désactivé par défaut au reset/brownout ; son activation dépend d'un signal matériel de power-good/enable, pas d'un simple état logiciel. Le choix du composant, la logique d'activation et les valeurs de résistances restent à calculer au schéma.
+
+READY reçoit un rappel bas et ne passe à haut qu'après initialisation du STM32. FAULT_N reçoit également un rappel bas ; le STM32 ne le pousse à haut qu'après validation de son autocontrôle et de l'interlock. Une sortie open-drain avec simple pull-up est interdite pour ce signal si elle rendrait l'état reset indistinguable de l'absence de défaut.
+
+Aucune transaction SPI ne peut être considérée valide avant : (1) alimentation stable, (2) reset STM32 relâché, (3) interlock local valide, (4) SPI configuré en esclave mode 0, (5) READY haut et FAULT_N haut, puis (6) sélection NSS explicite. Perte de l'un de ces états ferme l'admission. Cette règle ne confère jamais à l'ESP32 la commande des gates TX, SAFE_PERMIT, alimentation ECU ou VPROG.
+
