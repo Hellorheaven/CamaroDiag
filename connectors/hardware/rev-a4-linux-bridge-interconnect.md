@@ -211,3 +211,14 @@ La correction remplace la répartition GPIO antérieure, sans ajouter de profil 
 
 
 Le helper STM32 `StmJ1979SpiPort::admitted()` impose déjà SPI esclave 2 lignes, 8 bits, MSB first, CPOL bas et première phase (mode SPI 0). Le futur maître ESP32 devra donc être configuré en mode 0 avec SCK au repos bas, sauf décision documentée de faire évoluer le contrat des deux côtés. Le helper n'est pas encore instancié dans le point d'entrée STM32G4 ; il ne valide pas le lien physique.
+
+## État sûr du lien ESP32-S3 ↔ deux STM32G4 pendant reset
+
+Le lien SBC ne possède aucune autorité directe sur les lignes SPI des STM32. Les sélections NSS_A_N (GPIO47) et NSS_B_N (GPIO21) restent inactives à l'état haut pendant reset et absence d'alimentation. Le datasheet ESP32-S3 v2.2 ne spécifie pas de pull interne au reset pour GPIO21/47 ; le circuit doit donc fournir les niveaux passifs nécessaires.
+
+- NSS : rappel haut côté entrée STM32 et isolation/buffer avec tolérance à l'alimentation partielle (Ioff ou équivalent), désactivé matériellement au reset/brownout.
+- READY : actif haut, rappel bas ; le STM32 ne l'affirme qu'après initialisation complète.
+- FAULT_N : actif bas, rappel bas ; le STM32 ne lève le défaut qu'après autocontrôle et validation de l'interlock. Ne pas utiliser une sortie open-drain avec pull-up comme état de reset.
+- SCK : repos bas (SPI mode 0), rappel bas côté STM32 ; MOSI peut également être rappelé bas. MISO reste haute impédance hors sélection.
+
+Les valeurs de résistances, références de buffers, seuils, délais et séquencement d'alimentation restent à dimensionner au schéma. Les pulls ne remplacent pas les interverrouillages locaux. Aucun composant ni niveau de performance n'est encore qualifié.
